@@ -293,12 +293,14 @@ impl Game<'_> {
         name: &str,
     ) -> Option<bool> {
         self.items().get(&stack.item)?;
-        stack_can_be_hurt_by(
+        let mut hurt = stack_can_be_hurt_by(
             &self.pack.item_renderer.models,
             &self.health_resources.damage,
             stack,
             name,
-        )
+        )?;
+        self.native_can_be_hurt_by(stack, name, &mut hurt);
+        Some(hurt)
     }
 
     /// Materialize the effective enchantments for both attacks and detached previews.
@@ -1235,9 +1237,15 @@ pub(in crate::game) const ITEM_ENVIRONMENT_DAMAGE: [&str; 4] = [
     "minecraft:cactus",
 ];
 
+/// The dropped item tick's `canBeHurtBy`: `environment` holds the item's own answers to
+/// [`ITEM_ENVIRONMENT_DAMAGE`], asked of its parts before the tick borrows the world.
 pub(in crate::game) fn item_damage_resolver<'a>(
     models: &'a horizon_assets::item_model::ItemModels,
     catalog: &'a horizon_world::damage_source::Catalog,
+    environment: [bool; 4],
 ) -> impl Fn(&ItemStack, &str) -> bool + 'a {
-    move |stack, damage| stack_can_be_hurt_by(models, catalog, stack, damage).unwrap_or(true)
+    move |stack, damage| match ITEM_ENVIRONMENT_DAMAGE.iter().position(|d| *d == damage) {
+        Some(at) => environment[at],
+        None => stack_can_be_hurt_by(models, catalog, stack, damage).unwrap_or(true),
+    }
 }

@@ -255,11 +255,14 @@ impl Game<'_> {
             let item_id = item.id;
             let saved = native_components::ITEM_ENVIRONMENT_DAMAGE
                 .map(|damage| self.saved_refuses_damage(item_id, damage, false));
+            let environment = native_components::ITEM_ENVIRONMENT_DAMAGE
+                .map(|damage| self.stack_can_be_hurt_by(&item.stack, damage).unwrap_or(true));
             let burning = item.burning_tick_with_hook(
                 start_in_lava,
                 &native_components::item_damage_resolver(
                     &self.pack.item_renderer.models,
                     &self.health_resources.damage,
+                    environment,
                 ),
                 |damage| item_refuses!(self, item_id, saved, &mut self.world, damage),
             );
@@ -332,6 +335,7 @@ impl Game<'_> {
                     &native_components::item_damage_resolver(
                         &self.pack.item_renderer.models,
                         &self.health_resources.damage,
+                        environment,
                     ),
                     in_rain,
                     |world, damage| item_refuses!(self, item_id, saved, world, damage),
