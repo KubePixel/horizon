@@ -1796,6 +1796,21 @@ pub trait LevelsBackendMut {
         data: Compound,
     ) -> Result<(), StructureRefusal>;
     /// Side: server.
+    /// Turn `structure`, which lives in this level (the level in place), by `degrees` (at most
+    /// 5) about `axis` through its pivot (its local origin), as far as it turns before its
+    /// blocks' real collision shapes meet a world block's; an obstacle the sweep would cross in
+    /// the middle stops it even when both ends are clear. Answers the fraction of the angle it
+    /// turned. Its residency tickets follow it and the level save keeps it. Refusals are whole,
+    /// as `level_move_structure`'s, `TooLarge` for more than 5 degrees.
+    #[access(WorldOnly)]
+    fn level_rotate_structure(
+        &mut self,
+        level: LevelRef,
+        structure: StructureRef,
+        axis: [f64; 3],
+        degrees: f64,
+    ) -> Result<f64, StructureRefusal>;
+    /// Side: server.
     /// Move `structure`, which lives in this level (the level in place), by `delta`, at most one
     /// block on each axis, as far as it goes before its blocks' real collision shapes meet a
     /// world block's (gaps in it stay open: it is not a box). Answers the fraction of `delta`

@@ -1518,22 +1518,13 @@ impl Game<'_> {
         Ok(())
     }
 
-    /// Moves `structure`, which lives in `level` (the level in place), by `delta` (at most one
-    /// block an axis), as far as it goes before its blocks' real collision shapes meet a world
-    /// block's: the contact kernel's swept step against the world blocks in the swept volume.
-    /// The fraction committed is returned (1.0 when nothing is in the way). The whole step is
-    /// refused, nothing moved, when a block it sweeps or a chunk it would cover isn't loaded.
-    /// Its residency tickets follow it and the record is saved with the level.
-    // shortcut: rebuilds the structure's collision cells from its blocks on every step; keep
-    // them with the held record once structures move every tick.
-    pub(crate) fn level_move_structure(
-        &mut self,
+    /// The live structure `structure` of the level in place, by index, for a motion step:
+    /// refused like the other writes when it can't move.
+    fn movable_structure(
+        &self,
         level: mod_api::LevelRef,
         structure: mod_api::StructureRef,
-        delta: [f64; 3],
-    ) -> Result<f64, mod_api::StructureRefusal> {
-        use horizon_core::geometry::Vec3;
-        use horizon_world::carrier::contact::{CarrierCell, CarrierGeometry, ContactBudget, Obstacle};
+    ) -> Result<usize, mod_api::StructureRefusal> {
         use mod_api::StructureRefusal as R;
         self.structure_level_in_place(level)?;
         if self.world.carrier_fences.is_broken()
@@ -1541,13 +1532,21 @@ impl Game<'_> {
         {
             return Err(R::Failed);
         }
-        let index = self
-            .live_structure_index(level, structure)
-            .ok_or(R::UnknownStructure)?;
+        self.live_structure_index(level, structure)
+            .ok_or(R::UnknownStructure)
+    }
+
+    /// The live structure's collision cells: each carried block's real collision shape.
+    // shortcut: rebuilt from the structure's blocks on every step; keep them with the held
+    // record once structures move every tick.
+    fn structure_geometry(
+        &self,
+        index: usize,
+    ) -> Result<horizon_world::carrier::contact::CarrierGeometry, mod_api::StructureRefusal> {
+        use horizon_world::carrier::contact::{CarrierCell, CarrierGeometry};
         let registry = self.pack.assets.registry;
         let behaviours = self.res.behaviours();
         let live = &self.live_structures[index];
-        let placement = live.carrier.transform();
         let cells: Vec<CarrierCell> = live
             .carrier
             .cells()
@@ -1564,65 +1563,67 @@ impl Game<'_> {
                     })
                     .ok()?;
                 let shape = behaviours.collision_shape(state)?.clone();
-                let p = cell.pos();
                 Some(CarrierCell::new(
-                    BlockPos::new(i32::from(p.x()), i32::from(p.y()), i32::from(p.z())),
+                    BlockPos::new(local_of(cell)[0], local_of(cell)[1], local_of(cell)[2]),
                     shape,
                 ))
             })
             .collect();
-        let geometry = CarrierGeometry::new(structure.uuid, cells).map_err(|_| R::Failed)?;
-        let step = Vec3::new(delta[0], delta[1], delta[2]);
-        // The world blocks the step may meet: those in its swept volume.
+        CarrierGeometry::new(live.handle.uuid, cells).map_err(|_| mod_api::StructureRefusal::Failed)
+    }
+
+    /// The world blocks with a collision shape in the box `lo..hi`, as contact obstacles;
+    /// refused when a column of it isn't loaded or the box is past any structure's reach.
+    fn world_obstacles(
+        &self,
+        lo: [f64; 3],
+        hi: [f64; 3],
+    ) -> Result<Vec<horizon_world::carrier::contact::Obstacle>, mod_api::StructureRefusal> {
+        use horizon_world::carrier::contact::Obstacle;
+        use mod_api::StructureRefusal as R;
+        let behaviours = self.res.behaviours();
+        let [x0, y0, z0] = lo.map(|v| v.floor() as i32);
+        let [x1, y1, z1] = hi.map(|v| v.ceil() as i32);
+        let volume = i64::from(x1 - x0) * i64::from(y1 - y0) * i64::from(z1 - z0);
+        // A carrier is at most 256 blocks an axis; what its step sweeps is bounded likewise.
+        if volume > 1 << 22 {
+            return Err(R::TooLarge);
+        }
         let mut obstacles = Vec::new();
-        if let Some(bounds) = geometry.world_bounds(&placement) {
-            use horizon_core::geometry::Axis;
-            let swept = bounds.expand_towards(step);
-            let (x0, y0, z0) = (
-                swept.min(Axis::X).floor() as i32,
-                swept.min(Axis::Y).floor() as i32,
-                swept.min(Axis::Z).floor() as i32,
-            );
-            let (x1, y1, z1) = (
-                swept.max(Axis::X).ceil() as i32,
-                swept.max(Axis::Y).ceil() as i32,
-                swept.max(Axis::Z).ceil() as i32,
-            );
-            let volume = i64::from(x1 - x0) * i64::from(y1 - y0) * i64::from(z1 - z0);
-            // A carrier is at most 256 blocks an axis; its swept volume is bounded likewise.
-            if volume > 1 << 20 {
-                return Err(R::TooLarge);
-            }
-            for x in x0..x1 {
-                for z in z0..z1 {
-                    if !self.world.chunks.contains_key(&(x >> 4, z >> 4)) {
-                        return Err(R::NotLoaded { pos: [x, y0, z] });
-                    }
-                    for y in y0..y1 {
-                        let state = self.world.block(x, y, z);
-                        if let Some(shape) = behaviours.collision_shape(state)
-                            && !shape.is_empty()
-                        {
-                            obstacles.push(Obstacle::world_block(
-                                BlockPos::new(x, y, z),
-                                shape.clone(),
-                            ));
-                        }
+        for x in x0..x1 {
+            for z in z0..z1 {
+                if !self.world.chunks.contains_key(&(x >> 4, z >> 4)) {
+                    return Err(R::NotLoaded { pos: [x, y0, z] });
+                }
+                for y in y0..y1 {
+                    let state = self.world.block(x, y, z);
+                    if let Some(shape) = behaviours.collision_shape(state)
+                        && !shape.is_empty()
+                    {
+                        obstacles.push(Obstacle::world_block(BlockPos::new(x, y, z), shape.clone()));
                     }
                 }
             }
         }
-        let outcome = geometry
-            .translate_step(&placement, step, &obstacles, &ContactBudget::default())
-            .map_err(|_| R::TooLarge)?;
-        let moved_by = step.scale(outcome.fraction);
+        Ok(obstacles)
+    }
+
+    /// Puts the live structure at `placement`: its new record (next revision, saved with the
+    /// level), handle origin and residency tickets. Refused, nothing changed, when a chunk it
+    /// would cover isn't loaded.
+    fn place_live_structure(
+        &mut self,
+        index: usize,
+        placement: RigidTransform,
+    ) -> Result<(), mod_api::StructureRefusal> {
+        use mod_api::StructureRefusal as R;
         let carrier = &self.live_structures[index].carrier;
         let moved = Carrier::new(
             carrier.dimension(),
             carrier.uuid(),
             carrier.generation(),
             carrier.revision().wrapping_add(1),
-            placement.translated(moved_by),
+            placement,
             carrier.cells().to_vec(),
         )
         .map_err(|_| R::Failed)?;
@@ -1638,13 +1639,103 @@ impl Game<'_> {
         let at = moved.transform().translation();
         let handle = mod_api::StructureRef {
             origin: [at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32],
-            ..structure
+            ..self.live_structures[index].handle
         };
+        let uuid = handle.uuid;
         let mut live = LiveStructure::new(handle, moved);
         live.dirty = true;
         self.live_structures[index] = live;
-        self.release_structure_tickets(structure.uuid);
+        self.release_structure_tickets(uuid);
         self.hold_structure_tickets();
+        Ok(())
+    }
+
+    /// Moves `structure`, which lives in `level` (the level in place), by `delta` (at most one
+    /// block an axis), as far as it goes before its blocks' real collision shapes meet a world
+    /// block's: the contact kernel's swept step against the world blocks in the swept volume.
+    /// The fraction committed is returned (1.0 when nothing is in the way). The whole step is
+    /// refused, nothing moved, when a block it sweeps or a chunk it would cover isn't loaded.
+    /// Its residency tickets follow it and the record is saved with the level.
+    pub(crate) fn level_move_structure(
+        &mut self,
+        level: mod_api::LevelRef,
+        structure: mod_api::StructureRef,
+        delta: [f64; 3],
+    ) -> Result<f64, mod_api::StructureRefusal> {
+        use horizon_core::geometry::{Axis, Vec3};
+        use horizon_world::carrier::contact::ContactBudget;
+        use mod_api::StructureRefusal as R;
+        let index = self.movable_structure(level, structure)?;
+        let geometry = self.structure_geometry(index)?;
+        let placement = self.live_structures[index].carrier.transform();
+        let step = Vec3::new(delta[0], delta[1], delta[2]);
+        let obstacles = match geometry.world_bounds(&placement) {
+            Some(bounds) => {
+                let swept = bounds.expand_towards(step);
+                self.world_obstacles(
+                    [Axis::X, Axis::Y, Axis::Z].map(|a| swept.min(a)),
+                    [Axis::X, Axis::Y, Axis::Z].map(|a| swept.max(a)),
+                )?
+            }
+            None => Vec::new(),
+        };
+        let outcome = geometry
+            .translate_step(&placement, step, &obstacles, &ContactBudget::default())
+            .map_err(|_| R::TooLarge)?;
+        self.place_live_structure(index, placement.translated(step.scale(outcome.fraction)))?;
+        Ok(outcome.fraction)
+    }
+
+    /// Turns `structure`, which lives in `level` (the level in place), by `degrees` (at most 5)
+    /// about `axis` through its pivot, as far as it turns before its blocks' real collision
+    /// shapes meet a world block's (the kernel's conservative advancement over the angle, so an
+    /// obstacle in the middle of the sweep stops it even when both ends are clear). The fraction
+    /// of the angle committed is returned. Refused whole like a move.
+    pub(crate) fn level_rotate_structure(
+        &mut self,
+        level: mod_api::LevelRef,
+        structure: mod_api::StructureRef,
+        axis: [f64; 3],
+        degrees: f64,
+    ) -> Result<f64, mod_api::StructureRefusal> {
+        use horizon_core::geometry::{Axis, Vec3};
+        use horizon_world::carrier::contact::ContactBudget;
+        use mod_api::StructureRefusal as R;
+        let index = self.movable_structure(level, structure)?;
+        let geometry = self.structure_geometry(index)?;
+        let placement = self.live_structures[index].carrier.transform();
+        let axis = Vec3::new(axis[0], axis[1], axis[2]);
+        let angle = degrees.to_radians();
+        // Turning about the pivot keeps every point at its distance from it: the box around
+        // the pivot holding the farthest corner holds every configuration of the sweep.
+        let obstacles = match geometry.world_bounds(&placement) {
+            Some(bounds) => {
+                let pivot = placement.translation().add_vector(placement.pivot());
+                let corners = [Axis::X, Axis::Y, Axis::Z].map(|a| (bounds.min(a), bounds.max(a)));
+                let reach = (0..8)
+                    .map(|i: u8| {
+                        let corner = Vec3::new(
+                            if i & 1 == 0 { corners[0].0 } else { corners[0].1 },
+                            if i & 2 == 0 { corners[1].0 } else { corners[1].1 },
+                            if i & 4 == 0 { corners[2].0 } else { corners[2].1 },
+                        );
+                        corner.distance(pivot)
+                    })
+                    .fold(0.0f64, f64::max);
+                self.world_obstacles(
+                    [pivot.x - reach, pivot.y - reach, pivot.z - reach],
+                    [pivot.x + reach, pivot.y + reach, pivot.z + reach],
+                )?
+            }
+            None => Vec::new(),
+        };
+        let outcome = geometry
+            .rotate_step(&placement, axis, angle, &obstacles, &ContactBudget::default())
+            .map_err(|_| R::TooLarge)?;
+        let turned = placement
+            .rotated(axis, angle * outcome.fraction)
+            .map_err(|_| R::TooLarge)?;
+        self.place_live_structure(index, turned)?;
         Ok(outcome.fraction)
     }
 
@@ -2080,6 +2171,29 @@ mod tests {
             assert_eq!(game.level_move_structure(level, at, [back / 2.0, 0.0, 0.0]), Ok(1.0));
             assert!((game.live_structures[0].carrier.transform().translation().x - 4.0).abs() < 1e-9);
             let lifted = game.level_structures(level).unwrap()[0];
+            // Turning about its corner: 5 degrees turn freely and back; 6 refuse; stone where the
+            // turning chest's far side sweeps stops it part way.
+            assert_eq!(
+                game.level_rotate_structure(level, lifted, [0.0, 1.0, 0.0], 5.0),
+                Ok(1.0)
+            );
+            assert_eq!(
+                game.level_rotate_structure(level, lifted, [0.0, 1.0, 0.0], 6.0),
+                Err(StructureRefusal::TooLarge)
+            );
+            assert_eq!(
+                game.level_rotate_structure(level, lifted, [0.0, 1.0, 0.0], -5.0),
+                Ok(1.0)
+            );
+            game.world.set(4, 64, 7, stone).unwrap();
+            let turned = game
+                .level_rotate_structure(level, lifted, [0.0, 1.0, 0.0], 5.0)
+                .unwrap();
+            assert!(turned < 1.0, "the stone stops the turn: {turned}");
+            game.level_rotate_structure(level, lifted, [0.0, 1.0, 0.0], -5.0 * turned)
+                .unwrap();
+            let air = game.pack.assets.registry.default_state("minecraft:air").unwrap();
+            game.world.set(4, 64, 7, air).unwrap();
             assert_eq!(tickets(game), vec![(lifted.uuid, (0, 0))]);
             assert_eq!(
                 game.level_disassemble_structure(level, lifted, lifted.origin),
