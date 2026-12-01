@@ -61,6 +61,9 @@ pub enum StructureRefusal {
     },
     /// No live structure has this id and generation: it was disassembled, or never existed.
     UnknownStructure,
+    /// The structure lives in another level than the one named; it lands only in the level it
+    /// was assembled from.
+    OtherLevel,
     /// The transfer could not run: the selection repeats a cell, a cell changed while the
     /// transfer checked it, or the world's structure files could not be written or read. A
     /// write failure after the transfer started stops the server as a failed save does; the

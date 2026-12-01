@@ -28,7 +28,7 @@ use std::fmt;
 
 /// The schema version this build writes and reads. Any other version
 /// fails load explicitly with [`CodecError::UnknownSchemaVersion`].
-pub const SCHEMA_VERSION: i32 = 1;
+pub const SCHEMA_VERSION: i32 = 2;
 /// The file root's name.
 const ROOT_NAME: &str = "horizon_carrier";
 /// Input envelope: this bounds the wire bytes on the way in, not the
@@ -53,8 +53,9 @@ const MAX_NODES: usize = 5 * 1024 * 1024;
 /// deeper before it is parsed.
 const MAX_DEPTH: usize = 8;
 /// The exact root keys.
-const ROOT_KEYS: [&str; 7] = [
+const ROOT_KEYS: [&str; 8] = [
     "version",
+    "dimension",
     "uuid_msb",
     "uuid_lsb",
     "generation",
@@ -168,6 +169,7 @@ pub fn encode(carrier: &Carrier) -> Result<Vec<u8>, CodecError> {
             .collect::<Vec<_>>();
     let root = Tag::compound([
         ("version", Tag::Int(SCHEMA_VERSION)),
+        ("dimension", Tag::String(carrier.dimension().into())),
         ("uuid_msb", Tag::Long((carrier.uuid() >> 64) as u64 as i64)),
         ("uuid_lsb", Tag::Long(carrier.uuid() as u64 as i64)),
         ("generation", Tag::Long(i64::from(carrier.generation()))),
@@ -229,6 +231,7 @@ pub fn decode(bytes: &[u8]) -> Result<Carrier, CodecError> {
         return Err(CodecError::UnknownSchemaVersion { found: version });
     }
     expect_exact_keys(&map, &ROOT_KEYS)?;
+    let dimension = string_field(&map, "dimension")?;
     let uuid = (((long_field(&map, "uuid_msb")? as u64) as u128) << 64)
         | (long_field(&map, "uuid_lsb")? as u64) as u128;
     let generation = u32::try_from(long_field(&map, "generation")?)
@@ -294,7 +297,8 @@ pub fn decode(bytes: &[u8]) -> Result<Carrier, CodecError> {
     }
     // Sorting and duplicate detection happen once, in the model; the
     // file may list cells in any order.
-    Carrier::new(uuid, generation, revision, transform, cells).map_err(CodecError::Invalid)
+    Carrier::new(&dimension, uuid, generation, revision, transform, cells)
+        .map_err(CodecError::Invalid)
 }
 
 /// Reads and validates the transform compound.

@@ -251,7 +251,7 @@ fn carrier_of(operation: &Operation) -> Vec<u8> {
             .unwrap()
         })
         .collect::<Vec<_>>();
-    let carrier = Carrier::new(
+    let carrier = Carrier::new("minecraft:overworld", 
         operation.uuid,
         operation.generation,
         0,
@@ -1313,7 +1313,7 @@ fn an_undecodable_entity_payload_refuses() {
         )
         .unwrap(),
     ];
-    let carrier = Carrier::new(
+    let carrier = Carrier::new("minecraft:overworld", 
         54,
         1,
         0,

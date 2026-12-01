@@ -139,9 +139,9 @@ services expose rendering to mods without exposing Game or GPU ownership.
 `game/world/carrier_transfers.rs`), and the first public handles of slice 9:
 `level.assemble_structure(host, cells)` returns a `StructureRef` (UUID, generation, origin) and
 `level.disassemble_structure(host, structure, origin)` lands it unrotated, both refused whole with
-a `StructureRefusal`. A carried structure does not move, collide, tick or draw yet (slices 3, 4,
-6, 7 and 8), and carrier files do not record their dimension, so landing in another level is not
-refused yet.
+a `StructureRefusal`. Carrier files (schema 2) record their dimension, and landing in another
+level refuses as `OtherLevel`. A carried structure does not move, collide, tick or draw yet
+(slices 3, 4, 6, 7 and 8).
 
 These names are proposed additions, not available APIs. `LevelRef::assemble` returns
 `StructureRef` (UUID plus generation). `StructureRef::motion`, `cells`, `disassemble`

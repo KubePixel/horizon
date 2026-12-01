@@ -115,6 +115,8 @@ pub enum Invalid {
         /// The string's length in bytes.
         len: usize,
     },
+    /// An empty or malformed dimension identifier.
+    Dimension,
 }
 impl fmt::Display for Invalid {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -139,6 +141,7 @@ impl fmt::Display for Invalid {
             Self::BlockName => write!(f, "invalid block name"),
             Self::InvalidProperty => write!(f, "invalid property name or value"),
             Self::DuplicateProperty => write!(f, "duplicate property name"),
+            Self::Dimension => write!(f, "invalid dimension name"),
             Self::StringTooLong { len } => write!(
                 f,
                 "state string of {len} bytes exceeds the NBT string limit {MAX_NBT_STRING_BYTES}"
@@ -282,13 +285,14 @@ fn valid_property_token(token: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
-/// A level-owned carrier: UUID, generation, simulation revision, rigid
+/// A level-owned carrier: the dimension it lives in, UUID, generation, simulation revision, rigid
 /// transform and sorted duplicate-free local cells. The transform is the
 /// contact kernel's [`RigidTransform`], stored in canonical form —
 /// normalized quaternion, and no negative zeros anywhere, so the exact
 /// bits survive a codec round trip.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Carrier {
+    dimension: Box<str>,
     uuid: u128,
     generation: u32,
     revision: u64,
@@ -302,14 +306,21 @@ impl Carrier {
     /// total payload past [`MAX_CARRIER_DATA_BYTES`] are refused. The
     /// transform is rebuilt in canonical form: finite, with the
     /// quaternion's exact bits kept and negative zeros normalized to
-    /// positive zero the way the NBT reader does on load.
+    /// positive zero the way the NBT reader does on load. The dimension
+    /// is a namespaced identifier (`minecraft:overworld`).
     pub fn new(
+        dimension: &str,
         uuid: u128,
         generation: u32,
         revision: u64,
         transform: RigidTransform,
         cells: Vec<Cell>,
     ) -> Result<Self, Invalid> {
+        if dimension.len() > MAX_NBT_STRING_BYTES
+            || Identifier::parse_namespaced(dimension).is_none()
+        {
+            return Err(Invalid::Dimension);
+        }
         let transform = canonical_transform(transform)?;
         if cells.len() > MAX_CELLS {
             return Err(Invalid::CellCount { count: cells.len() });
@@ -324,6 +335,7 @@ impl Carrier {
             return Err(Invalid::CarrierData { total });
         }
         Ok(Self {
+            dimension: dimension.into(),
             uuid,
             generation,
             revision,
@@ -332,6 +344,10 @@ impl Carrier {
         })
     }
 
+    /// The dimension the carrier lives in; it is only ever landed there.
+    pub fn dimension(&self) -> &str {
+        &self.dimension
+    }
     /// The carrier's UUID.
     pub fn uuid(&self) -> u128 {
         self.uuid
@@ -431,6 +447,7 @@ mod tests {
     #[test]
     fn stores_cells_sorted_without_duplicates() {
         let carrier = Carrier::new(
+            "minecraft:overworld",
             1,
             0,
             0,
@@ -453,6 +470,7 @@ mod tests {
         );
         assert_eq!(
             Carrier::new(
+                "minecraft:overworld",
                 1,
                 0,
                 0,
@@ -535,7 +553,7 @@ mod tests {
                 ))
             })
             .collect();
-        assert!(Carrier::new(1, 0, 0, identity_transform(), cells).is_ok());
+        assert!(Carrier::new("minecraft:overworld", 1, 0, 0, identity_transform(), cells).is_ok());
         let over = (0..4097)
             .map(|i| {
                 stone(LocalPos::new(
@@ -546,7 +564,7 @@ mod tests {
             })
             .collect::<Vec<_>>();
         assert_eq!(
-            Carrier::new(1, 0, 0, identity_transform(), over),
+            Carrier::new("minecraft:overworld", 1, 0, 0, identity_transform(), over),
             Err(Invalid::CellCount { count: 4097 })
         );
     }
@@ -565,13 +583,23 @@ mod tests {
                 .unwrap()
             })
             .collect::<Vec<_>>();
-        assert!(Carrier::new(1, 0, 0, identity_transform(), full.clone()).is_ok());
+        assert!(
+            Carrier::new(
+                "minecraft:overworld",
+                1,
+                0,
+                0,
+                identity_transform(),
+                full.clone()
+            )
+            .is_ok()
+        );
         let mut over = full;
         let mut last = stone(LocalPos::new(127, 127, 127));
         last.data = Some(vec![0; 1].into());
         over.push(last);
         assert_eq!(
-            Carrier::new(1, 0, 0, identity_transform(), over),
+            Carrier::new("minecraft:overworld", 1, 0, 0, identity_transform(), over),
             Err(Invalid::CarrierData { total: 16777217 })
         );
     }
@@ -684,6 +712,7 @@ mod tests {
         assert!(negative.components()[0] > 0.0);
         let carrier = |rotation: Rotation| {
             Carrier::new(
+                "minecraft:overworld",
                 1,
                 0,
                 0,
@@ -707,7 +736,7 @@ mod tests {
             rotation,
         )
         .unwrap();
-        let carrier = Carrier::new(1, 0, 0, transform, vec![]).unwrap();
+        let carrier = Carrier::new("minecraft:overworld", 1, 0, 0, transform, vec![]).unwrap();
         let stored = carrier.transform();
         for value in [
             stored.translation().x,

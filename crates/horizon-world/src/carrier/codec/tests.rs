@@ -26,6 +26,7 @@ fn sample_carrier() -> Carrier {
     )
     .unwrap();
     Carrier::new(
+        "minecraft:overworld",
         0x0011_2233_4455_6677_8899_aabb_ccdd_eeff,
         7,
         1 << 40,
@@ -131,6 +132,7 @@ fn round_trip_is_bitwise_exact() {
 #[test]
 fn round_trip_identity_transform() {
     let carrier = Carrier::new(
+        "minecraft:overworld",
         42,
         u32::MAX,
         u64::MAX,
@@ -160,6 +162,7 @@ fn empty_and_bare_payloads_round_trip_distinctly() {
 #[test]
 fn accepts_exactly_the_cell_limit_and_refuses_one_more() {
     let at_limit = Carrier::new(
+        "minecraft:overworld",
         1,
         0,
         0,
@@ -478,6 +481,7 @@ fn long_legal_property_names_round_trip() {
     // name past every vanilla maximum (65 letters against the vanilla
     // 20) and a long value are ordinary legal state data.
     let carrier = Carrier::new(
+        "minecraft:overworld",
         9,
         0,
         0,
@@ -510,6 +514,7 @@ fn state_strings_round_trip_at_the_nbt_limit_and_refuse_one_past() {
     // disk writer would write anything longer as empty, so 65,535 must
     // round-trip exactly and 65,536 must refuse before any save.
     let at_limit = Carrier::new(
+        "minecraft:overworld",
         10,
         0,
         0,
@@ -592,6 +597,7 @@ fn properties_round_trip_sorted_regardless_of_file_order() {
         ("shape".to_string(), "straight".to_string()),
     ];
     let carrier = Carrier::new(
+        "minecraft:overworld",
         5,
         0,
         0,
@@ -726,6 +732,7 @@ fn cell_order_is_stable_regardless_of_file_order() {
         cells_tag(items)
     };
     let model = Carrier::new(
+        "minecraft:overworld",
         3,
         0,
         0,
@@ -795,4 +802,31 @@ fn mistyped_or_unexpected_fields_are_refused() {
 /// A raw cell compound with prebuilt tags, for wrong-typed fields.
 fn cell_at(pos: Tag, state: Tag) -> Tag {
     Tag::compound([("pos", pos), ("state", state)])
+}
+
+#[test]
+fn the_dimension_round_trips_and_a_malformed_one_refuses() {
+    let carrier = sample_carrier();
+    let nether = Carrier::new(
+        "minecraft:the_nether",
+        carrier.uuid(),
+        carrier.generation(),
+        carrier.revision(),
+        carrier.transform(),
+        carrier.cells().to_vec(),
+    )
+    .unwrap();
+    let bytes = encode(&nether).unwrap();
+    assert_eq!(decode(&bytes).unwrap().dimension(), "minecraft:the_nether");
+    let broken = rewrite(&bytes, |map| {
+        map.insert("dimension".into(), Tag::String("Not A Dimension".into()));
+    });
+    assert_eq!(
+        decode(&broken),
+        Err(CodecError::Invalid(Invalid::Dimension))
+    );
+    assert_eq!(
+        Carrier::new("", 1, 0, 0, carrier.transform(), Vec::new()),
+        Err(Invalid::Dimension)
+    );
 }

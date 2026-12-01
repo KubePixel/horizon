@@ -65,6 +65,8 @@ pub(crate) enum TransferError {
     DestinationOccupied([i32; 3]),
     /// The carrier file is missing or does not decode.
     CarrierUnreadable(String),
+    /// The carrier lives in this dimension, not the one being written.
+    OtherDimension(String),
     /// Plain I/O.
     Io(String),
     /// Only the logical server transfers; a client's mirror of the
@@ -104,6 +106,7 @@ impl std::fmt::Display for TransferError {
             Self::RotationNeedsAdapter => {
                 write!(f, "a rotated disassembly needs a state adapter")
             }
+            Self::OtherDimension(dimension) => write!(f, "the carrier lives in {dimension}"),
             Self::DestinationOccupied(pos) => write!(
                 f,
                 "destination ({},{},{}) is neither air nor replaceable",
@@ -368,6 +371,7 @@ impl Game<'_> {
             .next_generation(uuid)
             .map_err(|e| TransferError::Store(e.to_string()))?;
         let carrier = Carrier::new(
+            self.dim.id(),
             uuid,
             generation,
             0,
@@ -549,6 +553,9 @@ impl Game<'_> {
         .map_err(|e| TransferError::CarrierUnreadable(e.to_string()))?;
         let carrier = codec::decode(&carrier_bytes)
             .map_err(|e| TransferError::CarrierUnreadable(e.to_string()))?;
+        if carrier.dimension() != self.dim.id() {
+            return Err(TransferError::OtherDimension(carrier.dimension().into()));
+        }
 
         // Destinations: on loaded chunks, air or replaceable without a
         // block entity. The images are built from the carrier itself.
@@ -1048,9 +1055,6 @@ impl Game<'_> {
         })
     }
 
-    // shortcut: carrier files don't record their dimension yet, so landing in another level than
-    // the one a structure was lifted from is not refused; persist the dimension with the carrier
-    // before dimension crossing (design slice 3) is exposed.
     pub(crate) fn level_disassemble_structure(
         &mut self,
         level: mod_api::LevelRef,
@@ -1098,6 +1102,7 @@ fn structure_refusal(error: TransferError) -> mod_api::StructureRefusal {
         TransferError::LocalRange => R::TooLarge,
         TransferError::DestinationOccupied(pos) => R::Occupied { pos },
         TransferError::CarrierUnreadable(_) => R::UnknownStructure,
+        TransferError::OtherDimension(_) => R::OtherLevel,
         // Unreachable with the identity rotation these calls pass.
         TransferError::NotCubeSymmetry | TransferError::RotationNeedsAdapter => R::Failed,
         TransferError::Envelope
@@ -1279,6 +1284,24 @@ mod tests {
             );
             assert_eq!(game.world.block(4, 64, 8), chest);
             assert_eq!(game.world.block(6, 65, 8), stone);
+
+            // A structure lands only in the level it was lifted from.
+            let lifted = game
+                .level_assemble_structure(level, &[[4, 64, 8]])
+                .unwrap();
+            game.enter_level(crate::game::Dim::Nether).unwrap();
+            let nether = game.level(game.dim.id()).unwrap();
+            assert_eq!(
+                game.level_disassemble_structure(nether, lifted, lifted.origin),
+                Err(StructureRefusal::OtherLevel)
+            );
+            game.enter_level(crate::game::Dim::Overworld).unwrap();
+            let level = game.level(game.dim.id()).unwrap();
+            assert_eq!(
+                game.level_disassemble_structure(level, lifted, lifted.origin),
+                Ok(())
+            );
+            assert_eq!(game.world.block(4, 64, 8), chest);
         });
         let _ = std::fs::remove_dir_all(&root);
     }
