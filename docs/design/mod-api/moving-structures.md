@@ -146,8 +146,8 @@ index the game rebuilds from the structure files at world open (slice 3's first 
 the 64-chunk residency budget (the set residency tickets will hold). Assembly refuses a selection
 over that budget (`TooLarge`), and `level.structure_resident(host, structure)` says whether all of a
 live structure's chunks are loaded. Each live structure of the level in place holds a runtime-only
-residency ticket on those chunks (listed as `horizon:moving_structure`), taken at assembly and world
-open and released at landing. A carried structure does not move, collide, tick or draw yet
+residency ticket on those chunks (listed as `horizon:moving_structure`), taken at assembly, at world
+open and on entering a level, and released at landing. A carried structure does not move, collide, tick or draw yet
 (slices 3, 4, 6, 7 and 8).
 
 These names are proposed additions, not available APIs. `LevelRef::assemble` returns

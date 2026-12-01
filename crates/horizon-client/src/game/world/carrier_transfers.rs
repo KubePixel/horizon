@@ -970,8 +970,8 @@ impl Game<'_> {
     /// Holds a residency ticket on every chunk column each live structure of the level in place
     /// covers, keyed by the structure's UUID: runtime-only tickets, never saved (the structure
     /// files are the record) and gone with the level, apart from `/forceload`'s and the mods'.
-    // shortcut: only the level in place; a structure in another dimension stays dormant until
-    // that level is the one in place when the world opens or a structure there is assembled.
+    // shortcut: only the level in place (at world open, assembly and entering a level); a
+    // structure in a parked level that never was the one in place stays dormant.
     pub(in crate::game) fn hold_structure_tickets(&mut self) {
         let wanted: Vec<_> = self
             .live_structures
@@ -1472,6 +1472,9 @@ mod tests {
             if let Some(chunk) = held {
                 game.world.chunks.insert((0, 0), chunk);
             }
+            // A level that opened without its structures' tickets takes them when entered.
+            game.release_structure_tickets(lifted.uuid);
+            assert_eq!(tickets(game), vec![]);
             game.enter_level(crate::game::Dim::Nether).unwrap();
             let nether = game.level(game.dim.id()).unwrap();
             assert_eq!(game.level_structures(nether), Some(vec![]));
@@ -1481,6 +1484,7 @@ mod tests {
             );
             game.enter_level(crate::game::Dim::Overworld).unwrap();
             let level = game.level(game.dim.id()).unwrap();
+            assert_eq!(tickets(game), vec![(lifted.uuid, (0, 0))]);
             assert_eq!(
                 game.level_disassemble_structure(level, lifted, lifted.origin),
                 Ok(())

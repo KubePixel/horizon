@@ -1091,6 +1091,8 @@ impl Game<'_> {
             p.idle = 0;
             let left = std::mem::replace(&mut self.dim, target);
             self.levels.parked.insert(left, p);
+            // Its moving structures hold their chunks now that it is the level in place.
+            self.hold_structure_tickets();
             if opened {
                 // The new streaming's radius and meshing options.
                 self.apply_settings();
