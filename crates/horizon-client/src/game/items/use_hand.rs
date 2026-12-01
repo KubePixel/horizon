@@ -16,6 +16,20 @@ impl Game<'_> {
 
     /// One hand's turn in `startUseItem`: `useItemOn` the block aimed at,
     /// then `useItem`. Whether the click ends here (it acted or failed).
+    /// NeoForge's sneak gate in `ServerPlayerGameMode.useItemOn`: a sneaking player still uses the
+    /// block when both hands' items say so (`does_sneak_bypass_use`); an empty hand always does.
+    fn hands_bypass_sneak(&self, pos: [i32; 3]) -> bool {
+        [self.stack_in(self.selected), self.offhand.as_ref()]
+            .into_iter()
+            .all(|stack| {
+                stack.is_none_or(|stack| {
+                    let mut bypass = false;
+                    self.native_does_sneak_bypass_use(stack, pos, &mut bypass);
+                    bypass
+                })
+            })
+    }
+
     pub(in crate::game) fn use_hand(&mut self, block_hit: Option<&Hit>) -> Result<bool> {
         if self.guest_use.is_none()
             && let Some(hit) = block_hit
@@ -80,8 +94,9 @@ impl Game<'_> {
         let held = self.held().cloned();
         let empty = ItemStack::new("minecraft:air", 0);
         let before = held.as_ref().unwrap_or(&empty);
-        if use_block.or(!(sneaking && hands_full))
-            && let Some(hit) = block_hit
+        if use_block.or(
+            !(sneaking && hands_full && !block_hit.is_some_and(|hit| self.hands_bypass_sneak(hit.pos))),
+        ) && let Some(hit) = block_hit
         {
             let state = self.world.block(hit.pos[0], hit.pos[1], hit.pos[2]);
             let mut block_answer =
