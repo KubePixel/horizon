@@ -174,8 +174,11 @@ yields a structure only once its whole record arrived, matched its checksum and 
 server sends them each tick (`Game::send_live_structures`, `lan::structures::sync` over the
 connection's `Guest::structures`): a Horizon client in the level in place gets each structure
 over a chunk it was sent whole once, then only its placements, then its removal when it lands or
-leaves its sight (shortcut: seen whole once any of its chunks was sent). The client applying them
-(a mirror of the live structures and their collision) is next. A carried structure does not move, collide, tick or draw yet
+leaves its sight (shortcut: seen whole once any of its chunks was sent). A window applies them
+(`Game::remote_structures`) to its own live structures, which it otherwise has none of: a
+snapshot counts once whole and valid, an older placement is ignored, a removal drops it, and its
+`carried_collision` follows, so a client's player collides with a structure where the server has
+it; a new session forgets them. Drawing them (slice 8) is next. A carried structure does not move, collide, tick or draw yet
 (slices 3, 4, 6, 7 and 8).
 
 These names are proposed additions, not available APIs. `LevelRef::assemble` returns

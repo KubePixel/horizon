@@ -109,7 +109,12 @@ fn a_horizon_client_sees_a_structure_lift_move_and_land() {
         game.world
             .chunks
             .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
-        let chest = game.pack.assets.registry.default_state("minecraft:chest").unwrap();
+        let chest = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:chest")
+            .unwrap();
         game.world.set(4, 64, 4, chest).unwrap();
         game.send_live_structures();
         assert!(received(&rx).is_empty(), "nothing to see yet");
@@ -119,7 +124,8 @@ fn a_horizon_client_sees_a_structure_lift_move_and_land() {
         game.send_live_structures();
         let mut assembler = structures::Assembler::default();
         let mut whole = None;
-        for message in received(&rx) {
+        let lifted = received(&rx);
+        for message in lifted.clone() {
             if let Some(carrier) = assembler.take(&message).unwrap() {
                 whole = Some(carrier);
             }
@@ -130,7 +136,10 @@ fn a_horizon_client_sees_a_structure_lift_move_and_land() {
         game.send_live_structures();
         assert!(received(&rx).is_empty(), "sent once");
 
-        assert_eq!(game.level_move_structure(level, structure, [0.0, 1.0, 0.0]), Ok(1.0));
+        assert_eq!(
+            game.level_move_structure(level, structure, [0.0, 1.0, 0.0]),
+            Ok(1.0)
+        );
         game.send_live_structures();
         let moved = received(&rx);
         assert!(
@@ -138,14 +147,54 @@ fn a_horizon_client_sees_a_structure_lift_move_and_land() {
                 if (translation[1] - whole.transform().translation().y - 1.0).abs() < 1e-9),
             "only its move: {moved:?}"
         );
-        assert_eq!(game.level_move_structure(level, structure, [0.0, -1.0, 0.0]), Ok(1.0));
-        game.level_disassemble_structure(level, structure, structure.origin).unwrap();
+        assert_eq!(
+            game.level_move_structure(level, structure, [0.0, -1.0, 0.0]),
+            Ok(1.0)
+        );
+        game.level_disassemble_structure(level, structure, structure.origin)
+            .unwrap();
         game.send_live_structures();
         let landed = received(&rx);
         assert!(
             matches!(landed.last(), Some(structures::Message::Removed { .. })),
             "told it is gone: {landed:?}"
         );
+
+        // A window applies the same messages to its own copy: the structure collides where the
+        // server has it, moves with its placements and goes with its removal.
+        game.options.execution_role = crate::game::execution_role::ExecutionRole::Client;
+        let send = |game: &mut Game<'_>, messages: &[structures::Message]| {
+            for message in messages {
+                game.remote_structures(&message.encode());
+            }
+        };
+        use horizon_core::geometry::Axis;
+        let bottom = |game: &Game<'_>| game.world.carried_collision.first().map(|b| b.min(Axis::Y));
+        send(game, &lifted);
+        assert_eq!(game.live_structures.len(), 1);
+        assert_eq!(bottom(game), Some(64.0), "the chest's box where it stands");
+        send(game, &moved);
+        assert_eq!(bottom(game), Some(65.0), "a block up");
+        let mut stale = moved.clone();
+        if let structures::Message::Placement {
+            revision,
+            translation,
+            ..
+        } = &mut stale[0]
+        {
+            *revision = 0;
+            translation[1] += 10.0;
+        }
+        send(game, &stale);
+        assert_eq!(
+            bottom(game),
+            Some(65.0),
+            "an older placement changes nothing"
+        );
+        game.remote_structures(&[0xff, 1, 2]);
+        send(game, &landed);
+        assert!(game.live_structures.is_empty(), "gone with its removal");
+        assert!(game.world.carried_collision.is_empty());
     });
     let _ = std::fs::remove_dir_all(&root);
 }

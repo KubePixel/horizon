@@ -1040,6 +1040,90 @@ impl Game<'_> {
         }
     }
 
+    /// A `horizon:structures` message from the server: a window holds the structures its server
+    /// shows it as its live structures (it has none of its own), so they collide as the
+    /// server's do. A snapshot counts only once whole and valid; a placement older than what
+    /// the window holds is ignored; a malformed message is dropped.
+    pub(in crate::game) fn remote_structures(&mut self, data: &[u8]) {
+        use horizon_client::lan::structures::Message;
+        if self.is_logical_server() {
+            return;
+        }
+        let message = match Message::decode(data) {
+            Ok(message) => message,
+            Err(error) => {
+                log::warn!("Horizon: malformed moving structure message: {error}");
+                return;
+            }
+        };
+        match self.structure_snapshots.take(&message) {
+            Err(error) => log::warn!("Horizon: moving structure refused: {error}"),
+            Ok(Some(carrier)) => {
+                let at = carrier.transform().translation();
+                let handle = mod_api::StructureRef {
+                    uuid: carrier.uuid(),
+                    generation: carrier.generation(),
+                    origin: [at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32],
+                };
+                self.live_structures.retain(|live| live.handle.uuid != handle.uuid);
+                self.live_structures.push(LiveStructure::new(handle, carrier));
+            }
+            Ok(None) => match message {
+                Message::Placement {
+                    uuid,
+                    generation,
+                    revision,
+                    translation,
+                    pivot,
+                    rotation,
+                } => {
+                    let Some(live) =
+                        self.live_structures.iter_mut().find(|l| l.is(uuid, generation))
+                    else {
+                        return;
+                    };
+                    if revision < live.carrier.revision() {
+                        return;
+                    }
+                    let [w, x, y, z] = rotation;
+                    let v = |p: [f64; 3]| horizon_core::geometry::Vec3::new(p[0], p[1], p[2]);
+                    let placed = horizon_world::carrier::contact::Rotation::from_components(w, x, y, z)
+                        .and_then(|r| RigidTransform::new(v(translation), v(pivot), r));
+                    let moved = placed.ok().and_then(|placed| {
+                        let c = &live.carrier;
+                        Carrier::new(c.dimension(), uuid, generation, revision, placed, c.cells().to_vec())
+                            .ok()
+                    });
+                    let Some(moved) = moved else {
+                        log::warn!("Horizon: moving structure {uuid:032x} placed out of bounds");
+                        return;
+                    };
+                    let at = moved.transform().translation();
+                    let handle = mod_api::StructureRef {
+                        origin: [at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32],
+                        ..live.handle
+                    };
+                    *live = LiveStructure::new(handle, moved);
+                }
+                Message::Removed { uuid, generation } => {
+                    self.live_structures.retain(|live| !live.is(uuid, generation));
+                }
+                Message::Manifest { .. } | Message::Part { .. } => return,
+            },
+        }
+        self.refresh_carried_collision();
+    }
+
+    /// A window leaving its server forgets the structures it was shown.
+    pub(in crate::game) fn forget_remote_structures(&mut self) {
+        if self.is_logical_server() {
+            return;
+        }
+        self.live_structures.clear();
+        self.structure_snapshots = Default::default();
+        self.refresh_carried_collision();
+    }
+
     pub(in crate::game) fn tick_live_structures(&mut self) {
         use horizon_core::nbt;
         if self.live_structures.is_empty() || !self.is_logical_server() {

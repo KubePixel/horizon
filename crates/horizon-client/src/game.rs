@@ -1463,6 +1463,8 @@ struct Game<'a> {
     /// The world's live carriers, each with its dimension, chunk footprint and whole record held
     /// in memory, kept by carrier_transfers.rs.
     live_structures: Vec<carrier_transfers::LiveStructure>,
+    /// A window's half-arrived structure snapshots from its server (`horizon:structures`).
+    structure_snapshots: horizon_client::lan::structures::Assembler,
     /// Offline-to-account UUID migration: loaded entities retain the old UUID until saved.
     owner_migration: Option<(u128, u128)>,
     /// The world's data packs' content tables, when it has packs (`None`
@@ -11403,6 +11405,7 @@ impl<'a> Game<'a> {
             world_root: PathBuf::new(),
             carrier_retention_snapshot: Vec::new(),
             live_structures: Vec::new(),
+            structure_snapshots: Default::default(),
             owner_migration: None,
             world_flat: false,
             world_debug: false,

@@ -49,6 +49,10 @@ impl Game<'_> {
             C::CustomPayload(p) if p.channel == horizon_client::lan::recipes::CONTENT_CHANNEL => {
                 self.remote_recipe_content(&p.data);
             }
+            // The moving structures the server shows the window.
+            C::CustomPayload(p) if p.channel == horizon_client::lan::structures::CHANNEL => {
+                self.remote_structures(&p.data);
+            }
             // The passages of the chunks the server shows the window.
             C::CustomPayload(p) if p.channel == horizon_protocol::passage_sync::CHANNEL => {
                 self.remote_passage_sync(&p.data);
@@ -59,6 +63,8 @@ impl Game<'_> {
                 self.debug_charts.ping.log(delay);
             }
             C::Login(p) => {
+                // A new session: none of the last server's structures stay.
+                self.forget_remote_structures();
                 // A client's parts, from the tags it plays with.
                 if let Err(e) = self.resolve_parts() {
                     log::warn!("Horizon: {e}");
