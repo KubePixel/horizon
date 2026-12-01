@@ -496,6 +496,7 @@ impl Game<'_> {
             },
             Some(footprint.into()),
         ));
+        self.hold_structure_tickets();
         Ok(generation)
     }
 
@@ -749,6 +750,7 @@ impl Game<'_> {
         }
         self.world.carrier_fences.unlock_carrier(uuid);
         self.live_structures.retain(|(_, s, _)| s.uuid != uuid);
+        self.release_structure_tickets(uuid);
         Ok(())
     }
 
@@ -909,6 +911,7 @@ impl Game<'_> {
         }
         result?;
         self.index_live_structures();
+        self.hold_structure_tickets();
         Ok(())
     }
 
@@ -962,6 +965,43 @@ impl Game<'_> {
                 .map(|(_, structure, _)| *structure)
                 .collect(),
         )
+    }
+
+    /// Holds a residency ticket on every chunk column each live structure of the level in place
+    /// covers, keyed by the structure's UUID: runtime-only tickets, never saved (the structure
+    /// files are the record) and gone with the level, apart from `/forceload`'s and the mods'.
+    // shortcut: only the level in place; a structure in another dimension stays dormant until
+    // that level is the one in place when the world opens or a structure there is assembled.
+    pub(in crate::game) fn hold_structure_tickets(&mut self) {
+        let wanted: Vec<_> = self
+            .live_structures
+            .iter()
+            .filter(|(dimension, ..)| **dimension == *self.dim.id())
+            .flat_map(|(_, s, footprint)| {
+                let uuid = s.uuid;
+                footprint
+                    .iter()
+                    .flat_map(|chunks| chunks.iter())
+                    .map(move |&[x, z]| structure_ticket(uuid, (x, z)))
+            })
+            .collect();
+        for ticket in wanted {
+            self.streaming.set_transient_forced(ticket, true);
+        }
+    }
+
+    /// Lets go of the residency tickets of the structure `uuid` in the level in place.
+    fn release_structure_tickets(&mut self, uuid: u128) {
+        let held: Vec<_> = self
+            .streaming
+            .mod_tickets()
+            .transient_of(STRUCTURE_TICKETS)
+            .filter(|t| t.operation == uuid)
+            .copied()
+            .collect();
+        for ticket in held {
+            self.streaming.set_transient_forced(ticket, false);
+        }
     }
 
     /// Whether every chunk column `structure` covers is loaded in `level`: what it needs before
@@ -1188,6 +1228,19 @@ impl Game<'_> {
 }
 
 /// What a mod is told for each transfer refusal.
+/// The ticket controller slot moving structures hold their residency tickets under: no mod's
+/// (mods' controllers take slots from 0 up), so `TicketController::from_slot` answers none.
+pub(in crate::game) const STRUCTURE_TICKETS: u32 = u32::MAX;
+
+fn structure_ticket(uuid: u128, chunk: (i32, i32)) -> horizon_client::mod_chunk_tickets::TransientTicket {
+    horizon_client::mod_chunk_tickets::TransientTicket {
+        controller: STRUCTURE_TICKETS,
+        operation: uuid,
+        chunk,
+        natural_spawning: false,
+    }
+}
+
 fn structure_refusal(error: TransferError) -> mod_api::StructureRefusal {
     use mod_api::StructureRefusal as R;
     match error {
@@ -1394,6 +1447,15 @@ mod tests {
             assert_eq!(game.level_structures(level), Some(vec![lifted]));
             // Its one chunk is loaded, so it is resident; a stale generation is no structure.
             assert_eq!(game.level_structure_resident(level, lifted), Some(true));
+            // A residency ticket holds that chunk, and only for this structure.
+            let tickets = |game: &Game<'_>| -> Vec<_> {
+                game.streaming
+                    .mod_tickets()
+                    .transient_of(STRUCTURE_TICKETS)
+                    .map(|t| (t.operation, t.chunk))
+                    .collect()
+            };
+            assert_eq!(tickets(game), vec![(lifted.uuid, (0, 0))]);
             let stale = mod_api::StructureRef {
                 generation: lifted.generation + 1,
                 ..lifted
@@ -1425,6 +1487,7 @@ mod tests {
             );
             assert_eq!(game.world.block(4, 64, 8), chest);
             assert_eq!(game.level_structures(level), Some(vec![]));
+            assert_eq!(tickets(game), vec![], "landing lets go of its tickets");
         });
         let _ = std::fs::remove_dir_all(&root);
     }

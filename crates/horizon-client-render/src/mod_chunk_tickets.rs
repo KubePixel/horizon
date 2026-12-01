@@ -113,6 +113,12 @@ impl ModTickets {
     pub fn has_loaded(&self) -> bool {
         !self.loaded.is_empty()
     }
+    /// The runtime-only tickets `controller` holds, in order.
+    pub fn transient_of(&self, controller: u32) -> impl Iterator<Item = &TransientTicket> {
+        self.transient
+            .iter()
+            .filter(move |t| t.controller == controller)
+    }
     /// The tickets `controller` holds, in order.
     pub fn of_controller(&self, controller: u32) -> impl Iterator<Item = &ModTicket> {
         self.held.iter().filter(move |t| t.controller == controller)

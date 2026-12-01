@@ -487,12 +487,12 @@ impl Game<'_> {
         if streaming.commanded().contains(&pos) {
             push("forced", forced_level);
         }
-        for controller in streaming
-            .mod_tickets()
-            .controllers_at(pos)
-            .filter_map(TicketController::from_slot)
-        {
-            push(controller.id(), forced_level);
+        for slot in streaming.mod_tickets().controllers_at(pos) {
+            if slot == crate::game::carrier_transfers::STRUCTURE_TICKETS {
+                push("horizon:moving_structure", forced_level);
+            } else if let Some(controller) = TicketController::from_slot(slot) {
+                push(controller.id(), forced_level);
+            }
         }
         direct.sort_unstable_by(|a, b| (&a.kind, a.level).cmp(&(&b.kind, b.level)));
         Some(direct)
