@@ -963,6 +963,30 @@ impl Game<'_> {
         )
     }
 
+    /// Writes every live structure whose held record changed since its file was written, each
+    /// in one durable publish (the store's own), and marks it clean. A world that never used
+    /// structures writes nothing. Run with the level save.
+    pub(in crate::game) fn save_live_structures(&mut self) -> crate::Result<()> {
+        if !self.live_structures.iter().any(|live| live.dirty) {
+            return Ok(());
+        }
+        let store = match Store::open(&self.world_root) {
+            Ok(crate::carrier_store::Opened::Live(store)) => store,
+            Ok(crate::carrier_store::Opened::NeverUsed) => return Ok(()),
+            Err(error) => return Err(format!("structures not saved: {error}").into()),
+        };
+        for live in self.live_structures.iter_mut().filter(|live| live.dirty) {
+            let (uuid, generation) = (live.handle.uuid, live.handle.generation);
+            let bytes = codec::encode(&live.carrier)
+                .map_err(|e| format!("structure {uuid:032x}-{generation} not saved: {e}"))?;
+            store
+                .write_carrier(uuid, generation, &bytes)
+                .map_err(|e| format!("structure {uuid:032x}-{generation} not saved: {e}"))?;
+            live.dirty = false;
+        }
+        Ok(())
+    }
+
     /// Holds a residency ticket on every chunk column each live structure of the level in place
     /// covers, keyed by the structure's UUID: runtime-only tickets, never saved (the structure
     /// files are the record) and gone with the level, apart from `/forceload`'s and the mods'.
@@ -1339,6 +1363,8 @@ pub(in crate::game) struct LiveStructure {
     pub(in crate::game) handle: mod_api::StructureRef,
     pub(in crate::game) footprint: Option<Box<[[i32; 2]]>>,
     pub(in crate::game) carrier: Carrier,
+    /// The held record differs from the structure's file: the next level save writes it.
+    pub(in crate::game) dirty: bool,
 }
 
 impl LiveStructure {
@@ -1348,6 +1374,7 @@ impl LiveStructure {
             handle,
             footprint: carrier.chunk_footprint().ok().map(Into::into),
             carrier,
+            dirty: false,
         }
     }
     fn is(&self, uuid: u128, generation: u32) -> bool {
@@ -1641,6 +1668,26 @@ mod tests {
             game.live_structures.clear();
             game.index_live_structures();
             assert_eq!(game.level_structures(level), Some(vec![moved]));
+            // A changed record held in memory reaches its file with the level save.
+            {
+                let live = &mut game.live_structures[0];
+                live.carrier = Carrier::new(
+                    live.carrier.dimension(),
+                    live.handle.uuid,
+                    live.handle.generation,
+                    live.carrier.revision() + 7,
+                    live.carrier.transform(),
+                    live.carrier.cells().to_vec(),
+                )
+                .unwrap();
+                live.dirty = true;
+            }
+            let revision = game.live_structures[0].carrier.revision();
+            game.save_level(true).unwrap();
+            assert!(!game.live_structures[0].dirty);
+            game.live_structures.clear();
+            game.index_live_structures();
+            assert_eq!(game.live_structures[0].carrier.revision(), revision);
             // Moved back where it came from, it lands there as before.
             let lifted = game
                 .level_transfer_structure(level, moved, level, [4, 64, 8])

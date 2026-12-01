@@ -452,6 +452,7 @@ impl Game<'_> {
         self.admit_level_save()?;
         self.save_border();
         self.save_chunk_tickets()?;
+        self.save_live_structures()?;
         let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             match self
