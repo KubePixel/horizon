@@ -170,8 +170,12 @@ at where they stand, as a piston's face pushes. Mobs collide with them too (thei
 `carried_collision`). Slice 7 started: the `horizon:structures` messages (`lan/structures.rs`): a
 manifest (identity, revision, dimension, record length, CRC-32, part count), the record in 32 KiB
 parts, placements and removals, each bounded and refused when malformed; a client's `Assembler`
-yields a structure only once its whole record arrived, matched its checksum and decoded. Sending
-and applying them is next. A carried structure does not move, collide, tick or draw yet
+yields a structure only once its whole record arrived, matched its checksum and decoded. The
+server sends them each tick (`Game::send_live_structures`, `lan::structures::sync` over the
+connection's `Guest::structures`): a Horizon client in the level in place gets each structure
+over a chunk it was sent whole once, then only its placements, then its removal when it lands or
+leaves its sight (shortcut: seen whole once any of its chunks was sent). The client applying them
+(a mirror of the live structures and their collision) is next. A carried structure does not move, collide, tick or draw yet
 (slices 3, 4, 6, 7 and 8).
 
 These names are proposed additions, not available APIs. `LevelRef::assemble` returns

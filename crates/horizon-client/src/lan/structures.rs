@@ -8,6 +8,7 @@
 //! the server saves, so the client decodes it with the same bounds.
 
 use horizon_world::carrier::codec;
+use horizon_world::carrier::contact::RigidTransform;
 use horizon_world::carrier::model::Carrier;
 
 /// The custom payload channel the messages travel on.
@@ -221,6 +222,63 @@ pub fn snapshot(carrier: &Carrier) -> Result<Vec<Message>, String> {
     Ok(messages)
 }
 
+/// The structure's placement as a message, at its revision.
+pub fn placement(carrier: &Carrier) -> Message {
+    let placed = carrier.transform();
+    let (t, c) = (placed.translation(), placed.pivot());
+    Message::Placement {
+        uuid: carrier.uuid(),
+        generation: carrier.generation(),
+        revision: carrier.revision(),
+        translation: [t.x, t.y, t.z],
+        pivot: [c.x, c.y, c.z],
+        rotation: placed.rotation().components(),
+    }
+}
+
+/// What one connection was sent: each structure it holds, by identity, with the placement it
+/// last saw. It goes with the connection.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Sent(Vec<(u128, u32, RigidTransform)>);
+
+/// What brings a connection holding `sent` up to date with the structures it can see,
+/// `visible`: a removal for each it can no longer see (an older generation included), a
+/// snapshot for each it lacks, a placement for each that moved; and what it then holds. None
+/// when it is up to date. A structure whose snapshot cannot be made is left out, and tried
+/// again next time.
+pub fn sync(sent: &Sent, visible: &[&Carrier]) -> Option<(Vec<Message>, Sent)> {
+    let same =
+        |c: &Carrier, uuid: u128, generation: u32| c.uuid() == uuid && c.generation() == generation;
+    let mut messages: Vec<Message> = sent
+        .0
+        .iter()
+        .filter(|(uuid, generation, _)| !visible.iter().any(|c| same(c, *uuid, *generation)))
+        .map(|&(uuid, generation, _)| Message::Removed { uuid, generation })
+        .collect();
+    let mut held = Vec::with_capacity(visible.len());
+    for carrier in visible {
+        let (uuid, generation, placed) =
+            (carrier.uuid(), carrier.generation(), carrier.transform());
+        match sent
+            .0
+            .iter()
+            .find(|(u, g, _)| *u == uuid && *g == generation)
+        {
+            Some((_, _, seen)) if *seen != placed => messages.push(placement(carrier)),
+            Some(_) => {}
+            None => match snapshot(carrier) {
+                Ok(snapshot) => messages.extend(snapshot),
+                Err(error) => {
+                    log::warn!("Horizon: moving structure {uuid:032x} not sent: {error}");
+                    continue;
+                }
+            },
+        }
+        held.push((uuid, generation, placed));
+    }
+    (!messages.is_empty()).then_some((messages, Sent(held)))
+}
+
 struct Pending {
     uuid: u128,
     generation: u32,
@@ -361,7 +419,6 @@ impl<'a> Reader<'a> {
 mod tests {
     use super::*;
     use horizon_core::geometry::Vec3;
-    use horizon_world::carrier::contact::RigidTransform;
     use horizon_world::carrier::model::{Cell, LocalPos};
 
     /// A structure whose record takes several parts: cells with big block-entity payloads.
@@ -379,6 +436,46 @@ mod tests {
             .collect();
         let placement = RigidTransform::identity_at(Vec3::new(10.0, 64.0, 10.0)).unwrap();
         Carrier::new("minecraft:overworld", 7, 2, 5, placement, cells).unwrap()
+    }
+
+    #[test]
+    fn a_connection_gets_what_it_lacks_then_only_changes() {
+        let here = big();
+        let (messages, sent) = sync(&Sent::default(), &[&here]).unwrap();
+        assert!(matches!(messages[0], Message::Manifest { uuid: 7, .. }));
+        assert_eq!(messages.len(), 1 + 3, "manifest and record");
+        assert_eq!(sync(&sent, &[&here]), None, "up to date");
+
+        let moved = Carrier::new(
+            "minecraft:overworld",
+            7,
+            2,
+            6,
+            RigidTransform::identity_at(Vec3::new(11.0, 64.0, 10.0)).unwrap(),
+            here.cells().to_vec(),
+        )
+        .unwrap();
+        let (messages, sent) = sync(&sent, &[&moved]).unwrap();
+        assert_eq!(
+            messages,
+            vec![Message::Placement {
+                uuid: 7,
+                generation: 2,
+                revision: 6,
+                translation: [11.0, 64.0, 10.0],
+                pivot: [0.0; 3],
+                rotation: [1.0, 0.0, 0.0, 0.0],
+            }]
+        );
+        let (messages, sent) = sync(&sent, &[]).unwrap();
+        assert_eq!(
+            messages,
+            vec![Message::Removed {
+                uuid: 7,
+                generation: 2
+            }]
+        );
+        assert_eq!(sent, Sent::default());
     }
 
     #[test]

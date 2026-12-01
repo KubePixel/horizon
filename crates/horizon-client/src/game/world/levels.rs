@@ -1387,6 +1387,7 @@ impl Game<'_> {
             if !paused && running.unwrap_or_else(|| self.clock.world_runs()) {
                 self.tick_live_structures();
             }
+            self.send_live_structures();
             if observe_level && let Some(level) = self.level(dim.id()) {
                 self.native_level_tick_post(level);
             }

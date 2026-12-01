@@ -991,6 +991,55 @@ impl Game<'_> {
     /// which the next level save writes.
     // shortcut: decodes each carried cell's compound every tick to find its type; keep the
     // ticking cells' keys with the held record once structures carry many block entities.
+    /// Brings each Horizon client up to date with the moving structures it can see
+    /// (`horizon:structures`): those of the level in place over a chunk it was sent. A client
+    /// that cannot see one (another level, the chunks gone, a vanilla client) is told it is
+    /// gone.
+    // shortcut: a structure is seen whole once any of its chunks was sent, until tracking
+    // ranges count for structures as for entities.
+    pub(in crate::game) fn send_live_structures(&mut self) {
+        use horizon_client::lan::structures;
+        use horizon_protocol::packets::{configuration::CustomPayload, play::Clientbound};
+        let Some(host) = self.lan.as_mut() else {
+            return;
+        };
+        let dimension = host.hub.config.dimension.clone();
+        let here: Vec<_> = self
+            .live_structures
+            .iter()
+            .filter(|live| *live.dimension == *dimension)
+            .collect();
+        let mut updates = Vec::new();
+        for (index, g) in host.hub.guests.simulation_indexed_iter() {
+            let visible: Vec<_> = if g.is_horizon() && g.watches_level(&dimension) {
+                here.iter()
+                    .filter(|live| {
+                        live.footprint.as_deref().is_some_and(|chunks| {
+                            chunks.iter().any(|[x, z]| g.sent_chunks.contains(&(*x, *z)))
+                        })
+                    })
+                    .map(|live| &live.carrier)
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            if let Some(update) = structures::sync(&g.structures, &visible) {
+                updates.push((index, update));
+            }
+        }
+        for (index, (messages, sent)) in updates {
+            host.hub.guests.update(index, |g| {
+                for message in &messages {
+                    g.send(&Clientbound::CustomPayload(CustomPayload {
+                        channel: structures::CHANNEL.into(),
+                        data: message.encode(),
+                    }));
+                }
+                g.structures = sent;
+            });
+        }
+    }
+
     pub(in crate::game) fn tick_live_structures(&mut self) {
         use horizon_core::nbt;
         if self.live_structures.is_empty() || !self.is_logical_server() {
