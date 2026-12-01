@@ -207,12 +207,17 @@ pub fn snapshot(carrier: &Carrier) -> Result<Vec<Message>, String> {
         crc: crc32fast::hash(&record),
         parts: record.len().div_ceil(PART_BYTES) as u32,
     }];
-    messages.extend(record.chunks(PART_BYTES).enumerate().map(|(i, bytes)| Message::Part {
-        uuid: carrier.uuid(),
-        generation: carrier.generation(),
-        index: i as u32,
-        bytes: bytes.to_vec(),
-    }));
+    messages.extend(
+        record
+            .chunks(PART_BYTES)
+            .enumerate()
+            .map(|(i, bytes)| Message::Part {
+                uuid: carrier.uuid(),
+                generation: carrier.generation(),
+                index: i as u32,
+                bytes: bytes.to_vec(),
+            }),
+    );
     Ok(messages)
 }
 
@@ -280,7 +285,10 @@ impl Assembler {
                 } else {
                     PART_BYTES
                 };
-                let slot = pending.parts.get_mut(i).ok_or("structure part index out of range")?;
+                let slot = pending
+                    .parts
+                    .get_mut(i)
+                    .ok_or("structure part index out of range")?;
                 if bytes.len() != expected {
                     return Err("structure part of the wrong size".into());
                 }
@@ -425,7 +433,11 @@ mod tests {
         // A NaN coordinate.
         placement[29..37].copy_from_slice(&f64::NAN.to_le_bytes());
         assert!(Message::decode(&placement).is_err());
-        let mut removed = Message::Removed { uuid: 1, generation: 1 }.encode();
+        let mut removed = Message::Removed {
+            uuid: 1,
+            generation: 1,
+        }
+        .encode();
         removed.push(0);
         assert!(Message::decode(&removed).is_err(), "trailing bytes");
         // A manifest whose part count disagrees with its length.
