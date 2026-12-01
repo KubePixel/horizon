@@ -173,13 +173,13 @@ impl Game<'_> {
     /// the fences up, marks the transfer broken so every later transfer
     /// refuses until the world reopens, and hands the operation to
     /// recovery at open. The carrier file and the chunks go out through
-    /// the flush barrier, the journal commits, the fences drop.
-    #[cfg_attr(not(test), allow(dead_code))]
+    /// the flush barrier, the journal commits, the fences drop. Returns
+    /// the carrier's new generation.
     pub(crate) fn carrier_assemble(
         &mut self,
         uuid: u128,
         cells: &[BlockPos],
-    ) -> Result<(), TransferError> {
+    ) -> Result<u32, TransferError> {
         use crate::carrier_store::{CellImage, OpKind, encode_operation, envelope_preflight};
         use crate::carrier_store::{Operation, OperationCell};
         use horizon_client::join_seq::visibility::PassLease;
@@ -472,7 +472,7 @@ impl Game<'_> {
             self.world.carrier_fences.unlock_cell([pos.x, pos.y, pos.z]);
         }
         self.world.carrier_fences.unlock_carrier(uuid);
-        Ok(())
+        Ok(generation)
     }
 
     /// Disassembles the carrier back into the world, the assembly's
@@ -485,7 +485,6 @@ impl Game<'_> {
     /// entity returns from the carrier's own payload, then the ordinary
     /// neighbour updates run. One synchronous server call: no tick runs
     /// between `prepared` and `committed`.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn carrier_disassemble(
         &mut self,
         uuid: u128,
@@ -1015,6 +1014,100 @@ impl Game<'_> {
     }
 }
 
+/// The mod API's moving-structure calls (`LevelsBackendMut::level_assemble_structure` and
+/// `level_disassemble_structure`): the level checks every level write makes, then the transfers
+/// above.
+impl Game<'_> {
+    pub(crate) fn level_assemble_structure(
+        &mut self,
+        level: mod_api::LevelRef,
+        cells: &[[i32; 3]],
+    ) -> Result<mod_api::StructureRef, mod_api::StructureRefusal> {
+        self.structure_level_in_place(level)?;
+        // Bounds and locks first, so an unreachable cell refuses before the transfer looks at it.
+        if let Some(pos) = cells
+            .iter()
+            .find(|pos| !self.native_level_write_allowed(level, **pos))
+        {
+            return Err(mod_api::StructureRefusal::NotLoaded { pos: *pos });
+        }
+        let positions: Vec<BlockPos> = cells
+            .iter()
+            .map(|p| BlockPos::new(p[0], p[1], p[2]))
+            .collect();
+        let [a, b, c, d] = crate::save::random_uuid().map(|part| u128::from(part as u32));
+        let uuid = a << 96 | b << 64 | c << 32 | d;
+        let generation = self
+            .carrier_assemble(uuid, &positions)
+            .map_err(structure_refusal)?;
+        let origin = [0, 1, 2].map(|axis| cells.iter().map(|p| p[axis]).min().unwrap_or(0));
+        Ok(mod_api::StructureRef {
+            uuid,
+            generation,
+            origin,
+        })
+    }
+
+    // shortcut: carrier files don't record their dimension yet, so landing in another level than
+    // the one a structure was lifted from is not refused; persist the dimension with the carrier
+    // before dimension crossing (design slice 3) is exposed.
+    pub(crate) fn level_disassemble_structure(
+        &mut self,
+        level: mod_api::LevelRef,
+        structure: mod_api::StructureRef,
+        origin: [i32; 3],
+    ) -> Result<(), mod_api::StructureRefusal> {
+        self.structure_level_in_place(level)?;
+        const IDENTITY: [f64; 4] = [1.0, 0.0, 0.0, 0.0];
+        self.carrier_disassemble(structure.uuid, structure.generation, origin, IDENTITY)
+            .map_err(structure_refusal)
+    }
+
+    fn structure_level_in_place(
+        &self,
+        level: mod_api::LevelRef,
+    ) -> Result<(), mod_api::StructureRefusal> {
+        use mod_api::StructureRefusal;
+        if !self.is_logical_server() {
+            return Err(StructureRefusal::Client);
+        }
+        if !self.level_handle_current(level) {
+            return Err(StructureRefusal::Stale);
+        }
+        if self.dim.key() != level.dimension() {
+            return Err(StructureRefusal::NotInPlace);
+        }
+        Ok(())
+    }
+}
+
+/// What a mod is told for each transfer refusal.
+fn structure_refusal(error: TransferError) -> mod_api::StructureRefusal {
+    use mod_api::StructureRefusal as R;
+    match error {
+        TransferError::NotLogicalServer => R::Client,
+        TransferError::EmptySelection => R::Empty,
+        TransferError::TooManyCells(asked) => R::TooManyCells {
+            asked: u32::try_from(asked).unwrap_or(u32::MAX),
+            max: MAX_CELLS as u32,
+        },
+        TransferError::CellNotLoaded(pos) => R::NotLoaded { pos },
+        TransferError::UnsupportedBlock(pos) | TransferError::SavedBlockEntity(pos) => {
+            R::Unsupported { pos }
+        }
+        TransferError::LocalRange => R::TooLarge,
+        TransferError::DestinationOccupied(pos) => R::Occupied { pos },
+        TransferError::CarrierUnreadable(_) => R::UnknownStructure,
+        // Unreachable with the identity rotation these calls pass.
+        TransferError::NotCubeSymmetry | TransferError::RotationNeedsAdapter => R::Failed,
+        TransferError::Envelope
+        | TransferError::Model(_)
+        | TransferError::Store(_)
+        | TransferError::Revalidation(_)
+        | TransferError::Io(_) => R::Failed,
+    }
+}
+
 /// Stops the session after a failed carrier commit, the same way any
 /// fatal save error does: `Game::error` is set (the first error wins),
 /// the event loop exits through it — a tick's error reaches
@@ -1099,6 +1192,93 @@ mod tests {
                     .unwrap()
                     .starts_with("horizon_carrier_op_")
             }));
+        });
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The mod API's route: refusals move nothing, a sparse selection lifts out whole with its
+    /// minimum corner as the origin, lands back at that origin, refuses an occupied landing, lands
+    /// shifted elsewhere, and a spent handle is refused.
+    #[test]
+    #[ignore = "daily"]
+    fn a_mod_assembles_and_lands_a_structure_through_the_level_api() {
+        use mod_api::StructureRefusal;
+        let root =
+            std::env::temp_dir().join(format!("horizon-structure-api-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("data")).unwrap();
+        crate::save::write_dat(
+            &root.join("level.dat"),
+            horizon_core::nbt::Tag::compound([(
+                "Data",
+                horizon_core::nbt::Tag::Compound(Default::default()),
+            )]),
+        )
+        .unwrap();
+        with_game(|game| {
+            game.world_root = root.clone();
+            game.world.carrier_data_existed_at_open = true;
+            game.world
+                .chunks
+                .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+            let registry = game.pack.assets.registry;
+            let chest = registry.default_state("minecraft:chest").unwrap();
+            let stone = registry.default_state("minecraft:stone").unwrap();
+            let air = registry.default_state("minecraft:air").unwrap();
+            game.world.set(4, 64, 4, chest).unwrap();
+            game.world.set(6, 65, 4, stone).unwrap();
+            let level = game.level(game.dim.id()).unwrap();
+
+            assert_eq!(
+                game.level_assemble_structure(level, &[]),
+                Err(StructureRefusal::Empty)
+            );
+            assert_eq!(
+                game.level_assemble_structure(level, &[[4, 64, 4], [5, 64, 4]]),
+                Err(StructureRefusal::Unsupported { pos: [5, 64, 4] })
+            );
+            assert_eq!(
+                game.level_assemble_structure(level, &[[4, 64, 4], [100_000, 64, 4]]),
+                Err(StructureRefusal::NotLoaded {
+                    pos: [100_000, 64, 4]
+                })
+            );
+            assert_eq!(game.world.block(4, 64, 4), chest, "a refusal moves nothing");
+
+            let structure = game
+                .level_assemble_structure(level, &[[6, 65, 4], [4, 64, 4]])
+                .unwrap();
+            assert_eq!(structure.origin, [4, 64, 4]);
+            assert_eq!(structure.generation, 1);
+            assert_eq!(game.world.block(4, 64, 4), air);
+            assert_eq!(game.world.block(6, 65, 4), air);
+
+            assert_eq!(
+                game.level_disassemble_structure(level, structure, structure.origin),
+                Ok(())
+            );
+            assert_eq!(game.world.block(4, 64, 4), chest);
+            assert_eq!(game.world.block(6, 65, 4), stone);
+            assert_eq!(
+                game.level_disassemble_structure(level, structure, structure.origin),
+                Err(StructureRefusal::UnknownStructure),
+                "a spent handle"
+            );
+
+            let again = game
+                .level_assemble_structure(level, &[[4, 64, 4], [6, 65, 4]])
+                .unwrap();
+            game.world.set(4, 64, 4, stone).unwrap();
+            assert_eq!(
+                game.level_disassemble_structure(level, again, again.origin),
+                Err(StructureRefusal::Occupied { pos: [4, 64, 4] })
+            );
+            assert_eq!(
+                game.level_disassemble_structure(level, again, [4, 64, 8]),
+                Ok(())
+            );
+            assert_eq!(game.world.block(4, 64, 8), chest);
+            assert_eq!(game.world.block(6, 65, 8), stone);
         });
         let _ = std::fs::remove_dir_all(&root);
     }

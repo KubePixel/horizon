@@ -912,7 +912,8 @@ pub trait LevelsBackendMut {
     /// spawn pass on, as `set_spawn_limits` does for all of them, with the same keeping and
     /// refusals. `MobCategory::Misc` has no limit: false, with nothing set.
     #[access(WorldOnly)]
-    fn level_set_spawn_limit(&mut self, level: LevelRef, category: MobCategory, limit: u32) -> bool;
+    fn level_set_spawn_limit(&mut self, level: LevelRef, category: MobCategory, limit: u32)
+    -> bool;
     /// Sets how many ticks pass between one category's natural spawn passes (Paper's
     /// `World#setTicksPerSpawns`), from the next pass on: 1 is every tick, as monsters have it,
     /// and vanilla gives creatures 400. Kept and refused as `set_spawn_limits`. False, with
@@ -1736,6 +1737,38 @@ pub trait LevelsBackendMut {
         max: [i32; 3],
         biome: &str,
     ) -> Result<u32, BiomeFillRefusal>;
+    /// Side: server.
+    /// Lift the blocks at `cells` out of the level into one moving structure, the way Create's
+    /// contraptions take blocks along: each cell becomes air without drops or removal effects, and
+    /// its block and block entity (a chest's items, a sign's text) belong to the structure until
+    /// `level_disassemble_structure` lands them again. Cells may be sparse and in any order; the
+    /// structure's local origin is their minimum corner. One synchronous transfer at the call:
+    /// the world's structure journal makes it whole across a crash. Refusals are whole, checked
+    /// before any block moves, and named by `StructureRefusal`: `Stale`, `Client`, `NotInPlace`,
+    /// `Empty`, `TooManyCells` (over 4,096), `NotLoaded`, `Unsupported` (air, or a block entity
+    /// that ticks or is only saved), `TooLarge` (over 256 blocks on an axis) and `Failed`.
+    /// The structure does not move, collide or draw yet: those are later slices.
+    #[access(WorldOnly)]
+    fn level_assemble_structure(
+        &mut self,
+        level: LevelRef,
+        cells: &[[i32; 3]],
+    ) -> Result<StructureRef, StructureRefusal>;
+    /// Side: server.
+    /// Land `structure` back into the level with its local origin at `origin` (its own
+    /// [`StructureRef::origin`] puts every block back where it was), unrotated. Every landing
+    /// cell must be loaded and hold air or a replaceable block without a block entity; the block
+    /// entities return from the structure, then the ordinary neighbour updates run, and the
+    /// handle is spent. Refusals are whole and named by `StructureRefusal`: `Stale`, `Client`,
+    /// `NotInPlace`, `NotLoaded`, `Occupied`, `TooLarge` (the landing overflows),
+    /// `UnknownStructure` (already disassembled, or never assembled) and `Failed`.
+    #[access(WorldOnly)]
+    fn level_disassemble_structure(
+        &mut self,
+        level: LevelRef,
+        structure: StructureRef,
+        origin: [i32; 3],
+    ) -> Result<(), StructureRefusal>;
 }
 /// The handles' client writes of the `levels` area, implemented by the game and reached through [`ClientBackendMut`].
 // hidden: a handle's backend, reached through `Backend`; mods call the handle, never this trait

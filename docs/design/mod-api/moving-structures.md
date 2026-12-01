@@ -135,6 +135,14 @@ services expose rendering to mods without exposing Game or GPU ownership.
 
 ## Proposed mod_api surface and trust boundary
 
+**Landed so far:** slices 1, 2 and 5 (`horizon_world::carrier`, `carrier_store.rs`,
+`game/world/carrier_transfers.rs`), and the first public handles of slice 9:
+`level.assemble_structure(host, cells)` returns a `StructureRef` (UUID, generation, origin) and
+`level.disassemble_structure(host, structure, origin)` lands it unrotated, both refused whole with
+a `StructureRefusal`. A carried structure does not move, collide, tick or draw yet (slices 3, 4,
+6, 7 and 8), and carrier files do not record their dimension, so landing in another level is not
+refused yet.
+
 These names are proposed additions, not available APIs. `LevelRef::assemble` returns
 `StructureRef` (UUID plus generation). `StructureRef::motion`, `cells`, `disassemble`
 and attachments have natural handle receivers; reads take Host and writes ServerHost.
