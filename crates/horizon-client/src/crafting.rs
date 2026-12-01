@@ -1333,7 +1333,15 @@ fn custom_type(v: &Value) -> Option<&str> {
         .as_str()
         .filter(|t| t.contains(':') && !t.starts_with("minecraft:"))
 }
+/// One type's recipes as the mod API hands them out (`recipes_of_type`), converted once per recipe
+/// table and then shared: every caller gets the same `Arc` until the table is rebuilt, so a mod
+/// can keep what it derived from them while the pointer stays the same.
+#[derive(Clone, Debug, Default)]
+pub struct ApiRecipes(pub std::sync::Arc<[mod_api::Recipe]>);
+
 pub struct Recipes {
+    /// `recipes_of_type`'s converted lists, by type, filled as types are asked for.
+    pub api_by_type: std::sync::Mutex<HashMap<String, ApiRecipes>>,
     /// Decoded read-only recipes, retained for their serializers when synchronizing.
     pub mod_read_only: Vec<(String, mod_kinds::ModRecipe)>,
     mod_crafting: bool,
@@ -1697,6 +1705,7 @@ impl Crafter {
 impl Recipes {
     pub fn empty() -> Self {
         Self {
+            api_by_type: Default::default(),
             mod_read_only: Vec::new(),
             mod_crafting: false,
             crafting: Vec::new(),
@@ -2074,6 +2083,7 @@ impl Recipes {
             .remove("minecraft:curse")
             .unwrap_or_default();
         Ok(Self {
+            api_by_type: Default::default(),
             mod_read_only,
             mod_crafting: !mod_api::__private::parts_installation::crafting_recipe_kinds()
                 .is_empty(),
@@ -2926,6 +2936,7 @@ mod tests {
             })
             .collect();
         Recipes {
+            api_by_type: Default::default(),
             mod_read_only: Vec::new(),
             mod_crafting: false,
             crafting: Vec::new(),
@@ -3375,6 +3386,7 @@ mod tests {
     }
     fn run(special: &Special, cells: &[ItemStack]) -> Option<ItemStack> {
         let recipes = Recipes {
+            api_by_type: Default::default(),
             mod_read_only: Vec::new(),
             mod_crafting: false,
             crafting: Vec::new(),

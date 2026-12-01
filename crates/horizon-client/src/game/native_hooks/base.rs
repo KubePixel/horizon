@@ -4856,7 +4856,31 @@ impl Game<'_> {
     /// single-player window included, sees vanilla's and the content mods' recipes,
     /// not the world's data packs', unless a mod had the server send it the type
     /// (`native_datapack_sync`).
-    pub(in crate::game) fn recipes_of_type(
+    pub(in crate::game) fn recipes_of_type(&self, kind: &str) -> crate::crafting::ApiRecipes {
+        use crate::game::api_values::TryIntoApi;
+        if self.outside_world() {
+            return Default::default();
+        }
+        // Converted once per table: a fresh copy on every call made each mod's cache miss, and
+        // every machine re-read its recipes every tick.
+        let recipes = self.recipes();
+        let mut cache = recipes.api_by_type.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(done) = cache.get(kind) {
+            return done.clone();
+        }
+        let made = crate::crafting::ApiRecipes(
+            recipes
+                .by_type
+                .get(kind)
+                .map(|snapshots| snapshots.try_into_api().unwrap_or_default())
+                .unwrap_or_default(),
+        );
+        cache.insert(kind.to_owned(), made.clone());
+        made
+    }
+    /// The engine's own recipe records of `kind`, as `recipes_of_type` converts them.
+    #[cfg(test)]
+    pub(in crate::game) fn recipe_snapshots_of_type(
         &self,
         kind: &str,
     ) -> Arc<[crate::crafting::RecipeSnapshot]> {

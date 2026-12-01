@@ -121,6 +121,10 @@ fn registered_crafting_remainder_drops_through_server_item_toss() {
             assert_eq!(machine[0].json["type"], "recipe_probe:machine_json");
             assert_eq!(machine[0].json["duration"], 42);
             assert!(host.recipes_of_type("recipe_probe:machine_json").is_empty());
+            assert!(
+                std::sync::Arc::ptr_eq(&machine, &host.recipes_of_type("recipe_probe:machine_type")),
+                "the same table hands out the same list, so a mod's cache of it holds"
+            );
             assert_eq!(game.recipes().crafting.len(), 1);
             let level = game.level(game.dim.id()).unwrap();
             let kind = mod_api::Identifier::parse("minecraft:crafting").unwrap();

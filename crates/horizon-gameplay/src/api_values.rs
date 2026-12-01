@@ -575,6 +575,14 @@ impl TryIntoApi for horizon_client::crafting::FireworkShapeIngredient {
         ))
     }
 }
+/// Already converted: the shared list itself, no copy.
+impl TryIntoApi for horizon_client::crafting::ApiRecipes {
+    type Api = std::sync::Arc<[mod_api::Recipe]>;
+    type Error = StackReadError;
+    fn try_into_api(&self) -> Result<Self::Api, Self::Error> {
+        Ok(self.0.clone())
+    }
+}
 impl TryIntoApi for horizon_client::crafting::RecipeSnapshot {
     type Api = mod_api::Recipe;
     type Error = StackReadError;
