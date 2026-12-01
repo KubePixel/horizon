@@ -167,7 +167,11 @@ collision (`World::carried_collision`, the boxes' world-space bounds, read by
 `SceneCollisions::entity_collisions`). Entities standing on a structure (feet on one of its boxes' tops) are
 carried by each move or turn's rigid step (by teleport for now), and entities it moves into are pushed by the same step
 at where they stand, as a piston's face pushes. Mobs collide with them too (their own movement path reads
-`carried_collision`). The tracking protocol (slice 7) is next. A carried structure does not move, collide, tick or draw yet
+`carried_collision`). Slice 7 started: the `horizon:structures` messages (`lan/structures.rs`): a
+manifest (identity, revision, dimension, record length, CRC-32, part count), the record in 32 KiB
+parts, placements and removals, each bounded and refused when malformed; a client's `Assembler`
+yields a structure only once its whole record arrived, matched its checksum and decoded. Sending
+and applying them is next. A carried structure does not move, collide, tick or draw yet
 (slices 3, 4, 6, 7 and 8).
 
 These names are proposed additions, not available APIs. `LevelRef::assemble` returns
