@@ -29,6 +29,13 @@ pub trait LevelsBackend {
     #[access(WorldOnly)]
     fn level_structures(&self, level: LevelRef) -> Option<Vec<StructureRef>>;
     /// Side: server.
+    /// Whether every chunk column `structure` covers where it stands is loaded in this level:
+    /// what a moving structure needs before it may tick; one whose chunks are only partly
+    /// loaded stays dormant. Loads nothing. None on a client, for a stale level, and for a
+    /// structure that doesn't live in this level or whose handle names an earlier generation.
+    #[access(WorldOnly)]
+    fn level_structure_resident(&self, level: LevelRef, structure: StructureRef) -> Option<bool>;
+    /// Side: server.
     /// Whether any watered-area ticket covers this block. Minimum bounds are inclusive and
     /// maximum bounds exclusive on all three axes. Reads active and parked levels, loads no
     /// chunks, and calls no mod predicates. False on clients or for a stale/unavailable level.

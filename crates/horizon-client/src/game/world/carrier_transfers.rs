@@ -72,6 +72,8 @@ pub(crate) enum TransferError {
     /// Only the logical server transfers; a client's mirror of the
     /// world receives the result through synchronization.
     NotLogicalServer,
+    /// The carrier would cover more chunk columns than one may keep resident (64).
+    TooManyChunks,
 }
 impl std::fmt::Display for TransferError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -117,6 +119,11 @@ impl std::fmt::Display for TransferError {
             Self::NotLogicalServer => write!(
                 f,
                 "only the logical server transfers; this game is a client's mirror"
+            ),
+            Self::TooManyChunks => write!(
+                f,
+                "the structure covers more than {} chunk columns",
+                horizon_world::carrier::model::MAX_RESIDENT_CHUNKS
             ),
         }
     }
@@ -384,6 +391,10 @@ impl Game<'_> {
             carrier_cells,
         )
         .map_err(TransferError::Model)?;
+        // A carrier must fit the residency budget where it stands, or it could never tick.
+        let footprint = carrier
+            .chunk_footprint()
+            .map_err(|_| TransferError::TooManyChunks)?;
 
         let op_id = store.next_op_id();
         let operation = Operation {
@@ -483,6 +494,7 @@ impl Game<'_> {
                 generation,
                 origin: pivot,
             },
+            Some(footprint.into()),
         ));
         Ok(generation)
     }
@@ -736,7 +748,7 @@ impl Game<'_> {
             self.world.carrier_fences.unlock_cell(cell.world);
         }
         self.world.carrier_fences.unlock_carrier(uuid);
-        self.live_structures.retain(|(_, s)| s.uuid != uuid);
+        self.live_structures.retain(|(_, s, _)| s.uuid != uuid);
         Ok(())
     }
 
@@ -928,6 +940,7 @@ impl Game<'_> {
                             generation,
                             origin: [at.x as i32, at.y as i32, at.z as i32],
                         },
+                        carrier.chunk_footprint().ok().map(Into::into),
                     ));
                 }
                 Err(error) => log::error!("carrier {uuid:032x}-{generation} is unreadable: {error}"),
@@ -945,9 +958,35 @@ impl Game<'_> {
         Some(
             self.live_structures
                 .iter()
-                .filter(|(dimension, _)| **dimension == *level.dimension_id())
-                .map(|(_, structure)| *structure)
+                .filter(|(dimension, ..)| **dimension == *level.dimension_id())
+                .map(|(_, structure, _)| *structure)
                 .collect(),
+        )
+    }
+
+    /// Whether every chunk column `structure` covers is loaded in `level`: what it needs before
+    /// it may tick (a structure whose chunks are partly loaded is dormant). None on a client,
+    /// for a stale level, for a structure that doesn't live in `level` (or a stale generation),
+    /// and for one saved past the residency budget.
+    pub(crate) fn level_structure_resident(
+        &self,
+        level: mod_api::LevelRef,
+        structure: mod_api::StructureRef,
+    ) -> Option<bool> {
+        if !self.is_logical_server() || !self.level_handle_current(level) {
+            return None;
+        }
+        let (_, _, footprint) = self.live_structures.iter().find(|(dimension, s, _)| {
+            **dimension == *level.dimension_id()
+                && s.uuid == structure.uuid
+                && s.generation == structure.generation
+        })?;
+        let world = self.native_level_world(level)?;
+        Some(
+            footprint
+                .as_deref()?
+                .iter()
+                .all(|[x, z]| world.chunks.contains_key(&(*x, *z))),
         )
     }
 
@@ -1162,7 +1201,7 @@ fn structure_refusal(error: TransferError) -> mod_api::StructureRefusal {
         TransferError::UnsupportedBlock(pos) | TransferError::SavedBlockEntity(pos) => {
             R::Unsupported { pos }
         }
-        TransferError::LocalRange => R::TooLarge,
+        TransferError::LocalRange | TransferError::TooManyChunks => R::TooLarge,
         TransferError::DestinationOccupied(pos) => R::Occupied { pos },
         TransferError::CarrierUnreadable(_) => R::UnknownStructure,
         TransferError::OtherDimension(_) => R::OtherLevel,
@@ -1353,10 +1392,24 @@ mod tests {
                 .level_assemble_structure(level, &[[4, 64, 8]])
                 .unwrap();
             assert_eq!(game.level_structures(level), Some(vec![lifted]));
+            // Its one chunk is loaded, so it is resident; a stale generation is no structure.
+            assert_eq!(game.level_structure_resident(level, lifted), Some(true));
+            let stale = mod_api::StructureRef {
+                generation: lifted.generation + 1,
+                ..lifted
+            };
+            assert_eq!(game.level_structure_resident(level, stale), None);
             // Reopening rebuilds the list from the structure files alone.
             game.live_structures.clear();
             game.index_live_structures();
             assert_eq!(game.level_structures(level), Some(vec![lifted]));
+            assert_eq!(game.level_structure_resident(level, lifted), Some(true));
+            // Its chunk unloaded, it is not resident.
+            let held = game.world.chunks.remove(&(0, 0));
+            assert_eq!(game.level_structure_resident(level, lifted), Some(false));
+            if let Some(chunk) = held {
+                game.world.chunks.insert((0, 0), chunk);
+            }
             game.enter_level(crate::game::Dim::Nether).unwrap();
             let nether = game.level(game.dim.id()).unwrap();
             assert_eq!(game.level_structures(nether), Some(vec![]));

@@ -1460,8 +1460,10 @@ struct Game<'a> {
     dim: Dim,
     world_root: PathBuf,
     carrier_retention_snapshot: Vec<(u128, u32)>,
-    /// The world's live carriers and the dimension each lives in, kept by carrier_transfers.rs.
-    live_structures: Vec<(Box<str>, mod_api::StructureRef)>,
+    /// The world's live carriers, the dimension each lives in and the chunk columns it covers
+    /// (`Carrier::chunk_footprint`; None for a carrier saved past the residency budget), kept by
+    /// carrier_transfers.rs.
+    live_structures: Vec<(Box<str>, mod_api::StructureRef, Option<Box<[[i32; 2]]>>)>,
     /// Offline-to-account UUID migration: loaded entities retain the old UUID until saved.
     owner_migration: Option<(u128, u128)>,
     /// The world's data packs' content tables, when it has packs (`None`

@@ -52,7 +52,8 @@ pub enum StructureRefusal {
         pos: [i32; 3],
     },
     /// The selection spans more blocks on an axis than a structure's local coordinates hold
-    /// (256), or a landing position overflows.
+    /// (256), covers more chunk columns than a structure may keep resident (64), or a landing
+    /// position overflows.
     TooLarge,
     /// A landing cell is neither air nor a replaceable block without a block entity.
     Occupied {

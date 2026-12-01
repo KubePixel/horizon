@@ -143,7 +143,9 @@ a `StructureRefusal`. Carrier files (schema 2) record their dimension, and landi
 level refuses as `OtherLevel`. `level.structures(host)` lists a level's live structures, from an
 index the game rebuilds from the structure files at world open (slice 3's first piece), and
 `Carrier::chunk_footprint` gives the chunk columns a carrier covers where it stands, refused past
-the 64-chunk residency budget (the set residency tickets will hold). A carried structure does not move, collide, tick or draw yet
+the 64-chunk residency budget (the set residency tickets will hold). Assembly refuses a selection
+over that budget (`TooLarge`), and `level.structure_resident(host, structure)` says whether all of a
+live structure's chunks are loaded. A carried structure does not move, collide, tick or draw yet
 (slices 3, 4, 6, 7 and 8).
 
 These names are proposed additions, not available APIs. `LevelRef::assemble` returns
