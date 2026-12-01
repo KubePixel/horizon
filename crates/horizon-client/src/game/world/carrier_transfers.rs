@@ -1158,6 +1158,31 @@ impl Game<'_> {
         boxes
     }
 
+    /// The entities whose box the live structure's blocks' boxes overlap, each with where its
+    /// feet are.
+    fn entities_overlapping(&self, index: usize) -> Vec<(mod_api::EntityRef, [f64; 3])> {
+        use horizon_core::geometry::Axis;
+        let boxes = self.structure_world_boxes(index);
+        let Some(level) = self.level(self.dim.id()) else {
+            return Vec::new();
+        };
+        let mut found = Vec::new();
+        for b in &boxes {
+            let lo = [b.min(Axis::X), b.min(Axis::Y), b.min(Axis::Z)];
+            let hi = [b.max(Axis::X), b.max(Axis::Y), b.max(Axis::Z)];
+            for entity in self.level_entities_in(level, lo, hi).unwrap_or_default() {
+                let Some([min, max]) = self.entity_bounding_box(entity) else {
+                    continue;
+                };
+                let overlaps = (0..3).all(|i| min[i] < hi[i] && max[i] > lo[i]);
+                if overlaps && !found.iter().any(|(e, _)| *e == entity) {
+                    found.push((entity, [(min[0] + max[0]) / 2.0, min[1], (min[2] + max[2]) / 2.0]));
+                }
+            }
+        }
+        found
+    }
+
     /// The entities standing on the live structure: those whose box's bottom rests on the top
     /// of one of its blocks' boxes (within a small margin) and overlaps it across, each with
     /// where its feet are.
@@ -1759,11 +1784,25 @@ impl Game<'_> {
         // Whoever stood on it goes with it: the same rigid step, turn included.
         // shortcut: carried by teleport (a rider gets off, a player is told each step) and
         // without turning their heading, until entity movement takes a carrier's displacement.
-        for (entity, feet) in standing {
+        let step_of = |feet: [f64; 3]| {
             let local =
                 before.to_local(horizon_core::geometry::Vec3::new(feet[0], feet[1], feet[2]));
             let to = placement.to_world(local);
-            self.entity_teleport_to(entity, [to.x, to.y, to.z], None);
+            [to.x, to.y, to.z]
+        };
+        let carried: Vec<_> = standing.iter().map(|(entity, _)| *entity).collect();
+        for (entity, feet) in standing {
+            self.entity_teleport_to(entity, step_of(feet), None);
+        }
+        // Whoever it moved into is pushed by the same step at where they stand, as a piston's
+        // face pushes: out of its way along its motion.
+        // shortcut: pushed by teleport, without colliding on the way (a piston-pushed entity
+        // does collide); a push into a wall leaves the entity there.
+        for (entity, feet) in self.entities_overlapping(index) {
+            if carried.contains(&entity) {
+                continue;
+            }
+            self.entity_teleport_to(entity, step_of(feet), None);
         }
         Ok(())
     }
@@ -2336,6 +2375,21 @@ mod tests {
                 .unwrap();
             let air = game.pack.assets.registry.default_state("minecraft:air").unwrap();
             game.world.set(4, 64, 7, air).unwrap();
+            // A stand just east of the chest is pushed a block east when the chest moves into its
+            // cell, and stands clear of it after; the chest steps back and lands where it was.
+            let pushed = game
+                .summon(
+                    game.dim.id(),
+                    "minecraft:armor_stand",
+                    [5.5, 64.0, 8.5],
+                    horizon_core::nbt::Compound::new(),
+                )
+                .unwrap();
+            let pushed = mod_api::EntityRef::new(game.native_lifecycle.epoch().unwrap(), pushed);
+            assert_eq!(game.level_move_structure(level, lifted, [1.0, 0.0, 0.0]), Ok(1.0));
+            let [min, max] = game.entity_bounding_box(pushed).unwrap();
+            assert!(((min[0] + max[0]) / 2.0 - 6.5).abs() < 1e-6, "pushed east: {min:?}");
+            assert_eq!(game.level_move_structure(level, lifted, [-1.0, 0.0, 0.0]), Ok(1.0));
             assert_eq!(tickets(game), vec![(lifted.uuid, (0, 0))]);
             assert_eq!(
                 game.level_disassemble_structure(level, lifted, lifted.origin),
