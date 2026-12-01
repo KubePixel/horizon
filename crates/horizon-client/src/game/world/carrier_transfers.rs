@@ -1518,6 +1518,136 @@ impl Game<'_> {
         Ok(())
     }
 
+    /// Moves `structure`, which lives in `level` (the level in place), by `delta` (at most one
+    /// block an axis), as far as it goes before its blocks' real collision shapes meet a world
+    /// block's: the contact kernel's swept step against the world blocks in the swept volume.
+    /// The fraction committed is returned (1.0 when nothing is in the way). The whole step is
+    /// refused, nothing moved, when a block it sweeps or a chunk it would cover isn't loaded.
+    /// Its residency tickets follow it and the record is saved with the level.
+    // shortcut: rebuilds the structure's collision cells from its blocks on every step; keep
+    // them with the held record once structures move every tick.
+    pub(crate) fn level_move_structure(
+        &mut self,
+        level: mod_api::LevelRef,
+        structure: mod_api::StructureRef,
+        delta: [f64; 3],
+    ) -> Result<f64, mod_api::StructureRefusal> {
+        use horizon_core::geometry::Vec3;
+        use horizon_world::carrier::contact::{CarrierCell, CarrierGeometry, ContactBudget, Obstacle};
+        use mod_api::StructureRefusal as R;
+        self.structure_level_in_place(level)?;
+        if self.world.carrier_fences.is_broken()
+            || self.world.carrier_fences.locks_carrier(structure.uuid)
+        {
+            return Err(R::Failed);
+        }
+        let index = self
+            .live_structure_index(level, structure)
+            .ok_or(R::UnknownStructure)?;
+        let registry = self.pack.assets.registry;
+        let behaviours = self.res.behaviours();
+        let live = &self.live_structures[index];
+        let placement = live.carrier.transform();
+        let cells: Vec<CarrierCell> = live
+            .carrier
+            .cells()
+            .iter()
+            .filter_map(|cell| {
+                let state = registry
+                    .resolve(&horizon_world::chunk::BlockState {
+                        name: cell.name().to_owned(),
+                        properties: cell
+                            .properties()
+                            .iter()
+                            .map(|(k, v)| (k.to_string(), v.to_string()))
+                            .collect(),
+                    })
+                    .ok()?;
+                let shape = behaviours.collision_shape(state)?.clone();
+                let p = cell.pos();
+                Some(CarrierCell::new(
+                    BlockPos::new(i32::from(p.x()), i32::from(p.y()), i32::from(p.z())),
+                    shape,
+                ))
+            })
+            .collect();
+        let geometry = CarrierGeometry::new(structure.uuid, cells).map_err(|_| R::Failed)?;
+        let step = Vec3::new(delta[0], delta[1], delta[2]);
+        // The world blocks the step may meet: those in its swept volume.
+        let mut obstacles = Vec::new();
+        if let Some(bounds) = geometry.world_bounds(&placement) {
+            use horizon_core::geometry::Axis;
+            let swept = bounds.expand_towards(step);
+            let (x0, y0, z0) = (
+                swept.min(Axis::X).floor() as i32,
+                swept.min(Axis::Y).floor() as i32,
+                swept.min(Axis::Z).floor() as i32,
+            );
+            let (x1, y1, z1) = (
+                swept.max(Axis::X).ceil() as i32,
+                swept.max(Axis::Y).ceil() as i32,
+                swept.max(Axis::Z).ceil() as i32,
+            );
+            let volume = i64::from(x1 - x0) * i64::from(y1 - y0) * i64::from(z1 - z0);
+            // A carrier is at most 256 blocks an axis; its swept volume is bounded likewise.
+            if volume > 1 << 20 {
+                return Err(R::TooLarge);
+            }
+            for x in x0..x1 {
+                for z in z0..z1 {
+                    if !self.world.chunks.contains_key(&(x >> 4, z >> 4)) {
+                        return Err(R::NotLoaded { pos: [x, y0, z] });
+                    }
+                    for y in y0..y1 {
+                        let state = self.world.block(x, y, z);
+                        if let Some(shape) = behaviours.collision_shape(state)
+                            && !shape.is_empty()
+                        {
+                            obstacles.push(Obstacle::world_block(
+                                BlockPos::new(x, y, z),
+                                shape.clone(),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        let outcome = geometry
+            .translate_step(&placement, step, &obstacles, &ContactBudget::default())
+            .map_err(|_| R::TooLarge)?;
+        let moved_by = step.scale(outcome.fraction);
+        let carrier = &self.live_structures[index].carrier;
+        let moved = Carrier::new(
+            carrier.dimension(),
+            carrier.uuid(),
+            carrier.generation(),
+            carrier.revision().wrapping_add(1),
+            placement.translated(moved_by),
+            carrier.cells().to_vec(),
+        )
+        .map_err(|_| R::Failed)?;
+        let footprint = moved.chunk_footprint().map_err(|_| R::TooLarge)?;
+        if let Some([x, z]) = footprint
+            .iter()
+            .find(|[x, z]| !self.world.chunks.contains_key(&(*x, *z)))
+        {
+            return Err(R::NotLoaded {
+                pos: [x * 16, placement.translation().y as i32, z * 16],
+            });
+        }
+        let at = moved.transform().translation();
+        let handle = mod_api::StructureRef {
+            origin: [at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32],
+            ..structure
+        };
+        let mut live = LiveStructure::new(handle, moved);
+        live.dirty = true;
+        self.live_structures[index] = live;
+        self.release_structure_tickets(structure.uuid);
+        self.hold_structure_tickets();
+        Ok(outcome.fraction)
+    }
+
     fn structure_level_in_place(
         &self,
         level: mod_api::LevelRef,
@@ -1928,6 +2058,28 @@ mod tests {
             let lifted = game
                 .level_transfer_structure(level, moved, level, [4, 64, 8])
                 .unwrap();
+            // Moving: a free step goes all the way; a step toward stone stops at the chest's
+            // real side (1/16 inside its cell), not at the cell's edge; a step back undoes it.
+            let stepped = game.level_move_structure(level, lifted, [1.0, 0.0, 0.0]);
+            assert_eq!(stepped, Ok(1.0));
+            let at = game.level_structures(level).unwrap()[0];
+            assert_eq!(at.origin, [5, 64, 8]);
+            game.world.set(6, 64, 8, stone).unwrap();
+            let blocked = game.level_move_structure(level, at, [1.0, 0.0, 0.0]).unwrap();
+            assert!(blocked > 0.0 && blocked < 0.1, "stopped at the stone: {blocked}");
+            assert_eq!(
+                game.level_move_structure(level, at, [2.0, 0.0, 0.0]),
+                Err(StructureRefusal::TooLarge),
+                "more than a block a step"
+            );
+            let back = -1.0 - blocked;
+            let held = &game.live_structures[0].carrier;
+            let x = held.transform().translation().x;
+            assert!((x - (5.0 + blocked)).abs() < 1e-9);
+            assert_eq!(game.level_move_structure(level, at, [back / 2.0, 0.0, 0.0]), Ok(1.0));
+            assert_eq!(game.level_move_structure(level, at, [back / 2.0, 0.0, 0.0]), Ok(1.0));
+            assert!((game.live_structures[0].carrier.transform().translation().x - 4.0).abs() < 1e-9);
+            let lifted = game.level_structures(level).unwrap()[0];
             assert_eq!(tickets(game), vec![(lifted.uuid, (0, 0))]);
             assert_eq!(
                 game.level_disassemble_structure(level, lifted, lifted.origin),

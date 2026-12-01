@@ -157,7 +157,11 @@ compound read and written in the held record); a structure that isn't resident t
 admits a mod block entity whose type has that Part (other ticking block entities still refuse), and
 a landing writes the held record first so the file it lands from is current. `level.structure_cell_data`
 and `level.set_structure_cell_data` read and replace a carried block entity's saved compound (its type
-kept), the way a contraption mod reaches carried inventories. A carried structure does not move, collide, tick or draw yet
+kept), the way a contraption mod reaches carried inventories.
+Slice 6 started: `level.move_structure(host, structure, delta)` moves a live structure one step (at
+most a block an axis) with the contact kernel's swept test against the world blocks in the swept
+volume, committing the collision-safe fraction; tickets follow it. Standing, pushing and passengers
+are next. A carried structure does not move, collide, tick or draw yet
 (slices 3, 4, 6, 7 and 8).
 
 These names are proposed additions, not available APIs. `LevelRef::assemble` returns

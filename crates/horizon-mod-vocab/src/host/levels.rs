@@ -1796,6 +1796,22 @@ pub trait LevelsBackendMut {
         data: Compound,
     ) -> Result<(), StructureRefusal>;
     /// Side: server.
+    /// Move `structure`, which lives in this level (the level in place), by `delta`, at most one
+    /// block on each axis, as far as it goes before its blocks' real collision shapes meet a
+    /// world block's (gaps in it stay open: it is not a box). Answers the fraction of `delta`
+    /// it moved: 1.0 when nothing was in the way, less when it stopped against something. Its
+    /// residency tickets follow it and the level save keeps where it is. Refusals are whole,
+    /// with nothing moved: `Stale`, `Client`, `NotInPlace`, `NotLoaded` (a block it sweeps or a
+    /// chunk it would cover isn't loaded), `TooLarge` (more than a block a step, or too many
+    /// chunks), `UnknownStructure` and `Failed`.
+    #[access(WorldOnly)]
+    fn level_move_structure(
+        &mut self,
+        level: LevelRef,
+        structure: StructureRef,
+        delta: [f64; 3],
+    ) -> Result<f64, StructureRefusal>;
+    /// Side: server.
     /// Move `structure`, which lives in this level, to `to` (the level in place; it may be this
     /// one) with its local origin at `origin`, unrotated, without landing it: the structure's
     /// record moves in one durable write, since a carried structure holds no world blocks. First
