@@ -140,7 +140,8 @@ services expose rendering to mods without exposing Game or GPU ownership.
 `level.assemble_structure(host, cells)` returns a `StructureRef` (UUID, generation, origin) and
 `level.disassemble_structure(host, structure, origin)` lands it unrotated, both refused whole with
 a `StructureRefusal`. Carrier files (schema 2) record their dimension, and landing in another
-level refuses as `OtherLevel`. A carried structure does not move, collide, tick or draw yet
+level refuses as `OtherLevel`. `level.structures(host)` lists a level's live structures, from an
+index the game rebuilds from the structure files at world open (slice 3's first piece). A carried structure does not move, collide, tick or draw yet
 (slices 3, 4, 6, 7 and 8).
 
 These names are proposed additions, not available APIs. `LevelRef::assemble` returns

@@ -22,6 +22,13 @@ pub trait LevelsHost {
 #[horizon_mod_api_macros::host_area]
 pub trait LevelsBackend {
     /// Side: server.
+    /// The moving structures that live in this level: every one `level_assemble_structure`
+    /// lifted here and `level_disassemble_structure` has not landed yet, across saves, in no
+    /// particular order. Each handle's origin is where its blocks were lifted from. None on a
+    /// client and for a stale level.
+    #[access(WorldOnly)]
+    fn level_structures(&self, level: LevelRef) -> Option<Vec<StructureRef>>;
+    /// Side: server.
     /// Whether any watered-area ticket covers this block. Minimum bounds are inclusive and
     /// maximum bounds exclusive on all three axes. Reads active and parked levels, loads no
     /// chunks, and calls no mod predicates. False on clients or for a stale/unavailable level.

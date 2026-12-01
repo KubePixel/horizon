@@ -476,6 +476,14 @@ impl Game<'_> {
             self.world.carrier_fences.unlock_cell([pos.x, pos.y, pos.z]);
         }
         self.world.carrier_fences.unlock_carrier(uuid);
+        self.live_structures.push((
+            self.dim.id().into(),
+            mod_api::StructureRef {
+                uuid,
+                generation,
+                origin: pivot,
+            },
+        ));
         Ok(generation)
     }
 
@@ -728,6 +736,7 @@ impl Game<'_> {
             self.world.carrier_fences.unlock_cell(cell.world);
         }
         self.world.carrier_fences.unlock_carrier(uuid);
+        self.live_structures.retain(|(_, s)| s.uuid != uuid);
         Ok(())
     }
 
@@ -886,8 +895,62 @@ impl Game<'_> {
         if result.is_err() {
             self.world.carrier_fences.mark_broken();
         }
-        result
+        result?;
+        self.index_live_structures();
+        Ok(())
     }
+
+    /// Rebuilds `live_structures` from the store after recovery: the journal lists the live
+    /// carriers and each file names its dimension and origin. A file that does not decode is
+    /// left out, never deleted; landing it refuses as an unknown structure.
+    // shortcut: reads every carrier file whole at open; keep dimension and origin in the
+    // journal's index once worlds hold many large carriers.
+    fn index_live_structures(&mut self) {
+        self.live_structures.clear();
+        let Ok(crate::carrier_store::Opened::Live(store)) = Store::open(&self.world_root) else {
+            return;
+        };
+        for &(uuid, generation) in &store.journal().carriers {
+            let decoded = crate::carrier_store::read_bounded(
+                &store.carrier_path(uuid, generation),
+                codec::MAX_INPUT_BYTES,
+            )
+            .map_err(|e| e.to_string())
+            .and_then(|bytes| codec::decode(&bytes).map_err(|e| e.to_string()));
+            match decoded {
+                Ok(carrier) => {
+                    // Assembly places the carrier at its selection's minimum corner.
+                    let at = carrier.transform().translation();
+                    self.live_structures.push((
+                        carrier.dimension().into(),
+                        mod_api::StructureRef {
+                            uuid,
+                            generation,
+                            origin: [at.x as i32, at.y as i32, at.z as i32],
+                        },
+                    ));
+                }
+                Err(error) => log::error!("carrier {uuid:032x}-{generation} is unreadable: {error}"),
+            }
+        }
+    }
+
+    pub(crate) fn level_structures(
+        &self,
+        level: mod_api::LevelRef,
+    ) -> Option<Vec<mod_api::StructureRef>> {
+        if !self.is_logical_server() || !self.level_handle_current(level) {
+            return None;
+        }
+        Some(
+            self.live_structures
+                .iter()
+                .filter(|(dimension, _)| **dimension == *level.dimension_id())
+                .map(|(_, structure)| *structure)
+                .collect(),
+        )
+    }
+
 
     /// `Game::break_block` behind the carrier fence: a cell held
     /// between prepared and committed refuses before the break runs.
@@ -1289,8 +1352,14 @@ mod tests {
             let lifted = game
                 .level_assemble_structure(level, &[[4, 64, 8]])
                 .unwrap();
+            assert_eq!(game.level_structures(level), Some(vec![lifted]));
+            // Reopening rebuilds the list from the structure files alone.
+            game.live_structures.clear();
+            game.index_live_structures();
+            assert_eq!(game.level_structures(level), Some(vec![lifted]));
             game.enter_level(crate::game::Dim::Nether).unwrap();
             let nether = game.level(game.dim.id()).unwrap();
+            assert_eq!(game.level_structures(nether), Some(vec![]));
             assert_eq!(
                 game.level_disassemble_structure(nether, lifted, lifted.origin),
                 Err(StructureRefusal::OtherLevel)
@@ -1302,6 +1371,7 @@ mod tests {
                 Ok(())
             );
             assert_eq!(game.world.block(4, 64, 8), chest);
+            assert_eq!(game.level_structures(level), Some(vec![]));
         });
         let _ = std::fs::remove_dir_all(&root);
     }
