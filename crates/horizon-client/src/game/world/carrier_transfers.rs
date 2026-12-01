@@ -2390,6 +2390,23 @@ mod tests {
             let [min, max] = game.entity_bounding_box(pushed).unwrap();
             assert!(((min[0] + max[0]) / 2.0 - 6.5).abs() < 1e-6, "pushed east: {min:?}");
             assert_eq!(game.level_move_structure(level, lifted, [-1.0, 0.0, 0.0]), Ok(1.0));
+            // A zombie dropped over the chest, with nothing but the void below it in this chunk,
+            // lands on the chest's top: carried blocks are solid to mobs too.
+            let zombie = game
+                .summon(
+                    game.dim.id(),
+                    "minecraft:zombie",
+                    [4.5, 66.0, 8.5],
+                    horizon_core::nbt::Compound::new(),
+                )
+                .unwrap();
+            let zombie = mod_api::EntityRef::new(game.native_lifecycle.epoch().unwrap(), zombie);
+            for _ in 0..40 {
+                game.tick_world(true).unwrap();
+            }
+            let [min, _] = game.entity_bounding_box(zombie).unwrap();
+            assert!((min[1] - 64.875).abs() < 1e-3, "landed on the chest: {min:?}");
+            game.entity_teleport_to(zombie, [12.5, 70.0, 12.5], None);
             assert_eq!(tickets(game), vec![(lifted.uuid, (0, 0))]);
             assert_eq!(
                 game.level_disassemble_structure(level, lifted, lifted.origin),

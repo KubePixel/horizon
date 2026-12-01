@@ -166,8 +166,8 @@ advancement. Resident structures' blocks are solid to entity movement that goes 
 collision (`World::carried_collision`, the boxes' world-space bounds, read by
 `SceneCollisions::entity_collisions`). Entities standing on a structure (feet on one of its boxes' tops) are
 carried by each move or turn's rigid step (by teleport for now), and entities it moves into are pushed by the same step
-at where they stand, as a piston's face pushes. Mobs' own collision path and the tracking protocol
-(slice 7) are next. A carried structure does not move, collide, tick or draw yet
+at where they stand, as a piston's face pushes. Mobs collide with them too (their own movement path reads
+`carried_collision`). The tracking protocol (slice 7) is next. A carried structure does not move, collide, tick or draw yet
 (slices 3, 4, 6, 7 and 8).
 
 These names are proposed additions, not available APIs. `LevelRef::assemble` returns
