@@ -135,6 +135,15 @@ impl std::fmt::Display for TransferError {
 /// jukeboxes, beacons, campfires, daylight detectors, conduits,
 /// gateways) and world-dependent ones refuse the assembly until
 /// slice 4's adapters exist.
+/// Whether a block entity may ride a structure: a passive one, or a mod's whose type ticks while
+/// carried (`block_entity_carried_tick`), which the structure ticks in its place.
+fn block_entity_is_carriable(entity: &horizon_client::chunk::block_entity::BlockEntity) -> bool {
+    use horizon_client::chunk::block_entity::BlockEntity;
+    block_entity_is_passive(entity)
+        || matches!(entity, BlockEntity::Mod(m)
+            if mod_api::__private::carried_block_entity_ticker(m.id()).is_some())
+}
+
 fn block_entity_is_passive(entity: &horizon_client::chunk::block_entity::BlockEntity) -> bool {
     use horizon_client::chunk::block_entity::BlockEntity;
     matches!(
@@ -216,9 +225,8 @@ impl Game<'_> {
         let registry = self.pack.assets.registry;
         envelope_preflight(registry).map_err(|_| TransferError::Envelope)?;
 
-        // Preflight: loaded chunks; plain blocks or passive block
-        // entities (this slice moves containers; ticking adapters are
-        // slice 4's).
+        // Preflight: loaded chunks; plain blocks, passive block entities
+        // and mod block entities that tick while carried.
         let air = registry
             .default_state("minecraft:air")
             .ok_or_else(|| TransferError::Io("no air in the registry".into()))?;
@@ -239,7 +247,7 @@ impl Game<'_> {
             // machines, world-dependent ones) refuses in preflight, with
             // the world untouched.
             if let Some(entity) = self.world.block_entities.get(&(pos.x, pos.y, pos.z))
-                && !block_entity_is_passive(entity)
+                && !block_entity_is_carriable(entity)
             {
                 return Err(TransferError::UnsupportedBlock([pos.x, pos.y, pos.z]));
             }
@@ -537,6 +545,16 @@ impl Game<'_> {
         }
         if !cube_symmetry_rotation(rotation) {
             return Err(TransferError::NotCubeSymmetry);
+        }
+        // The held record may have changed since its file was written (a carried block entity
+        // ticked): the landing reads the file, so it is brought up to date first.
+        if self
+            .live_structures
+            .iter()
+            .any(|live| live.dirty && live.is(uuid, generation))
+        {
+            self.save_live_structures()
+                .map_err(|e| TransferError::Store(e.to_string()))?;
         }
         if rotation != [1.0, 0.0, 0.0, 0.0] {
             return Err(TransferError::RotationNeedsAdapter);
@@ -919,7 +937,7 @@ impl Game<'_> {
     /// left out, never deleted; landing it refuses as an unknown structure.
     // shortcut: reads every carrier file whole at open; keep dimension and origin in the
     // journal's index once worlds hold many large carriers.
-    fn index_live_structures(&mut self) {
+    pub(in crate::game) fn index_live_structures(&mut self) {
         self.live_structures.clear();
         let Ok(crate::carrier_store::Opened::Live(store)) = Store::open(&self.world_root) else {
             return;

@@ -154,7 +154,8 @@ durable rewrite of its file, refusing whole otherwise. Slice 3 is done. Slice 4 
 structures hold their records in memory, the level save writes changed ones, and a block entity type
 with a `block_entity_carried_tick` Part ticks in a resident structure of a ticking level (its saved
 compound read and written in the held record); a structure that isn't resident ticks nothing. Assembly
-still refuses ticking block entities (next: admit those with that Part). A carried structure does not move, collide, tick or draw yet
+admits a mod block entity whose type has that Part (other ticking block entities still refuse), and
+a landing writes the held record first so the file it lands from is current. A carried structure does not move, collide, tick or draw yet
 (slices 3, 4, 6, 7 and 8).
 
 These names are proposed additions, not available APIs. `LevelRef::assemble` returns

@@ -76,6 +76,93 @@ mod tests {
         }
     }
 
+    /// A world fixture the carrier store opens in: a data folder and a current `level.dat`.
+    fn world_root(name: &str) -> std::path::PathBuf {
+        let root = std::env::temp_dir().join(format!("horizon-carried-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("data")).unwrap();
+        let mut data = Compound::new();
+        data.insert("DataVersion".into(), Tag::Int(horizon_world::DATA_VERSION));
+        crate::save::write_dat(
+            &root.join("level.dat"),
+            Tag::compound([("Data", Tag::Compound(data))]),
+        )
+        .unwrap();
+        root
+    }
+
+    /// A counter in the world rides a structure (its type ticks while carried), ticks there, and
+    /// its structure lands; a mod block entity whose type doesn't tick while carried still
+    /// refuses.
+    #[test]
+    #[ignore = "daily"]
+    fn a_counter_is_lifted_ticked_and_its_structure_lands() {
+        mod_platform::testing::with_mods(vec![ModEntry::new("test", Box::new(User))].into(), || {
+            with_game(|game| {
+                mod_api::__private::resolve_block_entity_types(
+                    ["test:counter", "test:other"],
+                    |_| Some(()),
+                )
+                .unwrap();
+                game.options.dedicated = Some(Vec::new());
+                let root = world_root("counter");
+                game.world_root = root.clone();
+                game.world.carrier_data_existed_at_open = true;
+                game.save = Arc::new(horizon_client::save::SaveDir::new(
+                    root.join("dimensions/minecraft/overworld"),
+                    horizon_client::save::LevelShape::OVERWORLD,
+                ));
+                game.world
+                    .chunks
+                    .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+                let stone = game.pack.assets.registry.default_state("minecraft:stone").unwrap();
+                let entity = |id: &str, count: i32| {
+                    horizon_client::chunk::block_entity::BlockEntity::Mod(Box::new(
+                        horizon_client::containers::ModBlockEntity::new(
+                            id.into(),
+                            horizon_client::containers::ModBlockEntityFields {
+                                nbt: Compound::from([("count".into(), Tag::Int(count))]),
+                                ..Default::default()
+                            },
+                        ),
+                    ))
+                };
+                game.world.set(2, 64, 2, stone).unwrap();
+                game.world.block_entities.insert((2, 64, 2), entity("test:other", 1));
+                let level = game.level(game.dim.id()).unwrap();
+                assert_eq!(
+                    game.level_assemble_structure(level, &[[2, 64, 2]]),
+                    Err(mod_api::StructureRefusal::Unsupported { pos: [2, 64, 2] })
+                );
+                game.world.set(1, 64, 1, stone).unwrap();
+                game.world.block_entities.insert((1, 64, 1), entity("test:counter", 40));
+                let lifted = game.level_assemble_structure(level, &[[1, 64, 1]]).unwrap();
+                assert!(!game.world.block_entities.contains_key(&(1, 64, 1)));
+                game.tick_live_structures();
+                game.tick_live_structures();
+                assert_eq!(count(&game.live_structures[0]), 42);
+                // Landing reads the structure's file, so what the counter counted is written there
+                // first, even by a landing that then refuses (its cell is occupied).
+                game.world.set(1, 64, 1, stone).unwrap();
+                assert_eq!(
+                    game.level_disassemble_structure(level, lifted, lifted.origin),
+                    Err(mod_api::StructureRefusal::Occupied { pos: [1, 64, 1] })
+                );
+                game.live_structures.clear();
+                game.index_live_structures();
+                assert_eq!(count(&game.live_structures[0]), 42, "read back from its file");
+                let air = game.pack.assets.registry.default_state("minecraft:air").unwrap();
+                game.world.set(1, 64, 1, air).unwrap();
+                game.level_disassemble_structure(level, lifted, lifted.origin).unwrap();
+                assert!(game.live_structures.is_empty());
+                // shortcut: the landed block entity itself isn't checked here; the test's type is
+                // bound to stone only by its Part, not in the content's block entity table, so it
+                // doesn't decode back onto stone. A mod's type bound to its own block does.
+                let _ = std::fs::remove_dir_all(&root);
+            });
+        });
+    }
+
     /// The design's acceptance counter: a carried counter at 40 is 41 after one active tick, and
     /// a structure whose chunk isn't loaded is dormant and leaves it there.
     #[test]
