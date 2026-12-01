@@ -11,6 +11,11 @@ impl Game<'_> {
     /// Guest `conn`'s client ticks since the server's last tick, played again, before the server
     /// moves the guest's own body.
     pub(super) fn guest_replay(&mut self, conn: u32) {
+        let leather_boots = self
+            .lan
+            .as_ref()
+            .and_then(|host| host.hub.guest(conn))
+            .is_some_and(|g| self.feet_walk_on_powder_snow(&g.armor));
         let Some(host) = self.lan.as_mut() else {
             return;
         };
@@ -64,7 +69,7 @@ impl Game<'_> {
                 .is_some();
                 if let Some(motion) = g.motion.as_deref_mut() {
                     motion.glider = glider;
-                    motion.leather_boots = super::worn_boots::leather_boots(&g.armor);
+                    motion.leather_boots = leather_boots;
                     motion.item_use_speed = item_use.map(|(speed, _)| speed);
                     motion.item_use_slows_sprint = item_use.is_some_and(|(_, slows)| slows);
                 }

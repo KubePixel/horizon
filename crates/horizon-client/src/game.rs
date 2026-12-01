@@ -2500,7 +2500,7 @@ impl Game<'_> {
         let respiration = self.armor[0]
             .as_ref()
             .map_or(0, |s| s.enchantment_level("minecraft:respiration") as i32);
-        let leather_boots = worn_boots::leather_boots(&self.armor);
+        let leather_boots = self.feet_walk_on_powder_snow(&self.armor);
         let freeze_immune = self.wears_freeze_immune();
         let burn_immune = self.wears_burn_from_stepping_immunity();
         let nudge = self.closest_space_nudge();
@@ -2836,7 +2836,7 @@ impl Game<'_> {
                     |stack| Arc::clone(&stack.item),
                 ),
                 main_hand_count: main_hand.map_or(0, |stack| stack.count as i32),
-                leather_boots: worn_boots::leather_boots(&self.armor),
+                leather_boots: self.feet_walk_on_powder_snow(&self.armor),
             }
         });
         let cart_boxes = self
