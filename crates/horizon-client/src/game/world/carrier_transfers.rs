@@ -1108,7 +1108,6 @@ impl Game<'_> {
     // shortcut: a turned structure collides as its boxes' axis-aligned bounds (a little larger
     // than the boxes), until entity movement takes oriented boxes.
     pub(in crate::game) fn refresh_carried_collision(&mut self) {
-        use horizon_core::geometry::{Aabb, Axis, Vec3};
         let mut boxes = Vec::new();
         for index in 0..self.live_structures.len() {
             let live = &self.live_structures[index];
@@ -1120,35 +1119,88 @@ impl Game<'_> {
                     .iter()
                     .all(|[x, z]| self.world.chunks.contains_key(&(*x, *z)))
             });
-            if !resident {
-                continue;
-            }
-            let placement = live.carrier.transform();
-            let Ok(geometry) = self.structure_geometry(index) else {
-                continue;
-            };
-            for cell in geometry.cells() {
-                let local = cell.local();
-                for b in cell.shape().boxes() {
-                    let mut lo = Vec3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY);
-                    let mut hi = Vec3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
-                    for corner in 0..8u8 {
-                        let pick = |axis: Axis, bit: u8| {
-                            if corner & bit == 0 { b.min(axis) } else { b.max(axis) }
-                        };
-                        let world = placement.to_world(Vec3::new(
-                            f64::from(local.x) + pick(Axis::X, 1),
-                            f64::from(local.y) + pick(Axis::Y, 2),
-                            f64::from(local.z) + pick(Axis::Z, 4),
-                        ));
-                        lo = Vec3::new(lo.x.min(world.x), lo.y.min(world.y), lo.z.min(world.z));
-                        hi = Vec3::new(hi.x.max(world.x), hi.y.max(world.y), hi.z.max(world.z));
-                    }
-                    boxes.push(Aabb::new(lo, hi));
-                }
+            if resident {
+                boxes.extend(self.structure_world_boxes(index));
             }
         }
         self.world.carried_collision = boxes;
+    }
+
+    /// The live structure's blocks' collision boxes at its placement, in world space: the
+    /// axis-aligned bounds of each box as placed.
+    fn structure_world_boxes(&self, index: usize) -> Vec<horizon_core::geometry::Aabb> {
+        use horizon_core::geometry::{Aabb, Axis, Vec3};
+        let placement = self.live_structures[index].carrier.transform();
+        let Ok(geometry) = self.structure_geometry(index) else {
+            return Vec::new();
+        };
+        let mut boxes = Vec::new();
+        for cell in geometry.cells() {
+            let local = cell.local();
+            for b in cell.shape().boxes() {
+                let mut lo = Vec3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY);
+                let mut hi = Vec3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+                for corner in 0..8u8 {
+                    let pick = |axis: Axis, bit: u8| {
+                        if corner & bit == 0 { b.min(axis) } else { b.max(axis) }
+                    };
+                    let world = placement.to_world(Vec3::new(
+                        f64::from(local.x) + pick(Axis::X, 1),
+                        f64::from(local.y) + pick(Axis::Y, 2),
+                        f64::from(local.z) + pick(Axis::Z, 4),
+                    ));
+                    lo = Vec3::new(lo.x.min(world.x), lo.y.min(world.y), lo.z.min(world.z));
+                    hi = Vec3::new(hi.x.max(world.x), hi.y.max(world.y), hi.z.max(world.z));
+                }
+                boxes.push(Aabb::new(lo, hi));
+            }
+        }
+        boxes
+    }
+
+    /// The entities standing on the live structure: those whose box's bottom rests on the top
+    /// of one of its blocks' boxes (within a small margin) and overlaps it across, each with
+    /// where its feet are.
+    fn entities_standing_on(&self, index: usize) -> Vec<(mod_api::EntityRef, [f64; 3])> {
+        use horizon_core::geometry::Axis;
+        const REST: f64 = 1.0e-3;
+        const ABOVE: f64 = 0.05;
+        let boxes = self.structure_world_boxes(index);
+        let Some(level) = self.level(self.dim.id()) else {
+            return Vec::new();
+        };
+        let Some(first) = boxes.first() else {
+            return Vec::new();
+        };
+        let (mut lo, mut hi) = (
+            [first.min(Axis::X), first.min(Axis::Y), first.min(Axis::Z)],
+            [first.max(Axis::X), first.max(Axis::Y), first.max(Axis::Z)],
+        );
+        for b in &boxes {
+            for (i, a) in [Axis::X, Axis::Y, Axis::Z].into_iter().enumerate() {
+                lo[i] = lo[i].min(b.min(a));
+                hi[i] = hi[i].max(b.max(a));
+            }
+        }
+        hi[1] += ABOVE;
+        let Some(near) = self.level_entities_in(level, lo, hi) else {
+            return Vec::new();
+        };
+        near.into_iter()
+            .filter_map(|entity| {
+                let [min, max] = self.entity_bounding_box(entity)?;
+                let rests = boxes.iter().any(|b| {
+                    let top = b.max(Axis::Y);
+                    min[1] >= top - REST
+                        && min[1] <= top + ABOVE
+                        && min[0] < b.max(Axis::X)
+                        && max[0] > b.min(Axis::X)
+                        && min[2] < b.max(Axis::Z)
+                        && max[2] > b.min(Axis::Z)
+                });
+                rests.then(|| (entity, [(min[0] + max[0]) / 2.0, min[1], (min[2] + max[2]) / 2.0]))
+            })
+            .collect()
     }
 
     /// Holds a residency ticket on every chunk column each live structure of the level in place
@@ -1671,6 +1723,8 @@ impl Game<'_> {
         placement: RigidTransform,
     ) -> Result<(), mod_api::StructureRefusal> {
         use mod_api::StructureRefusal as R;
+        let standing = self.entities_standing_on(index);
+        let before = self.live_structures[index].carrier.transform();
         let carrier = &self.live_structures[index].carrier;
         let moved = Carrier::new(
             carrier.dimension(),
@@ -1702,6 +1756,15 @@ impl Game<'_> {
         self.release_structure_tickets(uuid);
         self.hold_structure_tickets();
         self.refresh_carried_collision();
+        // Whoever stood on it goes with it: the same rigid step, turn included.
+        // shortcut: carried by teleport (a rider gets off, a player is told each step) and
+        // without turning their heading, until entity movement takes a carrier's displacement.
+        for (entity, feet) in standing {
+            let local =
+                before.to_local(horizon_core::geometry::Vec3::new(feet[0], feet[1], feet[2]));
+            let to = placement.to_world(local);
+            self.entity_teleport_to(entity, [to.x, to.y, to.z], None);
+        }
         Ok(())
     }
 
@@ -2217,9 +2280,26 @@ mod tests {
             assert!((b.min(Axis::X) - 5.0625).abs() < 1e-9 && (b.max(Axis::X) - 5.9375).abs() < 1e-9);
             let at = game.level_structures(level).unwrap()[0];
             assert_eq!(at.origin, [5, 64, 8]);
+            // An armor stand standing on the chest's top (64.875) rides the next step.
+            game.options.dedicated = Some(Vec::new());
+            let rider = game
+                .summon(
+                    game.dim.id(),
+                    "minecraft:armor_stand",
+                    [5.5, 64.875, 8.5],
+                    horizon_core::nbt::Compound::new(),
+                )
+                .unwrap();
             game.world.set(6, 64, 8, stone).unwrap();
             let blocked = game.level_move_structure(level, at, [1.0, 0.0, 0.0]).unwrap();
             assert!(blocked > 0.0 && blocked < 0.1, "stopped at the stone: {blocked}");
+            let rider = mod_api::EntityRef::new(game.native_lifecycle.epoch().unwrap(), rider);
+            let [min, max] = game.entity_bounding_box(rider).unwrap();
+            assert!(
+                ((min[0] + max[0]) / 2.0 - (5.5 + blocked)).abs() < 1e-6,
+                "carried along: {min:?}"
+            );
+            assert!((min[1] - 64.875).abs() < 1e-6);
             assert_eq!(
                 game.level_move_structure(level, at, [2.0, 0.0, 0.0]),
                 Err(StructureRefusal::TooLarge),
