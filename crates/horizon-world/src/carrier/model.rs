@@ -41,6 +41,14 @@ pub const MAX_CARRIER_DATA_BYTES: usize = 16 * 1024 * 1024;
 pub const MIN_LOCAL_COORD: i32 = -128;
 /// See [`MIN_LOCAL_COORD`].
 pub const MAX_LOCAL_COORD: i32 = 127;
+/// The most chunk columns one carrier may keep resident (the design's per-carrier residency
+/// budget, docs/design/mod-api/moving-structures.md).
+pub const MAX_RESIDENT_CHUNKS: usize = 64;
+
+/// A carrier whose cells, where it stands, cover more than [`MAX_RESIDENT_CHUNKS`] chunk columns:
+/// it may not be kept resident there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TooManyChunks;
 /// The block-declaration boundary (`BlockDefinition::new`,
 /// `horizon-mod-runtime/src/block_definitions.rs`) bounds neither the
 /// number of properties nor the length of any name or value, and neither
@@ -368,6 +376,40 @@ impl Carrier {
     pub fn cells(&self) -> &[Cell] {
         &self.cells
     }
+    /// The chunk columns `[x, z]` the carrier's cells cover where it stands: each cell's unit
+    /// cube at the carrier's transform, bounded conservatively (a rotated cube may reach into a
+    /// column it barely touches). Sorted and without duplicates; the chunks residency tickets
+    /// must hold before the carrier may tick. Refused past [`MAX_RESIDENT_CHUNKS`], counting
+    /// no further than that.
+    pub fn chunk_footprint(&self) -> Result<Vec<[i32; 2]>, TooManyChunks> {
+        let mut chunks = std::collections::BTreeSet::new();
+        for cell in &self.cells {
+            let p = cell.pos;
+            let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+            for corner in 0..8u8 {
+                let local = Vec3::new(
+                    f64::from(p.x) + f64::from(corner & 1),
+                    f64::from(p.y) + f64::from((corner >> 1) & 1),
+                    f64::from(p.z) + f64::from((corner >> 2) & 1),
+                );
+                let world = self.transform.to_world(local);
+                lo = [lo[0].min(world.x), lo[1].min(world.z)];
+                hi = [hi[0].max(world.x), hi[1].max(world.z)];
+            }
+            // A face exactly on a chunk border touches nothing past it.
+            let column = |v: f64| (v.floor() as i32) >> 4;
+            let edge = |v: f64| ((v.ceil() as i32) - 1) >> 4;
+            for x in column(lo[0])..=edge(hi[0]).max(column(lo[0])) {
+                for z in column(lo[1])..=edge(hi[1]).max(column(lo[1])) {
+                    chunks.insert([x, z]);
+                    if chunks.len() > MAX_RESIDENT_CHUNKS {
+                        return Err(TooManyChunks);
+                    }
+                }
+            }
+        }
+        Ok(chunks.into_iter().collect())
+    }
 }
 
 /// Rebuilds a valid in-memory transform in canonical form. A
@@ -442,6 +484,55 @@ mod tests {
 
     fn stone(pos: LocalPos) -> Cell {
         Cell::new(pos, "minecraft:stone", Vec::new(), None).unwrap()
+    }
+
+    #[test]
+    fn the_footprint_is_the_chunk_columns_the_cells_cover() {
+        let at = |x: f64, z: f64, cells: Vec<Cell>| {
+            Carrier::new(
+                "minecraft:overworld",
+                1,
+                0,
+                0,
+                RigidTransform::identity_at(Vec3::new(x, 64.0, z)).unwrap(),
+                cells,
+            )
+            .unwrap()
+        };
+        // Cells at x 10 and 11, z 10: one column.
+        let pair = at(
+            10.0,
+            10.0,
+            vec![stone(LocalPos::new(0, 0, 0)), stone(LocalPos::new(1, 0, 0))],
+        );
+        assert_eq!(pair.chunk_footprint(), Ok(vec![[0, 0]]));
+        // A cell ending exactly on the border at x 16 stays in column 0.
+        let edge = at(15.0, 0.0, vec![stone(LocalPos::new(0, 0, 0))]);
+        assert_eq!(edge.chunk_footprint(), Ok(vec![[0, 0]]));
+        // Crossing x 16 and a negative z.
+        let across = at(
+            15.0,
+            -1.0,
+            vec![stone(LocalPos::new(0, 0, 0)), stone(LocalPos::new(1, 0, 0))],
+        );
+        assert_eq!(across.chunk_footprint(), Ok(vec![[0, -1], [1, -1]]));
+        // Ten cells 12 apart (x 0 to 109) cover columns 0 to 6; 65 columns are past the budget.
+        let line = |n: i8, step: i8| -> Vec<Cell> {
+            (0..n)
+                .map(|i| stone(LocalPos::new(i * step, 0, 0)))
+                .collect()
+        };
+        assert_eq!(
+            at(0.0, 0.0, line(10, 12)).chunk_footprint().unwrap().len(),
+            7
+        );
+        let wide: Vec<Cell> = (0..65)
+            .flat_map(|i: i32| {
+                let (x, z) = ((i % 9) * 16 - 128, (i / 9) * 16 - 128);
+                [stone(LocalPos::new(x as i8, 0, z as i8))]
+            })
+            .collect();
+        assert_eq!(at(0.0, 0.0, wide).chunk_footprint(), Err(TooManyChunks));
     }
 
     #[test]
