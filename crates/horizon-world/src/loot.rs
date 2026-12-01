@@ -772,7 +772,7 @@ fn int_value(v: &Value) -> Option<i64> {
 /// own loot tables.
 #[path = "loot_conditions.rs"]
 mod loot_conditions;
-use loot_conditions::overlay_map;
+use loot_conditions::{overlay_map, overlay_map_where};
 mod predicates;
 pub use predicates::load_predicates;
 
@@ -994,7 +994,10 @@ impl LootData {
         }
         let mut recipes = HashMap::new();
         load_kind(&all, "recipe", &mut recipes)?;
-        overlay_map(overlay, "recipe", &mut recipes);
+        // Loot reads smelting recipes only (`furnace_smelt`).
+        overlay_map_where(overlay, "recipe", &mut recipes, |r| {
+            r["type"] == "minecraft:smelting"
+        });
         let mut ids: Vec<&String> = recipes.keys().collect();
         ids.sort();
         let smelting = ids
