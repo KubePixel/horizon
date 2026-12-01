@@ -558,8 +558,20 @@ impl<'w> BlockCollisionWorld for SceneCollisions<'w, '_> {
 }
 impl EntityMovementWorld for SceneCollisions<'_, '_> {
     type Error = io::Error;
-    fn entity_collisions(&mut self, _: EntityIdentity, _: Aabb) -> io::Result<Vec<VoxelShape>> {
-        Ok(Vec::new())
+    /// The moving structures' blocks the entity's box reaches (the level's
+    /// `carried_collision`): solid as the blocks are, though not in the world's cells.
+    fn entity_collisions(
+        &mut self,
+        _: EntityIdentity,
+        bounds: Aabb,
+    ) -> io::Result<Vec<VoxelShape>> {
+        let query = bounds.inflate(Vec3::new(1.0e-7, 1.0e-7, 1.0e-7));
+        self.world
+            .carried_collision
+            .iter()
+            .filter(|b| b.intersects(query))
+            .map(|b| VoxelShape::from_box(*b).map_err(io::Error::other))
+            .collect()
     }
     fn movement_border(&mut self, _: EntityIdentity, _: Aabb) -> io::Result<Option<VoxelShape>> {
         Ok(None)

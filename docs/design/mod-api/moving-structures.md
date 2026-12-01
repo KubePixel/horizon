@@ -162,7 +162,9 @@ Slice 6 started: `level.move_structure(host, structure, delta)` moves a live str
 most a block an axis) with the contact kernel's swept test against the world blocks in the swept
 volume, committing the collision-safe fraction; tickets follow it. `level.rotate_structure(host, structure,
 axis, degrees)` turns it at most 5 degrees about its pivot with the kernel's conservative angular
-advancement. Standing, pushing and passengers are next. A carried structure does not move, collide, tick or draw yet
+advancement. Resident structures' blocks are solid to entity movement that goes through the world's
+collision (`World::carried_collision`, the boxes' world-space bounds, read by
+`SceneCollisions::entity_collisions`). Carrying standing entities along and pushing are next. A carried structure does not move, collide, tick or draw yet
 (slices 3, 4, 6, 7 and 8).
 
 These names are proposed additions, not available APIs. `LevelRef::assemble` returns

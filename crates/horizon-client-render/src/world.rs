@@ -144,6 +144,10 @@ pub struct World {
     /// (the game's carrier transfers). Empty, one load, when no
     /// operation is in flight.
     pub carrier_fences: crate::carrier_fences::Fences,
+    /// The collision boxes of this level's resident moving structures' blocks, in world space
+    /// (axis-aligned bounds of each rotated box), kept by the game as structures land, lift
+    /// and move: what entities collide with besides the blocks.
+    pub carried_collision: Vec<horizon_core::geometry::Aabb>,
     /// Whether the world's `data/` folder already existed when the
     /// world opened — the carrier store's first-use gate. Captured at
     /// open, not at transfer time, so a folder created this session
@@ -377,6 +381,7 @@ impl World {
             capability_generations: Default::default(),
             block_entities: Default::default(),
             carrier_fences: Default::default(),
+            carried_collision: Vec::new(),
             carrier_data_existed_at_open: false,
             chest_openers: FxHashMap::default(),
             block_names: FxHashMap::default(),

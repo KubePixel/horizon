@@ -504,6 +504,7 @@ impl Game<'_> {
             carrier,
         ));
         self.hold_structure_tickets();
+        self.refresh_carried_collision();
         Ok(generation)
     }
 
@@ -768,6 +769,7 @@ impl Game<'_> {
         self.world.carrier_fences.unlock_carrier(uuid);
         self.live_structures.retain(|live| live.handle.uuid != uuid);
         self.release_structure_tickets(uuid);
+        self.refresh_carried_collision();
         Ok(())
     }
 
@@ -929,6 +931,7 @@ impl Game<'_> {
         result?;
         self.index_live_structures();
         self.hold_structure_tickets();
+        self.refresh_carried_collision();
         Ok(())
     }
 
@@ -1096,6 +1099,56 @@ impl Game<'_> {
             live.dirty = false;
         }
         Ok(())
+    }
+
+    /// Rebuilds the level in place's `carried_collision`: each resident live structure's blocks'
+    /// collision boxes at its placement, in world space (the axis-aligned bounds of each box as
+    /// turned, exact unless the structure is turned off the grid). Run whenever a structure of
+    /// the level lifts, lands, moves or turns, and when a level comes into place.
+    // shortcut: a turned structure collides as its boxes' axis-aligned bounds (a little larger
+    // than the boxes), until entity movement takes oriented boxes.
+    pub(in crate::game) fn refresh_carried_collision(&mut self) {
+        use horizon_core::geometry::{Aabb, Axis, Vec3};
+        let mut boxes = Vec::new();
+        for index in 0..self.live_structures.len() {
+            let live = &self.live_structures[index];
+            if *live.dimension != *self.dim.id() {
+                continue;
+            }
+            let resident = live.footprint.as_deref().is_some_and(|chunks| {
+                chunks
+                    .iter()
+                    .all(|[x, z]| self.world.chunks.contains_key(&(*x, *z)))
+            });
+            if !resident {
+                continue;
+            }
+            let placement = live.carrier.transform();
+            let Ok(geometry) = self.structure_geometry(index) else {
+                continue;
+            };
+            for cell in geometry.cells() {
+                let local = cell.local();
+                for b in cell.shape().boxes() {
+                    let mut lo = Vec3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY);
+                    let mut hi = Vec3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+                    for corner in 0..8u8 {
+                        let pick = |axis: Axis, bit: u8| {
+                            if corner & bit == 0 { b.min(axis) } else { b.max(axis) }
+                        };
+                        let world = placement.to_world(Vec3::new(
+                            f64::from(local.x) + pick(Axis::X, 1),
+                            f64::from(local.y) + pick(Axis::Y, 2),
+                            f64::from(local.z) + pick(Axis::Z, 4),
+                        ));
+                        lo = Vec3::new(lo.x.min(world.x), lo.y.min(world.y), lo.z.min(world.z));
+                        hi = Vec3::new(hi.x.max(world.x), hi.y.max(world.y), hi.z.max(world.z));
+                    }
+                    boxes.push(Aabb::new(lo, hi));
+                }
+            }
+        }
+        self.world.carried_collision = boxes;
     }
 
     /// Holds a residency ticket on every chunk column each live structure of the level in place
@@ -1445,6 +1498,7 @@ impl Game<'_> {
         .dimension;
         self.release_structure_tickets_in(&left, uuid);
         self.hold_structure_tickets();
+        self.refresh_carried_collision();
         Ok(handle)
     }
 
@@ -1647,6 +1701,7 @@ impl Game<'_> {
         self.live_structures[index] = live;
         self.release_structure_tickets(uuid);
         self.hold_structure_tickets();
+        self.refresh_carried_collision();
         Ok(())
     }
 
@@ -2153,6 +2208,13 @@ mod tests {
             // real side (1/16 inside its cell), not at the cell's edge; a step back undoes it.
             let stepped = game.level_move_structure(level, lifted, [1.0, 0.0, 0.0]);
             assert_eq!(stepped, Ok(1.0));
+            // Entities collide with it where it now is: the chest's box, a sixteenth inside its
+            // cell (5..6, 64..65, 8..9), through the world's collision for entity movement.
+            let boxes = &game.world.carried_collision;
+            assert_eq!(boxes.len(), 1);
+            let b = boxes[0];
+            use horizon_core::geometry::Axis;
+            assert!((b.min(Axis::X) - 5.0625).abs() < 1e-9 && (b.max(Axis::X) - 5.9375).abs() < 1e-9);
             let at = game.level_structures(level).unwrap()[0];
             assert_eq!(at.origin, [5, 64, 8]);
             game.world.set(6, 64, 8, stone).unwrap();
@@ -2202,6 +2264,7 @@ mod tests {
             assert_eq!(game.world.block(4, 64, 8), chest);
             assert_eq!(game.level_structures(level), Some(vec![]));
             assert_eq!(tickets(game), vec![], "landing lets go of its tickets");
+            assert!(game.world.carried_collision.is_empty(), "and of its collision");
         });
         let _ = std::fs::remove_dir_all(&root);
     }
