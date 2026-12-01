@@ -992,15 +992,29 @@ impl Game<'_> {
 
     /// Lets go of the residency tickets of the structure `uuid` in the level in place.
     fn release_structure_tickets(&mut self, uuid: u128) {
-        let held: Vec<_> = self
-            .streaming
+        let dimension: Box<str> = self.dim.id().into();
+        self.release_structure_tickets_in(&dimension, uuid);
+    }
+
+    /// Lets go of the residency tickets of the structure `uuid` in `dimension`'s level, in place
+    /// or parked; nothing for a level that isn't open.
+    fn release_structure_tickets_in(&mut self, dimension: &str, uuid: u128) {
+        let streaming = if dimension == self.dim.id() {
+            Some(&mut self.streaming)
+        } else {
+            self.levels.parked_streaming_of_mut(dimension)
+        };
+        let Some(streaming) = streaming else {
+            return;
+        };
+        let held: Vec<_> = streaming
             .mod_tickets()
             .transient_of(STRUCTURE_TICKETS)
             .filter(|t| t.operation == uuid)
             .copied()
             .collect();
         for ticket in held {
-            self.streaming.set_transient_forced(ticket, false);
+            streaming.set_transient_forced(ticket, false);
         }
     }
 
@@ -1209,6 +1223,110 @@ impl Game<'_> {
             .map_err(structure_refusal)
     }
 
+    /// Moves `structure`, living in `level`, to `to` (the level in place) with its local origin
+    /// at `origin`, unrotated: its file is rewritten with the new dimension and placement in one
+    /// durable publish (a carried structure holds no world cells, so nothing else changes), after
+    /// a preflight of the destination: every chunk it would cover loaded and every block it would
+    /// sit in air or replaceable without a block entity. Its residency tickets move with it. The
+    /// handle keeps its UUID and generation and takes the new origin.
+    pub(crate) fn level_transfer_structure(
+        &mut self,
+        level: mod_api::LevelRef,
+        structure: mod_api::StructureRef,
+        to: mod_api::LevelRef,
+        origin: [i32; 3],
+    ) -> Result<mod_api::StructureRef, mod_api::StructureRefusal> {
+        use mod_api::StructureRefusal as R;
+        self.structure_level_in_place(to)?;
+        if !self.level_handle_current(level) {
+            return Err(R::Stale);
+        }
+        if self.world.carrier_fences.is_broken()
+            || self.world.carrier_fences.locks_carrier(structure.uuid)
+        {
+            return Err(R::Failed);
+        }
+        let (uuid, generation) = (structure.uuid, structure.generation);
+        let index = self
+            .live_structures
+            .iter()
+            .position(|(_, s, _)| s.uuid == uuid && s.generation == generation)
+            .ok_or(R::UnknownStructure)?;
+        if *self.live_structures[index].0 != *level.dimension_id() {
+            return Err(R::OtherLevel);
+        }
+        let Ok(crate::carrier_store::Opened::Live(store)) = Store::open(&self.world_root) else {
+            return Err(R::Failed);
+        };
+        if !store.journal().lists(uuid, generation) {
+            return Err(R::UnknownStructure);
+        }
+        let carrier = crate::carrier_store::read_bounded(
+            &store.carrier_path(uuid, generation),
+            codec::MAX_INPUT_BYTES,
+        )
+        .ok()
+        .and_then(|bytes| codec::decode(&bytes).ok())
+        .ok_or(R::UnknownStructure)?;
+        let placement = RigidTransform::identity_at(horizon_core::geometry::Vec3::new(
+            f64::from(origin[0]),
+            f64::from(origin[1]),
+            f64::from(origin[2]),
+        ))
+        .map_err(|_| R::TooLarge)?;
+        let moved = Carrier::new(
+            to.dimension_id(),
+            uuid,
+            generation,
+            carrier.revision().wrapping_add(1),
+            placement,
+            carrier.cells().to_vec(),
+        )
+        .map_err(|_| R::Failed)?;
+        let footprint = moved.chunk_footprint().map_err(|_| R::TooLarge)?;
+        // Preflight the destination, refusing whole before anything is written.
+        for cell in moved.cells() {
+            let p = cell.pos();
+            let at = [
+                origin[0].checked_add(i32::from(p.x())).ok_or(R::TooLarge)?,
+                origin[1].checked_add(i32::from(p.y())).ok_or(R::TooLarge)?,
+                origin[2].checked_add(i32::from(p.z())).ok_or(R::TooLarge)?,
+            ];
+            if !self.world.chunks.contains_key(&(at[0] >> 4, at[2] >> 4)) {
+                return Err(R::NotLoaded { pos: at });
+            }
+            let state = self.world.block(at[0], at[1], at[2]);
+            let replaceable =
+                self.with_level(|b, _level, _ticks| b.facts(state).flags & REPLACEABLE != 0);
+            if !replaceable
+                || self.world.block_entities.contains_key(&(at[0], at[1], at[2]))
+                || super::spill::saved_entity(&self.world, at).is_some()
+            {
+                return Err(R::Occupied { pos: at });
+            }
+        }
+        let bytes = codec::encode(&moved).map_err(|_| R::Failed)?;
+        store
+            .write_carrier(uuid, generation, &bytes)
+            .map_err(|_| R::Failed)?;
+        let left: Box<str> = std::mem::replace(
+            &mut self.live_structures[index],
+            (
+                to.dimension_id().into(),
+                mod_api::StructureRef {
+                    uuid,
+                    generation,
+                    origin,
+                },
+                Some(footprint.into()),
+            ),
+        )
+        .0;
+        self.release_structure_tickets_in(&left, uuid);
+        self.hold_structure_tickets();
+        Ok(self.live_structures[index].1)
+    }
+
     fn structure_level_in_place(
         &self,
         level: mod_api::LevelRef,
@@ -1227,7 +1345,6 @@ impl Game<'_> {
     }
 }
 
-/// What a mod is told for each transfer refusal.
 /// The ticket controller slot moving structures hold their residency tickets under: no mod's
 /// (mods' controllers take slots from 0 up), so `TicketController::from_slot` answers none.
 pub(in crate::game) const STRUCTURE_TICKETS: u32 = u32::MAX;
@@ -1241,6 +1358,7 @@ fn structure_ticket(uuid: u128, chunk: (i32, i32)) -> horizon_client::mod_chunk_
     }
 }
 
+/// What a mod is told for each transfer refusal.
 fn structure_refusal(error: TransferError) -> mod_api::StructureRefusal {
     use mod_api::StructureRefusal as R;
     match error {
@@ -1484,6 +1602,35 @@ mod tests {
             );
             game.enter_level(crate::game::Dim::Overworld).unwrap();
             let level = game.level(game.dim.id()).unwrap();
+            assert_eq!(tickets(game), vec![(lifted.uuid, (0, 0))]);
+            // Moved within the level onto stone or into an unloaded chunk: refused whole. Onto
+            // air: the handle takes the new origin.
+            game.world.set(12, 64, 8, stone).unwrap();
+            assert_eq!(
+                game.level_transfer_structure(level, lifted, level, [12, 64, 8]),
+                Err(StructureRefusal::Occupied { pos: [12, 64, 8] })
+            );
+            assert_eq!(
+                game.level_transfer_structure(level, lifted, level, [40, 64, 8]),
+                Err(StructureRefusal::NotLoaded { pos: [40, 64, 8] })
+            );
+            assert_eq!(game.level_structures(level), Some(vec![lifted]));
+            let moved = game
+                .level_transfer_structure(level, lifted, level, [13, 64, 8])
+                .unwrap();
+            assert_eq!(
+                (moved.uuid, moved.generation, moved.origin),
+                (lifted.uuid, lifted.generation, [13, 64, 8])
+            );
+            assert_eq!(game.level_structures(level), Some(vec![moved]));
+            // Reopening reads the new placement from the structure's file.
+            game.live_structures.clear();
+            game.index_live_structures();
+            assert_eq!(game.level_structures(level), Some(vec![moved]));
+            // Moved back where it came from, it lands there as before.
+            let lifted = game
+                .level_transfer_structure(level, moved, level, [4, 64, 8])
+                .unwrap();
             assert_eq!(tickets(game), vec![(lifted.uuid, (0, 0))]);
             assert_eq!(
                 game.level_disassemble_structure(level, lifted, lifted.origin),

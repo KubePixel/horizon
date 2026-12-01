@@ -147,7 +147,11 @@ the 64-chunk residency budget (the set residency tickets will hold). Assembly re
 over that budget (`TooLarge`), and `level.structure_resident(host, structure)` says whether all of a
 live structure's chunks are loaded. Each live structure of the level in place holds a runtime-only
 residency ticket on those chunks (listed as `horizon:moving_structure`), taken at assembly, at world
-open and on entering a level, and released at landing. A carried structure does not move, collide, tick or draw yet
+open and on entering a level, and released at landing.
+`level.transfer_structure(host, structure, to, origin)` moves a live structure to the level in place
+(another dimension or the same one) after preflighting that destination's residency and cells, in one
+durable rewrite of its file, refusing whole otherwise. Slice 3 is done but for pausing ticks, which
+waits for slice 4's ticking. A carried structure does not move, collide, tick or draw yet
 (slices 3, 4, 6, 7 and 8).
 
 These names are proposed additions, not available APIs. `LevelRef::assemble` returns

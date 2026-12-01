@@ -1769,6 +1769,24 @@ pub trait LevelsBackendMut {
         cells: &[[i32; 3]],
     ) -> Result<StructureRef, StructureRefusal>;
     /// Side: server.
+    /// Move `structure`, which lives in this level, to `to` (the level in place; it may be this
+    /// one) with its local origin at `origin`, unrotated, without landing it: the structure's
+    /// record moves in one durable write, since a carried structure holds no world blocks. First
+    /// every chunk it would cover in `to` must be loaded and every block it would sit in hold air
+    /// or a replaceable block without a block entity; its residency tickets move with it. The
+    /// handle keeps its id and generation and takes the new origin. Refusals are whole:
+    /// `Stale`, `Client`, `NotInPlace` (`to` isn't the level in place), `NotLoaded`, `Occupied`,
+    /// `TooLarge` (the placement overflows or covers too many chunks), `UnknownStructure`,
+    /// `OtherLevel` (it doesn't live in this level) and `Failed`.
+    #[access(WorldOnly)]
+    fn level_transfer_structure(
+        &mut self,
+        level: LevelRef,
+        structure: StructureRef,
+        to: LevelRef,
+        origin: [i32; 3],
+    ) -> Result<StructureRef, StructureRefusal>;
+    /// Side: server.
     /// Land `structure` back into the level with its local origin at `origin` (its own
     /// [`StructureRef::origin`] puts every block back where it was), unrotated. Every landing
     /// cell must be loaded and hold air or a replaceable block without a block entity; the block
