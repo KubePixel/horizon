@@ -1382,6 +1382,10 @@ impl Game<'_> {
             if result.is_err() {
                 break;
             }
+            // The level's moving structures tick with it while the world runs.
+            if !paused && running.unwrap_or_else(|| self.clock.world_runs()) {
+                self.tick_live_structures();
+            }
             if observe_level && let Some(level) = self.level(dim.id()) {
                 self.native_level_tick_post(level);
             }

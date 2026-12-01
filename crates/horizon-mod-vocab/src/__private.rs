@@ -98,6 +98,24 @@ pub fn entity_part_hooked(hook: HookId, name: &'static str, kind: &str) -> bool 
         .is_some_and(|table| !table.entity(|| Some(kind)).is_empty())
 }
 
+/// Whether a block entity type ticks while a moving structure carries it
+/// (`block_entity_carried_tick`): its key when a Part answers for it.
+pub fn carried_block_entity_ticker(kind: &str) -> Option<BlockEntityTypeKey> {
+    let hook = HookId::BlockEntityCarriedTick;
+    if !crate::parts::has_part_hook(hook) {
+        return None;
+    }
+    let parts = crate::parts::parts(hook, "block_entity_carried_tick");
+    if parts
+        .for_hook(hook)?
+        .block_entity_kind(|| Some(kind))
+        .is_empty()
+    {
+        return None;
+    }
+    crate::content::registry_keys::block_entity_type_key(kind)
+}
+
 /// Whether a block entity type has opted into the scene-only ticker.
 pub fn scene_block_entity_ticker(kind: &str) -> Option<BlockEntityTypeKey> {
     let hook = HookId::BlockEntitySceneTick;

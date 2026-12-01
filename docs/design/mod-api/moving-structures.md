@@ -150,8 +150,11 @@ residency ticket on those chunks (listed as `horizon:moving_structure`), taken a
 open and on entering a level, and released at landing.
 `level.transfer_structure(host, structure, to, origin)` moves a live structure to the level in place
 (another dimension or the same one) after preflighting that destination's residency and cells, in one
-durable rewrite of its file, refusing whole otherwise. Slice 3 is done but for pausing ticks, which
-waits for slice 4's ticking. A carried structure does not move, collide, tick or draw yet
+durable rewrite of its file, refusing whole otherwise. Slice 3 is done. Slice 4 so far: live
+structures hold their records in memory, the level save writes changed ones, and a block entity type
+with a `block_entity_carried_tick` Part ticks in a resident structure of a ticking level (its saved
+compound read and written in the held record); a structure that isn't resident ticks nothing. Assembly
+still refuses ticking block entities (next: admit those with that Part). A carried structure does not move, collide, tick or draw yet
 (slices 3, 4, 6, 7 and 8).
 
 These names are proposed additions, not available APIs. `LevelRef::assemble` returns

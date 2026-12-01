@@ -963,6 +963,133 @@ impl Game<'_> {
         )
     }
 
+    /// One tick of the live structures of the level in place: each resident one (every chunk
+    /// it covers loaded) ticks its carried block entities whose type has a
+    /// `block_entity_carried_tick` Part, once each, in cell order; a structure that isn't
+    /// resident is dormant and ticks nothing. A changed compound goes back into the held record,
+    /// which the next level save writes.
+    // shortcut: decodes each carried cell's compound every tick to find its type; keep the
+    // ticking cells' keys with the held record once structures carry many block entities.
+    pub(in crate::game) fn tick_live_structures(&mut self) {
+        use horizon_core::nbt;
+        if self.live_structures.is_empty() || !self.is_logical_server() {
+            return;
+        }
+        for index in 0..self.live_structures.len() {
+            let Some(live) = self.live_structures.get(index) else {
+                break;
+            };
+            if *live.dimension != *self.dim.id() {
+                continue;
+            }
+            let resident = live.footprint.as_deref().is_some_and(|chunks| {
+                chunks
+                    .iter()
+                    .all(|[x, z]| self.world.chunks.contains_key(&(*x, *z)))
+            });
+            if !resident {
+                continue;
+            }
+            let handle = live.handle;
+            let ticking: Vec<_> = live
+                .carrier
+                .cells()
+                .iter()
+                .enumerate()
+                .filter_map(|(i, cell)| {
+                    let (named, _) =
+                        nbt::read_named(cell.data()?, horizon_core::nbt::Limits::saved()).ok()?;
+                    let nbt::Tag::Compound(compound) = named.tag else {
+                        return None;
+                    };
+                    let id = match compound.get(&"id".into()) {
+                        Some(nbt::Tag::String(id)) => id.to_string_lossy(),
+                        _ => return None,
+                    };
+                    let key = mod_api::__private::carried_block_entity_ticker(&id)?;
+                    let p = cell.pos();
+                    let local = [i32::from(p.x()), i32::from(p.y()), i32::from(p.z())];
+                    Some((i, key, local, compound))
+                })
+                .collect();
+            let mut changed = Vec::new();
+            for (i, id, local, mut compound) in ticking {
+                let before = compound.clone();
+                self.native_block_entity_carried_tick(
+                    mod_api::__private::BlockEntityCarriedTickCall {
+                        id,
+                        structure: handle,
+                        local,
+                        nbt: &mut compound,
+                    },
+                );
+                if compound != before {
+                    changed.push((i, compound));
+                }
+            }
+            if changed.is_empty() {
+                continue;
+            }
+            // A Part may have moved or landed the structure meanwhile: write back only into the
+            // same structure, still where it was.
+            let Some(live) = self
+                .live_structures
+                .iter_mut()
+                .find(|live| live.is(handle.uuid, handle.generation))
+            else {
+                continue;
+            };
+            let carrier = &live.carrier;
+            let cells: Option<Vec<Cell>> = carrier
+                .cells()
+                .iter()
+                .enumerate()
+                .map(|(i, cell)| match changed.iter().find(|(j, _)| *j == i) {
+                    None => Some(cell.clone()),
+                    Some((_, compound)) => {
+                        let bytes = nbt::write_named(
+                            &nbt::NamedTag {
+                                name: "".into(),
+                                tag: nbt::Tag::Compound(compound.clone()),
+                            },
+                            horizon_core::nbt::Limits::saved(),
+                        )
+                        .ok()?;
+                        let properties = cell
+                            .properties()
+                            .iter()
+                            .map(|(key, value)| (key.to_string(), value.to_string()));
+                        Cell::new(cell.pos(), cell.name(), properties, Some(bytes)).ok()
+                    }
+                })
+                .collect();
+            let rebuilt = cells.and_then(|cells| {
+                Carrier::new(
+                    carrier.dimension(),
+                    handle.uuid,
+                    handle.generation,
+                    carrier.revision().wrapping_add(1),
+                    carrier.transform(),
+                    cells,
+                )
+                .ok()
+            });
+            match rebuilt {
+                Some(rebuilt) => {
+                    live.carrier = rebuilt;
+                    live.dirty = true;
+                }
+                // A compound past the cell or structure budget is not taken: the cell keeps
+                // what it had, as a refused write leaves a block entity unchanged.
+                None => log::warn!(
+                    "structure {:032x}-{}: a carried block entity's tick was refused (over budget)",
+                    handle.uuid,
+                    handle.generation
+                ),
+            }
+        }
+    }
+
     /// Writes every live structure whose held record changed since its file was written, each
     /// in one durable publish (the store's own), and marks it clean. A world that never used
     /// structures writes nothing. Run with the level save.
@@ -1368,7 +1495,7 @@ pub(in crate::game) struct LiveStructure {
 }
 
 impl LiveStructure {
-    fn new(handle: mod_api::StructureRef, carrier: Carrier) -> Self {
+    pub(in crate::game) fn new(handle: mod_api::StructureRef, carrier: Carrier) -> Self {
         Self {
             dimension: carrier.dimension().into(),
             handle,
