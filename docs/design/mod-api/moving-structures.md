@@ -155,7 +155,9 @@ structures hold their records in memory, the level save writes changed ones, and
 with a `block_entity_carried_tick` Part ticks in a resident structure of a ticking level (its saved
 compound read and written in the held record); a structure that isn't resident ticks nothing. Assembly
 admits a mod block entity whose type has that Part (other ticking block entities still refuse), and
-a landing writes the held record first so the file it lands from is current. A carried structure does not move, collide, tick or draw yet
+a landing writes the held record first so the file it lands from is current. `level.structure_cell_data`
+and `level.set_structure_cell_data` read and replace a carried block entity's saved compound (its type
+kept), the way a contraption mod reaches carried inventories. A carried structure does not move, collide, tick or draw yet
 (slices 3, 4, 6, 7 and 8).
 
 These names are proposed additions, not available APIs. `LevelRef::assemble` returns

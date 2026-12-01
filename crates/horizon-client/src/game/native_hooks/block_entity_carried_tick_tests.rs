@@ -141,6 +141,25 @@ mod tests {
                 game.tick_live_structures();
                 game.tick_live_structures();
                 assert_eq!(count(&game.live_structures[0]), 42);
+                // Read and written through the level: the cell keeps its type, the record is
+                // marked for the save, and a cell without a block entity refuses.
+                let read = game.level_structure_cell_data(level, lifted, [0, 0, 0]).unwrap();
+                assert_eq!(read.get(&"count".into()), Some(&Tag::Int(42)));
+                let written = Compound::from([
+                    ("id".into(), Tag::String("test:other".into())),
+                    ("count".into(), Tag::Int(42)),
+                ]);
+                game.live_structures[0].dirty = false;
+                game.level_set_structure_cell_data(level, lifted, [0, 0, 0], written)
+                    .unwrap();
+                assert!(game.live_structures[0].dirty);
+                let read = game.level_structure_cell_data(level, lifted, [0, 0, 0]).unwrap();
+                assert_eq!(read.get(&"id".into()), Some(&Tag::String("test:counter".into())));
+                assert_eq!(
+                    game.level_set_structure_cell_data(level, lifted, [5, 0, 0], Compound::new()),
+                    Err(mod_api::StructureRefusal::Unsupported { pos: [5, 0, 0] })
+                );
+                assert_eq!(game.level_structure_cell_data(level, lifted, [5, 0, 0]), None);
                 // Landing reads the structure's file, so what the counter counted is written there
                 // first, even by a landing that then refuses (its cell is occupied).
                 game.world.set(1, 64, 1, stone).unwrap();

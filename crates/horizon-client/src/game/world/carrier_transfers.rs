@@ -1057,41 +1057,7 @@ impl Game<'_> {
             else {
                 continue;
             };
-            let carrier = &live.carrier;
-            let cells: Option<Vec<Cell>> = carrier
-                .cells()
-                .iter()
-                .enumerate()
-                .map(|(i, cell)| match changed.iter().find(|(j, _)| *j == i) {
-                    None => Some(cell.clone()),
-                    Some((_, compound)) => {
-                        let bytes = nbt::write_named(
-                            &nbt::NamedTag {
-                                name: "".into(),
-                                tag: nbt::Tag::Compound(compound.clone()),
-                            },
-                            horizon_core::nbt::Limits::saved(),
-                        )
-                        .ok()?;
-                        let properties = cell
-                            .properties()
-                            .iter()
-                            .map(|(key, value)| (key.to_string(), value.to_string()));
-                        Cell::new(cell.pos(), cell.name(), properties, Some(bytes)).ok()
-                    }
-                })
-                .collect();
-            let rebuilt = cells.and_then(|cells| {
-                Carrier::new(
-                    carrier.dimension(),
-                    handle.uuid,
-                    handle.generation,
-                    carrier.revision().wrapping_add(1),
-                    carrier.transform(),
-                    cells,
-                )
-                .ok()
-            });
+            let rebuilt = with_cell_data(&live.carrier, &changed);
             match rebuilt {
                 Some(rebuilt) => {
                     live.carrier = rebuilt;
@@ -1482,6 +1448,76 @@ impl Game<'_> {
         Ok(handle)
     }
 
+    /// The live structure `structure` of `level`, by index; None on a client, for a stale level
+    /// and for a structure that doesn't live there (or an earlier generation).
+    fn live_structure_index(
+        &self,
+        level: mod_api::LevelRef,
+        structure: mod_api::StructureRef,
+    ) -> Option<usize> {
+        if !self.is_logical_server() || !self.level_handle_current(level) {
+            return None;
+        }
+        self.live_structures.iter().position(|live| {
+            *live.dimension == *level.dimension_id()
+                && live.is(structure.uuid, structure.generation)
+        })
+    }
+
+    /// The saved compound of the block entity `structure` carries in its local cell `local`.
+    pub(crate) fn level_structure_cell_data(
+        &self,
+        level: mod_api::LevelRef,
+        structure: mod_api::StructureRef,
+        local: [i32; 3],
+    ) -> Option<mod_api::Compound> {
+        let index = self.live_structure_index(level, structure)?;
+        let cell = self.live_structures[index]
+            .carrier
+            .cells()
+            .iter()
+            .find(|cell| local_of(cell) == local)?;
+        cell_data(cell)
+    }
+
+    /// Replaces the saved compound of the block entity `structure` carries in its local cell
+    /// `local`, keeping its type; the next level save writes it.
+    pub(crate) fn level_set_structure_cell_data(
+        &mut self,
+        level: mod_api::LevelRef,
+        structure: mod_api::StructureRef,
+        local: [i32; 3],
+        mut data: mod_api::Compound,
+    ) -> Result<(), mod_api::StructureRefusal> {
+        use mod_api::StructureRefusal as R;
+        if !self.is_logical_server() {
+            return Err(R::Client);
+        }
+        if !self.level_handle_current(level) {
+            return Err(R::Stale);
+        }
+        let index = self
+            .live_structure_index(level, structure)
+            .ok_or(R::UnknownStructure)?;
+        let live = &self.live_structures[index];
+        let (cell_index, held) = live
+            .carrier
+            .cells()
+            .iter()
+            .enumerate()
+            .find(|(_, cell)| local_of(cell) == local)
+            .and_then(|(i, cell)| Some((i, cell_data(cell)?)))
+            .ok_or(R::Unsupported { pos: local })?;
+        // Its type is the cell's, whatever `data` names.
+        let id = held.get(&"id".into()).cloned().ok_or(R::Unsupported { pos: local })?;
+        data.insert("id".into(), id);
+        let rebuilt = with_cell_data(&live.carrier, &[(cell_index, data)]).ok_or(R::TooLarge)?;
+        let live = &mut self.live_structures[index];
+        live.carrier = rebuilt;
+        live.dirty = true;
+        Ok(())
+    }
+
     fn structure_level_in_place(
         &self,
         level: mod_api::LevelRef,
@@ -1524,6 +1560,61 @@ impl LiveStructure {
     }
     fn is(&self, uuid: u128, generation: u32) -> bool {
         self.handle.uuid == uuid && self.handle.generation == generation
+    }
+}
+
+/// `carrier` with the block-entity compounds of some cells replaced (`changed`: cell index and
+/// its new compound), as the next revision; None when a compound doesn't fit a cell's or the
+/// structure's budget.
+fn with_cell_data(carrier: &Carrier, changed: &[(usize, horizon_core::nbt::Compound)]) -> Option<Carrier> {
+    use horizon_core::nbt;
+    let cells: Option<Vec<Cell>> = carrier
+        .cells()
+        .iter()
+        .enumerate()
+        .map(|(i, cell)| match changed.iter().find(|(j, _)| *j == i) {
+            None => Some(cell.clone()),
+            Some((_, compound)) => {
+                let bytes = nbt::write_named(
+                    &nbt::NamedTag {
+                        name: "".into(),
+                        tag: nbt::Tag::Compound(compound.clone()),
+                    },
+                    nbt::Limits::saved(),
+                )
+                .ok()?;
+                let properties = cell
+                    .properties()
+                    .iter()
+                    .map(|(key, value)| (key.to_string(), value.to_string()));
+                Cell::new(cell.pos(), cell.name(), properties, Some(bytes)).ok()
+            }
+        })
+        .collect();
+    Carrier::new(
+        carrier.dimension(),
+        carrier.uuid(),
+        carrier.generation(),
+        carrier.revision().wrapping_add(1),
+        carrier.transform(),
+        cells?,
+    )
+    .ok()
+}
+
+/// A carried cell's local position as `[x, y, z]`.
+fn local_of(cell: &Cell) -> [i32; 3] {
+    let p = cell.pos();
+    [i32::from(p.x()), i32::from(p.y()), i32::from(p.z())]
+}
+
+/// The block-entity compound a carried cell holds, decoded.
+fn cell_data(cell: &Cell) -> Option<horizon_core::nbt::Compound> {
+    let (named, _) =
+        horizon_core::nbt::read_named(cell.data()?, horizon_core::nbt::Limits::saved()).ok()?;
+    match named.tag {
+        horizon_core::nbt::Tag::Compound(compound) => Some(compound),
+        _ => None,
     }
 }
 

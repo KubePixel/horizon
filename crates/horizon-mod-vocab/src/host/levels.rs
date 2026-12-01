@@ -36,6 +36,19 @@ pub trait LevelsBackend {
     #[access(WorldOnly)]
     fn level_structure_resident(&self, level: LevelRef, structure: StructureRef) -> Option<bool>;
     /// Side: server.
+    /// The saved compound of the block entity `structure` carries in its local cell `local`
+    /// (the cell's offset from the structure's origin), with its `id`: what its
+    /// `block_entity_carried_tick` reads and changes, and what lands with it. None on a client,
+    /// for a stale level, for a structure that doesn't live in this level or an earlier
+    /// generation of it, and for a cell that holds no block entity.
+    #[access(WorldOnly)]
+    fn level_structure_cell_data(
+        &self,
+        level: LevelRef,
+        structure: StructureRef,
+        local: [i32; 3],
+    ) -> Option<Compound>;
+    /// Side: server.
     /// Whether any watered-area ticket covers this block. Minimum bounds are inclusive and
     /// maximum bounds exclusive on all three axes. Reads active and parked levels, loads no
     /// chunks, and calls no mod predicates. False on clients or for a stale/unavailable level.
@@ -1768,6 +1781,20 @@ pub trait LevelsBackendMut {
         level: LevelRef,
         cells: &[[i32; 3]],
     ) -> Result<StructureRef, StructureRefusal>;
+    /// Side: server.
+    /// Replace the saved compound of the block entity `structure` carries in its local cell
+    /// `local`; its `id` stays the cell's, whatever `data` names. The structure keeps it and the
+    /// next level save writes it. Refusals: `Client`, `Stale`, `UnknownStructure` (not in this
+    /// level, or an earlier generation), `Unsupported` (the cell holds no block entity) and
+    /// `TooLarge` (past the cell's or the structure's data budget).
+    #[access(WorldOnly)]
+    fn level_set_structure_cell_data(
+        &mut self,
+        level: LevelRef,
+        structure: StructureRef,
+        local: [i32; 3],
+        data: Compound,
+    ) -> Result<(), StructureRefusal>;
     /// Side: server.
     /// Move `structure`, which lives in this level, to `to` (the level in place; it may be this
     /// one) with its local origin at `origin`, unrotated, without landing it: the structure's
