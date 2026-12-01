@@ -392,7 +392,7 @@ impl Game<'_> {
         )
         .map_err(TransferError::Model)?;
         // A carrier must fit the residency budget where it stands, or it could never tick.
-        let footprint = carrier
+        carrier
             .chunk_footprint()
             .map_err(|_| TransferError::TooManyChunks)?;
 
@@ -487,14 +487,13 @@ impl Game<'_> {
             self.world.carrier_fences.unlock_cell([pos.x, pos.y, pos.z]);
         }
         self.world.carrier_fences.unlock_carrier(uuid);
-        self.live_structures.push((
-            self.dim.id().into(),
+        self.live_structures.push(LiveStructure::new(
             mod_api::StructureRef {
                 uuid,
                 generation,
                 origin: pivot,
             },
-            Some(footprint.into()),
+            carrier,
         ));
         self.hold_structure_tickets();
         Ok(generation)
@@ -749,7 +748,7 @@ impl Game<'_> {
             self.world.carrier_fences.unlock_cell(cell.world);
         }
         self.world.carrier_fences.unlock_carrier(uuid);
-        self.live_structures.retain(|(_, s, _)| s.uuid != uuid);
+        self.live_structures.retain(|live| live.handle.uuid != uuid);
         self.release_structure_tickets(uuid);
         Ok(())
     }
@@ -936,15 +935,12 @@ impl Game<'_> {
                 Ok(carrier) => {
                     // Assembly places the carrier at its selection's minimum corner.
                     let at = carrier.transform().translation();
-                    self.live_structures.push((
-                        carrier.dimension().into(),
-                        mod_api::StructureRef {
-                            uuid,
-                            generation,
-                            origin: [at.x as i32, at.y as i32, at.z as i32],
-                        },
-                        carrier.chunk_footprint().ok().map(Into::into),
-                    ));
+                    let handle = mod_api::StructureRef {
+                        uuid,
+                        generation,
+                        origin: [at.x as i32, at.y as i32, at.z as i32],
+                    };
+                    self.live_structures.push(LiveStructure::new(handle, carrier));
                 }
                 Err(error) => log::error!("carrier {uuid:032x}-{generation} is unreadable: {error}"),
             }
@@ -961,8 +957,8 @@ impl Game<'_> {
         Some(
             self.live_structures
                 .iter()
-                .filter(|(dimension, ..)| **dimension == *level.dimension_id())
-                .map(|(_, structure, _)| *structure)
+                .filter(|live| *live.dimension == *level.dimension_id())
+                .map(|live| live.handle)
                 .collect(),
         )
     }
@@ -976,10 +972,10 @@ impl Game<'_> {
         let wanted: Vec<_> = self
             .live_structures
             .iter()
-            .filter(|(dimension, ..)| **dimension == *self.dim.id())
-            .flat_map(|(_, s, footprint)| {
-                let uuid = s.uuid;
-                footprint
+            .filter(|live| *live.dimension == *self.dim.id())
+            .flat_map(|live| {
+                let uuid = live.handle.uuid;
+                live.footprint
                     .iter()
                     .flat_map(|chunks| chunks.iter())
                     .map(move |&[x, z]| structure_ticket(uuid, (x, z)))
@@ -1030,14 +1026,13 @@ impl Game<'_> {
         if !self.is_logical_server() || !self.level_handle_current(level) {
             return None;
         }
-        let (_, _, footprint) = self.live_structures.iter().find(|(dimension, s, _)| {
-            **dimension == *level.dimension_id()
-                && s.uuid == structure.uuid
-                && s.generation == structure.generation
+        let live = self.live_structures.iter().find(|live| {
+            *live.dimension == *level.dimension_id()
+                && live.is(structure.uuid, structure.generation)
         })?;
         let world = self.native_level_world(level)?;
         Some(
-            footprint
+            live.footprint
                 .as_deref()?
                 .iter()
                 .all(|[x, z]| world.chunks.contains_key(&(*x, *z))),
@@ -1250,9 +1245,9 @@ impl Game<'_> {
         let index = self
             .live_structures
             .iter()
-            .position(|(_, s, _)| s.uuid == uuid && s.generation == generation)
+            .position(|live| live.is(uuid, generation))
             .ok_or(R::UnknownStructure)?;
-        if *self.live_structures[index].0 != *level.dimension_id() {
+        if *self.live_structures[index].dimension != *level.dimension_id() {
             return Err(R::OtherLevel);
         }
         let Ok(crate::carrier_store::Opened::Live(store)) = Store::open(&self.world_root) else {
@@ -1261,13 +1256,7 @@ impl Game<'_> {
         if !store.journal().lists(uuid, generation) {
             return Err(R::UnknownStructure);
         }
-        let carrier = crate::carrier_store::read_bounded(
-            &store.carrier_path(uuid, generation),
-            codec::MAX_INPUT_BYTES,
-        )
-        .ok()
-        .and_then(|bytes| codec::decode(&bytes).ok())
-        .ok_or(R::UnknownStructure)?;
+        let carrier = &self.live_structures[index].carrier;
         let placement = RigidTransform::identity_at(horizon_core::geometry::Vec3::new(
             f64::from(origin[0]),
             f64::from(origin[1]),
@@ -1283,7 +1272,7 @@ impl Game<'_> {
             carrier.cells().to_vec(),
         )
         .map_err(|_| R::Failed)?;
-        let footprint = moved.chunk_footprint().map_err(|_| R::TooLarge)?;
+        moved.chunk_footprint().map_err(|_| R::TooLarge)?;
         // Preflight the destination, refusing whole before anything is written.
         for cell in moved.cells() {
             let p = cell.pos();
@@ -1309,22 +1298,19 @@ impl Game<'_> {
         store
             .write_carrier(uuid, generation, &bytes)
             .map_err(|_| R::Failed)?;
-        let left: Box<str> = std::mem::replace(
+        let handle = mod_api::StructureRef {
+            uuid,
+            generation,
+            origin,
+        };
+        let left = std::mem::replace(
             &mut self.live_structures[index],
-            (
-                to.dimension_id().into(),
-                mod_api::StructureRef {
-                    uuid,
-                    generation,
-                    origin,
-                },
-                Some(footprint.into()),
-            ),
+            LiveStructure::new(handle, moved),
         )
-        .0;
+        .dimension;
         self.release_structure_tickets_in(&left, uuid);
         self.hold_structure_tickets();
-        Ok(self.live_structures[index].1)
+        Ok(handle)
     }
 
     fn structure_level_in_place(
@@ -1342,6 +1328,30 @@ impl Game<'_> {
             return Err(StructureRefusal::NotInPlace);
         }
         Ok(())
+    }
+}
+
+/// A live structure as the game holds it while the world is open: its dimension, its handle,
+/// the chunk columns it covers (None for one saved past the residency budget) and its whole
+/// record, the copy local ticking will read and write (slice 4).
+pub(in crate::game) struct LiveStructure {
+    pub(in crate::game) dimension: Box<str>,
+    pub(in crate::game) handle: mod_api::StructureRef,
+    pub(in crate::game) footprint: Option<Box<[[i32; 2]]>>,
+    pub(in crate::game) carrier: Carrier,
+}
+
+impl LiveStructure {
+    fn new(handle: mod_api::StructureRef, carrier: Carrier) -> Self {
+        Self {
+            dimension: carrier.dimension().into(),
+            handle,
+            footprint: carrier.chunk_footprint().ok().map(Into::into),
+            carrier,
+        }
+    }
+    fn is(&self, uuid: u128, generation: u32) -> bool {
+        self.handle.uuid == uuid && self.handle.generation == generation
     }
 }
 
@@ -1623,6 +1633,10 @@ mod tests {
                 (lifted.uuid, lifted.generation, [13, 64, 8])
             );
             assert_eq!(game.level_structures(level), Some(vec![moved]));
+            // The record held in memory moved with it.
+            let held = &game.live_structures[0].carrier;
+            assert_eq!(held.transform().translation().x, 13.0);
+            assert_eq!(held.cells().len(), 1);
             // Reopening reads the new placement from the structure's file.
             game.live_structures.clear();
             game.index_live_structures();
