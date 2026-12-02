@@ -645,7 +645,7 @@ struct FluidFile {
 /// What makes a fluid exist in the world: a block holding it, as `minecraft:water`'s does, and
 /// how it flows. Each value defaults to water's, in `data/<id>/horizon/fluid/` as in code
 /// (`Registrar::declare_world_fluid`).
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, horizon_mod_api_macros::Wire)]
+#[derive(Clone, Debug, Deserialize, PartialEq, horizon_mod_api_macros::Wire)]
 #[wire(crate = ::mod_vocab::wire)]
 #[serde(default, deny_unknown_fields)]
 pub struct WorldFluid {
@@ -663,6 +663,12 @@ pub struct WorldFluid {
     /// How much it resists a blast (`IFluidExtension.getExplosionResistance`), 0 or more;
     /// water's 100 by default. Its block carries it, so a blast reads it as the block's.
     pub explosion_resistance: f32,
+    /// The sound event its bucket plays when it fills (`SoundActions.BUCKET_FILL`), a
+    /// namespaced id; none keeps water's.
+    pub bucket_fill_sound: Option<String>,
+    /// The sound event its bucket plays when it empties (`SoundActions.BUCKET_EMPTY`), a
+    /// namespaced id; none keeps water's.
+    pub bucket_empty_sound: Option<String>,
 }
 impl Default for WorldFluid {
     fn default() -> Self {
@@ -673,6 +679,8 @@ impl Default for WorldFluid {
             source_conversion: false,
             bucket: true,
             explosion_resistance: 100.0,
+            bucket_fill_sound: None,
+            bucket_empty_sound: None,
         }
     }
 }
@@ -690,6 +698,14 @@ impl WorldFluid {
         }
         if !self.explosion_resistance.is_finite() || self.explosion_resistance < 0.0 {
             return Err("explosion_resistance is 0 or more".into());
+        }
+        for (key, sound) in [
+            ("bucket_fill_sound", &self.bucket_fill_sound),
+            ("bucket_empty_sound", &self.bucket_empty_sound),
+        ] {
+            if sound.as_deref().is_some_and(|id| !namespaced_id(id)) {
+                return Err(format!("{key} is a namespaced sound event id"));
+            }
         }
         Ok(())
     }
@@ -724,12 +740,13 @@ impl FluidLook {
     /// The filled bucket a world fluid has.
     pub fn bucket_id(&self) -> Option<String> {
         self.world
+            .as_ref()
             .filter(|world| world.bucket)
             .map(|_| format!("{}_bucket", self.id))
     }
     /// The block a world fluid is in the world: water's behaviour and states under its own id.
     pub fn world_block(&self) -> Option<Block> {
-        self.world.map(|world| Block {
+        self.world.as_ref().map(|world| Block {
             id: self.id.clone(),
             template: "minecraft:water".into(),
             properties: BlockProperties {
@@ -3849,8 +3866,8 @@ capabilities = ["registries"]
         let content = hmod("world-fluid", MANIFEST_TEXT, files).unwrap();
         let oil = content.fluids.iter().find(|f| f.id == "ruby:oil").unwrap();
         assert_eq!(oil.flowing_id(), "ruby:flowing_oil");
-        assert_eq!(oil.world.unwrap().tick_delay, 20);
-        assert!(!oil.world.unwrap().source_conversion);
+        assert_eq!(oil.world.as_ref().unwrap().tick_delay, 20);
+        assert!(!oil.world.as_ref().unwrap().source_conversion);
         let block = content.blocks.iter().find(|b| b.id == "ruby:oil").unwrap();
         assert_eq!(block.template, "minecraft:water");
         assert!(!block.item, "the fluid's block has no block item");

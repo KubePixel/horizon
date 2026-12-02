@@ -170,7 +170,9 @@ object makes it exist in the world: `{"world": {}}` adds the block `<id>:<path>`
 with vanilla's fluid simulation, and the bucket item `<id>:<path>_bucket`, which needs its model as any item does. `world`
 takes `tick_delay` (1 or more, default 5), `drop_off` (1 to 7, default 1), `slope_find_distance` (1 to 4, default 4),
 `source_conversion` (default false), `bucket` (default true) and `explosion_resistance` (0 or more, default water's
-100; NeoForge's `IFluidExtension.getExplosionResistance`), which its block carries, so a blast reads it as the block's. The fluid is in no vanilla fluid tag, so entities don't
+100; NeoForge's `IFluidExtension.getExplosionResistance`), which its block carries, so a blast reads it as the block's,
+and `bucket_fill_sound` and `bucket_empty_sound` (sound event ids such as `mymod:item.oil.fill`, default water's
+bucket sounds; NeoForge's `SoundActions.BUCKET_FILL` and `BUCKET_EMPTY`), which its bucket plays. The fluid is in no vanilla fluid tag, so entities don't
 swim in it or get pushed by it. In the world it draws its `sprite`, a block atlas texture such as `mymod:block/oil`, times
 its `tint`; with neither it looks like water, and a `tint` alone colours water's textures. Its optional `fog`
 (`0xRRGGBB`) is the fog colour a camera inside it sees, in place of water's (`modifyFogColor`). A client mod's

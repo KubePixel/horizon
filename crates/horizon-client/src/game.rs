@@ -7097,6 +7097,19 @@ impl Game<'_> {
         self.level_set(pos, id)?;
         Ok(true)
     }
+    /// `Fluid.getPickupSound` of what the filled bucket `filled` holds: a mod fluid's declared
+    /// sound, else water's or lava's.
+    pub(in crate::game) fn play_bucket_fill_sound(&mut self, filled: &str, at: [f64; 3]) {
+        let declared = horizon_world::fluid::mod_fluid_of_bucket(filled).and_then(|fluid| {
+            horizon_world::level::fluid_pickup_sound(horizon_world::fluid::FluidKind::Mod(fluid))
+        });
+        let sound = declared.unwrap_or(if filled == "minecraft:lava_bucket" {
+            "minecraft:item.bucket.fill_lava"
+        } else {
+            "minecraft:item.bucket.fill"
+        });
+        self.audio.play(sound, Some(at), 1.0, 1.0);
+    }
     /// Block tool use: distinguish success, failure and fall-through for hand feedback.
     fn use_tool(
         &mut self,
@@ -7149,12 +7162,7 @@ impl Game<'_> {
             // `player.awardStat(Stats.ITEM_USED.get(this))`,
             // `getPickupSound` and `level.gameEvent(player, FLUID_PICKUP)`.
             self.award_stat("used", "minecraft:bucket", 1);
-            let sound = if filled == "minecraft:lava_bucket" {
-                "minecraft:item.bucket.fill_lava"
-            } else {
-                "minecraft:item.bucket.fill"
-            };
-            self.audio.play(sound, Some(at(hit.pos)), 1.0, 1.0);
+            self.play_bucket_fill_sound(filled, at(hit.pos));
             self.post_block_game_event(
                 "minecraft:fluid_pickup",
                 hit.pos,

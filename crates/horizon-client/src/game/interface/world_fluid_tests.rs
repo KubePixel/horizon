@@ -29,6 +29,8 @@ impl Hooks for Oily {
         let mut fluid = WorldFluid::default();
         fluid.drop_off = 2;
         fluid.explosion_resistance = 3.0;
+        fluid.bucket_fill_sound = Some("oily:item.oil.fill".into());
+        fluid.bucket_empty_sound = Some("oily:item.oil.empty".into());
         r.declare_world_fluid("oil", fluid);
         r.fluid_part("oily:oil", Thick);
     }
@@ -110,10 +112,19 @@ fn a_mods_fluid_is_placed_flows_is_collected_and_saved() {
             let (content, sound, _) =
                 horizon_client::items::bucket_contents("oily:oil_bucket").unwrap();
             let at = BlockPos::new(4, 64, 4);
+            // It empties with the sound its fluid declares, not water's.
+            assert_eq!(sound, "oily:item.oil.empty");
+            game.audio.capture = Some(Vec::new());
             let placed = game.with_level(|b, level, ticks| {
                 b.bucket_empty(level, ticks, at, None, content, sound, false, false)
             });
             assert_eq!(placed, Some(at));
+            game.process_level_events().unwrap();
+            let played = game.audio.capture.take().unwrap();
+            assert_eq!(
+                played.iter().map(|p| &*p.event).collect::<Vec<_>>(),
+                ["oily:item.oil.empty"]
+            );
             assert_eq!(game.world.block(4, 64, 4), oil);
 
             // It flows by what it declares: 2 lost per block, where water loses 1.
@@ -147,9 +158,18 @@ fn a_mods_fluid_is_placed_flows_is_collected_and_saved() {
             let none =
                 game.with_level(|b, level, ticks| b.bucket_pickup(level, ticks, beside_pos, false));
             assert_eq!(none, None);
+            game.audio.capture = Some(Vec::new());
             let filled =
                 game.with_level(|b, level, ticks| b.bucket_pickup(level, ticks, at, false));
             assert_eq!(filled, Some("oily:oil_bucket"));
+            game.process_level_events().unwrap();
+            // The hand's pickup plays the filled bucket's fluid's sound.
+            game.play_bucket_fill_sound(filled.unwrap(), [4.5, 64.5, 4.5]);
+            let played = game.audio.capture.take().unwrap();
+            assert_eq!(
+                played.iter().map(|p| &*p.event).collect::<Vec<_>>(),
+                ["oily:item.oil.fill"]
+            );
             assert_eq!(game.world.block(4, 64, 4), air);
 
             // A save keeps both forms, by name.

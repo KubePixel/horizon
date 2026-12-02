@@ -275,6 +275,8 @@ impl TryIntoEngine<()> for (String, mod_api::WorldFluid) {
                 source_conversion: fluid.source_conversion,
                 bucket: fluid.bucket,
                 explosion_resistance: fluid.explosion_resistance,
+                bucket_fill_sound: fluid.bucket_fill_sound.clone(),
+                bucket_empty_sound: fluid.bucket_empty_sound.clone(),
             }),
         })
     }
