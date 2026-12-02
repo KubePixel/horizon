@@ -359,7 +359,7 @@ const LOADING: [(&str, &str); 6] = [
 /// `RenderLevelStageEvent.RegisterStageEvent` added stages of a mod's own;
 /// 26.3's stages are the events nested in `RenderLevelStageEvent`
 /// (`AfterSky` to `AfterLevel`).
-const UNHOOKED: [(&str, &str); 13] = [
+const UNHOOKED: [(&str, &str); 17] = [
     (
         "RegisterGameRuleEntryFactoryEvent",
         "maps a custom game rule type to an editing widget; Horizon's rules are only the boolean and integer kinds (game_rule_bool, game_rule_int), which its game rules screen already shows as a toggle and a number field, so no custom type or widget exists",
@@ -399,6 +399,22 @@ const UNHOOKED: [(&str, &str); 13] = [
     (
         "GatherDataEvent",
         "data generation runs at development time, not in the game",
+    ),
+    (
+        "FrameGraphSetupEvent",
+        "adds passes and resources to the frame graph vanilla's Blaze3D renderer builds each frame; Horizon's wgpu renderer has no frame graph a mod could add nodes to, a mod's own draw is a register_render_pipelines pipeline or a render-level stage hook",
+    ),
+    (
+        "PrepareRenderBuffersEvent",
+        "lets a mod prepare its render buffers before the frame draws; Horizon has no shared buffer source (see RegisterRenderBuffersEvent), a pipeline of register_render_pipelines owns the buffers it draws from",
+    ),
+    (
+        "ConfigureMainRenderTargetEvent",
+        "configures the main render target before it is allocated, e.g. a stencil buffer; Horizon's renderer owns one fixed Depth32Float main attachment with no stencil, and a mod-requestable depth-stencil option is only a proposal (docs/design/mod-api/main-target-config.md), so a request would be silently ignored",
+    ),
+    (
+        "RegisterRpcSchemaEvent",
+        "adds entries to the server management protocol's JSON-RPC schema; Horizon's dedicated server answers a fixed method set (horizon-server management_schema.rs and management_methods.rs) and has no extension point for a mod's own methods, a mod serves its own control surface with a payload or a command",
     ),
     ("IdMappingEvent", "not in NeoForge 26.3"),
     ("RegisterNamedRenderTypesEvent", "not in NeoForge 26.3"),
