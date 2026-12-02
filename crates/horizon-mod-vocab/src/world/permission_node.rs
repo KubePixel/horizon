@@ -124,6 +124,13 @@ pub enum PermissionError {
     Handler,
 }
 
+/// A wasm handler's refused or trapped call is the handler failing, never a grant.
+impl From<(crate::Identifier, String)> for PermissionError {
+    fn from(_: (crate::Identifier, String)) -> Self {
+        Self::Handler
+    }
+}
+
 impl crate::NoBackend for PermissionError {
     /// No game: no player to answer for.
     fn no_backend() -> Self {

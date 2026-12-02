@@ -293,6 +293,9 @@ impl Hooks for Mod {
         if cx.mods().get(part_state::OBSERVER).is_some() {
             part_state::register(registrar);
         }
+        if cx.mods().get(permission_policy::OBSERVER).is_some() {
+            permission_policy::register(registrar);
+        }
         registrar.register_custom_stat("steps").unwrap();
         if cx.mods().get("wasm_storage_attempt_observer").is_some() {
             storage_attempts::register(registrar);

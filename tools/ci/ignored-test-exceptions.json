@@ -1294,5 +1294,13 @@
     "path": "crates/horizon-client/src/lan/hub/tests/block_send_bench.rs",
     "reason": "timing",
     "rationale": "Opt-in measurement, not an ordinary daily correctness check: timing. Run by hand on an idle machine with HORIZON_BLOCK_FANOUT_BENCH=1 and the optimized profile; all assertions remain in the test."
+  },
+  {
+    "package": "horizon-client",
+    "target": "lib",
+    "test": "game::permission_wasm_tests::a_compiled_guests_permission_handler_answers_when_selected",
+    "path": "crates/horizon-client/src/game/modding/permission_wasm_tests.rs",
+    "reason": "needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD",
+    "rationale": "Existing separately supplied input HORIZON_WASM_FIXTURE in tools/ci/ignored-tests/wasm-fixture.txt; its dedicated workflow/harness must supply this input, which ordinary prepared resources do not contain. needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD"
   }
 ]

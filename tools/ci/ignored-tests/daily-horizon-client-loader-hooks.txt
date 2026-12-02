@@ -1,0 +1,36 @@
+# Daily rows for the loader hooks and moving structures built 2026-12-01..02 (permission nodes, mod registries,
+# configuration tasks, client extensions, structures).
+# PACKAGE TEST TARGET daily REASON; exact logical libtest identities, sorted.
+horizon-client game::animal_armor_tick_tests::worn_horse_armour_ticks_with_its_mob lib daily resources
+horizon-client game::block_relocatable_tests::an_anchored_block_refuses_assembly lib daily resources
+horizon-client game::carrier_transfers::tests::a_mod_assembles_and_lands_a_structure_through_the_level_api lib daily resources
+horizon-client game::command_permission_tests::a_command_node_defers_to_the_level_until_a_handler_is_selected lib daily resources
+horizon-client game::item_hurt_parts_tests::item_parts_decide_which_damage_hurts_a_stack lib daily resources
+horizon-client game::mod_registry_entries_tests::a_mod_registry_reads_like_the_games lib daily resources
+horizon-client game::mounts::off_level_tests::the_underwater_dismount_reads_the_loaded_entity_type_tag lib daily resources
+horizon-client game::native_hooks::add_hit_effects_tests::a_part_replaces_its_blocks_hit_and_destroy_particles lib daily resources
+horizon-client game::native_hooks::add_running_effects_tests::a_block_part_is_asked_for_sprint_dust lib daily resources
+horizon-client game::native_hooks::armor_layer_texture_tests::a_part_draws_its_armor_layer_with_another_texture lib daily resources
+horizon-client game::native_hooks::armor_layer_tint_tests::a_part_recolours_and_hides_its_armor_layers lib daily resources
+horizon-client game::native_hooks::base::screen_open_tests::a_screen_opening_fires_init_pre_then_post lib daily resources
+horizon-client game::native_hooks::block_appearance_tests::a_part_answers_the_state_its_block_looks_like lib daily resources
+horizon-client game::native_hooks::block_entity_carried_tick_tests::tests::a_carried_counter_ticks_while_resident_and_waits_while_dormant lib daily resources
+horizon-client game::native_hooks::block_entity_carried_tick_tests::tests::a_counter_is_lifted_ticked_and_its_structure_lands lib daily resources
+horizon-client game::native_hooks::effect_hud_icon_tests::a_mod_draws_its_effects_hud_icon_in_place lib daily resources
+horizon-client game::native_hooks::effect_inventory_icon_tests::a_mod_draws_its_effects_inventory_panel_parts lib daily resources
+horizon-client game::native_hooks::first_person_overlay_tests::a_worn_items_part_draws_over_the_first_person_view lib daily resources
+horizon-client game::native_hooks::play_break_sound_tests::a_part_replaces_its_blocks_break_sound lib daily resources
+horizon-client game::native_hooks::scope_overlay_texture_tests::a_mod_item_with_the_spyglass_animation_scopes_with_its_own_texture lib daily resources
+horizon-client game::native_hooks::should_bob_as_entity_tests::a_part_keeps_its_dropped_item_still_and_single lib daily resources
+horizon-client game::payload_transport::config_tests::a_configuration_task_holds_the_client_until_it_answers lib daily resources
+horizon-client game::permission_nodes_tests::a_node_answers_its_default_by_the_players_level lib daily resources
+horizon-client game::powder_snow_boots_tests::boot_parts_decide_whether_a_player_walks_on_powder_snow lib daily resources
+horizon-client game::scaffolding_class_tests::scaffolding_is_found_by_class lib daily resources
+horizon-client game::sneak_bypass_tests::a_sneaking_player_uses_a_block_when_both_hands_bypass lib daily resources
+horizon-client game::structure_clip_tests::a_carried_block_taken_out_is_gone_from_the_structure lib daily resources
+horizon-client game::structure_clip_tests::a_carried_wall_shields_from_a_blast lib daily resources
+horizon-client game::structure_clip_tests::a_ray_hits_a_moving_structure_where_it_stands lib daily resources
+horizon-client game::structure_clip_tests::the_crosshair_outlines_a_carried_block lib daily resources
+horizon-client game::structure_tracking_tests::a_horizon_client_sees_a_structure_lift_move_and_land lib daily resources
+horizon-client game::structure_use_tests::a_player_clicking_a_carried_block_reaches_the_hook lib daily resources
+horizon-client game::sweep_hit_box_tests::a_weapon_part_widens_the_sweep lib daily resources

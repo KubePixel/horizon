@@ -1,0 +1,1 @@
+Permission policy a mod registers with Registrar::register_permission_handler; the game asks it for every node once the server selects it.

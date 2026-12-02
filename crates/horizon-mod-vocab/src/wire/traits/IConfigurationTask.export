@@ -1,0 +1,1 @@
+Configuration task a mod registers with Registrar::register_configuration_task; the game starts it on each joining connection.
