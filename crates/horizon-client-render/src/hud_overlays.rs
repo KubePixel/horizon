@@ -894,8 +894,12 @@ pub fn border_warning(
     }
 }
 
-/// `Hud.extractSpyglassOverlay`.
-pub fn spyglass(w: i32, h: i32, scale: f32) -> Vec<GuiDraw> {
+/// Vanilla's spyglass scope texture.
+pub const SPYGLASS_SCOPE: &str = "misc/spyglass_scope";
+
+/// `Hud.extractSpyglassOverlay` with the scope `texture` (vanilla's [`SPYGLASS_SCOPE`], or a
+/// mod item's `IClientItemExtensions.getScopeOverlayTexture`).
+pub fn spyglass(w: i32, h: i32, scale: f32, texture: &str) -> Vec<GuiDraw> {
     let src = w.min(h) as f32;
     let ratio = (w as f32 / src).min(h as f32 / src) * scale;
     let width = crate::hud_layout::floor(src * ratio);
@@ -905,7 +909,7 @@ pub fn spyglass(w: i32, h: i32, scale: f32) -> Vec<GuiDraw> {
     let (right, bottom) = (left + width, top + height);
     vec![
         GuiDraw::Blit {
-            texture: Cow::Borrowed("misc/spyglass_scope"),
+            texture: Cow::Owned(texture.to_owned()),
             blend: Blend::Textured,
             x: left,
             y: top,
@@ -994,7 +998,7 @@ pub fn camera_overlays(w: i32, h: i32, i: &CameraOverlays, scope_scale: &mut f32
     *scope_scale += 0.5 * i.game_time_delta * (1.125 - *scope_scale);
     if i.first_person {
         if i.scoping {
-            out.extend(spyglass(w, h, *scope_scale));
+            out.extend(spyglass(w, h, *scope_scale, SPYGLASS_SCOPE));
         } else {
             *scope_scale = 0.5;
             for texture in &i.equipment {

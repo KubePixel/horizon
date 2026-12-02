@@ -49,9 +49,14 @@ fn fov_movement_speed(attributes: &Live, kept: f32) -> f64 {
 impl Game<'_> {
     /// `Player.isScoping`: using a spyglass.
     pub(super) fn scoping(&self) -> bool {
+        // The spyglass's own use animation: a mod's item scopes when its use answers it too.
         self.using
             .and_then(|(slot, _)| self.stack_in(slot))
-            .is_some_and(|s| &*s.item == "minecraft:spyglass")
+            .is_some_and(|s| {
+                &*s.item == "minecraft:spyglass"
+                    || self.item_use_animation(s)
+                        == horizon_core::use_animation::UseAnimation::Spyglass
+            })
     }
     /// `options.fovEffectScale`.
     pub(super) fn fov_effect_scale(&self) -> f32 {
@@ -327,8 +332,13 @@ impl Game<'_> {
             self.scope_scale = 0.5;
             return;
         }
-        let draws =
-            hud_overlays::spyglass(batch.width as i32, batch.height as i32, self.scope_scale);
+        let texture = self.scope_overlay_texture();
+        let draws = hud_overlays::spyglass(
+            batch.width as i32,
+            batch.height as i32,
+            self.scope_scale,
+            &texture,
+        );
         hud_layout::paint(batch, &self.gui.atlas, &draws);
     }
 }
