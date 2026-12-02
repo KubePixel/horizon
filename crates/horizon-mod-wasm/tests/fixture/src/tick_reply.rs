@@ -48,6 +48,8 @@ impl BlockEntityPart for Ticker {
             let sink = host.block_entity(level, [2, 64, 1]).unwrap();
             let value = sink.data_slots(host).unwrap()[1];
             assert!(sink.set_data_slot(host, 1, value + 1).unwrap());
+            // A write is not a notice: mark the sink changed, as `BlockEntity.setChanged` does.
+            assert!(sink.set_changed(host).unwrap());
         } else if mode == 6 || mode == 7 {
             let entity = host.entity(event.entity.data[3] as u32).unwrap();
             let item = host.item_entity(entity).unwrap();
