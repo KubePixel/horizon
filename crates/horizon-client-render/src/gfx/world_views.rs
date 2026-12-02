@@ -218,6 +218,8 @@ impl Renderer {
             self.uploads
                 .buffer(encoder, &self.globals, 0, bytemuck::bytes_of(&globals));
             self.draw_world_view(encoder, target, frame, lists, k, view);
+            // Mods sample it: its depth plane alone when the main depth has a stencil.
+            let sampled_depth = crate::main_target::sampled(&target.depth);
             native_render::world_view_drawn(&mut native_render::WorldViewDrawn {
                 id: view.id,
                 parent: view.parent,
@@ -229,7 +231,7 @@ impl Renderer {
                 color_view: &target.color_view,
                 color_format: format,
                 size: view.size,
-                depth: &target.depth,
+                depth: &sampled_depth,
                 view_proj: camera.own_view_proj,
                 camera: view.camera,
             });
@@ -272,14 +274,11 @@ impl Renderer {
                     store: wgpu::StoreOp::Store,
                 },
             })],
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: &target.depth,
-                depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(0.0),
-                    store: wgpu::StoreOp::Store,
-                }),
-                stencil_ops: None,
-            }),
+            depth_stencil_attachment: Some(crate::main_target::attachment(
+                &target.depth,
+                wgpu::LoadOp::Clear(0.0),
+                wgpu::StoreOp::Store,
+            )),
             ..Default::default()
         });
         pass.set_bind_group(0, &self.group, &[]);

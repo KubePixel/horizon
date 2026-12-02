@@ -292,7 +292,7 @@ impl CoreText {
             }
         };
         let depth = |write, compare, bias| wgpu::DepthStencilState {
-            format: wgpu::TextureFormat::Depth32Float,
+            format: crate::main_target::format(),
             depth_write_enabled: Some(write),
             depth_compare: Some(compare),
             stencil: Default::default(),

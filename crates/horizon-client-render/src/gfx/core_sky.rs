@@ -183,7 +183,7 @@ impl Part {
             },
             // The sky is drawn first, behind everything: no depth test, no depth write.
             depth_stencil: Some(wgpu::DepthStencilState {
-                format: wgpu::TextureFormat::Depth32Float,
+                format: crate::main_target::format(),
                 depth_write_enabled: Some(false),
                 depth_compare: Some(wgpu::CompareFunction::Always),
                 stencil: Default::default(),

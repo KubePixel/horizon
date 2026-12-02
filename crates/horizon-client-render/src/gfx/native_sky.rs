@@ -77,7 +77,7 @@ fn pipeline(
         },
         primitive: Default::default(),
         depth_stencil: Some(wgpu::DepthStencilState {
-            format: wgpu::TextureFormat::Depth32Float,
+            format: crate::main_target::format(),
             depth_write_enabled: Some(false),
             depth_compare: Some(wgpu::CompareFunction::Always),
             stencil: Default::default(),
@@ -213,14 +213,11 @@ impl super::native_pack::NativePack {
                     store: wgpu::StoreOp::Store,
                 },
             })],
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: depth,
-                depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(0.0),
-                    store: wgpu::StoreOp::Discard,
-                }),
-                stencil_ops: None,
-            }),
+            depth_stencil_attachment: Some(crate::main_target::attachment(
+                depth,
+                wgpu::LoadOp::Clear(0.0),
+                wgpu::StoreOp::Discard,
+            )),
             timestamp_writes: self.timing.as_mut().and_then(|t| t.writes(&sky.label)),
             ..Default::default()
         });

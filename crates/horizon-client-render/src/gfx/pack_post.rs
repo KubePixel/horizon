@@ -606,13 +606,16 @@ struct Targets {
     /// A and B of each buffer used.
     color: [Option<[wgpu::TextureView; 2]>; BUFFERS],
     depth: wgpu::TextureView,
+    /// `depth`'s depth plane, which the pack's programs sample.
+    depth_sampled: wgpu::TextureView,
     depth_texture: wgpu::Texture,
     /// Pre-translucent depth for `depthtex1`, also serving `depthtex2` without a shader hand.
     depth1: Option<(wgpu::Texture, wgpu::TextureView)>,
     /// `depthtex2`, when a program after the hand reads it without the hand.
     depth2: Option<(wgpu::Texture, wgpu::TextureView)>,
     /// The boats' water patches' depth, when translucent terrain reads it (`Source::WaterMask`).
-    water_mask: Option<(wgpu::Texture, wgpu::TextureView)>,
+    /// The view that attaches, and the one that is sampled.
+    water_mask: Option<(wgpu::Texture, wgpu::TextureView, wgpu::TextureView)>,
     /// Both sides' mip chains of the buffers with mipmaps (`color` is their first level).
     mips: [Option<[Mips; 2]>; BUFFERS],
     /// Where a pass that both samples and stores a buffer samples it from.
@@ -2153,7 +2156,12 @@ fn build_pass(
                 ..Default::default()
             },
             depth_stencil: geometry.map(|g| wgpu::DepthStencilState {
-                format: wgpu::TextureFormat::Depth32Float,
+                // A shadow pass draws into the shadow map, which has no stencil.
+                format: if p.group.shadow() {
+                    crate::main_target::PLAIN_DEPTH
+                } else {
+                    crate::main_target::format()
+                },
                 depth_write_enabled: Some(g.depth_write),
                 depth_compare: Some(wgpu::CompareFunction::LessEqual),
                 stencil: Default::default(),
@@ -3395,7 +3403,7 @@ impl PackPost {
                 &blit_targets,
                 // GL's window depth, written for depthtex0 and the terrain's depth test.
                 blit_depth.then_some(wgpu::DepthStencilState {
-                    format: wgpu::TextureFormat::Depth32Float,
+                    format: crate::main_target::format(),
                     depth_write_enabled: Some(true),
                     depth_compare: Some(wgpu::CompareFunction::Always),
                     stencil: Default::default(),
@@ -3874,8 +3882,8 @@ impl PackPost {
                             (_, None) => &self.dummy,
                         }
                     }
-                    Source::Depth => &targets.depth,
-                    Source::WaterMask => targets.water_mask.as_ref().map_or(&self.dummy, |m| &m.1),
+                    Source::Depth => &targets.depth_sampled,
+                    Source::WaterMask => targets.water_mask.as_ref().map_or(&self.dummy, |m| &m.2),
                     // Before translucent terrain the two are the same.
                     Source::Depth1 => match &targets.depth1 {
                         Some(d)
@@ -3889,7 +3897,7 @@ impl PackPost {
                         {
                             &d.1
                         }
-                        _ => &targets.depth,
+                        _ => &targets.depth_sampled,
                     },
                     Source::Depth2 => match &targets.depth2 {
                         Some(d)
@@ -3915,7 +3923,7 @@ impl PackPost {
                             {
                                 &d.1
                             }
-                            _ => &targets.depth,
+                            _ => &targets.depth_sampled,
                         },
                     },
                     Source::Noise => &self.noise,
@@ -4142,11 +4150,16 @@ impl PackPost {
             timestamp_writes,
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: match &targets.water_mask {
-                    Some((_, view)) if water_mask => view,
+                    Some((_, view, _)) if water_mask => view,
                     _ => shadow.map_or(&targets.depth, |s| &s.depth.1),
                 },
                 depth_ops: Some(depth_ops),
-                stencil_ops: None,
+                // The shadow map has no stencil; the frame's depth may.
+                stencil_ops: if shadow.is_some() {
+                    None
+                } else {
+                    crate::main_target::stencil_for(depth_ops)
+                },
             }),
             ..Default::default()
         })
@@ -5347,18 +5360,15 @@ impl PackPost {
         }
         // Last frame's water patches (or a new texture's zeros) out: depth 1 is no patch.
         if self.water_mask_dirty
-            && let Some((_, view)) = self.targets.as_ref().and_then(|t| t.water_mask.as_ref())
+            && let Some((_, view, _)) = self.targets.as_ref().and_then(|t| t.water_mask.as_ref())
         {
             encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("Shader pack water patches clear"),
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                depth_stencil_attachment: Some(crate::main_target::attachment(
                     view,
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.0),
-                        store: wgpu::StoreOp::Store,
-                    }),
-                    stencil_ops: None,
-                }),
+                    wgpu::LoadOp::Clear(1.0),
+                    wgpu::StoreOp::Store,
+                )),
                 ..Default::default()
             });
             self.water_mask_dirty = false;
@@ -5556,7 +5566,9 @@ impl PackPost {
                     },
                     wgpu::BindGroupEntry {
                         binding: 1,
-                        resource: wgpu::BindingResource::TextureView(world_depth),
+                        resource: wgpu::BindingResource::TextureView(&crate::main_target::sampled(
+                            world_depth,
+                        )),
                     },
                 ],
             });
@@ -5587,16 +5599,13 @@ impl PackPost {
                 label: Some("Shader pack world"),
                 color_attachments: &attachments,
                 timestamp_writes: self.timing.as_mut().and_then(|t| t.writes("world")),
-                depth_stencil_attachment: self.blit_depth.then_some(
-                    wgpu::RenderPassDepthStencilAttachment {
-                        view: &targets.depth,
-                        depth_ops: Some(wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(1.0),
-                            store: wgpu::StoreOp::Store,
-                        }),
-                        stencil_ops: None,
-                    },
-                ),
+                depth_stencil_attachment: self.blit_depth.then(|| {
+                    crate::main_target::attachment(
+                        &targets.depth,
+                        wgpu::LoadOp::Clear(1.0),
+                        wgpu::StoreOp::Store,
+                    )
+                }),
                 ..Default::default()
             });
             pass.set_pipeline(&blit.0);
@@ -6627,7 +6636,7 @@ mod tests {
                 }),
                 primitive: Default::default(),
                 depth_stencil: Some(wgpu::DepthStencilState {
-                    format: wgpu::TextureFormat::Depth32Float,
+                    format: crate::main_target::format(),
                     depth_write_enabled: Some(depth_write),
                     depth_compare: Some(wgpu::CompareFunction::LessEqual),
                     stencil: Default::default(),

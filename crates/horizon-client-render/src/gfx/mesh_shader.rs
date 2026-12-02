@@ -1465,7 +1465,7 @@ fn create_vis_mesh_pipeline(
             ..Default::default()
         },
         depth_stencil: Some(wgpu::DepthStencilState {
-            format: wgpu::TextureFormat::Depth32Float,
+            format: crate::main_target::format(),
             depth_write_enabled: Some(true),
             depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
             stencil: Default::default(),
@@ -1528,7 +1528,7 @@ impl MeshTerrain {
         plain_constants.push(("HDR_LIGHTING", 0.0));
         plain_constants.extend_from_slice(&frame_consts);
 
-        let depth = Some(wgpu::TextureFormat::Depth32Float);
+        let depth = Some(crate::main_target::format());
         let opaque_plain = create_mesh_terrain_pipeline(
             device,
             Some(&layout),

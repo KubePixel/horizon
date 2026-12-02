@@ -231,7 +231,7 @@ fn entity_pipeline_factory<'a>(
                 ..Default::default()
             },
             depth_stencil: Some(wgpu::DepthStencilState {
-                format: wgpu::TextureFormat::Depth32Float,
+                format: crate::main_target::format(),
                 depth_write_enabled: Some(depth_write),
                 depth_compare: Some(compare),
                 stencil: Default::default(),
@@ -848,14 +848,11 @@ fn surface_pass<'e>(
                 }),
             }),
         ],
-        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-            view: depth,
-            depth_ops: Some(wgpu::Operations {
-                load: wgpu::LoadOp::Load,
-                store: wgpu::StoreOp::Store,
-            }),
-            stencil_ops: None,
-        }),
+        depth_stencil_attachment: Some(crate::main_target::attachment(
+            depth,
+            wgpu::LoadOp::Load,
+            wgpu::StoreOp::Store,
+        )),
         ..Default::default()
     })
 }
@@ -3149,7 +3146,7 @@ impl Renderer {
                     ..Default::default()
                 },
                 depth_stencil: Some(wgpu::DepthStencilState {
-                    format: wgpu::TextureFormat::Depth32Float,
+                    format: crate::main_target::format(),
                     depth_write_enabled: Some(depth_write),
                     depth_compare: Some(if depth_test {
                         wgpu::CompareFunction::GreaterEqual
@@ -3392,7 +3389,7 @@ impl Renderer {
                     ..Default::default()
                 },
                 depth_stencil: Some(wgpu::DepthStencilState {
-                    format: wgpu::TextureFormat::Depth32Float,
+                    format: crate::main_target::format(),
                     depth_write_enabled: Some(false),
                     depth_compare: Some(wgpu::CompareFunction::Equal),
                     stencil: Default::default(),
@@ -3484,7 +3481,7 @@ impl Renderer {
             },
             primitive: Default::default(),
             depth_stencil: Some(wgpu::DepthStencilState {
-                format: wgpu::TextureFormat::Depth32Float,
+                format: crate::main_target::format(),
                 depth_write_enabled: Some(true),
                 depth_compare: Some(wgpu::CompareFunction::Always),
                 stencil: Default::default(),
@@ -4385,7 +4382,7 @@ impl Renderer {
                 },
                 primitive: wgpu::PrimitiveState::default(),
                 depth_stencil: Some(wgpu::DepthStencilState {
-                    format: wgpu::TextureFormat::Depth32Float,
+                    format: crate::main_target::format(),
                     depth_write_enabled: Some(true),
                     depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
                     stencil: Default::default(),
@@ -4458,7 +4455,7 @@ impl Renderer {
                 ..Default::default()
             },
             depth_stencil: Some(wgpu::DepthStencilState {
-                format: wgpu::TextureFormat::Depth32Float,
+                format: crate::main_target::format(),
                 depth_write_enabled: Some(false),
                 depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
                 stencil: Default::default(),
@@ -4669,7 +4666,7 @@ impl Renderer {
                 ..Default::default()
             },
             depth_stencil: Some(wgpu::DepthStencilState {
-                format: wgpu::TextureFormat::Depth32Float,
+                format: crate::main_target::format(),
                 depth_write_enabled: Some(true),
                 depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
                 stencil: Default::default(),
@@ -5777,7 +5774,7 @@ impl Renderer {
                 mip_level_count: 1,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Depth32Float,
+                format: crate::main_target::format(),
                 // TEXTURE_BINDING: a post effect may read the depth buffer.
                 // COPY_SRC: improved transparency and a native shader pack's
                 // `opaque_depth` copy it.
@@ -11545,14 +11542,11 @@ impl Renderer {
                             store: wgpu::StoreOp::Store,
                         },
                     })],
-                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                        view: &mirror.depth,
-                        depth_ops: Some(wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(0.0),
-                            store: wgpu::StoreOp::Discard,
-                        }),
-                        stencil_ops: None,
-                    }),
+                    depth_stencil_attachment: Some(crate::main_target::attachment(
+                        &mirror.depth,
+                        wgpu::LoadOp::Clear(0.0),
+                        wgpu::StoreOp::Discard,
+                    )),
                     ..Default::default()
                 });
                 pass.set_bind_group(0, &self.mirror_group, &[]);
@@ -11713,20 +11707,17 @@ impl Renderer {
                 label: Some("Horizon world"),
                 timestamp_writes: self.own_timing.as_mut().and_then(|t| t.writes("World")),
                 color_attachments: &attachments,
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: world_depth,
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(0.0),
-                        // The visibility buffer's passes, and those after an occlusion test,
-                        // draw on after it.
-                        store: if cull.is_some() || gpu_occluding || keep_depth || vis_frame {
-                            wgpu::StoreOp::Store
-                        } else {
-                            wgpu::StoreOp::Discard
-                        },
-                    }),
-                    stencil_ops: None,
-                }),
+                depth_stencil_attachment: Some(crate::main_target::attachment(
+                    world_depth,
+                    wgpu::LoadOp::Clear(0.0),
+                    // The visibility buffer's passes, and those after an occlusion test,
+                    // draw on after it.
+                    if cull.is_some() || gpu_occluding || keep_depth || vis_frame {
+                        wgpu::StoreOp::Store
+                    } else {
+                        wgpu::StoreOp::Discard
+                    },
+                )),
                 ..Default::default()
             });
             let mut pass = pack_timing::counted(
@@ -13428,6 +13419,8 @@ impl Renderer {
                     Some((_, depth)) => (depth, self.world_post.size().unwrap_or(size)),
                     None => (self.depth.as_ref().expect(WINDOW_DEPTH), size),
                 };
+                // Mods sample it: its depth plane alone when the main depth has a stencil.
+                let depth = crate::main_target::sampled(depth);
                 let look = pack_uniforms::world_look(
                     frame,
                     (self.pack_post.as_ref())
@@ -13443,7 +13436,7 @@ impl Renderer {
                     color_view: &view_target,
                     color_format: self.output.frame.overlay_format,
                     size,
-                    depth,
+                    depth: &depth,
                     depth_size,
                     view_proj,
                     jittered,
@@ -13928,14 +13921,11 @@ impl Renderer {
                 label: Some("First-person hand"),
                 timestamp_writes: timing.as_mut().and_then(|t| t.writes("Hand")),
                 color_attachments: &attachments,
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: self.depth.as_ref().expect(WINDOW_DEPTH),
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(0.0),
-                        store: hand_depth_store(layered),
-                    }),
-                    stencil_ops: None,
-                }),
+                depth_stencil_attachment: Some(crate::main_target::attachment(
+                    self.depth.as_ref().expect(WINDOW_DEPTH),
+                    wgpu::LoadOp::Clear(0.0),
+                    hand_depth_store(layered),
+                )),
                 ..Default::default()
             });
             pass.set_pipeline(self.overlay_hand.as_ref().unwrap_or(&self.entity_pipeline));
@@ -14088,14 +14078,11 @@ impl Renderer {
                 label: Some("3d crosshair"),
                 timestamp_writes: timing.as_mut().and_then(|t| t.writes("Crosshair")),
                 color_attachments: &attachments,
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: self.depth.as_ref().expect(WINDOW_DEPTH),
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(0.0),
-                        store: wgpu::StoreOp::Discard,
-                    }),
-                    stencil_ops: None,
-                }),
+                depth_stencil_attachment: Some(crate::main_target::attachment(
+                    self.depth.as_ref().expect(WINDOW_DEPTH),
+                    wgpu::LoadOp::Clear(0.0),
+                    wgpu::StoreOp::Discard,
+                )),
                 ..Default::default()
             });
             pass.set_pipeline(match &coverage {

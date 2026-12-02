@@ -654,7 +654,7 @@ impl Post {
             let depth = make_tex(
                 "Scaled world depth",
                 size,
-                wgpu::TextureFormat::Depth32Float,
+                crate::main_target::format(),
                 sampled | wgpu::TextureUsages::COPY_SRC,
             )
             .create_view(&Default::default());
@@ -684,7 +684,9 @@ impl Post {
                             },
                             wgpu::BindGroupEntry {
                                 binding: 3,
-                                resource: wgpu::BindingResource::TextureView(&depth),
+                                resource: wgpu::BindingResource::TextureView(
+                                    &crate::main_target::sampled(&depth),
+                                ),
                             },
                             wgpu::BindGroupEntry {
                                 binding: 4,

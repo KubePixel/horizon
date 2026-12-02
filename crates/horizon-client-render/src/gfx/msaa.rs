@@ -28,7 +28,7 @@ fn supported(adapter: &wgpu::Adapter, format: wgpu::TextureFormat) -> bool {
     if adapter.get_info().backend == wgpu::Backend::Gl {
         return false;
     }
-    [format, wgpu::TextureFormat::Depth32Float, SURFACE_FORMAT]
+    [format, crate::main_target::format(), SURFACE_FORMAT]
         .into_iter()
         .all(|format| {
             let features = adapter.get_texture_format_features(format);
@@ -300,7 +300,7 @@ impl Passes {
                 },
                 primitive: Default::default(),
                 depth_stencil: Some(wgpu::DepthStencilState {
-                    format: wgpu::TextureFormat::Depth32Float,
+                    format: crate::main_target::format(),
                     depth_write_enabled: Some(true),
                     depth_compare: Some(wgpu::CompareFunction::Always),
                     stencil: Default::default(),
@@ -388,11 +388,7 @@ impl Passes {
         };
         let textures = [
             texture("MSAA terrain colour", self.format, size),
-            texture(
-                "MSAA terrain depth",
-                wgpu::TextureFormat::Depth32Float,
-                size,
-            ),
+            texture("MSAA terrain depth", crate::main_target::format(), size),
             texture(
                 "MSAA terrain surface",
                 SURFACE_FORMAT,
@@ -402,7 +398,8 @@ impl Passes {
         let [color, depth, metadata] = textures
             .each_ref()
             .map(|texture| texture.create_view(&Default::default()));
-        let entries = [&color, &depth, &metadata]
+        let depth_sampled = crate::main_target::sampled_view(&textures[1]);
+        let entries = [&color, &depth_sampled, &metadata]
             .into_iter()
             .enumerate()
             .map(|(binding, view)| wgpu::BindGroupEntry {
@@ -519,12 +516,5 @@ fn depth_attachment(
     view: &wgpu::TextureView,
     load: wgpu::LoadOp<f32>,
 ) -> wgpu::RenderPassDepthStencilAttachment<'_> {
-    wgpu::RenderPassDepthStencilAttachment {
-        view,
-        depth_ops: Some(wgpu::Operations {
-            load,
-            store: wgpu::StoreOp::Store,
-        }),
-        stencil_ops: None,
-    }
+    crate::main_target::attachment(view, load, wgpu::StoreOp::Store)
 }

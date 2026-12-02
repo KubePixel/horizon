@@ -1436,7 +1436,7 @@ impl PostEffects {
             layout,
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,
-                resource: wgpu::BindingResource::TextureView(depth),
+                resource: wgpu::BindingResource::TextureView(&crate::main_target::sampled(depth)),
             }],
         });
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -1671,12 +1671,21 @@ impl PostEffects {
                 resource: buffer.as_entire_binding(),
             });
         }
-        for (binding, slot) in &translated.samplers {
+        // A depth input is sampled through its depth plane (the main depth may have a stencil).
+        let sampled: Vec<std::borrow::Cow<wgpu::TextureView>> = translated
+            .samplers
+            .iter()
+            .map(|(_, slot)| match pass.refs[*slot].src {
+                Src::Target { depth: true, .. } => crate::main_target::sampled(inputs[*slot].0),
+                _ => std::borrow::Cow::Borrowed(inputs[*slot].0),
+            })
+            .collect();
+        for (i, (binding, slot)) in translated.samplers.iter().enumerate() {
             let ref_ = &pass.refs[*slot];
             let depth = matches!(ref_.src, Src::Target { depth: true, .. });
             entries.push(wgpu::BindGroupEntry {
                 binding: *binding,
-                resource: wgpu::BindingResource::TextureView(inputs[*slot].0),
+                resource: wgpu::BindingResource::TextureView(&sampled[i]),
             });
             entries.push(wgpu::BindGroupEntry {
                 binding: binding + 1,

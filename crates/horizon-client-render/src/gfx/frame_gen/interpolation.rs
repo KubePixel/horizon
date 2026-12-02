@@ -463,11 +463,12 @@ impl Interpolation {
         let sampler = || wgpu::BindingResource::Sampler(&self.sampler);
         let groups =
             |pipeline, entries: &[(u32, wgpu::BindingResource)]| bind(device, pipeline, entries);
+        let depth = crate::main_target::sampled(inputs.depth);
         let prepare = groups(
             &p.prepare,
             &[
                 (0, params()),
-                (2, view(inputs.depth)),
+                (2, view(&depth)),
                 (34, view(inputs.object_motion)),
                 (5, view(&r.dilated_depth)),
                 (6, view(&r.dilated_mv)),

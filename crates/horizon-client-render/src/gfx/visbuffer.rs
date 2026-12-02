@@ -289,7 +289,7 @@ impl Visbuffer {
                     ..Default::default()
                 },
                 depth_stencil: Some(wgpu::DepthStencilState {
-                    format: wgpu::TextureFormat::Depth32Float,
+                    format: crate::main_target::format(),
                     depth_write_enabled: Some(true),
                     depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
                     stencil: Default::default(),
@@ -483,14 +483,11 @@ impl Visbuffer {
                     store: wgpu::StoreOp::Store,
                 },
             })],
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: depth,
-                depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Load,
-                    store: wgpu::StoreOp::Store,
-                }),
-                stencil_ops: None,
-            }),
+            depth_stencil_attachment: Some(crate::main_target::attachment(
+                depth,
+                wgpu::LoadOp::Load,
+                wgpu::StoreOp::Store,
+            )),
             ..Default::default()
         });
         super::pack_timing::counted(timing, pass, super::pixel_count(depth), name)
