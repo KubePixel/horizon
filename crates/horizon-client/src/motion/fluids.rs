@@ -353,7 +353,7 @@ impl MotionWorld<'_, '_, '_> {
     }
 
     fn can_swim_in(&self, fluid: FluidKind) -> bool {
-        let mut allowed = is_tagged(fluid, WATER);
+        let mut allowed = is_tagged(fluid, WATER) || fluid.mod_props().is_some_and(|p| p.can_swim);
         native_can_swim_in_fluid(
             self.loop_context,
             self.player.entity_id as u32,
@@ -365,10 +365,19 @@ impl MotionWorld<'_, '_, '_> {
         allowed
     }
 
+    /// Whether swimming is decided per fluid: a mod listens to `can_swim_in_fluid`, or the player
+    /// is in a mod fluid that declares `can_swim`.
+    fn swim_is_asked(&self) -> bool {
+        crate::native_client_hooks::can_swim_in_fluid_listened()
+            || self.player.fluids.interaction.trackers().iter().any(|t| {
+                t.fluid.mod_props().is_some_and(|p| p.can_swim)
+            })
+    }
+
     pub(super) fn touching_swimmable_fluid(&self) -> bool {
         let fluids = &self.player.fluids;
         let trackers = fluids.interaction.trackers();
-        if trackers.is_empty() || !crate::native_client_hooks::can_swim_in_fluid_listened() {
+        if trackers.is_empty() || !self.swim_is_asked() {
             return fluids.was_touching_water;
         }
         trackers.iter().any(|tracker| {
@@ -392,7 +401,7 @@ impl MotionWorld<'_, '_, '_> {
 
     fn sample_swimmable_eyes(&self, starting: bool) -> Option<(bool, bool)> {
         let trackers = self.player.fluids.interaction.trackers();
-        if trackers.is_empty() || !crate::native_client_hooks::can_swim_in_fluid_listened() {
+        if trackers.is_empty() || !self.swim_is_asked() {
             return None;
         }
         let feet = starting.then(|| self.feet_fluid());
@@ -591,6 +600,10 @@ impl EntityFluidTickWorld for MotionWorld<'_, '_, '_> {
     }
     fn reset_fall_distance(&mut self) -> Result<()> {
         self.player.fall_distance = 0.0;
+        Ok(())
+    }
+    fn scale_fall_distance(&mut self, factor: f32) -> Result<()> {
+        self.player.fall_distance *= f64::from(factor);
         Ok(())
     }
     fn was_touching_water(&self) -> bool {

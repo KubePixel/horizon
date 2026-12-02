@@ -172,8 +172,18 @@ takes `tick_delay` (1 or more, default 5), `drop_off` (1 to 7, default 1), `slop
 `source_conversion` (default false), `bucket` (default true) and `explosion_resistance` (0 or more, default water's
 100; NeoForge's `IFluidExtension.getExplosionResistance`), which its block carries, so a blast reads it as the block's,
 and `bucket_fill_sound` and `bucket_empty_sound` (sound event ids such as `mymod:item.oil.fill`, default water's
-bucket sounds; NeoForge's `SoundActions.BUCKET_FILL` and `BUCKET_EMPTY`), which its bucket plays. The fluid is in no vanilla fluid tag, so entities don't
-swim in it or get pushed by it. In the world it draws its `sprite`, a block atlas texture such as `mymod:block/oil`, times
+bucket sounds; NeoForge's `SoundActions.BUCKET_FILL` and `BUCKET_EMPTY`), which its bucket plays. The fluid is in no vanilla fluid tag, so by default entities neither
+swim in it nor get pushed by it; `world` also takes NeoForge's `FluidType.Properties`, each optional with a neutral default:
+`light_level` (0 to 15, default 0; its block's light), `density` (default 1000, negative for a gas), `temperature`
+(default 300) and `viscosity` (default 1000), which mods read through `host.fluid_states().type_properties`; and the
+behaviours the game itself consults: `motion_scale` (0 or more, default 0.014: how hard its current pushes), `can_push_entity`
+(default false: its current moves players, mobs, items, orbs and arrows), `fall_distance_modifier` (0 or more, default 1: what
+a fall is multiplied by each tick in it, 0 resets it as water does), `can_swim` (default false: a sprinting player swims in
+it), `can_drown` (default false: air runs out with the eyes in it, players and mobs), `can_extinguish` (default false: it
+puts out a burning player, mob or arrow), `can_hydrate` (default false: farmland within four blocks stays wet) and
+`supports_boating` (default false: a boat floats on it). Where several mod fluids push at once, the deepest one's `motion_scale`
+serves all of them; mobs and items do not swim in a mod fluid (their water buoyancy and drag stay water's), and swim, splash
+and pathfinding sounds and types are not declared. In the world it draws its `sprite`, a block atlas texture such as `mymod:block/oil`, times
 its `tint`; with neither it looks like water, and a `tint` alone colours water's textures. Its optional `fog`
 (`0xRRGGBB`) is the fog colour a camera inside it sees, in place of water's (`modifyFogColor`). A client mod's
 `register_fluid_models` hook collects `mod_api::FluidModel` values with separate flowing and overlay sprites.

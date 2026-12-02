@@ -1451,8 +1451,13 @@ impl ArrowScene<'_, '_> {
                         effects.apply(Effect::ClearFreeze);
                         effects.apply(Effect::LavaIgnite);
                     }
-                    // A mod's fluid does nothing to an entity inside it.
-                    FluidKind::Empty | FluidKind::Mod(_) | FluidKind::ModFlowing(_) => {}
+                    // A mod's fluid puts a burning arrow out when it declares `can_extinguish`.
+                    kind @ (FluidKind::Mod(_) | FluidKind::ModFlowing(_)) => {
+                        if kind.mod_props().is_some_and(|p| p.can_extinguish) {
+                            effects.apply(Effect::Extinguish);
+                        }
+                    }
+                    FluidKind::Empty => {}
                 }
             }
         }

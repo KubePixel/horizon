@@ -2898,6 +2898,7 @@ fn a_mods_fluid_ticks_are_saved_by_name() {
         bucket: None,
         bucket_fill_sound: None,
         bucket_empty_sound: None,
+        props: Default::default(),
         rules: ModFluidRules {
             tick_delay: 5,
             drop_off: 1,

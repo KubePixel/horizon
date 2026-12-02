@@ -9,6 +9,6 @@ fn package_wire_layout_identity() {
         assert_eq!(facade, expected);
         assert_eq!(facade, <T as mod_vocab::wire::Wire>::layout(&mut vec![]));
     }
-    same::<WorldFluid>(15099440976967276330);
-    same::<FluidLook>(11671957608892677610);
+    same::<WorldFluid>(15651558974454174076);
+    same::<FluidLook>(8872179111096798171);
 }

@@ -39,11 +39,16 @@ impl Game<'_> {
     pub(super) fn fluid_type_properties(&self, fluid: FluidKey) -> Option<FluidTypeProperties> {
         let id = mod_api::__private::fluid_id(fluid)?;
         let behaviours = self.res.behaviours();
-        let block = behaviours.fluid_definitions().get(id).map(|definition| {
-            self.res
-                .facts()
-                .get(behaviours.legacy_block(definition.default))
-        });
+        let block = behaviours
+            .fluid_definitions()
+            .get(id)
+            .map(|definition| behaviours.legacy_block(definition.default))
+            // A mod's world fluid has no definition row: its block is the one of its own id.
+            .or_else(|| {
+                let source = FluidKind::from_name(id)?.mod_fluid()?.get().id.as_str();
+                self.pack.assets.registry.default_state(source)
+            })
+            .map(|state| self.res.facts().get(state));
         let description_id = match &block {
             Some(block) => description_id("block", &block.name)?,
             None => description_id("fluid_type", id)?,
@@ -51,20 +56,34 @@ impl Game<'_> {
         let kind = FluidKind::from_name(id);
         let water = kind.is_some_and(|kind| kind.same_family(FluidKind::Water));
         let lava = kind.is_some_and(|kind| kind.same_family(FluidKind::Lava));
+        let declared = kind
+            .and_then(FluidKind::mod_fluid)
+            .map(|fluid| fluid.get().props);
+        let (density, temperature, viscosity, motion_scale) = match (declared, water, lava) {
+            (Some(p), ..) => (p.density, p.temperature, p.viscosity, p.motion_scale),
+            (_, true, _) => (1000, 300, 1000, 0.014),
+            (_, _, true) => (3000, 1300, 6000, 0.0023333333333333335),
+            _ => (1000, 300, 1000, 0.014),
+        };
         Some(FluidTypeProperties {
             description_id,
             light_level: block.map_or(0, |block| block.emission),
-            fall_distance_modifier: match (water, lava) {
-                (true, _) => 0.0,
-                (_, true) => 0.5,
+            fall_distance_modifier: match (declared, water, lava) {
+                (Some(p), ..) => p.fall_distance_modifier,
+                (_, true, _) => 0.0,
+                (_, _, true) => 0.5,
                 _ => 1.0,
             },
-            can_push_entity: water || lava,
-            can_swim: water,
-            can_drown: water,
-            can_extinguish: water,
-            can_hydrate: water,
-            supports_boating: water,
+            can_push_entity: declared.map_or(water || lava, |p| p.can_push_entity),
+            can_swim: declared.map_or(water, |p| p.can_swim),
+            can_drown: declared.map_or(water, |p| p.can_drown),
+            can_extinguish: declared.map_or(water, |p| p.can_extinguish),
+            can_hydrate: declared.map_or(water, |p| p.can_hydrate),
+            supports_boating: declared.map_or(water, |p| p.supports_boating),
+            density,
+            temperature,
+            viscosity,
+            motion_scale,
             explosion_resistance: match (kind, &block) {
                 (Some(kind), _) => fluid_explosion_resistance(kind),
                 // A mod's world fluid: its block carries the fluid file's resistance.
@@ -685,6 +704,10 @@ mod tests {
                 can_extinguish: true,
                 can_hydrate: true,
                 supports_boating: true,
+                density: 1000,
+                temperature: 300,
+                viscosity: 1000,
+                motion_scale: 0.014,
                 explosion_resistance: 100.0,
                 randomly_ticks: false,
                 drip_particle: Some("minecraft:dripping_water".into()),
@@ -699,6 +722,10 @@ mod tests {
                 can_extinguish: false,
                 can_hydrate: false,
                 supports_boating: false,
+                density: 3000,
+                temperature: 1300,
+                viscosity: 6000,
+                motion_scale: 0.0023333333333333335,
                 explosion_resistance: 100.0,
                 randomly_ticks: true,
                 drip_particle: Some("minecraft:dripping_lava".into()),
@@ -708,6 +735,10 @@ mod tests {
                 light_level: 0,
                 fall_distance_modifier: 1.0,
                 can_push_entity: false,
+                density: 1000,
+                temperature: 300,
+                viscosity: 1000,
+                motion_scale: 0.014,
                 explosion_resistance: 0.0,
                 randomly_ticks: false,
                 drip_particle: None,

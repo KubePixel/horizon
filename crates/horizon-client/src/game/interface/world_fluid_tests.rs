@@ -32,6 +32,20 @@ impl Hooks for Oily {
         fluid.bucket_fill_sound = Some("oily:item.oil.fill".into());
         fluid.bucket_empty_sound = Some("oily:item.oil.empty".into());
         r.declare_world_fluid("oil", fluid);
+        let mut brine = WorldFluid::default();
+        brine.light_level = 5;
+        brine.density = 1200;
+        brine.temperature = 280;
+        brine.viscosity = 2000;
+        brine.motion_scale = 0.03;
+        brine.fall_distance_modifier = 0.0;
+        brine.can_push_entity = true;
+        brine.can_swim = true;
+        brine.can_drown = true;
+        brine.can_extinguish = true;
+        brine.can_hydrate = true;
+        brine.supports_boating = true;
+        r.declare_world_fluid("brine", brine);
         r.fluid_part("oily:oil", Thick);
     }
 }
@@ -183,4 +197,91 @@ fn a_mods_fluid_is_placed_flows_is_collected_and_saved() {
             assert_eq!(loaded.block(2, 64, 1), flowing);
         });
     }
+}
+
+/// What a world fluid declares of `FluidType.Properties` reaches the host record, farmland and
+/// boats; a fluid that declares none (oil) stays inert.
+#[test]
+#[ignore = "daily"]
+fn a_mods_fluid_properties_reach_their_consumers() {
+    use mod_api::{Host, HostFluidStates};
+    if run_fresh_cases(
+        "game::world_fluid_tests::a_mods_fluid_properties_reach_their_consumers",
+        "HORIZON_WORLD_FLUID_PROPS_CHILD",
+        &["valid"],
+    ) {
+        return;
+    }
+    let mods: mod_api::Mods = vec![ModEntry::new("oily", Box::new(Oily))].into();
+    mod_platform::__private::install(mods.clone());
+    crate::game::api_values::install_parts(&mods).unwrap();
+    let base = std::path::PathBuf::from(std::env::var_os("HORIZON_TEST_RESOURCES").unwrap());
+    let root = super::mods::content_root(&base, &Default::default())
+        .unwrap()
+        .prepared()
+        .to_path_buf();
+    with_game_at(root, |game| {
+        game.options.dedicated = Some(Vec::new());
+        for cx in -1..=1 {
+            for cz in -1..=1 {
+                game.world
+                    .chunks
+                    .insert((cx, cz), Arc::new(Chunk::empty(cx, cz)));
+            }
+        }
+        let registry = game.pack.assets.registry;
+        let stone = registry.default_state("minecraft:stone").unwrap();
+        let brine = registry.default_state("oily:brine").unwrap();
+        let oil = registry.default_state("oily:oil").unwrap();
+        for x in -16..32 {
+            for z in -16..32 {
+                game.world.set(x, 63, z, stone).unwrap();
+            }
+        }
+
+        // The host record carries what the file declared; oil declared nothing.
+        let host: &dyn Host = game;
+        let read = |id: &str| {
+            host.fluid_states()
+                .type_properties(host.fluid_key(id).unwrap())
+                .unwrap()
+        };
+        for id in ["oily:brine", "oily:flowing_brine"] {
+            let p = read(id);
+            assert_eq!(p.light_level, 5);
+            assert_eq!((p.density, p.temperature, p.viscosity), (1200, 280, 2000));
+            assert_eq!(p.motion_scale, 0.03);
+            assert_eq!(p.fall_distance_modifier, 0.0);
+            assert!(p.can_push_entity && p.can_swim && p.can_drown);
+            assert!(p.can_extinguish && p.can_hydrate && p.supports_boating);
+        }
+        let inert = read("oily:oil");
+        assert_eq!((inert.density, inert.motion_scale), (1000, 0.014));
+        assert_eq!(inert.fall_distance_modifier, 1.0);
+        assert!(!inert.can_push_entity && !inert.can_swim && !inert.can_hydrate);
+        assert!(!inert.supports_boating && !inert.can_extinguish && !inert.can_drown);
+
+        // Farmland within four blocks of a hydrating fluid turns moist; oil leaves it drying.
+        let farmland = |moisture: &str| {
+            registry
+                .resolve(&BlockState {
+                    name: "minecraft:farmland".into(),
+                    properties: [("moisture".to_string(), moisture.to_string())].into(),
+                })
+                .unwrap()
+        };
+        for (z, fluid, expected) in [(4, brine, "7"), (12, oil, "2")] {
+            game.world.set(4, 64, z, farmland("3")).unwrap();
+            game.world.set(7, 64, z, fluid).unwrap();
+            let at = BlockPos::new(4, 64, z);
+            game.with_level(|b, level, ticks| b.random_tick(level, ticks, at));
+            assert_eq!(game.world.block(4, 64, z), farmland(expected), "{z}");
+        }
+
+        // A boat's water scan reads a boating fluid's surface and ignores one that does not boat.
+        game.world.set(20, 64, 20, oil).unwrap();
+        game.world.set(22, 64, 20, brine).unwrap();
+        assert_eq!(game.boat_fluid_height(20, 64, 20), None);
+        assert_eq!(game.boat_fluid_height(22, 64, 20).map(|(_, source)| source), Some(true));
+    });
 }

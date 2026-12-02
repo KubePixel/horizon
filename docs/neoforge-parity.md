@@ -47,7 +47,7 @@ Last updated: 2026-12-02.
 | Item abilities | Item abilities | ✅ |
 | Villager trades, brewing, fuel | Data (26.3 made them data) plus trade and brewing hooks | ✅ |
 | Custom stats, game rules, creative tabs, sound events | All registrable | ✅ |
-| Fluid types (`FluidType`) | World fluids (fluid file: flow, bucket and its sounds, fog, explosion resistance) | ✅ |
+| Fluid types (`FluidType`) | World fluids (fluid file: flow, bucket and its sounds, fog, explosion resistance, `FluidType` properties) | ✅ |
 | Chunk data load/save (`ChunkDataEvent`) | `chunk_data_load`, `chunk_data_save` (namespaced keys), or chunk attachments with codecs | ✅ |
 
 ## Extension methods
@@ -65,12 +65,12 @@ The 8 gameplay interfaces (9 rows in the page: the menu and dispensible containe
 | Block | 60 | 39 | 17 | 3 | 1 |
 | Block state | 57 | 37 | 16 | 3 | 1 |
 | Item | 47 | 31 | 16 | 0 | 0 |
-| Entity | 33 | 1 | 30 | 1 | 1 |
+| Entity | 33 | 6 | 25 | 1 | 1 |
 | Living entity | 6 | 0 | 6 | 0 | 0 |
 | Block entity | 9 | 4 | 3 | 2 | 0 |
-| Fluid | 9 | 0 | 9 | 0 | 0 |
+| Fluid | 9 | 4 | 5 | 0 | 0 |
 | Menu and dispensible container | 2 | 1 | 1 | 0 | 0 |
-| **Subtotal** | **223** | **113** | **98** | **9** | **3** |
+| **Subtotal** | **223** | **122** | **89** | **9** | **3** |
 
 The other 53 interfaces (including the new fluid-state one), grouped by area:
 
@@ -83,13 +83,13 @@ The other 53 interfaces (including the new fluid-state one), grouped by area:
 | Byte buffer, holders, registries | 27 | 12 | 7 | 3 | 5 |
 | Item stack and item properties | 38 | 25 | 12 | 0 | 1 |
 | Level, block getter, player, server | 29 | 18 | 3 | 4 | 4 |
-| Fluid state, bucket pickup, boat, rail, fallable, mob effect, attribute, command source | 28 | 9 | 18 | 0 | 1 |
+| Fluid state, bucket pickup, boat, rail, fallable, mob effect, attribute, command source | 28 | 13 | 14 | 0 | 1 |
 | Data generation (tags, recipes, advancements, models), transformation | 32 | 0 | 0 | 0 | 32 |
-| **Subtotal** | **221** | **103** | **53** | **16** | **49** |
+| **Subtotal** | **221** | **107** | **49** | **16** | **49** |
 
 | All 62 interfaces | Methods | Covered | Partial | Missing | n/a |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| **Total** | **444** | **216** | **151** | **25** | **52** |
+| **Total** | **444** | **229** | **138** | **25** | **52** |
 
 ## Client
 

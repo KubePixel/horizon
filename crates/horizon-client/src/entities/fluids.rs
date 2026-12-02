@@ -127,6 +127,9 @@ pub fn update_entity_fluids(
             0.0023333333333333335
         },
     );
+    if let Some(scale) = interaction.mod_current_scale() {
+        let _ = interaction.apply_current(&mut scene, horizon_world::entity_fluid::FluidTagId::MOD, scale);
+    }
     (water_height, lava_height, eye_in_water)
 }
 impl ItemEntity {

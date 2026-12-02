@@ -47,6 +47,15 @@ pub struct FluidTypeProperties {
     pub can_hydrate: bool,
     /// `FluidType.supportsBoating`: whether a boat floats on it.
     pub supports_boating: bool,
+    /// `FluidType.getDensity`: kilograms per cubic metre, water's 1000, lava's 3000; a mod's
+    /// world fluid declares it (`density`), any other fluid reads 1000.
+    pub density: i32,
+    /// `FluidType.getTemperature`: kelvin, water's 300, lava's 1300.
+    pub temperature: i32,
+    /// `FluidType.getViscosity`: water's 1000, lava's 6000.
+    pub viscosity: i32,
+    /// `FluidType.motionScale`: how hard its current pushes an entity per tick, water's 0.014.
+    pub motion_scale: f64,
     /// `Fluid.getExplosionResistance`: how much of an explosion's power the fluid soaks up per
     /// block, 100 for water, lava and a mod's world fluid, 0 for the empty fluid and a
     /// tank-only fluid. A flowing form answers as its source.

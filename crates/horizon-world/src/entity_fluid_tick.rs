@@ -12,6 +12,15 @@ pub trait EntityFluidTickWorld:
     fn first_tick(&self) -> bool;
     fn water_splash(&mut self) -> Result<(), WorldError<Self>>;
     fn set_was_touching_water(&mut self, value: bool);
+    /// What a fluid's `fall_distance_modifier` does to the fall: the default resets it for 0 and
+    /// leaves it otherwise; a world that keeps the distance multiplies it.
+    fn scale_fall_distance(&mut self, factor: f32) -> Result<(), WorldError<Self>> {
+        if factor == 0.0 {
+            self.reset_fall_distance()
+        } else {
+            Ok(())
+        }
+    }
     fn fast_lava(&mut self) -> Result<bool, WorldError<Self>>;
 }
 /// The push predicate is queried twice: before resetting immersion state and
@@ -37,6 +46,19 @@ pub fn update<W: EntityFluidTickWorld>(
             world.water_splash().map_err(FluidInteractionError::World)?;
         }
     }
+    // A mod fluid's own fall modifier, as `FluidType.getFallDistanceModifier`.
+    let modifier = interaction
+        .trackers()
+        .iter()
+        .filter(|t| t.height > 0.0)
+        .filter_map(|t| t.fluid.mod_props())
+        .map(|p| p.fall_distance_modifier)
+        .reduce(f32::min);
+    if let Some(factor) = modifier.filter(|f| *f != 1.0) {
+        world
+            .scale_fall_distance(factor)
+            .map_err(FluidInteractionError::World)?;
+    }
     world.set_was_touching_water(in_water);
     if world
         .is_pushed_by_fluid()
@@ -55,6 +77,11 @@ pub fn update<W: EntityFluidTickWorld>(
             };
             interaction
                 .apply_current(world, lava, speed)
+                .map_err(FluidInteractionError::World)?;
+        }
+        if let Some(scale) = interaction.mod_current_scale() {
+            interaction
+                .apply_current(world, FluidTagId::MOD, scale)
                 .map_err(FluidInteractionError::World)?;
         }
     }

@@ -277,6 +277,18 @@ impl TryIntoEngine<()> for (String, mod_api::WorldFluid) {
                 explosion_resistance: fluid.explosion_resistance,
                 bucket_fill_sound: fluid.bucket_fill_sound.clone(),
                 bucket_empty_sound: fluid.bucket_empty_sound.clone(),
+                light_level: fluid.light_level,
+                density: fluid.density,
+                temperature: fluid.temperature,
+                viscosity: fluid.viscosity,
+                motion_scale: fluid.motion_scale,
+                fall_distance_modifier: fluid.fall_distance_modifier,
+                can_push_entity: fluid.can_push_entity,
+                can_swim: fluid.can_swim,
+                can_drown: fluid.can_drown,
+                can_extinguish: fluid.can_extinguish,
+                can_hydrate: fluid.can_hydrate,
+                supports_boating: fluid.supports_boating,
             }),
         })
     }

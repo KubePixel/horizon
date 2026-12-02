@@ -8,6 +8,11 @@ use std::fmt;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FluidTagId(pub u32);
+impl FluidTagId {
+    /// The current of every mod fluid that declares `can_push_entity`, whatever tags its
+    /// owner passes: kept by [`EntityFluidInteraction::new`] after them.
+    pub const MOD: Self = Self(u32::MAX);
+}
 pub trait FluidMembership {
     fn fluid_in_tag(&self, fluid: FluidKind, tag: FluidTagId) -> bool;
 }
@@ -172,7 +177,18 @@ impl EntityFluidInteraction {
                 state.currents.push((tag, CurrentAccumulator::default()));
             }
         }
+        state.currents.push((FluidTagId::MOD, CurrentAccumulator::default()));
         state
+    }
+    /// The `motion_scale` of the deepest mod fluid the entity is in that pushes it
+    /// (`FluidType.motionScale`); one scale serves all of them at once.
+    pub fn mod_current_scale(&self) -> Option<f64> {
+        self.trackers
+            .iter()
+            .filter(|t| t.height > 0.0)
+            .filter_map(|t| Some((t.height, t.fluid.mod_props().filter(|p| p.can_push_entity)?)))
+            .max_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, p)| p.motion_scale)
     }
     pub fn trackers(&self) -> &[FluidTracker] {
         &self.trackers
@@ -300,7 +316,13 @@ impl EntityFluidInteraction {
                         } else {
                             self.currents
                                 .iter()
-                                .position(|(tag, _)| world.fluid_in_tag(kind, *tag))
+                                .position(|(tag, _)| {
+                                    if *tag == FluidTagId::MOD {
+                                        kind.mod_props().is_some_and(|p| p.can_push_entity)
+                                    } else {
+                                        world.fluid_in_tag(kind, *tag)
+                                    }
+                                })
                         };
                         let entry = (kind, index, current);
                         last = Some(entry);
@@ -339,6 +361,53 @@ impl EntityFluidInteraction {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The deepest pushing mod fluid sets the scale of the shared mod current; one that does not
+    /// push, however deep, is ignored.
+    #[test]
+    fn the_deepest_pushing_mod_fluid_scales_the_mod_current() {
+        use crate::fluid::{ModFluidProps, ModFluidRules, ModFluidType, register_mod_fluid};
+        let fluid = |name: &str, props: ModFluidProps| {
+            FluidKind::Mod(
+                register_mod_fluid(ModFluidType {
+                    id: format!("tracker_test:{name}"),
+                    flowing_id: format!("tracker_test:flowing_{name}"),
+                    bucket: None,
+                    bucket_fill_sound: None,
+                    bucket_empty_sound: None,
+                    props,
+                    rules: ModFluidRules {
+                        tick_delay: 5,
+                        drop_off: 1,
+                        slope_find_distance: 4,
+                        converts_to_source: false,
+                    },
+                })
+                .unwrap(),
+            )
+        };
+        let pushing = |motion_scale| ModFluidProps {
+            can_push_entity: true,
+            motion_scale,
+            ..ModFluidProps::default()
+        };
+        let mut interaction = EntityFluidInteraction::new([]);
+        let track = |interaction: &mut EntityFluidInteraction, fluid, height| {
+            interaction.trackers.push(FluidTracker {
+                fluid,
+                height,
+                eyes_inside: false,
+            });
+        };
+        assert_eq!(interaction.mod_current_scale(), None);
+        track(&mut interaction, FluidKind::Water, 1.0);
+        track(&mut interaction, fluid("still", ModFluidProps::default()), 0.9);
+        assert_eq!(interaction.mod_current_scale(), None);
+        track(&mut interaction, fluid("slow", pushing(0.01)), 0.3);
+        track(&mut interaction, fluid("fast", pushing(0.05)), 0.6);
+        assert_eq!(interaction.mod_current_scale(), Some(0.05));
+        assert!(interaction.currents().iter().any(|(tag, _)| *tag == FluidTagId::MOD));
+    }
 
     /// A body the accumulator pushes: the player flag and the velocity it
     /// reads are the only things `apply_to` asks for.
