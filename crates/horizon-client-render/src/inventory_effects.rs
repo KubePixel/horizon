@@ -177,13 +177,40 @@ pub fn paint<'p, 'a>(
     panels: &'p [EffectPanel<'a>],
     cursor: [i32; 2],
 ) -> Option<HoveredEffectPanel<'p, 'a>> {
+    paint_with(batch, atlas, panels, cursor, &mut |_, _, _| false)
+}
+
+/// What a panel is about to draw, for [`paint_with`]'s `custom`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PanelPart {
+    /// The effect's icon, in the 18 by 18 square at `x`, `y`.
+    Icon { x: i32, y: i32 },
+    /// The name and duration lines, from `x`, `y`, at most `width` wide.
+    Text { x: i32, y: i32, width: i32 },
+}
+
+/// [`paint`], asking `custom` before each panel's icon and text: true when it drew that part
+/// itself (a mod's `IClientMobEffectExtensions.extractInventoryIcon` / `extractInventoryText`),
+/// so the vanilla part is left out.
+pub fn paint_with<'p, 'a>(
+    batch: &mut HudBatch,
+    atlas: &HudAtlas,
+    panels: &'p [EffectPanel<'a>],
+    cursor: [i32; 2],
+    custom: &mut dyn FnMut(&mut HudBatch, &EffectPanel<'a>, PanelPart) -> bool,
+) -> Option<HoveredEffectPanel<'p, 'a>> {
     let mut hovered = None;
     let mut icon = String::new();
     for panel in panels {
         background(batch, atlas, panel);
         let text_width = panel.width - 39;
         let clipped = atlas.font.width(&panel.name).ceil() as i32 > text_width;
-        if text_width > 0 {
+        let text = PanelPart::Text {
+            x: panel.x + 32,
+            y: panel.y + 7,
+            width: text_width,
+        };
+        if text_width > 0 && !custom(batch, panel, text) {
             let shown: Cow<'_, str> = if clipped {
                 let available = text_width as f32 - atlas.font.width("...");
                 let count = atlas.font.fit(&panel.name, available);
@@ -211,7 +238,13 @@ pub fn paint<'p, 'a>(
         }
         icon.clear();
         horizon_client_core::potions::push_sprite(&mut icon, &panel.icon.id);
-        if let Some(r) = atlas.sprite_or_missing(&icon) {
+        let square = PanelPart::Icon {
+            x: panel.x + 7,
+            y: panel.y + 7,
+        };
+        if !custom(batch, panel, square)
+            && let Some(r) = atlas.sprite_or_missing(&icon)
+        {
             let (x, y) = ((panel.x + 7) as f32, (panel.y + 7) as f32);
             batch.rect_uv(x, y, 18.0, 18.0, r, u32::MAX);
         }

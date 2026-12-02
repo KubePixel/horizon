@@ -2697,11 +2697,55 @@ impl Game<'_> {
             |layout| layout.effects_layout,
         );
         let panels = self.effect_panels(&space, &layout);
-        let hovered = inventory_effects::paint(
+        let icon_hook = mod_api::__private::listened(mod_api::HookId::EffectInventoryIcon);
+        let text_hook = mod_api::__private::listened(mod_api::HookId::EffectInventoryText);
+        let hovered = inventory_effects::paint_with(
             batch,
             &self.gui.atlas,
             &panels,
             [self.cursor.0 as i32, self.cursor.1 as i32],
+            &mut |batch, panel, part| {
+                use inventory_effects::PanelPart;
+                if !match part {
+                    PanelPart::Icon { .. } => icon_hook,
+                    PanelPart::Text { .. } => text_hook,
+                } {
+                    return false;
+                }
+                let id = if panel.icon.id.contains(':') {
+                    panel.icon.id.clone()
+                } else {
+                    format!("minecraft:{}", panel.icon.id)
+                };
+                let mut canceled = false;
+                let mut draw = crate::game::host::draw::GameDrawContext::new(self, batch);
+                match part {
+                    PanelPart::Icon { x, y } => {
+                        self.native_effect_inventory_icon(
+                            mod_api::__private::EffectInventoryIconCall {
+                                draw: &mut draw,
+                                effect: &id,
+                                x,
+                                y,
+                                canceled: &mut canceled,
+                            },
+                        )
+                    }
+                    PanelPart::Text { x, y, width } => {
+                        self.native_effect_inventory_text(
+                            mod_api::__private::EffectInventoryTextCall {
+                                draw: &mut draw,
+                                effect: &id,
+                                x,
+                                y,
+                                width,
+                                canceled: &mut canceled,
+                            },
+                        )
+                    }
+                }
+                canceled
+            },
         )?;
         Some(self.effect_tooltip(batch, hovered))
     }

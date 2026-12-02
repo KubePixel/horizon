@@ -246,6 +246,8 @@ const PIECEWISE: [(&str, &[&str]); 5] = [
             "equipment assets (data)",
             "mob effect files (hidden_in_hud, hidden_in_inventory)",
             "effect_hud_icon",
+            "effect_inventory_icon",
+            "effect_inventory_text",
         ],
     ),
     // A chunk's own mod data: an attachment type with a codec on `Holder::Chunk` is saved and
