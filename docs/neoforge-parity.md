@@ -13,7 +13,7 @@ Last updated: 2026-12-02.
 | --- | --- | --- |
 | Mod loading (FML, `neoforge.mods.toml`, dependencies) | `horizon-mod.toml` manifest, dependency order | ✅ |
 | Load phases (construct, common setup, load complete, IMC) | `Hooks::register`, first server reload, direct calls between mods ([load phases](modding/src/concepts/load-phases.md)) | ✅ |
-| Event bus: all 389 NeoForge events | One hook per event, or a route through data, the API or load phases ([every event](neoforge-events-coverage.md), [routes](modding/src/reference/neoforge-events.md)) | 🟡 374 answered, 4 partial, 11 missing |
+| Event bus: all 389 NeoForge events | One hook per event, or a route through data, the API or load phases ([every event](neoforge-events-coverage.md), [routes](modding/src/reference/neoforge-events.md)) | 🟡 380 answered, 7 partial, 2 missing |
 | Built-in registries (`DeferredRegister`: blocks, items, entities, BEs, menus, sounds, particles, effects…) | `Registrar` methods and content files | ✅ |
 | Custom registries (`NewRegistryEvent`) | `declare_mod_registry`, `ModRegistry<T>`, tags | ✅ native and wasm |
 | Datapack registries | `declare_datapack_registry` | ✅ |
@@ -76,14 +76,14 @@ The other 53 interfaces (including the new fluid-state one), grouped by area:
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Client: items, blocks, fluids, mob effects | 28 | 19 | 5 | 4 | 0 |
 | Client: key mappings, font, locale, session | 14 | 9 | 4 | 1 | 0 |
-| Client: rendering (render state, vertex consumer, block entity renderer) | 8 | 1 | 0 | 4 | 3 |
+| Client: rendering (render state, vertex consumer, block entity renderer) | 8 | 1 | 4 | 0 | 3 |
 | Packet listeners, packet flow, player list, chunk cache | 17 | 10 | 4 | 0 | 3 |
 | Byte buffer, holders, registries | 27 | 12 | 10 | 0 | 5 |
 | Item stack and item properties | 38 | 25 | 12 | 0 | 1 |
 | Level, block getter, player, server | 29 | 18 | 3 | 4 | 4 |
 | Fluid state, bucket pickup, boat, rail, fallable, mob effect, attribute, command source | 28 | 9 | 18 | 0 | 1 |
 | Data generation (tags, recipes, advancements, models), transformation | 32 | 0 | 0 | 0 | 32 |
-| **Subtotal** | **221** | **103** | **56** | **13** | **49** |
+| **Subtotal** | **221** | **103** | **60** | **9** | **49** |
 
 | All 62 interfaces | Methods | Covered | Partial | Missing | n/a |
 | --- | ---: | ---: | ---: | ---: | ---: |
