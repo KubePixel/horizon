@@ -109,6 +109,8 @@ pub enum PermissionError {
     UnavailablePlayer,
     /// Asked on a client: clients can't authorize server actions.
     Client,
+    /// The selected handler failed: it panicked or answered a value of another kind.
+    Handler,
 }
 
 impl crate::NoBackend for PermissionError {
@@ -116,4 +118,22 @@ impl crate::NoBackend for PermissionError {
     fn no_backend() -> Self {
         Self::UnavailablePlayer
     }
+}
+
+/// A permission policy a mod offers (NeoForge's `IPermissionHandler`, from
+/// `PermissionGatherEvent.Handler`): registered with `Registrar::register_permission_handler`,
+/// it answers every node once the server configuration selects it (`server.toml`'s
+/// `[permissions] handler`). Without a selection the built-in handler answers each node's default.
+pub trait PermissionHandler: Send + Sync + 'static {
+    /// The answer to registered node `node` for the player of `uuid`; `online` is their handle
+    /// when the query came through one, and `default` the built-in handler's answer (the node's
+    /// default, by their permission level). Return a value of the node's kind: another kind, or a
+    /// panic, is `PermissionError::Handler`, never a grant. An error is passed to the asker.
+    fn permission(
+        &self,
+        node: &PermissionNode,
+        uuid: u128,
+        online: Option<crate::PlayerRef>,
+        default: PermissionValue,
+    ) -> Result<PermissionValue, PermissionError>;
 }

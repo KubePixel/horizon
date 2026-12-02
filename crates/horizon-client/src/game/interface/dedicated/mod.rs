@@ -342,6 +342,60 @@ fn load_chat_filter() -> Option<Box<dyn horizon_server_files::chat_guard::ChatGu
 
 /// `server.toml`'s `[combat]` (docs/pvp.md): `legacy = true` resolves melee hits by 1.8.9's rules. Off without
 /// the file or the section, and (with an error logged) when the section is wrong.
+/// `server.toml`'s `[permissions] handler`: the id of the mod permission handler to select, none
+/// without the file, the section or a handler (an empty one), or with an error logged when the
+/// section is wrong.
+fn load_permission_handler() -> Option<String> {
+    let text = std::fs::read_to_string("server.toml").ok()?;
+    match parse_permission_handler(&text) {
+        Ok(handler) => handler,
+        Err(e) => {
+            log(
+                "ERROR",
+                &format!("server.toml: {e}; the built-in permission handler answers"),
+            );
+            None
+        }
+    }
+}
+
+fn parse_permission_handler(text: &str) -> std::result::Result<Option<String>, String> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Permissions {
+        #[serde(default)]
+        handler: String,
+    }
+    let mut table = toml::from_str::<toml::Table>(text).map_err(|e| e.to_string())?;
+    let Some(section) = table.remove("permissions") else {
+        return Ok(None);
+    };
+    let permissions = section
+        .try_into::<Permissions>()
+        .map_err(|e| format!("[permissions]: {e}"))?;
+    Ok(Some(permissions.handler).filter(|handler| !handler.is_empty()))
+}
+
+/// The handler `server.toml` selects, if a mod registered it: an unknown one leaves the built-in
+/// handler answering, with a warning, rather than refusing the start.
+fn selected_permission_handler(configured: Option<String>) -> Option<String> {
+    let id = configured?;
+    if mod_api::__private::permission_handler(&id).is_none() {
+        log(
+            "WARN",
+            &format!(
+                "server.toml [permissions]: no mod registered permission handler {id}; the built-in handler answers"
+            ),
+        );
+        return None;
+    }
+    log(
+        "INFO",
+        &format!("Permission nodes answered by {id} (server.toml [permissions])"),
+    );
+    Some(id)
+}
+
 fn load_combat() -> bool {
     #[derive(serde::Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -1533,6 +1587,7 @@ impl Game<'_> {
             }
             host.hub.set_anticheat(anticheat);
             host.hub.set_chat_filter(chat_filter);
+            host.hub.permission_handler = selected_permission_handler(load_permission_handler());
             // The viewed areas' chunk caps (arismoko/horizon#3716): server.toml's `max_viewed_*` settings.
             let (caps, clamped) = viewed::ViewedCaps::from_properties(|key| props.raw.get(key));
             if let Some(asked) = clamped {
@@ -3165,6 +3220,22 @@ mod tests {
             assert_eq!(game.ip_ban_players("127.0.0.1"), [13]);
         });
     }
+    #[test]
+    fn permissions_section_names_a_handler_or_none() {
+        use super::parse_permission_handler;
+        assert_eq!(parse_permission_handler(""), Ok(None));
+        assert_eq!(parse_permission_handler("[permissions]\n"), Ok(None));
+        assert_eq!(
+            parse_permission_handler("[permissions]\nhandler = \"\"\n"),
+            Ok(None)
+        );
+        assert_eq!(
+            parse_permission_handler("[permissions]\nhandler = \"garden:policy\"\n"),
+            Ok(Some("garden:policy".to_owned()))
+        );
+        assert!(parse_permission_handler("[permissions]\nhandlers = \"x\"\n").is_err());
+    }
+
     #[test]
     fn entities_section_is_off_by_default_and_keeps_the_other_settings_keys() {
         use super::parse_entities;

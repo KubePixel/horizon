@@ -498,6 +498,10 @@ pub struct Hub {
     /// the other operators get a command's `[name: ...]` line (vanilla's
     /// broadcastToAdmins). False keeps it to the console's log.
     pub admin_feedback_to_ops: bool,
+    /// `server.toml`'s `[permissions] handler` (dedicated servers): the id of the mod permission
+    /// handler that answers every node, checked against the registered ones at startup. None:
+    /// the built-in handler, each node's default.
+    pub permission_handler: Option<String>,
     chat_type: i32,
     dimension_type: i32,
     clock_ids: Vec<i32>,
@@ -874,6 +878,7 @@ impl Hub {
             chat_spam_threshold: 0,
             command_spam_threshold: 0,
             admin_feedback_to_ops: true,
+            permission_handler: None,
             weather: (false, 0.0, 0.0),
             level_sync: Default::default(),
             chat_type,

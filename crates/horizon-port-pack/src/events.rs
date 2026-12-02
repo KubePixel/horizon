@@ -139,7 +139,7 @@ const PARENTS: [(&str, &[&str]); 1] = [("ModConfigEvent", &["Loading", "Reloadin
 /// calls from `Hooks::register`; a NeoForge capability is the capability key
 /// a mod asks or answers by. The rustdoc of each method and key in
 /// `horizon-mod-api` names the NeoForge name it stands under here.
-const API: [(&str, &str); 24] = [
+const API: [(&str, &str); 25] = [
     // 1.21.1's event registered a book's categories, its search (aggregate) categories and a
     // recipe type's category finder; the hook answers all three, with the displays.
     (
@@ -193,6 +193,10 @@ const API: [(&str, &str); 24] = [
     (
         "PermissionGatherEvent.Nodes",
         "Registrar::register_permission_node",
+    ),
+    (
+        "PermissionGatherEvent.Handler",
+        "Registrar::register_permission_handler, selected by server.toml's [permissions] handler",
     ),
     (
         "DataPackRegistryEvent.NewRegistry",

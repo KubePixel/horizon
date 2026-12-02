@@ -2,9 +2,30 @@
 //! Permission nodes (`Registrar::register_permission_node`, `PlayerRef::permission`): a node
 //! answers its default for a player, by their permission level.
 use mod_api::{
-    Hooks, ModEntry, PermissionError, PermissionKind, PermissionNode, PermissionValue, Registrar,
-    RegistrationContext,
+    Hooks, ModEntry, PermissionError, PermissionHandler, PermissionKind, PermissionNode,
+    PermissionValue, PlayerRef, Registrar, RegistrationContext,
 };
+use std::sync::Arc;
+
+const FAVOURED: u128 = 0x0c;
+
+/// Lets one UUID harvest at level 0, answers a wrong kind for the plots, and else the default.
+struct Policy;
+impl PermissionHandler for Policy {
+    fn permission(
+        &self,
+        node: &PermissionNode,
+        uuid: u128,
+        _: Option<PlayerRef>,
+        default: PermissionValue,
+    ) -> Result<PermissionValue, PermissionError> {
+        Ok(match node.name.as_str() {
+            "garden.harvest_rare" if uuid == FAVOURED => PermissionValue::Bool(true),
+            "garden.plots" if uuid == FAVOURED => PermissionValue::Bool(true),
+            _ => default,
+        })
+    }
+}
 
 struct Mod;
 
@@ -18,6 +39,8 @@ impl Hooks for Mod {
             PermissionValue::Int(3),
         ))
         .unwrap();
+        r.register_permission_handler("policy", Arc::new(Policy))
+            .unwrap();
     }
 }
 
@@ -88,6 +111,32 @@ fn isolated() {
             assert_eq!(
                 player.permission(&*game, "garden.nothing", PermissionKind::Bool),
                 Err(PermissionError::Unregistered)
+            );
+            // A registered handler answers nothing until the server selects it.
+            assert_eq!(
+                game.server_permission(FAVOURED, "garden.harvest_rare", PermissionKind::Bool),
+                Ok(PermissionValue::Bool(false))
+            );
+            game.lan.as_mut().unwrap().hub.permission_handler = Some("garden:policy".into());
+            assert_eq!(
+                game.server_permission(FAVOURED, "garden.harvest_rare", PermissionKind::Bool),
+                Ok(PermissionValue::Bool(true)),
+                "the handler's grant at level 0"
+            );
+            assert_eq!(
+                game.server_permission(stranger, "garden.harvest_rare", PermissionKind::Bool),
+                Ok(PermissionValue::Bool(false)),
+                "everyone else keeps the default it is given"
+            );
+            assert_eq!(
+                harvest(game),
+                Ok(PermissionValue::Bool(true)),
+                "an online level 2 player, through their handle"
+            );
+            assert_eq!(
+                game.server_permission(FAVOURED, "garden.plots", PermissionKind::Int),
+                Err(PermissionError::Handler),
+                "a value of another kind is an error, never a grant"
             );
         });
     });

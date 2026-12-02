@@ -118,6 +118,10 @@ enabled = true               # false pauses it and keeps the webhook
 # tempban_after = 3          # the hit that bans for tempban_hours; 0: never
 # words_file = ""            # your own list, in the format of the built-in one; "": the built-in list
 
+# Mods' permission nodes answer their defaults. To let a mod's permission handler answer them instead:
+# [permissions]
+# handler = "mymod:policy"   # the id the mod registered (Registrar::register_permission_handler)
+
 # Fights follow 26.3's rules. For 1.8.9's (no attack cooldown or sweep, 1.8 weapon damage; docs/pvp.md):
 # [combat]
 # legacy = true
@@ -237,6 +241,10 @@ pub struct Config {
     /// The game reads this section itself (docs/pvp.md); written only when it isn't the default.
     #[serde(default, skip_serializing_if = "Combat::is_default")]
     pub combat: Combat,
+    /// The game reads this section itself (docs/design/mod-api/permission-nodes.md); written only
+    /// when it isn't the default.
+    #[serde(default, skip_serializing_if = "Permissions::is_default")]
+    pub permissions: Permissions,
     /// The game reads this section itself (game/interface/dedicated/biome_regions.rs); written only when it
     /// isn't the default.
     #[serde(default, skip_serializing_if = "BiomeRegions::is_default")]
@@ -335,6 +343,20 @@ pub struct Combat {
     pub legacy: bool,
 }
 impl Combat {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// `[permissions]`: `handler` is the id of the mod permission handler that answers every permission
+/// node; empty, the built-in handler (each node's default). The game reads it from the same file
+/// (game/interface/dedicated/mod.rs, `load_permission_handler`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Permissions {
+    pub handler: String,
+}
+impl Permissions {
     fn is_default(&self) -> bool {
         *self == Self::default()
     }

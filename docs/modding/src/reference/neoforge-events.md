@@ -34,6 +34,7 @@ keys a mod asks or answers by.
 | `NewRegistryEvent` | `ModRegistry::declare` (`Registrar::declare_mod_registry`); entries with `ModRegistry::register` |
 | `DataPackRegistryEvent.NewRegistry` | `Registrar::declare_datapack_registry` |
 | `PermissionGatherEvent.Nodes` | `Registrar::register_permission_node`; asked with `PlayerRef::permission` or `server_permission` |
+| `PermissionGatherEvent.Handler` | `Registrar::register_permission_handler`; a server selects one with `server.toml`'s `[permissions] handler` |
 | `RegisterItemDecorationsEvent` | `ItemPart::item_decorations`: an item's part is its decorator |
 | `RegisterRecipeBookCategoriesEvent` (1.21.1) | `recipe_book_categories`: a recipe type's categories, their displays and each book's search groups |
 | `AddSectionGeometryEvent.SectionRenderingContext` | the event of `add_section_geometry` |

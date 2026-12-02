@@ -43,7 +43,7 @@ impl Game<'_> {
         let level = self
             .player_permission_level(player)
             .ok_or(PermissionError::UnavailablePlayer)?;
-        permission_default(node, level)
+        self.answer_permission(node, player.uuid(), Some(player), level)
     }
     /// The answer to permission node `node` of `kind` for the player of `uuid`, online or not
     /// (`PermissionAPI.getOfflinePermission`): the built-in handler, by the player's level, an
@@ -68,7 +68,34 @@ impl Game<'_> {
             }
             None => hub.map_or(0, |hub| hub.default_permission(uuid)),
         };
-        permission_default(node, level)
+        self.answer_permission(node, uuid, None, level)
+    }
+    /// The selected handler's answer to `node` (`server.toml`'s `[permissions] handler`), given
+    /// the built-in one (the node's default by `level`); the built-in one with none selected. A
+    /// handler that panics or answers another kind is an error, never a grant.
+    fn answer_permission(
+        &self,
+        node: &mod_api::PermissionNode,
+        uuid: u128,
+        online: Option<PlayerRef>,
+        level: u8,
+    ) -> Result<mod_api::PermissionValue, mod_api::PermissionError> {
+        let default = permission_default(node, level)?;
+        let selected = self
+            .lan
+            .as_ref()
+            .and_then(|host| host.hub.permission_handler.as_deref());
+        let Some(handler) = selected.and_then(mod_api::__private::permission_handler) else {
+            return Ok(default);
+        };
+        let answer = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            handler.permission(node, uuid, online, default)
+        }));
+        match answer {
+            Ok(Ok(value)) if value.kind() == node.kind() => Ok(value),
+            Ok(Err(error)) => Err(error),
+            _ => Err(mod_api::PermissionError::Handler),
+        }
     }
     /// `Player.hasInfiniteMaterials`: the `instabuild` ability, which
     /// creative mode gives.

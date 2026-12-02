@@ -59,6 +59,8 @@ pub struct Parts {
     pub(crate) key_mappings: Vec<(&'static str, crate::KeyRegistration)>,
     /// Permission nodes by owner, in registration order (`Registrar::register_permission_node`).
     pub(crate) permission_nodes: Vec<(&'static str, crate::PermissionNode)>,
+    /// Permission handlers by owner, in registration order (`Registrar::register_permission_handler`).
+    pub(crate) permission_handlers: Vec<(&'static str, String, Arc<dyn crate::PermissionHandler>)>,
     /// Registries mods declared in code, with their entries (`Registrar::declare_mod_registry`).
     pub(crate) mod_registries: Vec<crate::parts::ModRegistryTable>,
     /// Configuration tasks by owner, in registration order (`Registrar::register_configuration_task`).
