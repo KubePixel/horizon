@@ -69,3 +69,51 @@ fn a_part_draws_its_armor_layer_with_another_texture() {
         });
     });
 }
+
+#[test]
+#[ignore = "needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD"]
+fn a_compiled_guests_part_draws_its_armor_layer_with_another_texture() {
+    crate::game::in_own_process(
+        "game::native_hooks::armor_layer_texture_tests::a_compiled_guests_part_draws_its_armor_layer_with_another_texture",
+        || {
+            horizon_guest_stack::run_on_guest_stack(|| {
+                const OBSERVER: &str = "wasm_armor_texture_observer";
+                struct Observer;
+                #[mod_api::__subscriptions]
+                impl mod_api::Hooks for Observer {}
+                let mut mods =
+                    crate::game::block_entity_tick_reply_tests::wasm_mods_with(&[OBSERVER]);
+                mods.push(mod_api::ModEntry::new(OBSERVER, Box::new(Observer)));
+                let mods: mod_api::Mods = mods.into();
+                mod_platform::testing::with_mods(mods.clone(), || {
+                    crate::game::api_values::install_parts(&mods).unwrap();
+                    crate::game::native_entity_refs::tests::with_game(|game| {
+                        game.gui.atlas.sprites.insert(
+                            "ruby:entity/equipment/humanoid/ruby".into(),
+                            horizon_client::hud::Rect {
+                                u0: 0.0,
+                                v0: 0.0,
+                                u1: 0.5,
+                                v1: 0.5,
+                                w: 64,
+                                h: 32,
+                            },
+                        );
+                        let iron = ItemStack::new("minecraft:iron_chestplate", 1);
+                        let gold = ItemStack::new("minecraft:golden_chestplate", 1);
+                        let own = "entity/equipment/humanoid/iron";
+                        assert_eq!(
+                            game.armor_layer_texture(&iron, 0, own).as_deref(),
+                            Some("ruby:entity/equipment/humanoid/ruby")
+                        );
+                        assert_eq!(game.armor_layer_texture(&iron, 1, own), None);
+                        assert_eq!(
+                            game.armor_layer_texture(&gold, 0, "entity/equipment/humanoid/gold"),
+                            None
+                        );
+                    });
+                });
+            })
+        },
+    );
+}

@@ -70,3 +70,48 @@ fn a_part_replaces_its_blocks_hit_and_destroy_particles() {
         });
     });
 }
+
+#[test]
+#[ignore = "needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD"]
+fn a_compiled_guests_part_replaces_its_blocks_hit_and_destroy_particles() {
+    crate::game::in_own_process(
+        "game::native_hooks::add_hit_effects_tests::a_compiled_guests_part_replaces_its_blocks_hit_and_destroy_particles",
+        || {
+            horizon_guest_stack::run_on_guest_stack(|| {
+                const OBSERVER: &str = "wasm_hit_effects_observer";
+                struct Observer;
+                #[mod_api::__subscriptions]
+                impl mod_api::Hooks for Observer {}
+                let mut mods =
+                    crate::game::block_entity_tick_reply_tests::wasm_mods_with(&[OBSERVER]);
+                mods.push(mod_api::ModEntry::new(OBSERVER, Box::new(Observer)));
+                let mods: mod_api::Mods = mods.into();
+                mod_platform::testing::with_mods(mods.clone(), || {
+                    crate::game::api_values::install_parts(&mods).unwrap();
+                    with_game(|game| {
+                        game.world
+                            .chunks
+                            .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+                        let registry = game.pack.assets.registry;
+                        let stone = registry.default_state("minecraft:stone").unwrap();
+                        let glass = registry.default_state("minecraft:glass").unwrap();
+                        let pos = [5, 63, 4];
+                        for state in [stone, glass] {
+                            game.world.set(pos[0], pos[1], pos[2], state).unwrap();
+                            let handled = state == glass;
+                            assert_eq!(
+                                game.block_hit_effects_handled(state, pos, [-1, 0, 0]),
+                                handled
+                            );
+                            assert_eq!(game.block_destroy_effects_handled(state, pos), handled);
+                        }
+                        game.particles.clear();
+                        game.crack_particle(pos, [-1, 0, 0], glass);
+                        game.destroy_particles(pos, glass);
+                        assert_eq!(game.particles.len(), 0);
+                    });
+                });
+            })
+        },
+    );
+}

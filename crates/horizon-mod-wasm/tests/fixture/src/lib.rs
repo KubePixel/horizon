@@ -41,6 +41,14 @@ impl Hooks for Mod {
         movement::movement_input(event);
     }
 
+    fn effect_hud_icon(
+        &self,
+        _: &dyn mod_api::ClientHost,
+        event: &mut mod_api::EffectHudIconEvent<'_>,
+    ) -> mod_api::Flow {
+        effect_hud_icon::effect_hud_icon(event)
+    }
+
     fn tick_target_millis(
         &self,
         host: &dyn mod_api::ClientHost,
@@ -304,6 +312,18 @@ impl Hooks for Mod {
         }
         if cx.mods().get(armor_tint::OBSERVER).is_some() {
             armor_tint::register(registrar);
+        }
+        if cx.mods().get(play_break_sound::OBSERVER).is_some() {
+            play_break_sound::register(registrar);
+        }
+        if cx.mods().get(add_hit_effects::OBSERVER).is_some() {
+            add_hit_effects::register(registrar);
+        }
+        if cx.mods().get(should_bob_as_entity::OBSERVER).is_some() {
+            should_bob_as_entity::register(registrar);
+        }
+        if cx.mods().get(armor_layer_texture::OBSERVER).is_some() {
+            armor_layer_texture::register(registrar);
         }
         registrar.register_custom_stat("steps").unwrap();
         if cx.mods().get("wasm_storage_attempt_observer").is_some() {
