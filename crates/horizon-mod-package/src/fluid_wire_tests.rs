@@ -20,6 +20,8 @@ fn fluid_wire_round_trips_and_truncation() {
         source_conversion: true,
         bucket: false,
         explosion_resistance: 2.5,
+        bucket_fill_sound: Some("a:item.oil.fill".into()),
+        bucket_empty_sound: None,
     });
     round(FluidLook {
         id: "a:oil".into(),
@@ -33,6 +35,8 @@ fn fluid_wire_round_trips_and_truncation() {
             source_conversion: false,
             bucket: true,
             explosion_resistance: 100.0,
+            bucket_fill_sound: None,
+            bucket_empty_sound: Some("a:item.oil.empty".into()),
         }),
     });
     round(FluidFile {
@@ -54,7 +58,7 @@ fn a_world_fluid_block_carries_its_explosion_resistance() {
         sprite: None,
         tint: None,
         fog: None,
-        world: Some(world),
+        world: Some(world.clone()),
     };
     let block = look.world_block().unwrap();
     assert_eq!(block.properties.explosion_resistance, Some(4.0));
@@ -63,11 +67,30 @@ fn a_world_fluid_block_carries_its_explosion_resistance() {
         assert!(
             WorldFluid {
                 explosion_resistance: bad,
-                ..world
+                ..world.clone()
             }
             .check()
             .is_err()
         );
+    }
+}
+
+#[test]
+fn a_world_fluids_bucket_sounds_must_be_namespaced_ids() {
+    let sounds = |fill: Option<&str>, empty: Option<&str>| WorldFluid {
+        bucket_fill_sound: fill.map(Into::into),
+        bucket_empty_sound: empty.map(Into::into),
+        ..WorldFluid::default()
+    };
+    assert!(
+        sounds(Some("a:item.oil.fill"), Some("a:oil/empty"))
+            .check()
+            .is_ok()
+    );
+    assert!(sounds(None, None).check().is_ok());
+    for bad in ["oil", "A:oil", "a:", ":oil", "a:oil fill"] {
+        assert!(sounds(Some(bad), None).check().is_err(), "{bad}");
+        assert!(sounds(None, Some(bad)).check().is_err(), "{bad}");
     }
 }
 

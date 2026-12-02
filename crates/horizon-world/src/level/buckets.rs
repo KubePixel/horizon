@@ -155,10 +155,13 @@ pub fn fluid_bucket(fluid: FluidKind) -> Option<&'static str> {
 /// for the empty fluid, which has none.
 pub fn fluid_pickup_sound(fluid: FluidKind) -> Option<&'static str> {
     match fluid {
-        FluidKind::Water
-        | FluidKind::FlowingWater
-        | FluidKind::Mod(_)
-        | FluidKind::ModFlowing(_) => Some("minecraft:item.bucket.fill"),
+        FluidKind::Mod(m) | FluidKind::ModFlowing(m) => Some(
+            m.get()
+                .bucket_fill_sound
+                .as_deref()
+                .unwrap_or("minecraft:item.bucket.fill"),
+        ),
+        FluidKind::Water | FluidKind::FlowingWater => Some("minecraft:item.bucket.fill"),
         FluidKind::Lava | FluidKind::FlowingLava => Some("minecraft:item.bucket.fill_lava"),
         FluidKind::Empty => None,
     }
@@ -169,10 +172,13 @@ pub fn fluid_pickup_sound(fluid: FluidKind) -> Option<&'static str> {
 /// holds.
 pub fn fluid_empty_sound(fluid: FluidKind) -> Option<&'static str> {
     match fluid {
-        FluidKind::Water
-        | FluidKind::FlowingWater
-        | FluidKind::Mod(_)
-        | FluidKind::ModFlowing(_) => Some("minecraft:item.bucket.empty"),
+        FluidKind::Mod(m) | FluidKind::ModFlowing(m) => Some(
+            m.get()
+                .bucket_empty_sound
+                .as_deref()
+                .unwrap_or("minecraft:item.bucket.empty"),
+        ),
+        FluidKind::Water | FluidKind::FlowingWater => Some("minecraft:item.bucket.empty"),
         FluidKind::Lava | FluidKind::FlowingLava => Some("minecraft:item.bucket.empty_lava"),
         FluidKind::Empty => None,
     }

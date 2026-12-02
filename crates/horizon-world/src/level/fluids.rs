@@ -1126,6 +1126,8 @@ mod tests {
                 id: format!("fluid_facts:{id}"),
                 flowing_id: format!("fluid_facts:flowing_{id}"),
                 bucket: None,
+                bucket_fill_sound: None,
+                bucket_empty_sound: None,
                 rules: ModFluidRules {
                     tick_delay,
                     drop_off: 1,

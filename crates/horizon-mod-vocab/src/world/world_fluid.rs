@@ -1,6 +1,6 @@
 //! Mod-owned world fluid registration values.
 /// Simulation and bucket settings for a declared world fluid.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 #[derive(horizon_mod_api_macros::Wire)]
 pub struct WorldFluid {
@@ -17,6 +17,10 @@ pub struct WorldFluid {
     /// How much it resists a blast (`IFluidExtension.getExplosionResistance`), 0 or more;
     /// water's 100 by default.
     pub explosion_resistance: f32,
+    /// Sound event id its bucket plays when it fills; none keeps water's.
+    pub bucket_fill_sound: Option<String>,
+    /// Sound event id its bucket plays when it empties; none keeps water's.
+    pub bucket_empty_sound: Option<String>,
 }
 impl Default for WorldFluid {
     fn default() -> Self {
@@ -27,6 +31,8 @@ impl Default for WorldFluid {
             source_conversion: false,
             bucket: true,
             explosion_resistance: 100.0,
+            bucket_fill_sound: None,
+            bucket_empty_sound: None,
         }
     }
 }
@@ -45,6 +51,23 @@ impl WorldFluid {
         }
         if !self.explosion_resistance.is_finite() || self.explosion_resistance < 0.0 {
             return Err("explosion_resistance is 0 or more".into());
+        }
+        for (key, sound) in [
+            ("bucket_fill_sound", &self.bucket_fill_sound),
+            ("bucket_empty_sound", &self.bucket_empty_sound),
+        ] {
+            if let Some(id) = sound {
+                let ok = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b);
+                let valid = id.split_once(':').is_some_and(|(ns, path)| {
+                    !ns.is_empty()
+                        && !path.is_empty()
+                        && ns.bytes().all(ok)
+                        && path.bytes().all(|b| ok(b) || b == b'/')
+                });
+                if !valid {
+                    return Err(format!("{key} is a namespaced sound event id"));
+                }
+            }
         }
         Ok(())
     }

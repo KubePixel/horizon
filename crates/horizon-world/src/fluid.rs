@@ -30,6 +30,10 @@ pub struct ModFluidType {
     pub flowing_id: String,
     /// The filled bucket, when the fluid has one.
     pub bucket: Option<String>,
+    /// `SoundActions.BUCKET_FILL`: none keeps water's.
+    pub bucket_fill_sound: Option<String>,
+    /// `SoundActions.BUCKET_EMPTY`: none keeps water's.
+    pub bucket_empty_sound: Option<String>,
     pub rules: ModFluidRules,
 }
 
@@ -582,6 +586,8 @@ mod mod_fluid_tests {
             id: id.into(),
             flowing_id: flowing_id.into(),
             bucket: Some(format!("{id}_bucket")),
+            bucket_fill_sound: None,
+            bucket_empty_sound: None,
             rules: ModFluidRules {
                 tick_delay: 20,
                 drop_off: 2,
