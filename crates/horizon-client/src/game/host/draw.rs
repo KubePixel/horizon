@@ -350,6 +350,12 @@ impl BlockEntityDrawContext for GameBlockEntityDrawContext<'_, '_> {
     fn partial(&self) -> f32 {
         self.game.native_draw_partial(&*self.surface)
     }
+    fn render_data(&self, key: &str) -> Option<mod_api::RenderValue> {
+        self.game.native_draw_render_data(&*self.surface, key)
+    }
+    fn level_render_data(&self, key: &str) -> Option<mod_api::RenderValue> {
+        self.game.native_draw_level_render_data(&*self.surface, key)
+    }
     fn game_time(&self) -> i64 {
         self.game.native_draw_game_time(&*self.surface)
     }

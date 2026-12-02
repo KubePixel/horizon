@@ -45,3 +45,4 @@ horizon-client game::native_hooks::glide_damage_tests::an_item_part_replaces_or_
 horizon-client game::native_hooks::add_landing_effects_tests::a_block_part_can_replace_the_landing_crumbs lib daily resources
 horizon-client game::native_hooks::is_burning_tests::block_parts_decide_what_sets_a_toucher_on_fire lib daily resources
 horizon-client game::stand_break_loot_tests::global_loot_modifiers_apply_when_their_conditions_hold lib daily resources
+horizon-client game::native_render_data_tests::data_set_at_extraction_is_read_by_the_same_frames_draw lib daily resources

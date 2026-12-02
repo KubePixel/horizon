@@ -175,6 +175,7 @@ impl Game<'_> {
         let pose = Mat4::from_translation(at.as_vec3());
         self.guarded_entity_draw(
             &resolved.failed,
+            entity.id,
             entity.partial,
             block,
             pose,
@@ -193,6 +194,7 @@ impl Game<'_> {
     pub(in crate::game) fn guarded_entity_draw(
         &self,
         failed: &AtomicBool,
+        subject: u32,
         partial: f32,
         block: [i32; 3],
         pose: Mat4,
@@ -213,7 +215,8 @@ impl Game<'_> {
             diffuse_lights(self.nether_lighting()),
             std::mem::take(out),
         )
-        .animated(self.animation_time());
+        .animated(self.animation_time())
+        .with_subject(subject);
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             submit(&mut GameBlockEntityDrawContext {
                 game: self,
