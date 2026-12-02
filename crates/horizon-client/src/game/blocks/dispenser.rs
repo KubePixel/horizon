@@ -2058,6 +2058,21 @@ impl Game<'_> {
             None => world_items!(self).loot_table(table, false, held, &mut self.world.random),
         }
     }
+    /// `Entity.spawnAtLocation` of entity `entity`, which a mod may be capturing the drops of
+    /// (`IEntityExtension.captureDrops`): the stack goes to the capture then, and no item spawns.
+    pub(in crate::game) fn spawn_entity_drop(
+        &mut self,
+        entity: u32,
+        at: Vec3,
+        y_offset: f64,
+        stack: ItemStack,
+    ) -> Option<(u32, [f64; 3])> {
+        if let Some(captured) = self.persist.drop_capture.get_mut(&entity) {
+            captured.push(stack);
+            return None;
+        }
+        self.spawn_at_location(at, y_offset, stack)
+    }
     /// `Entity.spawnAtLocation(level, stack, offset)`: an item at the entity's
     /// feet plus the offset, moving as `new ItemEntity` makes it.
     pub(super) fn spawn_at_location(
@@ -2182,7 +2197,7 @@ impl Game<'_> {
                 let height = f64::from(m.height());
                 let id = m.id;
                 if let Some(body) = self.mobs[i].take_body_equipment() {
-                    self.spawn_at_location(at, height, body);
+                    self.spawn_entity_drop(entity_id, at, height, body);
                 }
                 // setItemSlot(BODY, EMPTY): an unequip.
                 let ctx = self.who_context(Some(horizon_client::mobs::Who::Mob(id)), None);
@@ -2192,13 +2207,8 @@ impl Game<'_> {
                     .play("minecraft:entity.sulfur_cube.eject", sound_at, 1.0, 1.0);
             }
             Species::Sheep if !m.extra.sheared && !m.is_baby() => {
-                let color =
-                    horizon_client::mobs::render::DYE_NAMES[m.extra.color as usize & 15];
-                self.play_bound_sound(
-                    shear_sound("minecraft:entity.sheep.shear"),
-                    entity_id,
-                    None,
-                );
+                let color = horizon_client::mobs::render::DYE_NAMES[m.extra.color as usize & 15];
+                self.play_bound_sound(shear_sound("minecraft:entity.sheep.shear"), entity_id, None);
                 let drops = self.sequence_loot(
                     "minecraft:shearing/sheep",
                     &format!("minecraft:shearing/sheep/{color}"),
@@ -2210,7 +2220,7 @@ impl Game<'_> {
                             count: 1,
                             ..stack.clone()
                         };
-                        if let Some((id, _)) = self.spawn_at_location(at, 1.0, one) {
+                        if let Some((id, _)) = self.spawn_entity_drop(entity_id, at, 1.0, one) {
                             // Sheep.shear nudges each item with the sheep's own random.
                             let r = &mut self.mobs[i].random;
                             let push = [
@@ -2243,7 +2253,7 @@ impl Game<'_> {
                     Some(shears),
                 );
                 for stack in drops {
-                    self.spawn_at_location(at, height, stack);
+                    self.spawn_entity_drop(entity_id, at, height, stack);
                 }
                 self.mobs[i].extra.sheared = true;
             }
@@ -2261,7 +2271,7 @@ impl Game<'_> {
                     Some(shears),
                 );
                 for stack in drops {
-                    self.spawn_at_location(at, eye, stack);
+                    self.spawn_entity_drop(entity_id, at, eye, stack);
                 }
             }
             // CopperGolem.shear: the antenna's flower drops 1.5 up.
@@ -2278,7 +2288,7 @@ impl Game<'_> {
                 let ctx = self.who_context(Some(horizon_client::mobs::Who::Mob(id)), None);
                 self.post_game_event("minecraft:unequip", [at.x, at.y, at.z], ctx);
                 if let Some(antenna) = antenna {
-                    self.spawn_at_location(at, 1.5, antenna);
+                    self.spawn_entity_drop(entity_id, at, 1.5, antenna);
                 }
             }
             Species::Mooshroom if !m.is_baby() => {
@@ -2350,7 +2360,12 @@ impl Game<'_> {
         let drop = |game: &mut Self, j: usize| {
             if horizon_client::mobs::leash::remove(&mut game.mobs[j]).is_some() {
                 let at = game.mobs[j].position;
-                game.spawn_at_location(at, 0.0, ItemStack::new("minecraft:lead", 1));
+                game.spawn_entity_drop(
+                    game.mobs[j].id,
+                    at,
+                    0.0,
+                    ItemStack::new("minecraft:lead", 1),
+                );
             }
         };
         if let Some(i) = own.filter(|_| own_leashed) {
@@ -2398,7 +2413,7 @@ impl Game<'_> {
                 Some(&stack),
             );
             for d in drops {
-                self.spawn_at_location(at, 0.0, d);
+                self.spawn_entity_drop(self.mobs[i].id, at, 0.0, d);
             }
             self.audio.play(
                 "minecraft:entity.armadillo.brush",
@@ -2433,7 +2448,7 @@ impl Game<'_> {
             let (at, height) = (m.position, f64::from(m.height()));
             // The swallowed block comes out on top (the passenger attachment).
             if let Some(old) = self.mobs[i].take_body_equipment() {
-                self.spawn_at_location(at, height, old);
+                self.spawn_entity_drop(self.mobs[i].id, at, height, old);
             }
             let m = &mut self.mobs[i];
             m.extra.set_body_stack(Some(ItemStack {

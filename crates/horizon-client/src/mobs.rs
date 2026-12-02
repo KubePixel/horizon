@@ -1066,6 +1066,9 @@ pub struct Extra {
     /// which `LivingEntity.setSprinting`'s speed modifier makes faster.
     pub sprinting: bool,
     pub passenger: bool,
+    /// A mod's `rider_sits` hook said this passenger is drawn standing on its vehicle
+    /// (`IEntityExtension.shouldRiderSit`); runtime-only, set while `passenger`.
+    pub rider_stands: bool,
     /// AgeableMob.age: negative while a baby (a tadpole counts up to 24000).
     pub age: i32,
     /// `AgeLocked` (tadpoles fed a slime ball... and ageable mobs).
@@ -1378,6 +1381,10 @@ pub struct HandProtection {
     pub off: Option<Vec<crate::items::ConsumeEffect>>,
 }
 impl Extra {
+    /// Whether a passenger is drawn sitting: it rides and no mod stood it up.
+    pub fn sits(&self) -> bool {
+        self.passenger && !self.rider_stands
+    }
     /// The body item id (`getItemBySlot(BODY)`).
     pub fn body_id(&self) -> Option<&str> {
         self.body_stack().map(|s| &*s.item)

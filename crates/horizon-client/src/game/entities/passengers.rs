@@ -183,6 +183,7 @@ impl Game<'_> {
         for m in &mut self.mobs {
             m.extra.rider = riding.get(&m.id).map(|&(_, id)| id);
         }
+        self.sync_rider_poses();
         self.position_riders();
         if self.remote.is_none() {
             self.position_saved_passengers();

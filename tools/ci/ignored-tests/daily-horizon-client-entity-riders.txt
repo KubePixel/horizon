@@ -1,0 +1,5 @@
+# Daily rows for the entity-extension rider and drop-capture routes (shouldRiderSit, canRiderInteract, captureDrops).
+# PACKAGE TEST TARGET daily REASON; exact logical libtest identities, sorted.
+horizon-client game::rider_parts_tests::a_vehicle_part_keeps_its_riders_hands_busy lib daily resources
+horizon-client game::rider_parts_tests::a_vehicle_part_stands_its_rider_up lib daily resources
+horizon-client game::rider_parts_tests::captured_drops_wait_for_the_mod_to_take_them lib daily resources

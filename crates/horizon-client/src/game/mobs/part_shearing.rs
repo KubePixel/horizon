@@ -80,7 +80,7 @@ impl Game<'_> {
             let Ok(stack) = drop.try_into_engine(self.items()) else {
                 continue;
             };
-            let Some((id, _)) = self.spawn_at_location(at, 1.0, stack) else {
+            let Some((id, _)) = self.spawn_entity_drop(id, at, 1.0, stack) else {
                 continue;
             };
             let Some(i) = index else { continue };

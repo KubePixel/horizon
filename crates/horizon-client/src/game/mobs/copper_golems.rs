@@ -308,7 +308,7 @@ impl Game<'_> {
     pub(super) fn golem_drop_equipment(&mut self, m: &mut Mob) {
         let at = m.position;
         for stack in Self::golem_preserved_equipment(m) {
-            self.spawn_at_location(at, 0.0, stack);
+            self.spawn_entity_drop(m.id, at, 0.0, stack);
         }
     }
     // ---- interactions -----------------------------------------------------
@@ -428,7 +428,7 @@ impl Game<'_> {
             self.mob_equip_event(id, at, false);
             if let Some(a) = antenna {
                 let p = self.mobs[index].position;
-                self.spawn_at_location(p, 1.5, a);
+                self.spawn_entity_drop(id, p, 1.5, a);
             }
             // mobInteract: gameEvent(SHEAR, player) after the shear, before the
             // tool's damage.
