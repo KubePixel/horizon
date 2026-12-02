@@ -675,7 +675,7 @@ fn params(m: &Mob, s: &State, frame: &Frame, rule_index: f32, slots: &mut [f32])
             Wet => flag(m.fluids.in_water),
             Invisible => flag(m.invisible),
             OnGround => flag(m.on_ground),
-            Riding => flag(m.extra.passenger),
+            Riding => flag(m.extra.sits()),
             // `Entity.isVehicle`: SetPassengers names its first rider.
             Ridden => flag(m.extra.rider.is_some() || m.rider.is_some()),
             Climbing => flag(m.climbing),

@@ -242,6 +242,9 @@ pub struct EntityMemory {
     /// lookup from the call on, taken out of their lists at the next sweep of
     /// departed entities. Mobs go at once and never wait here.
     pub(super) removals: Vec<super::commands::Target>,
+    /// Entities a mod is capturing the drops of (`IEntityExtension.captureDrops`), each with the
+    /// stacks it would have spawned so far; empty unless a mod asked.
+    pub(in crate::game) drop_capture: HashMap<u32, Vec<horizon_client::items::ItemStack>>,
 }
 
 impl EntityMemory {

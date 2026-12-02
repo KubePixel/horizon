@@ -89,7 +89,7 @@ impl Game<'_> {
     /// horizontal facing (`HangingEntity.spawnAtLocation`), moving as a new item does, with the
     /// default pickup delay: the item entity. None for an empty stack or an
     /// unknown item, a stale handle, a player in another level, or an item a
-    /// mod kept out.
+    /// mod kept out, or one captured by `entity_capture_drops`.
     pub(super) fn entity_spawn_at_location(
         &mut self,
         entity: EntityRef,
@@ -121,12 +121,32 @@ impl Game<'_> {
             _ => at,
         };
         // Found by its id: the hooks the spawn runs may add entities after it.
-        let (id, _) = self.spawn_at_location(Vec3::new(x, y, z), f64::from(y_offset), stack)?;
+        // A drop of an entity a mod is capturing the drops of waits for the mod to take it.
+        let (id, _) =
+            self.spawn_entity_drop(entity.id(), Vec3::new(x, y, z), f64::from(y_offset), stack)?;
         self.dropped
             .iter()
             .rev()
             .any(|d| d.id == id)
             .then(|| EntityRef::new(entity.epoch(), id))
+    }
+    /// Starts capturing `entity`'s drops (`IEntityExtension.captureDrops`): false for a stale
+    /// handle or an entity already capturing.
+    pub(super) fn entity_capture_drops(&mut self, entity: EntityRef) -> bool {
+        if self.native_entity_target(entity).is_none()
+            || self.persist.drop_capture.contains_key(&entity.id())
+        {
+            return false;
+        }
+        self.persist.drop_capture.insert(entity.id(), Vec::new());
+        true
+    }
+    /// Ends the capture and returns what it kept; none when `entity` was not capturing.
+    pub(super) fn entity_take_captured_drops(
+        &mut self,
+        entity: EntityRef,
+    ) -> Option<Vec<ItemStack>> {
+        self.persist.drop_capture.remove(&entity.id())
     }
     /// A mob leaves the level: its effects act first when it was killed.
     fn remove_mob_now(&mut self, id: u32, killed: bool) {
@@ -545,7 +565,9 @@ mod tests {
                     invisible: false,
                     check_interval: 0,
                     custom_name: None,
-                    random: horizon_core::random::EntityRandom::own(horizon_core::random::LegacyRandom::new(0)),
+                    random: horizon_core::random::EntityRandom::own(
+                        horizon_core::random::LegacyRandom::new(0),
+                    ),
                 });
             }
             game.paintings.push(Painting {

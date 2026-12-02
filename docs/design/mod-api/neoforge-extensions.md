@@ -191,18 +191,18 @@ entity coverage is data, handles and global hooks. On the server a mod can act o
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `captureDrops()` | Missing | — | `living_drops` edits a dying mob's drops; it does not capture an arbitrary entity's drops. |
-| `captureDrops(collection)` | Missing | — | Same. |
+| `captureDrops()` | Partial | `host.entity_capture_drops`, `host.entity_take_captured_drops` | Start a capture for one entity, take the stacks later (the method's collection is the returned list). It catches what the entity spawns through `Entity.spawnAtLocation` (shearing, unequipped saddle or body block, a dropped lead, a golem's preserved equipment, a brushed scute, a mod's `entity_spawn_at_location`); a dying mob's death loot stays `living_drops`, and boats, carts and frames do not route through it yet. |
+| `captureDrops(collection)` | Partial | `host.entity_capture_drops`, `host.entity_take_captured_drops` | Same. |
 | `getPersistentData()` | Covered | `AttachmentStore`, `AttachmentHolder::Entity` | Saved and synced attachments replace the writable compound; the data is typed, not raw NBT. |
-| `shouldRiderSit()` | Missing | — | Rider pose is engine-owned. |
-| `canRiderInteract()` | Missing | — | No rider-interaction query. |
+| `shouldRiderSit()` | Partial | `rider_sits` (`hooks/rider_sits.rs`) | Entity part method asked of the vehicle's type for each rider the game draws; a rider it stands up is drawn in its off-vehicle pose. Mobs and the local player; LAN guests and other remote players keep vanilla's sitting pose. Draw-only: box, seat and dismount are unchanged. |
+| `canRiderInteract()` | Partial | `rider_can_interact` (`hooks/rider_can_interact.rs`) | Entity part method asked of the vehicle's type wherever the game checks `isHandsBusy` for the local player (use and attack clicks); false makes the clicks do nothing. Client-side, local player only. |
 | `canBeRiddenUnderFluidType(type, rider)` | Partial | the `minecraft:dismounts_underwater` entity type tag (data) | 26.3's own route: a mount type in the tag throws a rider whose eyes are in water, read from the loaded data so a mod's data adds its mount; water only, not per fluid or per rider. |
 | `canTrample(level, state, pos, distance)` | Partial | `farmland_trample` (`hooks/farmland_trample.rs`) | Global `BlockEvent.FarmlandTrampleEvent`; per-entity override is not exposed. |
 | `getClassification(includeVehicles)` | Partial | `host.entity_classification`, content entity type | A read of the template's category; a mod entity cannot set a different one per entity. |
 | `isAddedToLevel()` | Partial | `entity_join_level` / `entity_leave_level`, `host.entity_added_to_level` | State is tracked by the game; the handles tell a mod after the fact. |
 | `onAddedToLevel()` | Partial | `entity_join_level` (`hooks/base.rs`) | Fires after the entity is in the level's lists; cancellable, unlike the method. |
 | `onRemovedFromLevel()` | Partial | `entity_leave_level` (`hooks/base.rs`) | Fires after removal and only listens. |
-| `revive()` | Missing | — | No entity revive API. |
+| `revive()` | n/a | — | Removal is final in Horizon's model: the handle stops resolving at the call, passengers get off, `entity_leave_level` has been heard and the entry is swept shortly after, so there is nothing left to un-remove. A mod that wants the entity back spawns a new one (its saved attachments can be copied across). |
 | `isMultipartEntity()` | Partial | `host.entity_is_multipart(entity)` | Read for any entity (the dragon); a mod entity cannot declare itself multipart. |
 | `getParts()` | Partial | `host.entity_parts(entity)` | The dragon's eight part handles, in `getSubEntities` order; a mod entity cannot declare parts. |
 | `getFluidTypeHeight(type)` | Partial | `host.entity_fluid_heights` | Each fluid the entity touched with its height, from its last fluid update. Both sides: predicted for the local player, the last client fluid update for tracked entities. Mod fluids still need the entity update to track them (arismoko/horizon#3341). |
@@ -220,7 +220,7 @@ entity coverage is data, handles and global hooks. On the server a mod can act o
 | `canFluidExtinguish(type)` | Partial | `FluidTypeProperties.can_extinguish` | Per-fluid data. |
 | `getFluidFallDistanceModifier(type)` | Partial | `FluidTypeProperties.fall_distance_modifier` | Per-fluid data. |
 | `canHydrateInFluidType(type)` | Partial | `FluidTypeProperties.can_hydrate` | Per-fluid data. |
-| `getSoundFromFluidType(type, action)` | Missing | — | No fluid sound-action table. |
+| `getSoundFromFluidType(type, action)` | Missing | — | Entities do not swim or splash in a mod fluid at all: the swim sound, the splash effect and the touching-water state are water-only for players and mobs (mod fluids are tracked by #3341), so a per-fluid swim or splash sound would have no place to play. Bucket fill and empty sounds are per-fluid data (`WorldFluid`). |
 | `sendPairingData(player, consumer)` | Partial | `player_start_tracking` (`hooks/player_start_tracking.rs`), `PlayerRef::send_payload` | A global hook heard when a player starts tracking an entity; the mod sends its payload then, after the entity's spawn packets rather than bundled with them. |
 | `copyAttachmentsFrom(entity, wasDeath)` | Partial | attachments survive dimension change; player respawn keeps `copy_on_death` entries; mob conversion copies every entry with a codec; `player_clone` (`hooks/base.rs`) | Copy rules are the attachment store's; there is no per-entity hook at the copy. |
 | `getBlockBounciness(pos, state)` | Partial | `BlockPart::bounce_on` (`hooks/block_landing.rs`) | Edits post-bounce movement instead of returning a bounciness factor. |
@@ -440,3 +440,4 @@ and `--ignored`. These are CPU/model-registry proofs, not GPU rendering or scree
 - `onAnimalArmorTick` is Covered by `ItemPart::animal_armor_tick`.
 - `getSweepHitBox` is Partial through `ItemPart::sweep_hit_box`; `applyStructureRotation` was already answered by a block entity type's `transform` and is Covered.
 - `enchant_power_bonus` contract v2 widens server to both sides: client enchant particles now consume the shared power answer through a per-game cache, rebuilt after parts reload or complete server-tag publication, including tag-update listeners (arismoko/horizon#3749).
+- `shouldRiderSit` and `canRiderInteract` are Partial through the entity part methods `rider_sits` and `rider_can_interact`; `captureDrops` is Partial through `host.entity_capture_drops` and `host.entity_take_captured_drops`; `revive` is n/a (removal is final); `getSoundFromFluidType` stays Missing because entities do not swim or splash in mod fluids.

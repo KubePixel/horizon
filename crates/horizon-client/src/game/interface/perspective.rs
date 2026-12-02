@@ -2,8 +2,8 @@
 //! in front, cycled by F5), the detached camera (`Camera.setup` with
 //! `getMaxZoom`), and the local player drawn as a model: in third person
 //! and in the inventory (`InventoryScreen.extractEntityInInventoryFollowsMouse`).
-use crate::game::crossbow::DEFAULT_CROSSBOW_CHARGE_TICKS;
 use super::{Game, Screen, native_mob_draw::PlayerRender, shoulders::shoulder_variants};
+use crate::game::crossbow::DEFAULT_CROSSBOW_CHARGE_TICKS;
 use horizon_client::{
     blocks::BlockFacts,
     camera::{CameraEntity, CameraType, LivingCamera},
@@ -570,6 +570,9 @@ impl Game<'_> {
         let off = self.offhand.as_ref().map(|s| s.item.clone());
         let armor = self.armor.clone();
         let riding = self.riding.is_some();
+        let stands = self
+            .riding
+            .is_some_and(|vehicle| !self.rider_sits(vehicle, p.entity_id as u32));
         let hurt = p.health.hurt_animation_time;
         let avatar = self.avatar;
         let previous_position = self.previous_position;
@@ -668,6 +671,7 @@ impl Game<'_> {
         // `LivingEntityRenderer.isShaking` (#11217).
         m.ticks_frozen = ticks_frozen;
         m.extra.passenger = riding;
+        m.extra.rider_stands = stands;
         m.extra.previous_velocity = m.velocity;
         m.velocity = velocity;
         m.extra.fall_flying = fall_flying;

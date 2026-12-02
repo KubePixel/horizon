@@ -642,16 +642,19 @@ impl Game<'_> {
     /// `LocalPlayer.isHandsBusy`: paddling a boat this player controls
     /// (`getControlledVehicle`: its first passenger, on a server's client).
     pub(super) fn hands_busy(&self) -> bool {
-        self.riding
-            .is_some_and(|id| self.controls_boat(id) && self.boats.iter().any(|b| b.id == id))
-            && [
-                winit::keyboard::KeyCode::KeyW,
-                winit::keyboard::KeyCode::KeyS,
-                winit::keyboard::KeyCode::KeyA,
-                winit::keyboard::KeyCode::KeyD,
-            ]
-            .iter()
-            .any(|k| self.movement_key_held(*k))
+        // `IEntityExtension.canRiderInteract`: a mod's vehicle may refuse its rider's clicks.
+        !self.rider_may_interact()
+            || self
+                .riding
+                .is_some_and(|id| self.controls_boat(id) && self.boats.iter().any(|b| b.id == id))
+                && [
+                    winit::keyboard::KeyCode::KeyW,
+                    winit::keyboard::KeyCode::KeyS,
+                    winit::keyboard::KeyCode::KeyA,
+                    winit::keyboard::KeyCode::KeyD,
+                ]
+                .iter()
+                .any(|k| self.movement_key_held(*k))
     }
     /// `MultiPlayerGameMode.startUseItem`'s bookkeeping around the game's
     /// use: nothing starts while a block is being broken or the hands are

@@ -935,6 +935,23 @@ pub trait EntitiesBackendMut {
         y_offset: f32,
     ) -> Result<Option<EntityRef>, StackWriteError>;
     /// Side: server.
+    /// Starts capturing the drops of `entity` (NeoForge's `IEntityExtension.captureDrops`
+    /// with a collection): each stack the entity would spawn through `Entity.spawnAtLocation`
+    /// (its shearing, an unequipped saddle or body block, a dropped lead, a golem's preserved
+    /// equipment, a brushed armadillo's scute, and `entity_spawn_at_location` on it) is kept
+    /// instead of spawning, until `entity_take_captured_drops`. A mob's death loot is not
+    /// among them: edit it with `living_drops`. False for a stale handle or an entity already
+    /// capturing. The capture is not saved; take the drops in the same
+    /// call or tick, as an entity that leaves the level keeps its capture until then.
+    #[access(WorldOnly)]
+    fn entity_capture_drops(&mut self, entity: EntityRef) -> bool;
+    /// Side: server.
+    /// Stops capturing the drops of `entity` and returns what it captured since
+    /// `entity_capture_drops`, in order (`IEntityExtension.captureDrops()` returning the
+    /// collection). None when it was not capturing.
+    #[access(WorldOnly)]
+    fn entity_take_captured_drops(&mut self, entity: EntityRef) -> Option<Vec<ItemStack>>;
+    /// Side: server.
     /// Attempts to board a vehicle through the shared server mount path.
     ///
     /// Players and mobs can ride a mob, boat, minecart or generic seat entity
