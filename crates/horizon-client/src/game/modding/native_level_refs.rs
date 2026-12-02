@@ -795,6 +795,28 @@ impl Game<'_> {
     /// `FluidState.getFlow` at `pos`: the current that pushes an entity there, after the
     /// `fluid_flow` hook, as entities feel it. Zero where no fluid flows. None as for
     /// `block_state`.
+    pub(super) fn level_block_appearance(
+        &self,
+        level: LevelRef,
+        pos: [i32; 3],
+        side: horizon_core::geometry::Direction,
+        query_state: Option<BlockStateId>,
+        query_pos: Option<[i32; 3]>,
+    ) -> Option<BlockStateId> {
+        let state = self.level_block_state(level, pos)?;
+        let mut appearance = state;
+        if super::api_values::block_state::block_listens(mod_api::HookId::BlockAppearance, state) {
+            self.native_block_appearance(
+                state,
+                block_pos(pos),
+                side,
+                query_state,
+                query_pos.map(block_pos),
+                &mut appearance,
+            );
+        }
+        Some(appearance)
+    }
     pub(super) fn level_fluid_flow(&self, level: LevelRef, pos: [i32; 3]) -> Option<Vec3> {
         let world = self.native_level_read_world(level)?;
         let [x, y, z] = pos;

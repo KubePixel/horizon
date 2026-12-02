@@ -528,6 +528,20 @@ pub trait LevelsBackend {
     #[access(WorldOnly)]
     fn level_clock_marker_time(&self, level: LevelRef, marker: &Identifier) -> Option<i64>;
     /// Side: both.
+    /// `BlockState.getAppearance` at `pos`: the state the block there looks like on `side`,
+    /// as its parts answer `block_appearance` (a cover's or facade's shown state), else the state
+    /// itself. `query_state` and `query_pos` are the asking block's, when a block asks (a
+    /// connected-texture model asking a neighbour). None as for `block_state`.
+    #[access(WorldOnly)]
+    fn level_block_appearance(
+        &self,
+        level: LevelRef,
+        pos: [i32; 3],
+        side: Direction,
+        query_state: Option<BlockState>,
+        query_pos: Option<[i32; 3]>,
+    ) -> Option<BlockState>;
+    /// Side: both.
     /// `FluidState.getFlow` at `pos`: the current that pushes an entity there, after the
     /// `fluid_flow` hook, as entities feel it. Zero where no fluid flows. None as for
     /// `block_state`.
