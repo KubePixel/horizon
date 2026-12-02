@@ -45,6 +45,7 @@
 
 - [The manifest and the package](reference/manifest.md)
 - [FML loader APIs and their Horizon routes](reference/fml-loader-apis.md)
+- [NeoForge events and their Horizon routes](reference/neoforge-events.md)
 - [The registry index and `.hpack`](reference/registry-index.md)
 - [The mod API reference](reference/api.md)
 - [The mod SDK](reference/sdk.md)

@@ -1,0 +1,115 @@
+# NeoForge events and their Horizon routes
+
+Most NeoForge events have a Horizon hook of their own, named after the event, and each hook's documentation names
+its NeoForge counterpart. This page lists the events that do **not** map to one hook of the same name: the ones the
+mod API answers in another shape, by data, by the load phases, across several places, under a newer name, or not at
+all because Horizon has no reason for them. It is the companion of
+[FML loader APIs and their Horizon routes](fml-loader-apis.md).
+
+To find the route for every event a mod uses, run the port tool on its jar:
+
+```text
+horizon-port-pack events <mod jar or folder>
+```
+
+It lists each NeoForge event and capability the mod references, with its hook or the route below. The tables on
+this page are the tool's own (`crates/horizon-port-pack/src/events.rs`), so the two agree. On the 323 All The Mods 10
+jars measured on 2026-12-01, every name the mods use has a route.
+
+## Answered by the mod API, not a hook
+
+Registration events are `Registrar` methods a mod calls from `Hooks::register`; NeoForge's capabilities are capability
+keys a mod asks or answers by.
+
+| NeoForge | Horizon |
+| --- | --- |
+| `RegisterKeyMappingsEvent` | `Registrar::register_key_mapping` |
+| `EntityAttributeCreationEvent` | `Registrar::declare_entity_attributes` |
+| `EntityAttributeModificationEvent` | `Registrar::modify_entity_attributes` |
+| `RegisterSpawnPlacementsEvent` | `Registrar::declare_spawn_placement` |
+| `RegisterTicketControllersEvent` | `Registrar::register_ticket_controller` |
+| `RegisterCapabilitiesEvent` | `Registrar::block_capability`, `Registrar::block_entity_capability` (see [Capabilities](../concepts/capabilities.md)) |
+| `RegisterPayloadHandlersEvent` | `Registrar::payload_handlers` |
+| `RegisterConfigurationTasksEvent` | `Registrar::register_configuration_task` |
+| `NewRegistryEvent` | `ModRegistry::declare` (`Registrar::declare_mod_registry`); entries with `ModRegistry::register` |
+| `DataPackRegistryEvent.NewRegistry` | `Registrar::declare_datapack_registry` |
+| `PermissionGatherEvent.Nodes` | `Registrar::register_permission_node`; asked with `PlayerRef::permission` or `server_permission` |
+| `RegisterItemDecorationsEvent` | `ItemPart::item_decorations`: an item's part is its decorator |
+| `AddSectionGeometryEvent.SectionRenderingContext` | the event of `add_section_geometry` |
+| `Capabilities.Item.BLOCK` / `ENTITY` / `ENTITY_AUTOMATION` / `ITEM` | `mod_api::ITEMS` / `ENTITY_ITEMS` / `ENTITY_AUTOMATION` / `ITEM_ITEMS` |
+| `Capabilities.Fluid.BLOCK` / `ENTITY` / `ITEM` | `mod_api::FLUIDS` / `ENTITY_FLUIDS` / `ITEM_FLUIDS` |
+| `Capabilities.Energy.BLOCK` / `ENTITY` / `ITEM` | `mod_api::ENERGY` / `ENTITY_ENERGY` / `ITEM_ENERGY` |
+
+1.21.1's capability names (`Capabilities.ItemHandler`, `FluidHandler`, `EnergyStorage`) are 26.3's `Item`, `Fluid` and
+`Energy`.
+
+## Answered in several places
+
+These events register objects whose methods Horizon answers one by one, or a lower-level event whose job a
+higher-level store does. None of them is one hook; the port tool reports them as "not quite".
+
+| NeoForge | Horizon |
+| --- | --- |
+| `RegisterClientExtensionsEvent` | A fluid's still sprite, tint and underwater fog: its fluid file. Its flowing and overlay sprites: `register_fluid_models`. The view in a fluid: `compute_fog_color` and `render_fog`. An item's arm pose: `get_arm_pose`. An item drawn by code: `register_special_model_renderer` (26.3's special item models). Armour models: vanilla's equipment assets. A block's hit sound: `play_hit_sound`. An effect hidden from the HUD or inventory: its mob effect file (`hidden_in_hud`, `hidden_in_inventory`). |
+| `ChunkDataEvent.Load` / `Save` | A chunk's own data: an attachment type with a codec on `Holder::Chunk` is saved and loaded with the chunk (see [Attachments](../concepts/attachments.md)); `chunk_load` and `chunk_unload` say when. The chunk's raw save compound is not handed to mods. |
+| `RegisterMaterialAtlasesEvent` | A mod's own texture atlas: `register_texture_atlases`. |
+| `RegisterMapDecorationRenderersEvent` | Icons on a map: `map_decorations`, sprites drawn with vanilla's pose. Arbitrary drawing inside a decoration is not offered. |
+
+## Made data
+
+Events NeoForge dropped after 1.21.1 because vanilla 26.3 made what they built into data. A port writes the data
+instead, from its package or `data_pack_files`.
+
+| NeoForge 1.21.1 | Data in 26.3 |
+| --- | --- |
+| `VillagerTradesEvent`, `WandererTradesEvent` | the `trade_set` and `villager_trade` registries |
+| `RegisterBrewingRecipesEvent` | `minecraft:brewing` recipe files |
+| `RegisterDimensionSpecialEffectsEvent` | the `minecraft:visual/*` attributes of a `dimension_type` |
+| `FurnaceFuelBurnTimeEvent` | an item's `minecraft:cooking_fuel` component |
+
+## Answered by the load phases
+
+Horizon has no common-setup, load-complete or intermod event (see [Load phases and access](../concepts/load-phases.md)).
+
+| NeoForge | Horizon |
+| --- | --- |
+| `FMLConstructModEvent` | `Hooks::register` |
+| `FMLCommonSetupEvent` | `Hooks::register`, then the first server reload |
+| `FMLDedicatedServerSetupEvent` | `server_about_to_start`, when the server is dedicated |
+| `FMLLoadCompleteEvent` | the edge after the initial config, before `server_about_to_start` |
+| `InterModEnqueueEvent`, `InterModProcessEvent` | a direct call to the other mod, in dependency order |
+
+## Renamed
+
+A 1.21.1 event whose 26.3 name has the Horizon hook. The hook's documentation uses the newer name.
+
+| NeoForge 1.21.1 | NeoForge 26.3 |
+| --- | --- |
+| `AddReloadListenerEvent` | `AddServerReloadListenersEvent` |
+| `RegisterClientReloadListenersEvent` | `AddClientReloadListenersEvent` |
+| `ModelEvent.RegisterAdditional` | `ModelEvent.RegisterStandalone` |
+| `ModelEvent.RegisterGeometryLoaders` | `ModelEvent.RegisterLoaders` |
+| `RegisterSpriteSourceTypesEvent` | `RegisterSpriteSourcesEvent` |
+| `RegisterShadersEvent` | `RegisterRenderPipelinesEvent` |
+| `RegisterColorHandlersEvent.Block` / `.Item` | `RegisterColorHandlersEvent.BlockTintSources` / `.ItemTintSources` |
+| `RegisterRecipeBookCategoriesEvent` | `RegisterRecipeBookSearchCategoriesEvent` |
+| `BlockEvent.BreakEvent` | `BreakBlockEvent` |
+| `EnderManAngerEvent` | `EndermanAngerEvent` |
+| `EntityTeleportEvent.ChorusFruit` | `EntityTeleportEvent.ItemConsumption` |
+| `RenderHighlightEvent.Block` | `ExtractBlockOutlineRenderStateEvent` |
+| `RenderBlockScreenEffectEvent` | `ExtractBlockScreenEffectEvent` |
+| `ContainerScreenEvent.Render.*` | `ScreenEvent.Render.*` |
+| `ScreenEvent.BackgroundRendered` | `ScreenEvent.Render.Background` |
+| `RecipesUpdatedEvent` | `RecipesReceivedEvent` |
+| `RenderTooltipEvent.Color` | `RenderTooltipEvent.Texture` |
+| `AnvilRepairEvent` | `AnvilCraftEvent.Pre` |
+| `CustomizeGuiOverlayEvent.DebugText` | `RegisterDebugEntriesEvent` |
+
+## No hook needed
+
+| NeoForge | Why |
+| --- | --- |
+| `GatherDataEvent` | Data generation runs at development time, not in the game. |
+| `Event` (a mod's own event types) | A Horizon library declares its own events as mod hooks. |
+| `RegisterRenderBuffersEvent` | Horizon's draw submission has no shared buffer source to reserve a render type's buffer in; a mod's pipeline is `register_render_pipelines`'. |
+| `IdMappingEvent`, `RegisterNamedRenderTypesEvent`, `RenderLevelStageEvent.RegisterStageEvent` | Not in NeoForge 26.3. |
