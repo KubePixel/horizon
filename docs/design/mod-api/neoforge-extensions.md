@@ -214,7 +214,7 @@ entity coverage is data, handles and global hooks. On the server a mod can act o
 | `getFirstEyeInFluidType()` | Partial | `host.entity_eye_fluid` | Water or lava at the eyes from the last fluid update; mobs now track lava there too. Both sides: predicted for the local player, the last client fluid update for tracked entities. Mod fluids still need the entity update to track them (arismoko/horizon#3341). |
 | `isEyeInFluidType(type)` | Partial | `host.entity_eye_fluid` | Compare its answer. Both sides. |
 | `canStartSwimming()` | Partial | `can_swim_in_fluid` (`hooks/can_swim_in_fluid.rs`) | Players only: admission to swim in the fluid at hand decides the swim flag, sneak-to-dive and swim sprint; mobs keep vanilla's rule. |
-| `getFluidMotionScale(type)` | Missing | — | No per-entity fluid scale. |
+| `getFluidMotionScale(type)` | Partial | `fluid_flow` (`hooks/fluid_flow.rs`) | Global: scaling the current a fluid block pushes with scales the push for every entity it moves (player, mobs, items, orbs, armor stands, arrows); not keyed by entity. |
 | `isPushedByFluid(type)` | Partial | `FluidTypeProperties.can_push_entity` | Per-fluid data, not a per-entity answer. |
 | `canSwimInFluidType(type)` | Partial | `FluidTypeProperties.can_swim` | Per-fluid data. |
 | `canFluidExtinguish(type)` | Partial | `FluidTypeProperties.can_extinguish` | Per-fluid data. |
