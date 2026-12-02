@@ -24,7 +24,7 @@
 
 ## This fork: full NeoForge API parity
 
-This private fork builds what Horizon's mod loader needs to port any full NeoForge mod: every public
+This fork builds what Horizon's mod loader needs to port any full NeoForge mod: every public
 event, extension method and registration API of NeoForge 26.3.
 
 - **Live tracker:** [NeoForge parity tracker](https://github.com/KubePixel/horizon/issues/2), what is being built and what has landed.
