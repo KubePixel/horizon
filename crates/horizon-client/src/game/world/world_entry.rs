@@ -409,6 +409,23 @@ impl Game<'_> {
                 }
             })
             .collect();
+        // The mods' own registries' tags, under their registry's namespace and path.
+        let mod_registry_tags: HashMap<_, _> = mod_api::__private::mod_registries()
+            .iter()
+            .filter_map(|table| {
+                let directory = table.name.replacen(':', "/", 1);
+                match horizon_client::items::load_tags(root, &directory, &overlay) {
+                    Ok(tags) => Some((table.name.as_str(), tags)),
+                    Err(e) => {
+                        log::warn!(
+                            "Horizon: the world's {} tags are not applied: {e}",
+                            table.name
+                        );
+                        None
+                    }
+                }
+            })
+            .collect();
         // Items already decoded the root's command export. Block-state-only
         // command metadata is not the registry universe, and professions and
         // biomes belong to the live world candidate rather than that export.
@@ -474,6 +491,7 @@ impl Game<'_> {
                 reload_sources: reload.then_some(sources),
                 data_maps,
                 pack_tags,
+                mod_registry_tags,
             }),
             health,
             datapack_registries,

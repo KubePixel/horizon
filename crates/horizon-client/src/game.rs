@@ -702,6 +702,10 @@ struct WorldTables {
     /// over the game's own, by registry (`TagLoader.loadTagsForExistingRegistries`):
     /// what the predicates' `#tag`s of those registries read.
     pack_tags: HashMap<&'static str, HashMap<String, HashSet<String>>>,
+    /// The tags of the registries mods declare in code (`Registrar::declare_mod_registry`), by
+    /// registry name, from `data/<ns>/tags/<registry namespace>/<registry path>/` as NeoForge
+    /// lays a mod registry's tags out.
+    mod_registry_tags: HashMap<&'static str, HashMap<String, HashSet<String>>>,
 }
 
 struct PreparedParts {

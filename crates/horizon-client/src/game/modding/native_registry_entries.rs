@@ -136,6 +136,10 @@ impl Game<'_> {
     }
 
     fn registry_has_entry(&self, registry: &str, id: &str) -> bool {
+        // A registry a mod declared in code: the same on both sides, which run the same mods.
+        if let Some(table) = mod_api::__private::mod_registry(registry) {
+            return table.slot(id).is_some();
+        }
         if let Some(remote) = &self.remote {
             if registry == "minecraft:game_rule" {
                 return self.ui.rules.registry().position(id).is_some();
@@ -195,6 +199,13 @@ impl Game<'_> {
     /// `HolderLookup.listElements`, from the same owners used by `registry_entry`.
     pub(super) fn registry_entries(&self, registry: &str) -> Option<Vec<Identifier>> {
         let registry = normalized(registry);
+        if let Some(table) = mod_api::__private::mod_registry(&registry) {
+            return table
+                .entries
+                .iter()
+                .map(|(_, id)| Identifier::parse(id).ok())
+                .collect();
+        }
         if !self.is_logical_server() && self.remote.is_none() {
             return None;
         }
@@ -250,6 +261,15 @@ impl Game<'_> {
             return None;
         }
         let tag = normalized(tag);
+        if mod_api::__private::mod_registry(&registry).is_some() {
+            return Some(self.world_tables.as_ref().is_some_and(|tables| {
+                tables
+                    .mod_registry_tags
+                    .get(registry.as_str())
+                    .and_then(|tags| tags.get(tag.as_ref()))
+                    .is_some_and(|members| members.contains(&id))
+            }));
+        }
         if let Some(set) = self.registry_datapacks(&registry)
             && let Some(found) = set.tag_contains(&registry, &id, &tag)
         {

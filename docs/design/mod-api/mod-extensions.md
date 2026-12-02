@@ -311,7 +311,7 @@ None. Nothing is created until first use, and the scope-end calls go only to gro
 
 ## 4. Mod registries (code-defined)
 
-**Built so far (names and slots, values in the mod):** `Registrar::declare_mod_registry(name)` and `Registrar::register_mod_registry_entry(registry, id) -> slot` (`parts/mod_registries.rs`; names in an owned namespace, not `minecraft`, declared once, entries unique, the registry declared first by dependency order), installed with the parts (`mod_api::__private::mod_registry`), and the typed `ModRegistry<T>` (`content/mod_registry.rs`) whose `declare`, `register`, `get`, `slot` and `entries` keep each value in the declaring mod's memory by slot. Not yet: client name→slot sync, tags, saves by name, the registries-frozen moment, cross-target reads.
+**Built so far (names and slots, values in the mod):** `Registrar::declare_mod_registry(name)` and `Registrar::register_mod_registry_entry(registry, id) -> slot` (`parts/mod_registries.rs`; names in an owned namespace, not `minecraft`, declared once, entries unique, the registry declared first by dependency order), installed with the parts (`mod_api::__private::mod_registry`), and the typed `ModRegistry<T>` (`content/mod_registry.rs`) whose `declare`, `register`, `get`, `slot` and `entries` keep each value in the declaring mod's memory by slot. The game's registry reads answer for them too: `host.registry_entry`, `registry_entries` and `registry_entry_in_tag`, their tags loaded with the world from `data/<ns>/tags/<registry namespace>/<registry path>/` (`WorldTables::mod_registry_tags`). Not yet: client name→slot sync, saves by name, the registries-frozen moment, cross-target reads.
 
 ### Contract
 
