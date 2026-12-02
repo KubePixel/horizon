@@ -72,6 +72,12 @@ impl BlockEntityPart for Counter {
 The block entity is not in the world while it is carried, so a world read at `local` reads
 whatever is there now.
 
+## Blocks that stay in place
+
+A block whose `BlockPart` sets `event.relocatable` to false in `block_relocatable` can't be
+lifted: an assembly that includes it is refused as `Unsupported` at that cell, before any block
+moves. Use it for a multiblock's parts, or a block whose data names its own position.
+
 ## What players see and feel
 
 - **Entities.** Players and mobs collide with the structure's blocks. Whoever stands on it moves

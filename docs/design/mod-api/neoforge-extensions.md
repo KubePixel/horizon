@@ -107,7 +107,7 @@ same facts is `StateFacts` in `crates/horizon-items/src/blocks.rs`.
 | `getBubbleColumnDirection(state)` | Partial | block tags `minecraft:enables_bubble_column_push_up`, `minecraft:enables_bubble_column_drag_down` | Vanilla 26.3 reads the tags to build, keep and schedule a column (`level/tick.rs`, `shapes.rs`, `survive.rs`); a mod adds its block to one, per block rather than per state. |
 | `shouldHideAdjacentFluidFace(state, direction, fluid)` | Partial | `BlockPart::should_hide_adjacent_fluid_face` (`hooks/should_hide_adjacent_fluid_face.rs`) | Client side, resolved per (state, fluid) on the client thread at join and on `refresh_render_visibility`, and read by the fluid mesher from a table, with one bit per direction. The fluid is asked as its source at amount 8 or its flowing form at amount 7, not the cell's own amount. `hidden` starts false and vanilla's same-fluid and occlusion tests apply first. |
 | `getBounceRestitution(level, pos, state, entity)` | Covered | `BlockPart::bounce_restitution` (`hooks/bounce_restitution.rs`) | Asked for the player and the mobs on both sides, with the entity's level as a read-only `LevelSide` host, the entity, its type and the block's position. The answer must be pure because replayed ticks ask again: the same host and event inputs must give the same factor. Dropped items keep their own slime rule. `BlockPart::bounce_on` still edits the movement after the bounce. |
-| `getRelocability(level, pos, state)` | Missing | — | No relocation query (pistons, structure blocks). |
+| `getRelocability(level, pos, state)` | Partial | `BlockPart::block_relocatable` (`hooks/block_relocatable.rs`) | A yes/no asked per cell of a moving structure's assembly; pistons keep reading the block's push reaction. |
 | `canBeConnectedTo(state, direction, neighborBlock)` | Covered | `BlockPart::can_be_connected_to` (`hooks/can_be_connected_to.rs`) | The block being connected to answers, with its position, the connector's state, its rule (`ConnectionKind`), the direction toward it and its face's sturdiness, after the connector's vanilla rule (fences, walls, bars and panes ask). The connector's own `BlockPart::connects_to` (`hooks/connects_to.rs`) is asked after and has the last word; that order is Horizon's. |
 | `getModelData(state, level, pos)` | Missing | — | No `ModelData`; block-entity drawing takes a `block_entity_submit` part with its own model path. |
 
@@ -432,6 +432,7 @@ and `--ignored`. These are CPU/model-registry proofs, not GPU rendering or scree
 
 ## Changes
 
+- `getRelocability` is Partial through `BlockPart::block_relocatable`, asked by moving-structure assembly.
 - `collisionExtendsVertically` and `getBubbleColumnDirection` are Partial: vanilla 26.3 answers both from block tags a mod's block can join.
 - `onAnimalArmorTick` is Covered by `ItemPart::animal_armor_tick`.
 - `getSweepHitBox` is Partial through `ItemPart::sweep_hit_box`; `applyStructureRotation` was already answered by a block entity type's `transform` and is Covered.

@@ -235,7 +235,14 @@ impl Game<'_> {
             if !self.world.chunks.contains_key(&(x, z)) {
                 return Err(TransferError::CellNotLoaded([pos.x, pos.y, pos.z]));
             }
-            if self.world.block(pos.x, pos.y, pos.z) == air {
+            let state = self.world.block(pos.x, pos.y, pos.z);
+            if state == air {
+                return Err(TransferError::UnsupportedBlock([pos.x, pos.y, pos.z]));
+            }
+            // A block whose parts keep it in place refuses the whole assembly.
+            let mut relocatable = true;
+            self.native_block_relocatable(*pos, state, &mut relocatable);
+            if !relocatable {
                 return Err(TransferError::UnsupportedBlock([pos.x, pos.y, pos.z]));
             }
             // Saved-only entities have no carrier payload adapter yet.
