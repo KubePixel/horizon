@@ -6,7 +6,7 @@ Generated: `python tools/neoforge_api_list.py`, then
 then the script again. The answers come from the port tool's tables (`crates/horizon-port-pack/src/events.rs`)
 and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neoforge-events.md) explains the routes.
 
-**358 answered, 5 not quite, 26 missing.**
+**365 answered, 4 not quite, 20 missing.**
 
 | Event | Status | Horizon |
 | --- | --- | --- |
@@ -19,27 +19,20 @@ and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neo
 | `ModifyRegistriesEvent` | ❌ missing |  |
 | `PrepareRenderBuffersEvent` | ❌ missing |  |
 | `RegisterBlockModelsEvent` | ❌ missing |  |
-| `RegisterCauldronInteractionEvent.Dispatcher` | ❌ missing |  |
 | `RegisterCustomEnvironmentEffectRendererEvent` | ❌ missing |  |
 | `RegisterFeatureRenderersEvent` | ❌ missing |  |
-| `RegisterGameRuleCategoryEvent` | ❌ missing |  |
 | `RegisterGameRuleEntryFactoryEvent` | ❌ missing |  |
-| `RegisterLootContextParamsEvent` | ❌ missing |  |
 | `RegisterPictureInPictureRenderersEvent` | ❌ missing |  |
 | `RegisterPipelineModifiersEvent` | ❌ missing |  |
 | `RegisterRenderStateModifiersEvent` | ❌ missing |  |
 | `RegisterRpcSchemaEvent` | ❌ missing |  |
-| `RegisterStructureConversionsEvent` | ❌ missing |  |
-| `RegisterTooltipAppendersEvent` | ❌ missing |  |
 | `RenderLevelStageEvent.AfterOpaqueFeatures` | ❌ missing |  |
 | `RenderLevelStageEvent.AfterTranslucentFeatures` | ❌ missing |  |
 | `RenderLevelStageEvent.AfterTranslucentParticles` | ❌ missing |  |
 | `RenderLevelStageEvent.OitTranslucent` | ❌ missing |  |
-| `SpawnClusterSizeEvent` | ❌ missing |  |
 | `PlayerDestroyItemEvent` | 🟡 not quite | player_destroy_item |
 | `PlayerNegotiationEvent` | 🟡 not quite | player_login, player_login_profile |
 | `RegisterClientExtensionsEvent` | 🟡 not quite | fluid files (sprite, tint), register_fluid_models, compute_fog_color, render_fog, get_arm_pose, play_hit_sound, play_break_sound, add_hit_effects, add_destroy_effects, should_bob_as_entity, should_spread_as_entity, armor_layer_tint, armor_layer_texture, first_person_overlay, scope_overlay_texture, render_hand, item_tooltip (Text font), register_special_model_renderer, equipment assets (data), mob effect files (hidden_in_hud, hidden_in_inventory), effect_hud_icon, effect_inventory_icon, effect_inventory_text |
-| `RegisterMapDecorationRenderersEvent` | 🟡 not quite | map_decorations (sprites on the map) |
 | `RegisterRecipeBookSearchCategoriesEvent` | 🟡 not quite | recipe_book_categories |
 | `AddAttributeTooltipsEvent` | ✅ hook | add_attribute_tooltips |
 | `AddClientReloadListenersEvent` | ✅ hook | add_client_reload_listeners |
@@ -293,6 +286,7 @@ and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neo
 | `RegisterGuiLayersEvent` | ✅ hook | register_gui_layers |
 | `RegisterItemModelsEvent` | ✅ hook | register_item_models |
 | `RegisterJsonAnimationTypesEvent` | ✅ hook | register_json_animation_types |
+| `RegisterMapDecorationRenderersEvent` | ✅ hook | map_decoration_draw |
 | `RegisterMenuScreensEvent` | ✅ hook | menu_screen |
 | `RegisterParticleGroupsEvent` | ✅ hook | register_particle_groups |
 | `RegisterParticleProvidersEvent` | ✅ hook | register_particle_providers |
@@ -360,6 +354,7 @@ and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neo
 | `ServerTickEvent.Pre` | ✅ hook | server_tick |
 | `SleepFinishedTimeEvent` | ✅ hook | sleep_finished_time |
 | `SoundEngineLoadEvent` | ✅ hook | sound_engine_load |
+| `SpawnClusterSizeEvent` | ✅ hook | mob_spawn_cluster_size |
 | `StatAwardEvent` | ✅ hook | player_stat_award |
 | `SubmitCustomGeometryEvent` | ✅ hook | submit_custom_geometry |
 | `SweepAttackEvent` | ✅ hook | sweep_attack |
@@ -389,13 +384,18 @@ and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neo
 | `PermissionGatherEvent.Handler` | ✅ mod API | Registrar::register_permission_handler, selected by server.toml's [permissions] handler |
 | `PermissionGatherEvent.Nodes` | ✅ mod API | Registrar::register_permission_node |
 | `RegisterCapabilitiesEvent` | ✅ mod API | Registrar::block_capability, Registrar::block_entity_capability |
+| `RegisterCauldronInteractionEvent.Dispatcher` | ✅ mod API | register_cauldron_interaction's CauldronInteractions::register (the block is the dispatcher) |
 | `RegisterClientPayloadHandlersEvent` | ✅ mod API | payload_handlers (a payload's client handler) |
 | `RegisterConfigurationTasksEvent` | ✅ mod API | Registrar::register_configuration_task |
+| `RegisterGameRuleCategoryEvent` | ✅ mod API | Registrar::game_rule_category |
 | `RegisterItemDecorationsEvent` | ✅ mod API | ItemPart::item_decorations (an item's part is its decorator) |
 | `RegisterKeyMappingsEvent` | ✅ mod API | Registrar::register_key_mapping |
 | `RegisterPayloadHandlersEvent` | ✅ mod API | Registrar::payload_handlers |
 | `RegisterSpawnPlacementsEvent` | ✅ mod API | Registrar::declare_spawn_placement |
 | `RegisterTicketControllersEvent` | ✅ mod API | Registrar::register_ticket_controller |
+| `RegisterTooltipAppendersEvent` | ✅ mod API | Registrar::register_tooltip_appender (a component's lines and their placement) |
 | `GatherDataEvent.Client` | — not needed | data generation runs at development time, not in the game |
 | `GatherDataEvent.Server` | — not needed | data generation runs at development time, not in the game |
 | `GatherDataRegistryEntriesEvent` | — not needed | data generation runs at development time, not in the game |
+| `RegisterLootContextParamsEvent` | — not needed | registers the parameter sets a loot table is validated against; Horizon's loot tables run with the parameters the game supplies for each loot type, and a mod changes drops with loot modifiers, not new parameter sets |
+| `RegisterStructureConversionsEvent` | — not needed | adds Java-side fixers for old structure template data; Horizon upgrades structure files with its own datafixers, and a mod ships templates in the current data version |
