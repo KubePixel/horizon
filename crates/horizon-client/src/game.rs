@@ -8732,68 +8732,73 @@ impl Game<'_> {
             can_build,
             self.shows_panorama(),
         ) {
-            self.pick()
-                .filter(|h| {
-                    self.may_build()
-                        || !self.block_action_restricted(h.pos)
-                        || self.can_place_on_in_adventure(h.pos)
-                })
-                .filter(|h| {
-                    let state = self.world.block(h.pos[0], h.pos[1], h.pos[2]);
-                    let mut canceled = false;
-                    self.native_block_highlight(h.pos, state, alpha as f32, &mut canceled);
-                    !canceled
-                })
-                .map(|h| {
-                    let state = self.world.block(h.pos[0], h.pos[1], h.pos[2]);
-                    let f = self.res.facts().get(state);
-                    outline_after_terrain = self
-                        .pack
-                        .render
-                        .model_catalog
-                        .collect(state, BlockPos::new(h.pos[0], h.pos[1], h.pos[2]))
-                        .is_ok_and(|models| {
-                            models
+            // A moving structure's block in front of the world takes the outline.
+            if let Some(edges) = self.structure_outline() {
+                edges
+            } else {
+                self.pick()
+                    .filter(|h| {
+                        self.may_build()
+                            || !self.block_action_restricted(h.pos)
+                            || self.can_place_on_in_adventure(h.pos)
+                    })
+                    .filter(|h| {
+                        let state = self.world.block(h.pos[0], h.pos[1], h.pos[2]);
+                        let mut canceled = false;
+                        self.native_block_highlight(h.pos, state, alpha as f32, &mut canceled);
+                        !canceled
+                    })
+                    .map(|h| {
+                        let state = self.world.block(h.pos[0], h.pos[1], h.pos[2]);
+                        let f = self.res.facts().get(state);
+                        outline_after_terrain = self
+                            .pack
+                            .render
+                            .model_catalog
+                            .collect(state, BlockPos::new(h.pos[0], h.pos[1], h.pos[2]))
+                            .is_ok_and(|models| {
+                                models
+                                    .iter()
+                                    .any(|(_, model)| model.faces.iter().any(|f| f.translucent))
+                            });
+                        let o = if f.outline_offset {
+                            self.pack
+                                .context
+                                .tables
+                                .offset(state, h.pos[0], h.pos[2])
+                                .unwrap_or([0.0; 3])
+                        } else {
+                            [0.0; 3]
+                        };
+                        let p = h.pos.map(f64::from);
+                        if let Some(edges) = self
+                            .collision
+                            .cached_shapes()
+                            .context_outline_edges(state, self.outline_context_kind())
+                        {
+                            return edges
                                 .iter()
-                                .any(|(_, model)| model.faces.iter().any(|f| f.translucent))
-                        });
-                    let o = if f.outline_offset {
-                        self.pack
-                            .context
-                            .tables
-                            .offset(state, h.pos[0], h.pos[2])
-                            .unwrap_or([0.0; 3])
-                    } else {
-                        [0.0; 3]
-                    };
-                    let p = h.pos.map(f64::from);
-                    if let Some(edges) = self
-                        .collision
-                        .cached_shapes()
-                        .context_outline_edges(state, self.outline_context_kind())
-                    {
-                        return edges
+                                .map(|e| std::array::from_fn(|i| p[i % 3] + o[i % 3] + e[i]))
+                                .collect();
+                        }
+                        if let Some(b) = self.context_outline(h.pos, state, true, &self.be_anims) {
+                            return horizon_client::blocks::cube_edges()
+                                .iter()
+                                .map(|e| {
+                                    std::array::from_fn(|i| {
+                                        let k = i % 3;
+                                        p[k] + b[k] + e[i] * (b[k + 3] - b[k])
+                                    })
+                                })
+                                .collect();
+                        }
+                        f.outline_edges
                             .iter()
                             .map(|e| std::array::from_fn(|i| p[i % 3] + o[i % 3] + e[i]))
-                            .collect();
-                    }
-                    if let Some(b) = self.context_outline(h.pos, state, true, &self.be_anims) {
-                        return horizon_client::blocks::cube_edges()
-                            .iter()
-                            .map(|e| {
-                                std::array::from_fn(|i| {
-                                    let k = i % 3;
-                                    p[k] + b[k] + e[i] * (b[k + 3] - b[k])
-                                })
-                            })
-                            .collect();
-                    }
-                    f.outline_edges
-                        .iter()
-                        .map(|e| std::array::from_fn(|i| p[i % 3] + o[i % 3] + e[i]))
-                        .collect()
-                })
-                .unwrap_or_default()
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            }
         } else {
             Vec::new()
         };

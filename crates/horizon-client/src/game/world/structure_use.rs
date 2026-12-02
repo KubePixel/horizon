@@ -95,6 +95,87 @@ impl Game<'_> {
     }
 }
 
+impl Game<'_> {
+    /// The outline of the carried block the window's crosshair is on, as world-space edges:
+    /// the nearest block of the level's moving structures its aim meets within its block reach,
+    /// when nearer than the world block it picks. The block's own outline edges, turned with
+    /// its structure. A server's window holds the structures it was sent.
+    pub(in crate::game) fn structure_outline(&self) -> Option<Vec<[f64; 6]>> {
+        use horizon_core::geometry::Vec3;
+        if self.live_structures.is_empty() {
+            return None;
+        }
+        let (origin, dir) = self.aim()?;
+        let start = Vec3::new(origin[0], origin[1], origin[2]);
+        let end = Vec3::new(
+            origin[0] + dir[0] * self.block_reach,
+            origin[1] + dir[1] * self.block_reach,
+            origin[2] + dir[2] * self.block_reach,
+        );
+        let mut best: Option<(f64, usize, [i32; 3])> = None;
+        for index in 0..self.live_structures.len() {
+            let live = &self.live_structures[index];
+            if *live.dimension != *self.dim.id() {
+                continue;
+            }
+            let Ok(geometry) = self.structure_geometry(index) else {
+                continue;
+            };
+            let Some(hit) = geometry.clip(&live.carrier.transform(), start, end) else {
+                continue;
+            };
+            let distance = start.distance_squared(hit.location);
+            if best.is_none_or(|(nearest, ..)| distance < nearest) {
+                let cell = hit.local_cell;
+                best = Some((distance, index, [cell.x, cell.y, cell.z]));
+            }
+        }
+        let (distance, index, local) = best?;
+        if let Some(world) = self.pick() {
+            let to: [f64; 3] = std::array::from_fn(|k| world.point[k] - origin[k]);
+            if to.iter().map(|v| v * v).sum::<f64>() < distance {
+                return None;
+            }
+        }
+        let live = &self.live_structures[index];
+        let cell = live.carrier.cells().iter().find(|cell| {
+            let p = cell.pos();
+            [i32::from(p.x()), i32::from(p.y()), i32::from(p.z())] == local
+        })?;
+        let state = self
+            .pack
+            .assets
+            .registry
+            .resolve(&horizon_world::chunk::BlockState {
+                name: cell.name().to_owned(),
+                properties: cell
+                    .properties()
+                    .iter()
+                    .map(|(k, v)| (k.to_string(), v.to_string()))
+                    .collect(),
+            })
+            .ok()?;
+        let placed = live.carrier.transform();
+        let corner = local.map(f64::from);
+        let world = |x: f64, y: f64, z: f64| {
+            let w = placed.to_world(Vec3::new(corner[0] + x, corner[1] + y, corner[2] + z));
+            [w.x, w.y, w.z]
+        };
+        Some(
+            self.res
+                .facts()
+                .get(state)
+                .outline_edges
+                .iter()
+                .map(|e| {
+                    let (a, b) = (world(e[0], e[1], e[2]), world(e[3], e[4], e[5]));
+                    [a[0], a[1], a[2], b[0], b[1], b[2]]
+                })
+                .collect(),
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

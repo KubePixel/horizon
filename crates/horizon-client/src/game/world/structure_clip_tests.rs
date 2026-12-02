@@ -156,3 +156,54 @@ fn a_carried_block_taken_out_is_gone_from_the_structure() {
     });
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// The crosshair on a moving structure's block outlines it where the structure is now.
+#[test]
+#[ignore = "daily"]
+fn the_crosshair_outlines_a_carried_block() {
+    let root = std::env::temp_dir().join(format!("horizon-structure-outline-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("data")).unwrap();
+    crate::save::write_dat(
+        &root.join("level.dat"),
+        horizon_core::nbt::Tag::compound([(
+            "Data",
+            horizon_core::nbt::Tag::Compound(Default::default()),
+        )]),
+    )
+    .unwrap();
+    with_game(|game| {
+        game.world_root = root.clone();
+        game.world.carrier_data_existed_at_open = true;
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let stone = game.pack.assets.registry.default_state("minecraft:stone").unwrap();
+        game.world.set(4, 64, 6, stone).unwrap();
+        let level = game.level(game.dim.id()).unwrap();
+        let lifted = game.level_assemble_structure(level, &[[4, 64, 6]]).unwrap();
+        assert_eq!(game.level_move_structure(level, lifted, [0.0, 1.0, 0.0]), Ok(1.0));
+        // The player stands north of it, its eyes level with the lifted stone, looking south.
+        game.player = Some(
+            horizon_client::motion::PlayerMotion::new(
+                game.motion,
+                horizon_core::geometry::Vec3::new(4.5, 64.0, 3.5),
+            )
+            .unwrap(),
+        );
+        game.block_reach = 4.5;
+        game.yaw = 0.0;
+        game.pitch = 0.0;
+        let edges = game.structure_outline().expect("outlined");
+        assert_eq!(edges.len(), 12, "a cube's edges");
+        for e in &edges {
+            for corner in [&e[0..3], &e[3..6]] {
+                assert!((4.0..=5.0).contains(&corner[0]) && (65.0..=66.0).contains(&corner[1]));
+                assert!((6.0..=7.0).contains(&corner[2]), "{e:?}");
+            }
+        }
+        game.yaw = 180.0;
+        assert_eq!(game.structure_outline(), None, "looking away");
+    });
+    let _ = std::fs::remove_dir_all(&root);
+}

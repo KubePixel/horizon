@@ -87,7 +87,8 @@ moves. Use it for a multiblock's parts, or a block whose data names its own posi
 - **Chunks.** A structure keeps the chunk columns it covers loaded. A structure whose chunks are
   only partly loaded is dormant: its block entities don't tick.
 - **Clients.** Horizon clients that were sent one of its chunks are sent the structure. They
-  collide with it and draw it, gliding between server ticks. Vanilla clients see the lifted cells
+  collide with it and draw it, gliding between server ticks, and outline the carried block under
+  the crosshair. Vanilla clients see the lifted cells
   as air.
 
 ## Players using carried blocks

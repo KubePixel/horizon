@@ -1918,7 +1918,7 @@ impl Game<'_> {
     /// The live structure's collision cells: each carried block's real collision shape.
     // shortcut: rebuilt from the structure's blocks on every step; keep them with the held
     // record once structures move every tick.
-    fn structure_geometry(
+    pub(in crate::game) fn structure_geometry(
         &self,
         index: usize,
     ) -> Result<horizon_world::carrier::contact::CarrierGeometry, mod_api::StructureRefusal> {

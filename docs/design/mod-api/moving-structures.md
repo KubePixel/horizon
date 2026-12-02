@@ -191,7 +191,9 @@ player's view ray against the structures before the click reaches the world
 and fires `structure_block_use` (shortcut: reach 4.5 / 5 without attribute modifiers). A swing aimed at a carried block fires
 `structure_block_attack`, and a dig start on a world block behind a nearer carried block is refused. `level.remove_structure_cell`
 takes one block out of a structure (not its last); clients are resent a structure whose block
-count changed (`lan::structures::sync`; carried block-entity data changes aren't sent). A carried structure does not move, collide, tick or draw yet
+count changed (`lan::structures::sync`; carried block-entity data changes aren't sent). The window outlines the carried block its crosshair is on
+(`Game::structure_outline`: its block's outline edges turned with the structure) when it is
+nearer than the picked world block. A carried structure does not move, collide, tick or draw yet
 (slices 3, 4, 6, 7 and 8).
 
 These names are proposed additions, not available APIs. `LevelRef::assemble` returns
