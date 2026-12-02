@@ -217,7 +217,8 @@ fn the_crosshair_outlines_a_carried_block() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-/// A moving structure's blocks between a blast and an entity shield it as world blocks do.
+/// A moving structure's blocks between a blast and an entity shield it as world blocks do
+/// (the blast's own rays: `a_blast_breaks_a_carried_weak_block_and_obsidian_holds`).
 #[test]
 #[ignore = "daily"]
 fn a_carried_wall_shields_from_a_blast() {
@@ -236,27 +237,78 @@ fn a_carried_wall_shields_from_a_blast() {
             0.0,
             "behind the carried wall"
         );
+    });
+}
 
-        // A blast's block rays end at it: dirt behind it stays, dirt in the open goes.
-        let dirt = game
-            .pack
-            .assets
-            .registry
-            .default_state("minecraft:dirt")
-            .unwrap();
-        game.world.set(7, 64, 2, dirt).unwrap();
-        game.world.set(0, 64, 2, dirt).unwrap();
-        game.options.dedicated = Some(Vec::new());
+/// A blast breaks a carried weak block out of its structure and drops it where it now stands;
+/// a carried obsidian block survives and still shields.
+#[test]
+#[ignore = "daily"]
+fn a_blast_breaks_a_carried_weak_block_and_obsidian_holds() {
+    let root = std::env::temp_dir().join(format!("horizon-structure-blast-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("data")).unwrap();
+    crate::save::write_dat(
+        &root.join("level.dat"),
+        horizon_core::nbt::Tag::compound([(
+            "Data",
+            horizon_core::nbt::Tag::Compound(Default::default()),
+        )]),
+    )
+    .unwrap();
+    with_game(|game| {
+        game.world_root = root.clone();
+        game.world.carrier_data_existed_at_open = true;
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let registry = game.pack.assets.registry;
+        let obsidian = registry.default_state("minecraft:obsidian").unwrap();
+        let dirt = registry.default_state("minecraft:dirt").unwrap();
+        game.world.set(7, 64, 8, obsidian).unwrap();
+        game.world.set(10, 64, 8, dirt).unwrap();
         let level = game.level(game.dim.id()).unwrap();
-        let blocks = mod_api::ExplosionInteraction::Block;
-        let settings = mod_api::ExplosionSettings::default();
-        game.level_explode(level, None, [2.5, 64.5, 2.5], 4.0, false, blocks, settings)
+        let lifted = game
+            .level_assemble_structure(level, &[[7, 64, 8], [10, 64, 8]])
             .unwrap();
         assert_eq!(
-            game.world.block(7, 64, 2),
-            dirt,
-            "shielded by the carried wall"
+            game.level_move_structure(level, lifted, [0.0, 1.0, 0.0]),
+            Ok(1.0)
         );
-        assert_ne!(game.world.block(0, 64, 2), dirt, "blown up in the open");
+        assert!(game.ui.rules.set(
+            "block_explosion_drop_decay",
+            horizon_client::gamerules::Value::Bool(false)
+        ));
+        game.options.dedicated = Some(Vec::new());
+        let center = [8.5, 65.5, 8.5];
+        let behind = [4.5, 65.5, 8.5];
+        assert_eq!(game.seen_percent(center, behind, behind), 0.0, "behind the obsidian");
+        let blocks = mod_api::ExplosionInteraction::Block;
+        let settings = mod_api::ExplosionSettings::default();
+        game.level_explode(level, None, center, 4.0, false, blocks, settings)
+            .unwrap();
+        assert_eq!(
+            game.world.carried_collision.len(),
+            1,
+            "the dirt left the structure"
+        );
+        assert!(
+            game.level_clip_structures(level, [10.5, 70.0, 8.5], [10.5, 60.0, 8.5])
+                .is_none(),
+            "no dirt where it stood"
+        );
+        assert!(
+            game.level_clip_structures(level, [7.5, 70.0, 8.5], [7.5, 60.0, 8.5])
+                .is_some(),
+            "the obsidian stays"
+        );
+        assert_eq!(game.seen_percent(center, behind, behind), 0.0, "and still shields");
+        let drop = game
+            .dropped
+            .iter()
+            .find(|d| &*d.stack.item == "minecraft:dirt")
+            .expect("the dirt dropped");
+        assert!((drop.position.y - 65.0).abs() < 1.5, "{:?}", drop.position);
     });
+    let _ = std::fs::remove_dir_all(&root);
 }
