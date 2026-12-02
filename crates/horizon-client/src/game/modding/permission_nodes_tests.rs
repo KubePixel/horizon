@@ -45,6 +45,11 @@ impl Hooks for Mod {
             PermissionValue::String("Gardener".into()),
         ))
         .unwrap();
+        r.register_permission_node(PermissionNode::value(
+            "garden.badge",
+            PermissionValue::Text(mod_api::Text::literal("Gardener")),
+        ))
+        .unwrap();
         r.register_permission_handler("policy", Arc::new(Policy))
             .unwrap();
     }
@@ -126,6 +131,10 @@ fn isolated() {
             assert_eq!(
                 game.server_permission(stranger, "garden.title", PermissionKind::Bool),
                 Err(PermissionError::Unregistered)
+            );
+            assert_eq!(
+                game.server_permission(stranger, "garden.badge", PermissionKind::Text),
+                Ok(PermissionValue::Text(mod_api::Text::literal("Gardener")))
             );
             // A registered handler answers nothing until the server selects it.
             assert_eq!(

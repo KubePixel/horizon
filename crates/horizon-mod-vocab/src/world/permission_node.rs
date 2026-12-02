@@ -1,9 +1,9 @@
 //! Permission nodes (`docs/design/mod-api/permission-nodes.md`): named, typed questions a
 //! server-side mod asks about a player, NeoForge's `PermissionGatherEvent.Nodes`. A node is
 //! registered once with its default answer; `player.permission(host, name, kind)` asks it.
-//! Boolean, integer and string nodes; the built-in handler (each node's default) or a selected
-//! mod handler answers them, for online players and offline UUIDs. Contexts and text component
-//! nodes come later.
+//! Boolean, integer, string and text component nodes; the built-in handler (each node's default)
+//! or a selected mod handler answers them, for online players and offline UUIDs. Contexts come
+//! later.
 
 /// A node's value type: with its name, a node's identity (the same name may name a Boolean and an
 /// integer node, which are different nodes).
@@ -17,10 +17,12 @@ pub enum PermissionKind {
     Int,
     /// A string (a prefix, a home name; NeoForge's `PermissionTypes.STRING`).
     String,
+    /// A text component (a styled prefix; NeoForge's `PermissionTypes.COMPONENT`).
+    Text,
 }
 
 /// A node's answer, of its kind.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 #[derive(horizon_mod_api_macros::Wire)]
 pub enum PermissionValue {
@@ -30,6 +32,8 @@ pub enum PermissionValue {
     Int(i32),
     /// A string node's answer.
     String(String),
+    /// A text component node's answer.
+    Text(crate::Text),
 }
 
 impl PermissionValue {
@@ -39,12 +43,13 @@ impl PermissionValue {
             Self::Bool(_) => PermissionKind::Bool,
             Self::Int(_) => PermissionKind::Int,
             Self::String(_) => PermissionKind::String,
+            Self::Text(_) => PermissionKind::Text,
         }
     }
 }
 
 /// What a node answers when nothing else decides (the built-in handler's answer).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 #[derive(horizon_mod_api_macros::Wire)]
 pub enum PermissionDefault {
