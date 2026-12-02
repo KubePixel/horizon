@@ -5,7 +5,7 @@ Design for the last block-rendering rows of NeoForge parity in
 `hidesNeighborFace`, `supportsExternalFaceHiding`, `IBlockGetterExtension.getModelData` and
 `getAuxLightManager` (both overloads), `ILevelExtension.getModelDataManager`,
 `IBlockEntityExtension.requestModelDataUpdate` and `getModelData`, and
-`IClientBlockExtensions.collectDynamicTintValues`. Nothing here is implemented. It supersedes the
+`IClientBlockExtensions.collectDynamicTintValues`. Implementation status is per slice in section 4. It supersedes the
 ModelData parts of [baked-models.md](baked-models.md) (which put evaluation on the owner thread behind
 a Wire recipe system and refused worker callbacks) for the per-position case, and reuses its
 generation and budget rules. Constraints it builds on: [section-meshing.md](section-meshing.md),
@@ -262,7 +262,7 @@ crosses to wasm:
 
 ## 4. Implementation plan (ordered, independently testable slices)
 
-1. **Property registry and `ModelData` value (vocab only).** `register_model_properties`, `ModelData`,
+1. **Property registry and `ModelData` value (vocab only).** *Done* (`horizon-mod-vocab/src/model_data.rs`). Deviation: a mod addresses a property by its string id in `ModelEntry`, so the value is a Wire type for the hooks of slice 2; the registry hands out a `ModelPropertyId` handle and `ModelData` stores sorted `(handle, value)` pairs. A `Ref` value carries the declared identifier (checked against the property) and the registry keeps the state id it resolved to. `register_model_properties`, `ModelData`,
    limits and validation in `horizon-mod-vocab`. Test: every type, limit rejection (17 properties, 257
    bytes, NaN), duplicate id refusal.
 2. **`ModelDataStore` and section dirtying.** Copy-on-write store, `block_model_data` hook,
