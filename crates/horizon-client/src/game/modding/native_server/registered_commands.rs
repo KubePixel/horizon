@@ -3,7 +3,9 @@
 //! before its functions load, and on each `/reload`. The tree lives on `Game`, so a function
 //! line naming a mod command parses with no hub; a hub, once there is one, takes that same tree.
 
-use super::{CommandArguments, Game, command_arguments, command_tree, register_dispatcher};
+#[cfg(test)]
+use super::command_tree;
+use super::{CommandArguments, Game, command_arguments, command_tree_with, register_dispatcher};
 use serde_json::Value;
 use std::{
     collections::{BTreeSet, HashMap},
@@ -80,10 +82,11 @@ impl Game<'_> {
         );
         let arguments = command_arguments();
         let hub = self.lan.as_ref().map(|host| &host.hub);
-        let (tree, levels, problems) = command_tree(
+        let (tree, levels, problems) = command_tree_with(
             &usages,
             |name| hub.is_some_and(|hub| hub.vanilla_command(name)) || vanilla.find(name).is_some(),
             &arguments,
+            hub.is_some_and(|hub| hub.permission_handler.is_some()),
         );
         for p in problems {
             log::warn!("Horizon: a native mod's command was left out: {p}");
@@ -126,10 +129,11 @@ impl Game<'_> {
             self.server_lists.is_some(),
         );
         let usages = [commands.usages.as_slice(), &extras].concat();
-        let (tree, _, _) = command_tree(
+        let (tree, _, _) = command_tree_with(
             &usages,
             |name| host.hub.vanilla_command(name),
             &commands.arguments,
+            host.hub.permission_handler.is_some(),
         );
         let replacing = host.native_commands_sent.is_some();
         host.native_commands_sent = Some(self.native_commands.generation);

@@ -179,6 +179,29 @@ fn usage_nodes(
     Ok(out)
 }
 
+/// A runnable entry's permission node (`Command::permission_node`): the first usage ending there
+/// that declares one, unless another ending there declares none ([`NODE_FREE`]).
+const PERMISSION_NODE: &str = "horizon_permission_node";
+/// The level of the usage that declared the entry's node, for sources other than players.
+const NODE_LEVEL: &str = "horizon_node_level";
+/// A usage ending at the entry declares no node, so none guards it.
+const NODE_FREE: &str = "horizon_node_free";
+
+/// The permission node guarding the runnable entry at `path` (node names from the root) of a
+/// tree [`command_tree`] built, with the declaring usage's level.
+pub(super) fn path_permission_node(tree: &Value, path: &[&str]) -> Option<(String, u8)> {
+    let mut entry = tree;
+    for name in path {
+        entry = entry["children"].get(*name)?;
+    }
+    if entry[NODE_FREE].as_bool() == Some(true) {
+        return None;
+    }
+    let node = entry[PERMISSION_NODE].as_str()?;
+    let level = entry[NODE_LEVEL].as_u64().unwrap_or(0).min(4) as u8;
+    Some((node.to_owned(), level))
+}
+
 /// Native mods' commands as a root in the commands report's format
 /// (`lan::commands`, which sends each player what their level allows), and
 /// each command's traversal level: the lowest of its usages. A node is runnable where
@@ -189,6 +212,18 @@ pub(super) fn command_tree(
     commands: &[mod_api::Command],
     vanilla: impl Fn(&str) -> bool,
     custom: &CommandArguments,
+) -> (Value, HashMap<String, u8>, Vec<String>) {
+    command_tree_with(commands, vanilla, custom, false)
+}
+
+/// [`command_tree`], with `open_nodes` when a permission handler is selected: a usage that declares
+/// a permission node is reachable and runnable at level 0, its node deciding when it runs
+/// (`Game::native_command_node_allows`), and its declared level kept for other sources.
+pub(super) fn command_tree_with(
+    commands: &[mod_api::Command],
+    vanilla: impl Fn(&str) -> bool,
+    custom: &CommandArguments,
+    open_nodes: bool,
 ) -> (Value, HashMap<String, u8>, Vec<String>) {
     let mut root: Map<String, Value> = Map::new();
     let mut levels: HashMap<String, u8> = HashMap::new();
@@ -234,6 +269,11 @@ pub(super) fn command_tree(
             ));
             continue;
         }
+        let open_level = if open_nodes && command.node.is_some() {
+            0
+        } else {
+            command.level
+        };
         let mut children = &mut root;
         for (i, (name, node, _)) in nodes.iter().enumerate() {
             let runnable = nodes.get(i + 1).is_none_or(|n| n.2);
@@ -248,13 +288,19 @@ pub(super) fn command_tree(
                 let level = entry["execution_level"]
                     .as_u64()
                     .unwrap_or(4)
-                    .min(command.level.into());
+                    .min(open_level.into());
                 entry["execution_level"] = level.into();
+                // A usage without a node leaves the path open to its level alone.
+                match &command.node {
+                    None => entry[NODE_FREE] = true.into(),
+                    Some(node) if entry[PERMISSION_NODE].is_null() => {
+                        entry[PERMISSION_NODE] = node.as_str().into();
+                        entry[NODE_LEVEL] = command.level.into();
+                    }
+                    Some(_) => {}
+                }
             }
-            let level = entry["level"]
-                .as_u64()
-                .unwrap_or(4)
-                .min(command.level.into());
+            let level = entry["level"].as_u64().unwrap_or(4).min(open_level.into());
             entry["level"] = level.into();
             if !entry["children"].is_object() {
                 entry["children"] = Value::Object(Map::new());
@@ -262,7 +308,7 @@ pub(super) fn command_tree(
             children = entry["children"].as_object_mut().expect("made above");
         }
         let level = levels.entry(nodes[0].0.clone()).or_insert(4);
-        *level = (*level).min(command.level);
+        *level = (*level).min(open_level);
     }
     let mut root = Value::Object(root);
     finish(&mut root);
@@ -2160,6 +2206,7 @@ impl Game<'_> {
     pub(super) fn run_native_command(&mut self, context: Context) -> super::commands::R<i32> {
         use super::commands::err;
         let start = context.range.0;
+        self.native_command_node_allows(&context)?;
         let command = self.resolve_native_command(context)?;
         let raw = self
             .exec
@@ -2177,6 +2224,47 @@ impl Game<'_> {
         result.unwrap_or_else(|panic| std::panic::resume_unwind(panic));
         if ran {
             Ok(1)
+        } else {
+            Err(err("command.unknown.command", &[]))
+        }
+    }
+
+    /// A usage's permission node (`Command::permission_node`) for the source of `context`, with a
+    /// handler selected: a player's answer from the handler, anyone else's from the declaring
+    /// usage's level. A denial or a handler error is vanilla's unknown command.
+    fn native_command_node_allows(&self, context: &Context) -> super::commands::R<()> {
+        use super::commands::err;
+        let handler = self
+            .lan
+            .as_ref()
+            .is_some_and(|host| host.hub.permission_handler.is_some());
+        let Some(commands) = self.native_commands.registered.as_ref().filter(|_| handler) else {
+            return Ok(());
+        };
+        let context = context.last_child();
+        let path: Vec<&str> = context
+            .nodes
+            .iter()
+            .map(|(id, _)| self.ui.dispatcher.0.nodes[*id].name())
+            .collect();
+        let Some((node, level)) = path_permission_node(&commands.tree, &path) else {
+            return Ok(());
+        };
+        let source = self.command_source.unwrap_or_else(|| self.player_source());
+        let allowed = if source.origin_player && self.exec.functions.is_empty() {
+            let player = self.native_acting_player();
+            match player.map(|p| self.player_permission(p, &node, mod_api::PermissionKind::Bool)) {
+                Some(Ok(mod_api::PermissionValue::Bool(allowed))) => allowed,
+                other => {
+                    log::warn!("Horizon: permission node {node} refused a command: {other:?}");
+                    false
+                }
+            }
+        } else {
+            self.ui.registries.permission >= level
+        };
+        if allowed {
+            Ok(())
         } else {
             Err(err("command.unknown.command", &[]))
         }

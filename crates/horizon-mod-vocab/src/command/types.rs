@@ -39,6 +39,8 @@ pub struct Command {
     /// The plain text a player below the whole command's level is answered with, instead of
     /// vanilla's unknown command. `None` keeps vanilla's answer.
     pub denied: Option<String>,
+    /// The Boolean permission node this usage also requires (`Command::permission_node`).
+    pub node: Option<String>,
 }
 
 impl Command {
@@ -48,6 +50,7 @@ impl Command {
             usage: usage.to_owned(),
             level: 0,
             denied: None,
+            node: None,
         }
     }
     /// The same, for operators of `level` and above.
@@ -56,6 +59,7 @@ impl Command {
             usage: usage.to_owned(),
             level: level.min(4),
             denied: None,
+            node: None,
         }
     }
     /// The same usage, answering a player below the command's lowest usage level with `text` (plain,
@@ -64,6 +68,16 @@ impl Command {
     /// usage of a command that sets a text answers for it.
     pub fn denied_message(mut self, text: &str) -> Self {
         self.denied = Some(text.to_owned());
+        self
+    }
+    /// The same usage, guarded by Boolean permission node `name` (registered with
+    /// `Registrar::register_permission_node`) for players: when the server selects a permission
+    /// handler (`server.toml`'s `[permissions] handler`), the handler's answer decides which
+    /// players run it, whatever their level, and a handler error refuses it; without one, the
+    /// usage's level decides as before. The console, command blocks and functions keep the
+    /// level. A refused player gets vanilla's unknown-command answer.
+    pub fn permission_node(mut self, name: &str) -> Self {
+        self.node = Some(name.to_owned());
         self
     }
 }
