@@ -14,3 +14,4 @@ horizon-client game::registration_capability_coverage_wasm_tests::compiled_guest
 horizon-client-lib raw_payloads::wasm_tests::compiled_guest_observes_physical_provider_pressure HORIZON_WASM_FIXTURE needs
 horizon-client game::native_hooks::math::tests::math_profile_selection_matches_platform_and_is_stable HORIZON_WASM_FIXTURE needs-plain
 horizon-client game::permission_wasm_tests::a_compiled_guests_permission_handler_answers_when_selected HORIZON_WASM_FIXTURE needs
+horizon-client game::payload_transport::config_tests::a_compiled_guests_configuration_task_holds_the_client_until_it_answers HORIZON_WASM_FIXTURE needs

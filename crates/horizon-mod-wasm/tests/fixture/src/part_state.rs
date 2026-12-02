@@ -121,6 +121,7 @@ pub fn register(registrar: &mut dyn Registrar) {
 
 /// The native mod whose presence turns the part state cases on (its test installs it): other
 /// tests build their game from the plain resources, which lack the block below.
+#[allow(dead_code, reason = "the native test includes this file without lib.rs, which reads it")]
 pub const OBSERVER: &str = "wasm_part_state_observer";
 
 /// The block the state's block entity stands in, so a save keeps it.

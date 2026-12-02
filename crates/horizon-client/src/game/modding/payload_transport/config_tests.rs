@@ -523,8 +523,40 @@ fn a_configuration_task_holds_the_client_until_it_answers() {
 }
 
 fn configuration_task_case() {
-    use horizon_protocol::packets::configuration as cfg;
     let mods: mod_api::Mods = vec![ModEntry::new("task_probe", Box::new(TaskProbe))].into();
+    run_configuration_task("task_probe", mods);
+}
+
+/// The compiled guest's configuration task, as the native one: the fixture registers it beside
+/// this observer, under its own namespace.
+#[test]
+#[ignore = "needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD"]
+fn a_compiled_guests_configuration_task_holds_the_client_until_it_answers() {
+    super::tests::require_resources();
+    crate::game::in_own_process(
+        "game::payload_transport::config_tests::a_compiled_guests_configuration_task_holds_the_client_until_it_answers",
+        || {
+            horizon_guest_stack::run_on_guest_stack(|| {
+                const OBSERVER: &str = "wasm_config_task_observer";
+                struct Observer;
+                #[mod_api::__subscriptions]
+                impl Hooks for Observer {}
+                let mut mods =
+                    super::super::block_entity_tick_reply_tests::wasm_mods_with(&[OBSERVER]);
+                mods.push(ModEntry::new(OBSERVER, Box::new(Observer)));
+                run_configuration_task("wasm_fixture", mods.into());
+            })
+        },
+    );
+}
+
+/// A configuration task of `mods`, whose task and payloads are `<namespace>:greet`, `:hello` and
+/// `:answer`, holds a joining client until it answers.
+fn run_configuration_task(namespace: &str, mods: mod_api::Mods) {
+    use horizon_protocol::packets::configuration as cfg;
+    let hello_channel = format!("{namespace}:hello");
+    let answer_channel = format!("{namespace}:answer");
+    let (hello, answer) = (hello_channel.as_str(), answer_channel.as_str());
     mod_platform::testing::with_mods(mods.clone(), || {
         crate::game::api_values::install_parts(&mods).unwrap();
         super::super::native_entity_refs::tests::with_client_game(|game| {
@@ -535,7 +567,7 @@ fn configuration_task_case() {
                 ..Default::default()
             };
             game.open_integrated(
-                "config_task",
+                &format!("config_task_{namespace}"),
                 Some("Configuration task"),
                 Some(1),
                 true,
@@ -574,7 +606,7 @@ fn configuration_task_case() {
                 match cfg::Clientbound::decode_with_payload_codecs(id, &body, &local.codecs)
                     .unwrap()
                 {
-                    cfg::Clientbound::CustomPayload(p) if p.channel == HELLO => {
+                    cfg::Clientbound::CustomPayload(p) if p.channel == hello => {
                         assert_eq!(p.data, b"welcome");
                         break;
                     }
@@ -609,7 +641,7 @@ fn configuration_task_case() {
                 .unwrap();
             c.send(
                 &cfg::Serverbound::CustomPayload(cfg::CustomPayload {
-                    channel: ANSWER.into(),
+                    channel: answer.into(),
                     data: b"ok".to_vec(),
                 })
                 .try_encode_with_payload_codecs(&local.codecs)
