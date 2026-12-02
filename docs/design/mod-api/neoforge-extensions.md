@@ -213,7 +213,7 @@ entity coverage is data, handles and global hooks. On the server a mod can act o
 | `isInFluidType()` | Partial | `host.entity_fluid_heights` | A non-empty list. Both sides. |
 | `getFirstEyeInFluidType()` | Partial | `host.entity_eye_fluid` | Water or lava at the eyes from the last fluid update; mobs now track lava there too. Both sides: predicted for the local player, the last client fluid update for tracked entities. Mod fluids still need the entity update to track them (arismoko/horizon#3341). |
 | `isEyeInFluidType(type)` | Partial | `host.entity_eye_fluid` | Compare its answer. Both sides. |
-| `canStartSwimming()` | Missing | — | Swimming start is engine-owned. |
+| `canStartSwimming()` | Partial | `can_swim_in_fluid` (`hooks/can_swim_in_fluid.rs`) | Players only: admission to swim in the fluid at hand decides the swim flag, sneak-to-dive and swim sprint; mobs keep vanilla's rule. |
 | `getFluidMotionScale(type)` | Missing | — | No per-entity fluid scale. |
 | `isPushedByFluid(type)` | Partial | `FluidTypeProperties.can_push_entity` | Per-fluid data, not a per-entity answer. |
 | `canSwimInFluidType(type)` | Partial | `FluidTypeProperties.can_swim` | Per-fluid data. |
@@ -221,7 +221,7 @@ entity coverage is data, handles and global hooks. On the server a mod can act o
 | `getFluidFallDistanceModifier(type)` | Partial | `FluidTypeProperties.fall_distance_modifier` | Per-fluid data. |
 | `canHydrateInFluidType(type)` | Partial | `FluidTypeProperties.can_hydrate` | Per-fluid data. |
 | `getSoundFromFluidType(type, action)` | Missing | — | No fluid sound-action table. |
-| `sendPairingData(player, consumer)` | Missing | — | No pairing-payload API. |
+| `sendPairingData(player, consumer)` | Partial | `player_start_tracking` (`hooks/player_start_tracking.rs`), `PlayerRef::send_payload` | A global hook heard when a player starts tracking an entity; the mod sends its payload then, after the entity's spawn packets rather than bundled with them. |
 | `copyAttachmentsFrom(entity, wasDeath)` | Partial | attachments survive dimension change; player respawn keeps `copy_on_death` entries; mob conversion copies every entry with a codec; `player_clone` (`hooks/base.rs`) | Copy rules are the attachment store's; there is no per-entity hook at the copy. |
 | `getBlockBounciness(pos, state)` | Partial | `BlockPart::bounce_on` (`hooks/block_landing.rs`) | Edits post-bounce movement instead of returning a bounciness factor. |
 
@@ -229,7 +229,7 @@ entity coverage is data, handles and global hooks. On the server a mod can act o
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `canSwimInFluidType(type)` | Partial | `FluidTypeProperties.can_swim` | Per-fluid data, not per living entity. |
+| `canSwimInFluidType(type)` | Partial | `can_swim_in_fluid` (`hooks/can_swim_in_fluid.rs`), `FluidTypeProperties.can_swim` | A player's admission per fluid (source or flowing) through the hook; for mobs, per-fluid data only. |
 | `jumpInFluid(type)` | Missing | — | Fluid jump behaviour is engine-owned. |
 | `sinkInFluid(type)` | Missing | — | Same. |
 | `canDrownInFluidType(type)` | Partial | `living_drown` (`hooks/base.rs`), `FluidTypeProperties.can_drown` | The global drown event can cancel or change damage; fluid data decides whether it applies. |
@@ -432,6 +432,7 @@ and `--ignored`. These are CPU/model-registry proofs, not GPU rendering or scree
 
 ## Changes
 
+- `sendPairingData` and `canStartSwimming` are Partial: `player_start_tracking` with a payload, and the player-only `can_swim_in_fluid`, already answer them; `ILivingEntityExtension.canSwimInFluidType` names that hook too.
 - `addRunningEffects` is Partial through `BlockPart::add_running_effects` (no runner argument).
 - `getRelocability` is Partial through `BlockPart::block_relocatable`, asked by moving-structure assembly.
 - `collisionExtendsVertically` and `getBubbleColumnDirection` are Partial: vanilla 26.3 answers both from block tags a mod's block can join.
