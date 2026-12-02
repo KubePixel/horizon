@@ -161,8 +161,35 @@ fn components() -> Value {
     })
 }
 
-/// `rpc.discover`'s result.
+/// `rpc.discover`'s result for vanilla's methods alone.
+#[cfg(test)]
 pub fn discover() -> Value {
+    discover_with(&[])
+}
+
+/// A method a mod registered, as the game lists it (`management-schema`): `name`, `description`, and
+/// `param` and `result` as `[name, schema]` or null.
+fn mod_method(m: &Value) -> Value {
+    let part = |key: &str| {
+        m[key]
+            .as_array()
+            .and_then(|p| Some((p.first()?.as_str()?, p.get(1)?.as_str()?)))
+    };
+    let mut out = json!({
+        "name": m["name"],
+        "description": m["description"],
+        "params": part("param").map_or_else(Vec::new, |(name, spec)| {
+            vec![json!({ "name": name, "required": true, "schema": schema(spec) })]
+        }),
+    });
+    if let Some((name, spec)) = part("result") {
+        out["result"] = json!({ "name": name, "schema": schema(spec) });
+    }
+    out
+}
+
+/// `rpc.discover`'s result with the methods mods registered, after vanilla's.
+pub fn discover_with(mods: &[Value]) -> Value {
     let methods: Vec<Value> = METHODS
         .iter()
         .map(|(name, description, param, result)| {
@@ -178,6 +205,7 @@ pub fn discover() -> Value {
             }
             m
         })
+        .chain(mods.iter().map(mod_method))
         .collect();
     json!({
         "openrpc": "1.3.2",

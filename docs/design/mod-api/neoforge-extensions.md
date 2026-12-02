@@ -811,8 +811,8 @@ Registries are read through `Host::registry_entry`, `registry_entries`, `registr
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `server()` | n/a | — | Handle on the dedicated server for the management JSON-RPC API; Horizon mods do not extend it. |
-| `registryAccess()` | n/a | — | Same. |
+| `server()` | Partial | `Registrar::rpc_method` | The handle is not exposed: a mod registers methods on the management JSON-RPC API (`mymod:get_power`, in its namespace, with a schema and an `RpcMethodHandler`), which the dedicated server dispatches to and lists in `rpc.discover`. Server-pushed notifications are not covered. |
+| `registryAccess()` | n/a | — | Handlers read registries through `Host`. |
 
 ## What the follow-up issues cover
 
