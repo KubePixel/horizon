@@ -23,7 +23,11 @@ impl Game<'_> {
 
     /// What `mob` wears (`local`: this window's own player, whose armour the game keeps itself)
     /// that a mod draws a model for, head to feet. One flag check when no mod has such a part.
-    fn armor_model_stacks(&self, mob: &Mob, local: bool) -> Vec<(EquipmentRenderSlot, &horizon_client::items::ItemStack)> {
+    fn armor_model_stacks<'a>(
+        &'a self,
+        mob: &'a Mob,
+        local: bool,
+    ) -> Vec<(EquipmentRenderSlot, &'a horizon_client::items::ItemStack)> {
         if !mod_api::__private::has_scoped_hook(mod_api::HookId::ArmorModelSubmit) {
             return Vec::new();
         }
