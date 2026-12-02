@@ -38,7 +38,7 @@ Last updated: 2026-12-02.
 | Tags | Tags (including mod registries) | ✅ |
 | Recipes (custom types, serializers, ingredients) | `crafting_recipes`, `recipe_serializers` | ✅ |
 | Recipe book categories | `recipe_book_categories` | ✅ |
-| Global loot modifiers | `loot_drops`, `loot_table_load`, loot functions and conditions | 🟡 hooks, not the codec-based modifier |
+| Global loot modifiers | `Registrar::loot_modifier_type` plus `data/neoforge/loot_modifiers/global_loot_modifiers.json` and `data/<ns>/loot_modifiers/*.json`; also `loot_drops`, `loot_table_load`, loot functions and conditions | 🟡 data route runs at the `loot_drops` step (block, mob and use drops); conditions see the table, block, tool, explosion and a player flag; chest, fishing and `/loot` rolls and entity-predicate conditions are not covered yet |
 | Biome modifiers | `biome_modifiers` | ✅ |
 | Structure modifiers | Structures and biome hooks | 🟡 |
 | Worldgen (dimensions, chunk generators, biome sources, density functions, structure types) | Parts for each | ✅ |

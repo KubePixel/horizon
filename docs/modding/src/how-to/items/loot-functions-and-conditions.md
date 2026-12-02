@@ -30,7 +30,7 @@ mob's death loot; on other rolls `place` is `None`.
 `queried_table_id` reports the caller's first supplied id, or
 `neoforge:unknown_loot_table` until the root and every nested table finish.
 Only the root then sets its id (an unnamed root sets the fallback), before the
-future global modifier pass (arismoko/horizon#1270). Nested tables share all parameters and
+global modifier pass (arismoko/horizon#1270), which runs at the `loot_drops` step. Nested tables share all parameters and
 never write the id. Consequently `neoforge:loot_table_id` inside a table normally
 matches the fallback, rather than the root's name.
 
@@ -57,3 +57,13 @@ Engine callers can scope a shared `horizon_world::loot::query::LootQuery` with
 `with_query`. Call `set_id` before rolling to supply the first id, and read
 `table_id()` afterwards to inspect the completed root. Set `queried_stack` before
 sharing the query; normal loot callers do not query an item's own data.
+
+## Global loot modifiers
+
+Register a type with `Registrar::loot_modifier_type("mymod:add_item", handler)`; the handler's
+`apply(generated, context, fields)` returns the stacks to drop (`fields` is the modifier file's
+JSON). A datapack lists modifiers in `data/neoforge/loot_modifiers/global_loot_modifiers.json`
+(`entries`, in order) and each is `data/<ns>/loot_modifiers/<path>.json` with `type`, `conditions`
+and the type's own fields. They run after a block's, mob's or use's table is rolled, before the
+`loot_drops` listeners. Unknown types and bad files are logged and skipped. Not yet reached:
+chest, fishing and `/loot` rolls, and conditions that read an entity or a location.

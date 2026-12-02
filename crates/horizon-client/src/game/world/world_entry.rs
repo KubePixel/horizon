@@ -480,8 +480,10 @@ impl Game<'_> {
             ));
         drop(registries);
         conditions.check_errors()?;
+        let loot_modifiers = crate::game::loot_modifiers::read_loot_modifiers(&files);
         Ok((
             Some(WorldTables {
+                loot_modifiers,
                 conditions,
                 suffocation,
                 files,

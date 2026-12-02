@@ -125,6 +125,8 @@ pub struct Parts {
     /// Serializer IDs, their produced recipe types and retained owners.
     pub(crate) recipe_serializers:
         HashMap<Box<str>, (usize, String, Arc<dyn crate::CraftingRecipeHandler>)>,
+    /// Loot modifier types by namespaced id with their owner.
+    pub(crate) loot_modifiers: HashMap<Box<str>, (usize, Arc<dyn crate::LootModifierHandler>)>,
     /// Entity selector tokens the mods registered, by name, in registration order.
     pub(crate) entity_selectors: Vec<EntitySelectorInfo>,
     /// Frozen raw payload declarations and their sole receiving owners.
