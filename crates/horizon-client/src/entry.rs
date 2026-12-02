@@ -441,6 +441,9 @@ pub(crate) fn install_client_hooks() {
         is_ladder: |context, entity, pos, state, ladder| {
             crate::game::is_ladder(context, entity, pos, state, ladder);
         },
+        is_burning: |context, entity, pos, state, burning| {
+            crate::game::is_burning(context, entity, pos, state, burning);
+        },
         makes_open_trapdoor_above_climbable:
             crate::game::native_trapdoor_ladder::makes_open_trapdoor_above_climbable,
         friction: |context, entity, kind, pos, state, friction| {

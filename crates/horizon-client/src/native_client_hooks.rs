@@ -39,6 +39,7 @@ pub struct NativeClientHooks {
     pub block_jump_factor: fn(&LoopContext, BlockStateId, &mut f32),
     pub block_speed_factor: fn(&LoopContext, BlockStateId, &mut f32),
     pub is_ladder: fn(&LoopContext, u32, BlockPos, BlockStateId, &mut bool),
+    pub is_burning: fn(&LoopContext, u32, BlockPos, BlockStateId, &mut bool),
     pub makes_open_trapdoor_above_climbable:
         fn(&LoopContext, BlockStateId, BlockPos, BlockStateId, &mut bool),
     pub friction: fn(&LoopContext, u32, &str, BlockPos, BlockStateId, &mut f32),
@@ -305,6 +306,18 @@ pub(crate) fn is_ladder(
 ) {
     if let Some(hooks) = HOOKS.get() {
         (hooks.is_ladder)(context, entity, pos, state, ladder);
+    }
+}
+
+pub(crate) fn is_burning(
+    context: &LoopContext,
+    entity: u32,
+    pos: BlockPos,
+    state: BlockStateId,
+    burning: &mut bool,
+) {
+    if let Some(hooks) = HOOKS.get() {
+        (hooks.is_burning)(context, entity, pos, state, burning);
     }
 }
 

@@ -74,6 +74,28 @@ pub(crate) fn is_ladder(
     );
 }
 
+pub(crate) fn is_burning(
+    context: &horizon_world::native_load_context::LoopContext,
+    entity: u32,
+    pos: horizon_core::position::BlockPos,
+    state: horizon_world::registry::BlockStateId,
+    burning: &mut bool,
+) {
+    if !block_state::block_listens(mod_api::HookId::IsBurning, state) {
+        return;
+    }
+    let Ok(state) = state.try_into_api() else {
+        return;
+    };
+    mod_api::dispatch_is_burning(
+        &horizon_client_render::api_context::LoopReader(context).context(),
+        entity,
+        pos,
+        state,
+        burning,
+    );
+}
+
 /// Resolve the metadata default through the sole numeric reverse index, without allocation.
 pub(crate) fn default_state(
     block: mod_api::BlockKey,

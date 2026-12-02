@@ -161,6 +161,7 @@ pub(crate) fn pushing_flow<W: horizon_world::fluid_flow::FluidFlowWorld>(
 
 mod auto_jump;
 pub(crate) mod environment;
+pub use environment::fire_contact_with;
 use environment::fly_into_wall_damage;
 mod fluids;
 pub mod ladder;
@@ -172,7 +173,7 @@ pub use fluids::{
 pub(crate) use surface::ModBlockFactors;
 pub use surface::{
     block_friction, native_block_jump_factor, native_block_speed_factor, native_friction,
-    native_is_ladder,
+    native_is_burning, native_is_ladder,
 };
 
 pub struct MotionResources {

@@ -38,3 +38,7 @@ horizon-client game::structure_use_tests::a_player_clicking_a_carried_block_reac
 horizon-client game::sweep_hit_box_tests::a_weapon_part_widens_the_sweep lib daily resources
 horizon-client game::native_hooks::chunk_data_tests::a_mods_chunk_key_is_saved_and_read_back lib daily resources
 horizon-client game::structure_tracking_tests::a_carried_cells_changed_data_reaches_the_client_mirror lib daily resources
+horizon-client game::native_hooks::item_destroyed_tests::an_item_part_is_told_its_entity_was_destroyed_by_damage lib daily resources
+horizon-client game::native_hooks::glide_damage_tests::an_item_part_replaces_or_cancels_its_glide_damage lib daily resources
+horizon-client game::native_hooks::add_landing_effects_tests::a_block_part_can_replace_the_landing_crumbs lib daily resources
+horizon-client game::native_hooks::is_burning_tests::block_parts_decide_what_sets_a_toucher_on_fire lib daily resources

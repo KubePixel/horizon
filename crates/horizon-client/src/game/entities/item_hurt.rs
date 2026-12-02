@@ -76,7 +76,8 @@ impl Game<'_> {
         self.post_game_event("minecraft:entity_damage", [at.x, at.y, at.z], context);
         if self.dropped[index].health <= 0 {
             let contents = self.dropped[index].hurt(0).unwrap_or_default();
-            self.dropped.remove(index);
+            let gone = self.dropped.remove(index);
+            self.item_destroyed_by(&gone.stack, damage_type);
             self.spawn_destroyed_contents(contents.into_iter().map(|stack| (stack, at)).collect());
         }
         true

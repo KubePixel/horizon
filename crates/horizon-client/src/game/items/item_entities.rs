@@ -268,6 +268,15 @@ impl Game<'_> {
             );
             self.post_item_hits(merging, burning.events, start);
             if item.health <= 0 {
+                if merging {
+                    // `IItemExtension.onDestroyed`: burning wore it down.
+                    let source = if start_in_lava {
+                        "minecraft:lava"
+                    } else {
+                        "minecraft:on_fire"
+                    };
+                    self.item_destroyed_by(&item.stack, source);
+                }
                 removed[i] = true;
                 cells.remove(i, item.previous);
                 destroyed.extend(burning.spilled.into_iter().map(|s| (s, start)));
@@ -365,6 +374,17 @@ impl Game<'_> {
                     );
                 }
                 if !environment.alive {
+                    if merging {
+                        // `IItemExtension.onDestroyed`: lava, fire or a cactus destroyed it.
+                        let source = if environment.lava_hurt {
+                            "minecraft:lava"
+                        } else if item.fire_ticks > 0 {
+                            "minecraft:in_fire"
+                        } else {
+                            "minecraft:cactus"
+                        };
+                        self.item_destroyed_by(&item.stack, source);
+                    }
                     removed[i] = true;
                     cells.remove(i, at);
                     destroyed.extend(environment.spilled.into_iter().map(|s| (s, at)));
