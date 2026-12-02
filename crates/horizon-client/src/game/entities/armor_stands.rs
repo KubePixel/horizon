@@ -307,7 +307,11 @@ pub(super) fn worn_equipment_layers<'a>(
         } else {
             "humanoid"
         };
-        assets.equipment.get(&asset)?.get(kind).map(Vec::as_slice)
+        assets
+            .equipment
+            .get(&asset)?
+            .get(kind)
+            .map(|layers| std::borrow::Cow::Borrowed(layers.as_slice()))
     })
 }
 impl Game<'_> {
@@ -419,7 +423,36 @@ impl Game<'_> {
     }
     /// [`worn_equipment_layers`] on the game's item table and equipment assets.
     pub(super) fn mob_armor_layers(&self, m: &Mob) -> horizon_client::mobs::render::WornArmor<'_> {
-        worn_equipment_layers(m, self.res.items(), &self.armor_stand_assets)
+        let mut worn = worn_equipment_layers(m, self.res.items(), &self.armor_stand_assets);
+        // A worn item whose part answers `armor_layer_tint` / `armor_layer_texture`: its own
+        // copy of the layers, each with the answered texture and a fixed tint, and none of the
+        // layers it leaves out.
+        for (slot, layers) in horizon_items::equipment::ARMOR.into_iter().zip(&mut worn) {
+            let (Some(stack), Some(own)) = (m.extra.slot_stack(slot), layers.as_deref()) else {
+                continue;
+            };
+            let listens = |hook| mod_api::__private::item_listens(hook, &stack.item);
+            if !listens(mod_api::HookId::ArmorLayerTint)
+                && !listens(mod_api::HookId::ArmorLayerTexture)
+            {
+                continue;
+            }
+            let answered: Vec<(String, Option<u32>)> = own
+                .iter()
+                .enumerate()
+                .filter_map(|(i, (texture, undyed))| {
+                    let color = self.armor_layer_color(*undyed, Some(stack), i as u32)?;
+                    let texture = self
+                        .armor_layer_texture(stack, i as u32, texture)
+                        .unwrap_or_else(|| texture.clone());
+                    let rgb = swap_red_blue(color) & 0xFF_FFFF;
+                    let tint = horizon_client::mobs::render::FIXED_ARMOR_TINT | rgb;
+                    Some((texture, Some(tint)))
+                })
+                .collect();
+            *layers = Some(std::borrow::Cow::Owned(answered));
+        }
+        worn
     }
     /// The layers of the armour items `worn` (with their stacks when known,
     /// for trims and CIT armour rules), head to feet.

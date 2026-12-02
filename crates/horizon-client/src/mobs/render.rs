@@ -223,6 +223,9 @@ pub fn armor_tint(undyed: Option<u32>, stack: Option<&crate::items::ItemStack>) 
     let Some(undyed) = undyed else {
         return 0xFFFF_FFFF;
     };
+    if undyed & FIXED_ARMOR_TINT != 0 {
+        return abgr(undyed & 0xFF_FFFF);
+    }
     let dyed = stack
         .and_then(|s| s.extra.as_ref())
         .and_then(|e| e.dyed_color)
@@ -1115,7 +1118,10 @@ pub fn layers(m: &Mob, age: f32, worn: &WornArmor) -> Vec<Layer> {
 /// chest, legs, feet) the asset's layers in vanilla's layer type for that mob,
 /// each (texture, the colour it has when undyed) — the table's own lists, lent
 /// for the frame. A stack without an asset wears no layer at all.
-pub type WornArmor<'a> = [Option<&'a [(String, Option<u32>)]>; 4];
+pub type WornArmor<'a> = [Option<std::borrow::Cow<'a, [(String, Option<u32>)]>>; 4];
+/// Marks a [`WornArmor`] layer's colour as fixed: the low 24 bits (`0xRRGGBB`) are the tint,
+/// whatever the stack's dye (a mod's `armor_layer_tint` answered it).
+pub const FIXED_ARMOR_TINT: u32 = 0x8000_0000;
 /// `HumanoidArmorLayer`: the armour models of the mob's main model with the
 /// equipment layers `worn` resolved (`EquipmentLayerRenderer.renderLayers`):
 /// a dyeable layer takes the stack's dye colour, the colour it has when undyed
@@ -1145,7 +1151,7 @@ fn humanoid_armor(m: &Mob, worn: &WornArmor, v: &mut Vec<Layer>) {
         .zip(slots)
         .enumerate()
     {
-        let Some(layers) = worn[i] else {
+        let Some(layers) = worn[i].as_deref() else {
             continue;
         };
         let stack = m.extra.slot_stack(slot);
@@ -3284,7 +3290,7 @@ mod tests {
             let worn: WornArmor = std::array::from_fn(|i| {
                 mob.extra
                     .slot_stack(horizon_items::equipment::ARMOR[i])
-                    .map(|_| &iron[..])
+                    .map(|_| std::borrow::Cow::Borrowed(&iron[..]))
             });
             let mut out = Vec::new();
             render_with_hidden(
@@ -5142,7 +5148,7 @@ mod texture_table_tests {
                     assert_eq!(m.is_baby(), baby);
                     let sub = if baby { "baby" } else { "type" };
                     let expected = format!("entity/{dir}/{sub}/{biome}");
-                    let out = layers(&m, 0.0, &[None; 4]);
+                    let out = layers(&m, 0.0, &[const { None }; 4]);
                     assert_eq!(
                         out[0].texture.as_ref(),
                         expected.as_str(),
@@ -5158,7 +5164,7 @@ mod texture_table_tests {
                 m.extra.villager_level = level;
                 let tier = LEVELS[(level.clamp(1, 5) - 1) as usize];
                 let expected = format!("entity/{dir}/profession_level/{tier}");
-                let out = layers(&m, 0.0, &[None; 4]);
+                let out = layers(&m, 0.0, &[const { None }; 4]);
                 assert_eq!(out.len(), 3, "{dir} level={level}");
                 assert_eq!(
                     out[2].texture.as_ref(),

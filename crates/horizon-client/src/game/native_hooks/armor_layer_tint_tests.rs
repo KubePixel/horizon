@@ -50,6 +50,28 @@ fn a_part_recolours_and_hides_its_armor_layers() {
                 game.armor_layer_color(None, Some(&iron), 1),
                 Some(0xFFFF_FFFF)
             );
+            // A mob wearing it: the leather layer in the part's colour, whatever the dye, and
+            // no overlay layer.
+            let kind = game
+                .res
+                .mob_types()
+                .get("minecraft:zombie")
+                .unwrap()
+                .clone();
+            let mut zombie = horizon_client::mobs::Mob::new(5, kind, Default::default(), 0.0);
+            zombie
+                .extra
+                .equipment
+                .set(horizon_items::equipment::CHEST, Some(leather.clone()));
+            let worn = game.mob_armor_layers(&zombie);
+            let chest = worn[1].as_deref().expect("the chestplate's layers");
+            assert_eq!(chest.len(), 1, "{chest:?}");
+            let fixed = horizon_client::mobs::render::FIXED_ARMOR_TINT;
+            assert_eq!(chest[0].1, Some(fixed | 0x11_2233));
+            assert_eq!(
+                horizon_client::mobs::render::armor_tint(chest[0].1, Some(&leather)),
+                0xFF33_2211
+            );
         });
     });
 }
