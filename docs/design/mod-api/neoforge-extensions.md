@@ -176,7 +176,7 @@ which is the same place NeoForge's item components live. Reads are on `host` (`h
 | `isGazeDisguise(stack, player, target)` | Partial | item tag `minecraft:gaze_disguise_equipment` | Vanilla 26.3 reads the tag (endermen, creaking); a mod adds its item to the tag instead of answering per stack. |
 | `canWalkOnPowderedSnow(stack, entity)` | Partial | `ItemPart::can_walk_on_powdered_snow` (`hooks/can_walk_on_powdered_snow.rs`) | Asked for players' feet slot on both sides; mobs and armor stands keep vanilla's leather-boots test. |
 | `isDamageable(stack)` | Covered | `ItemResource::damageable(host)` | Reads the effective components: `minecraft:max_damage` and `minecraft:damage` present, `minecraft:unbreakable` absent. |
-| `getSweepHitBox(stack, player, target)` | Missing | — | `sweep_attack` decides whether a sweep happens, not its box. |
+| `getSweepHitBox(stack, player, target)` | Partial | `ItemPart::sweep_hit_box` (`hooks/sweep_hit_box.rs`) | Answers the box from the weapon stack and the struck target's box; the player and the target entity are not arguments. |
 | `isNotReplaceableByPickAction(stack, player, slot)` | Covered | `ItemPart::is_not_replaceable_by_pick_action` (`hooks/is_not_replaceable_by_pick_action.rs`) | Asked in `getSuitableHotbarSlot`'s second pass for each hotbar stack from the selected slot until one answers `false`, starting from vanilla's (enchanted). The host's own pick and its guests'. Server-side, read-only `Host`. |
 | `canGrindstoneRepair(stack)` | Covered | `ItemPart::can_grindstone_repair` (`hooks/can_grindstone_repair.rs`) | Asked in `GrindstoneMenu.mergeItems` for the top of two same-item inputs, and by the input slots' `mayPlace`, starting from vanilla's (damageable). Both sides, loop context, no `Host`. `grindstone_place` still edits the finished result. |
 | `canBeHurtBy(stack, source)` | Covered | `ItemPart::can_be_hurt_by` (`hooks/can_be_hurt_by.rs`) | Asked at `ItemStack.canBeHurtBy`: dropped items under any damage and worn armour wear; the answer gets the damage type, not the whole source. |
@@ -259,7 +259,7 @@ are reachable through `BlockEntityRef`.
 | `requestModelDataUpdate()` | Missing | — | No model-data invalidation API. |
 | `getModelData()` | Missing | — | No `ModelData`; drawing uses `block_entity_submit` and the model path. |
 | `invalidateCapabilities()` | Covered | `LevelRef::invalidate_capabilities` (`crates/horizon-mod-vocab/src/host/levels.rs`) | `level.invalidate_capabilities(host, pos)` with the block entity's position, as NeoForge's calls `Level.invalidateCapabilities(worldPosition)`: it moves the capability generation there on; every `BlockCapabilityCache` there compares it and looks up again at its next `get`. At the root commit inside a transaction; nothing when it aborts. |
-| `applyStructureRotation(mirror, rotation)` | Missing | — | Structure rotation is engine-owned; no callback. |
+| `applyStructureRotation(mirror, rotation)` | Covered | `r.block_entity_type(..).transform(..)` (`block/block_entity_type.rs`) | The type's transform rewrites its saved data for a structure's `StructureTransform` (mirror and rotation) as templates place it. |
 
 ## `IFluidExtension`
 
@@ -432,4 +432,5 @@ and `--ignored`. These are CPU/model-registry proofs, not GPU rendering or scree
 
 ## Changes
 
+- `getSweepHitBox` is Partial through `ItemPart::sweep_hit_box`; `applyStructureRotation` was already answered by a block entity type's `transform` and is Covered.
 - `enchant_power_bonus` contract v2 widens server to both sides: client enchant particles now consume the shared power answer through a per-game cache, rebuilt after parts reload or complete server-tag publication, including tag-update listeners (arismoko/horizon#3749).

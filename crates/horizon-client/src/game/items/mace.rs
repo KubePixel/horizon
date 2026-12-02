@@ -625,13 +625,38 @@ impl Game<'_> {
     /// `getEnchantedDamage(1 + sweeping ratio * attack damage) * strength`,
     /// knocked back 0.4 along the player's yaw. The player's allies and the
     /// target (`spared`) are spared.
+    /// The box a sweep of `weapon` hits around the struck `target` (`Player.doSweepAttack`):
+    /// vanilla's target box grown by 1 across and 0.25 up and down, as the weapon's item parts
+    /// answer `sweep_hit_box`. A box the parts turn inside out or not finite keeps vanilla's.
+    pub(crate) fn sweep_area(&self, weapon: Option<&ItemStack>, target: Aabb) -> Aabb {
+        use horizon_core::geometry::Axis;
+        let area = target.inflate(Vec3::new(1.0, 0.25, 1.0));
+        let Some(weapon) = weapon.filter(|s| s.count > 0) else {
+            return area;
+        };
+        let corners = |b: Aabb| {
+            (
+                [b.min(Axis::X), b.min(Axis::Y), b.min(Axis::Z)],
+                [b.max(Axis::X), b.max(Axis::Y), b.max(Axis::Z)],
+            )
+        };
+        let (target_min, target_max) = corners(target);
+        let (mut lo, mut hi) = corners(area);
+        self.native_sweep_hit_box(weapon, target_min, target_max, &mut lo, &mut hi);
+        let valid = (0..3).all(|i| lo[i].is_finite() && hi[i].is_finite() && lo[i] <= hi[i]);
+        if !valid {
+            return area;
+        }
+        Aabb::new(Vec3::new(lo[0], lo[1], lo[2]), Vec3::new(hi[0], hi[1], hi[2]))
+    }
+
     pub(super) fn sweep_damage(&mut self, target: Aabb, spared: Spared, scale: f32) {
         let Some(player) = self.player.as_ref() else {
             return;
         };
         let attack = self.attack_of(player.entity_id);
         let from = [player.position.x, player.position.y, player.position.z];
-        let area = target.inflate(Vec3::new(1.0, 0.25, 1.0));
+        let area = self.sweep_area(self.inventory[self.selected].as_ref(), target);
         let near = |at: Vec3| {
             (0..3)
                 .map(|a| [at.x, at.y, at.z][a] - from[a])
