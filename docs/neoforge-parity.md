@@ -1,7 +1,7 @@
 # NeoForge parity: what Horizon has
 
 Where Horizon stands against NeoForge's systems, for porting full NeoForge mods (All The Mods 10 is the
-reference pack). The live checklist of work in progress is the GitHub issue "NeoForge parity tracker";
+reference pack). The live checklist of work in progress is the GitHub issue [NeoForge parity tracker](https://github.com/KubePixel/horizon/issues/2);
 this page is the full picture and is updated when work lands.
 
 ✅ has a Horizon route that works · 🟡 partial · ❌ missing
