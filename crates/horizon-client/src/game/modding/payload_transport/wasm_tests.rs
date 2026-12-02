@@ -236,6 +236,11 @@ fn compiled_guest_runs_in_actual_game_roots_on_guest_stack() {
                 );
                 loop {
                     game.poll_remote().unwrap();
+                    // A trap's disconnect ends single-player play through the closing save,
+                    // which the window's event loop steps: step it here too.
+                    if trap {
+                        game.poll_closing_save().unwrap();
+                    }
                     let observed = !ROOTS.lock().unwrap().is_empty();
                     // A root that ran and rolled back will never send its receipt: say so now.
                     assert!(
