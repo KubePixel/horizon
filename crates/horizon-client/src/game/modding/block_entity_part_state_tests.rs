@@ -515,6 +515,11 @@ fn tick_in(game: &mut Game<'_>, pos: (i32, i32, i32), mode: i32) {
     assert!(game.transactions.is_empty());
 }
 
+/// The native mod that turns the compiled fixture's part state cases on; it listens to nothing.
+struct PartStateObserver;
+#[mod_api::__subscriptions]
+impl mod_api::Hooks for PartStateObserver {}
+
 /// The fixture's Part runs natively and compiled to wasm alike against real `Game` storage:
 /// - it counts its ticks after an aborted edit and a refused recursive one;
 /// - the guest refuses a state type holding a resource handle;
@@ -522,11 +527,6 @@ fn tick_in(game: &mut Game<'_>, pos: (i32, i32, i32), mode: i32) {
 ///   guest goes on from the saved count under the fresh handle;
 /// - an undecodable saved value is refused before the closure runs and keeps its bytes;
 /// - a closure that traps (wasm) leaves the stored value and no open transaction.
-/// The native mod that turns the compiled fixture's part state cases on; it listens to nothing.
-struct PartStateObserver;
-#[mod_api::__subscriptions]
-impl mod_api::Hooks for PartStateObserver {}
-
 #[test]
 #[ignore = "needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD"]
 fn native_and_compiled_wasm_part_state_count_ticks() {
