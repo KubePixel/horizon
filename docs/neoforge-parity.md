@@ -52,24 +52,44 @@ Last updated: 2026-12-02.
 
 ## Extension methods
 
-NeoForge 26.3 has 62 extension interfaces with 443 methods (`python tools/neoforge_api_list.py` lists
-them). The table below covers the 8 gameplay interfaces, 223 methods; the other 54 interfaces (220
-methods: client extensions, packet listeners, holders, tags, registries, byte buffers…) are being audited.
-Per-method table in
+NeoForge 26.3 has 62 extension interfaces with 444 methods as the page counts them (`python tools/neoforge_api_list.py`
+lists them). Every method has a verdict in
 [neoforge-extensions.md](design/mod-api/neoforge-extensions.md); recount with
-`python tools/neoforge_extension_counts.py`.
+`python tools/neoforge_extension_counts.py`, which prints one row per interface. n/a means the method has no meaning for
+a Horizon mod (data generation helpers, Java-only plumbing, vertex consumers).
 
-| Interface | Methods | Covered | Partial | Missing |
-| --- | ---: | ---: | ---: | ---: |
-| Block | 60 | 39 | 17 | 3 |
-| Block state | 57 | 37 | 16 | 3 |
-| Item | 47 | 31 | 16 | 0 |
-| Entity | 33 | 1 | 26 | 6 |
-| Living entity | 6 | 0 | 6 | 0 |
-| Block entity | 9 | 4 | 3 | 2 |
-| Fluid | 9 | 0 | 9 | 0 |
-| Menu and dispensible container | 2 | 1 | 1 | 0 |
-| **Total** | **223** | **113** | **94** | **14** |
+The 8 gameplay interfaces (9 rows in the page: the menu and dispensible container interfaces are two):
+
+| Interface | Methods | Covered | Partial | Missing | n/a |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Block | 60 | 39 | 17 | 3 | 1 |
+| Block state | 57 | 37 | 16 | 3 | 1 |
+| Item | 47 | 31 | 16 | 0 | 0 |
+| Entity | 33 | 1 | 30 | 1 | 1 |
+| Living entity | 6 | 0 | 6 | 0 | 0 |
+| Block entity | 9 | 4 | 3 | 2 | 0 |
+| Fluid | 9 | 0 | 9 | 0 | 0 |
+| Menu and dispensible container | 2 | 1 | 1 | 0 | 0 |
+| **Subtotal** | **223** | **113** | **98** | **9** | **3** |
+
+The other 53 interfaces (including the new fluid-state one), grouped by area:
+
+| Area | Methods | Covered | Partial | Missing | n/a |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Client: items, blocks, fluids, mob effects | 28 | 19 | 5 | 4 | 0 |
+| Client: key mappings, font, locale, session | 14 | 8 | 4 | 2 | 0 |
+| Client: rendering (render state, vertex consumer, block entity renderer) | 8 | 1 | 0 | 4 | 3 |
+| Packet listeners, packet flow, player list, chunk cache | 17 | 10 | 4 | 0 | 3 |
+| Byte buffer, holders, registries | 27 | 12 | 7 | 3 | 5 |
+| Item stack and item properties | 38 | 25 | 12 | 0 | 1 |
+| Level, block getter, player, server | 29 | 15 | 2 | 8 | 4 |
+| Fluid state, bucket pickup, boat, rail, fallable, mob effect, attribute, command source | 28 | 8 | 14 | 5 | 1 |
+| Data generation (tags, recipes, advancements, models), transformation | 32 | 0 | 0 | 0 | 32 |
+| **Subtotal** | **221** | **98** | **48** | **26** | **49** |
+
+| All 62 interfaces | Methods | Covered | Partial | Missing | n/a |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| **Total** | **444** | **211** | **146** | **35** | **52** |
 
 ## Client
 

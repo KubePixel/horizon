@@ -1,6 +1,6 @@
 # NeoForge extension methods and Horizon
 
-This page compares the public methods of NeoForge 26.3's object-extension interfaces with what a Horizon mod can
+This page compares the public methods of all 62 of NeoForge 26.3's extension interfaces with what a Horizon mod can
 answer today. It is the reference the Parts lane starts from: before proposing a new block or item hook, check
 whether content data, a handle or an existing Part already answers the same question.
 
@@ -313,6 +313,508 @@ construct a menu.
 | --- | --- | --- | --- |
 | `emptyContents(entity, level, pos, hitResult, container)` | Covered | `ItemPart::empty_contents` (`hooks/empty_contents.rs`) | Asked on the server for a player's pour once `bucket_empty` let it go on, and for a dispenser before its own placement (`player` and `hit` are `None`). `None` keeps vanilla's emptying; `Some(true)` means the part placed the contents and the stack becomes an empty bucket; `Some(false)` fails. An item with the part reaches the dispenser's bucket behaviour even when it is no mod-fluid bucket, and a server's client does not predict its pour. |
 
+## The other extension interfaces
+
+The sections from here to "Standalone model baking" cover the 54 extension interfaces beyond the 8 gameplay ones
+above (`IBaseRailBlockExtension` and `IFallableExtension` have their own tables further down). Many are helpers on vanilla
+Java objects (byte buffers, holders, tags, registries, packet listeners, vertex consumers); where a Horizon mod has
+an equivalent the row names it, and where the method exists only for data generation or Java internals it is
+n/a with the reason. A row with no route is Missing.
+
+## `IBlockEntityRendererExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `getRenderBoundingBox(T)` | Covered | `block_entity_render_bounding_box` (`hooks/block_entity_render_bounding_box.rs`) | Client collect hook on the block entity part, asked once a frame per drawn block entity; starts as the block with a margin and may be widened or made infinite. |
+
+## `IClientPacketListenerExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `getSessionData()` | Missing | — | No session-scoped data store on the client connection. Attachments hold data per player, entity, block entity, chunk or level; a mod keeps anything else in its own statics. |
+
+## `IFontExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `ellipsize(FormattedText, int)` | Partial | `ClientHost::text_width` (`host/client_text.rs`) | A mod measures text in the current language and fonts and can trim to a width itself; there is no ellipsize helper. |
+
+## `IKeyMappingExtension`
+
+Mod keys are declared with `KeyRegistration` (`client/key_mapping.rs`) and listed through `ClientHost::all_keybinds` (`RegisteredKeyBind`); vanilla mappings are read-only through `ClientHost::mapping`.
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `getKey()` | Covered | `RegisteredKeyBind::key` | Current key or mouse button name for any vanilla, Horizon or mod binding. |
+| `isActiveAndMatches(InputConstants.Key)` | Partial | `ClientHost::is_down(mod_id, id)`, `consume_click` | Held / clicked state of a mod key; the conflict context and modifiers are already part of how the game resolves the press. A vanilla mapping reads `mapping(name).down` only. |
+| `setToDefault()` | Covered | `ClientHost::set_keybind(owner, id, default_key, default_modifiers)` | The default is on `RegisteredKeyBind::default_key` and `default_modifiers`; a mod resets by writing them back. |
+| `setKeyConflictContext(IKeyConflictContext)` | Partial | `KeyRegistration::context` | Set at registration only; a registered mapping's context cannot be changed later. |
+| `getKeyConflictContext()` | Covered | `RegisteredKeyBind::context` | `Universal`, `InGame` or `Gui` (`KeyConflictContext`); NeoForge's `IKeyConflictContext` is a closed set here, not an interface mods implement. |
+| `getDefaultKeyModifier()` | Covered | `RegisteredKeyBind::default_modifiers` | Shift 1, control 2, alt 4; super is not bound. |
+| `getKeyModifier()` | Covered | `RegisteredKeyBind::modifiers` | Same encoding. |
+| `setKeyModifierAndCode(KeyModifier, InputConstants.Key)` | Covered | `ClientHost::set_keybind(owner, id, key, modifiers)` | Sets key and modifiers together. |
+| `isConflictContextAndModifierActive()` | Partial | `ClientHost::is_down`, `all_keybinds` | A mod can compare context and modifiers itself; the game does not expose its own "active now" answer. |
+| `hasKeyModifierConflict(KeyMapping)` | Missing | — | No query for whether another binding on the same key shares a modifier set; a mod compares `all_keybinds` rows itself. |
+| `getDisplayName()` | Covered | `RegisteredKeyBind::label` | Already translated; a vanilla mapping gives the held key through `KeyMapping::label`. |
+
+## `IMinecraftExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `getLocale()` | Covered | `Host::client_language()` (`host/services.rs`) | Returns the language code string (`en_us`), not a Java `Locale`. |
+
+## `IModelProviderExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `modLocation(String)` | n/a | — | Data generation helper: a Horizon mod ships its data files (JSON, content data) directly and has no generator step. |
+| `mcLocation(String)` | n/a | — | Data generation helper: a Horizon mod ships its data files (JSON, content data) directly and has no generator step. |
+
+## `IRenderStateExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `getRenderData(ContextKey<T>)` | Missing | — | Vanilla render states are not exposed to mods, so a mod cannot attach or read render data on them. A mod's own draw hooks (`block_entity_submit`, `render_*_pre/post`) carry their own state. Block-entity `ModelData` is a design only (`docs/design/mod-api/baked-models.md`). |
+| `setRenderData(ContextKey<T>, T)` | Missing | — | Same. |
+| `getRenderDataOrThrow(ContextKey<T>)` | Missing | — | Same. |
+| `getRenderDataOrDefault(ContextKey<T>, T)` | Missing | — | Same. |
+
+## `ITexturedModelExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `updateTemplate(UnaryOperator<ModelTemplate>)` | n/a | — | Data generation helper: a Horizon mod ships its data files (JSON, content data) directly and has no generator step. |
+
+## `IVertexConsumerExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `misc(VertexFormatElement, int...)` | n/a | — | Horizon mods submit geometry through `WorldDrawContext`, baked quads and `DrawContext`, never a Java `VertexConsumer`; vertex layout and normals are the renderer's. |
+| `putMutableQuad(PoseStack.Pose, MutableQuad, QuadInstance)` | n/a | — | Same: no vertex-consumer surface. |
+| `applyBakedNormals(Vector3f, BakedNormals, int, Matrix3f)` | n/a | — | Same: no vertex-consumer surface. |
+
+## `ItemModelGeneratorsExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `generateDynamicTrimmableArmorSet(Item, Item, Item, Item, TrimmedArmorModel.PaletteTransform)` | n/a | — | Data generation helper: a Horizon mod ships its data files (JSON, content data) directly and has no generator step. |
+| `generateDynamicTrimmableArmorSet(Item, Item, Item, Item, int, TrimmedArmorModel.PaletteTransform)` | n/a | — | Data generation helper: a Horizon mod ships its data files (JSON, content data) directly and has no generator step. |
+| `generateDynamicTrimmableItem(Item, Identifier, TrimmedArmorModel.PaletteTransform)` | n/a | — | Data generation helper: a Horizon mod ships its data files (JSON, content data) directly and has no generator step. |
+| `generateDynamicTrimmableItem(Item, Identifier, int, TrimmedArmorModel.PaletteTransform)` | n/a | — | Data generation helper: a Horizon mod ships its data files (JSON, content data) directly and has no generator step. |
+| `generateDynamicTrimmableItem(Item, Identifier, Identifier, TrimmedArmorModel.PaletteTransform)` | n/a | — | Data generation helper: a Horizon mod ships its data files (JSON, content data) directly and has no generator step. |
+| `generateDynamicTrimmableItem(Item, Identifier, Identifier, int, TrimmedArmorModel.PaletteTransform)` | n/a | — | Data generation helper: a Horizon mod ships its data files (JSON, content data) directly and has no generator step. |
+
+## `IClientBlockExtensions`
+
+Routes follow `docs/modding/src/reference/neoforge-events.md` (`RegisterClientExtensionsEvent`).
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `addHitEffects(BlockState, Level, BlockPos, Direction, ParticleEngine)` | Covered | `BlockPart::add_hit_effects` (`hooks/add_hit_effects.rs`) | Mining particles. |
+| `addDestroyEffects(BlockState, Level, BlockPos, ParticleEngine)` | Covered | `BlockPart::add_destroy_effects` | Break particles. |
+| `playHitSound(BlockState, Level, BlockPos, Direction, SoundManager)` | Covered | `BlockPart::play_hit_sound` (`hooks/play_hit_sound.rs`) | Returning `Flow::Cancel` handles the hit and suppresses the default. |
+| `playBreakSound(BlockState, Level, BlockPos)` | Covered | `BlockPart::play_break_sound` (`hooks/play_break_sound.rs`) | Same shape. |
+| `getFogColor(BlockState, LevelReader, BlockPos, Entity, Vector3d, float)` | Partial | `compute_fog_color` (`hooks/compute_fog_color.rs`), `state_at_viewpoint` | Global fog hook; a mod reads the camera block itself and answers when it matches, without the state, level and entity arguments. |
+| `collectDynamicTintValues(BlockState, BlockAndTintGetter, BlockPos, IntList)` | Missing | — | Block tint sources (`register_block_tint_sources`) answer per state and position at mesh time, but there is no dynamic tint list that changes without a remesh (`docs/neoforge-parity.md`: "except dynamic tints"). |
+
+## `IClientFluidTypeExtensions`
+
+A fluid's still sprite and tint are in its fluid file; flowing and overlay sprites are `register_fluid_models`.
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `getRenderOverlayTexture(Minecraft)` | Partial | `extract_block_screen_effect` (`Water`), `block_screen_effect_draw` | The submerged first-person overlay is cancelled or drawn by code through the `Water` effect; a mod does not name a texture for a fluid type. |
+| `extractOverlay(Minecraft, LocalPlayer, PlayerRenderState, BlockPos, float)` | Partial | `extract_block_screen_effect` (`Water`), `block_screen_effect_draw` | Same hooks; global, filtered by the state the camera is in. |
+| `modifyFogColor(Camera, float, ClientLevel, int, float, Vector4f)` | Covered | `compute_fog_color` (`hooks/compute_fog_color.rs`) | Global listener, filtered with `camera_submersion`. |
+| `modifyFogRender(Camera, FogEnvironment, float, float, FogData)` | Covered | `render_fog` (`hooks/render_fog.rs`) | Global listener on the final fog (colour and distances). |
+
+## `IClientItemExtensions`
+
+Routes follow `docs/modding/src/reference/neoforge-events.md` and the Client section of `docs/neoforge-parity.md`.
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `getFont(ItemStack, IClientItemExtensions.FontContext)` | Partial | `item_tooltip` lines carrying a `Text` font, `ItemPart::item_decorations` | A mod sets the font on the text it draws; there is no per-item font override for vanilla's own tooltip name and count. |
+| `getArmPose(LivingEntity, InteractionHand, ItemStack)` | Covered | `get_arm_pose` (`hooks/get_arm_pose.rs`), `arm_pose_transform` | Replaces the humanoid pose for local and remote players and humanoid mobs; custom poses register through `ArmPosesRegistrar`. |
+| `applyForgeHandTransform(PoseStack, PlayerRenderState, HumanoidArm, ItemStack, float, float, float)` | Partial | `render_hand` (`hooks/render_hand.rs`) | Global first-person transform or draw-in-place, not asked of the item. |
+| `getHumanoidArmorModel(ItemStack, EquipmentClientInfo.LayerType, Model)` | Missing | — | Armour models come from vanilla's equipment assets; a custom 3D armour model is not supported (`docs/neoforge-parity.md`: "custom 3D model"). |
+| `getGenericArmorModel(ItemStack, EquipmentClientInfo.LayerType, Model)` | Missing | — | Same. |
+| `setupModelAnimations(LivingEntity, ItemStack, EquipmentSlot, Model, float, float, float, float, float, float)` | Missing | — | No per-stack model animation setup for a worn item; `render_worn_equipment` and `arm_pose_transform` cover parts of it. |
+| `renderFirstPersonOverlay(ItemStack, EquipmentSlot, Player, GuiGraphicsExtractor, DeltaTracker)` | Covered | `first_person_overlay` (`hooks/first_person_overlay.rs`) | What a worn or held item shows over the first-person view. |
+| `shouldBobAsEntity(ItemStack)` | Covered | `should_bob_as_entity` (`hooks/should_bob_as_entity.rs`) | — |
+| `shouldSpreadAsEntity(ItemStack)` | Covered | `should_spread_as_entity` (`hooks/should_spread_as_entity.rs`) | — |
+| `getArmorLayerTintColor(ItemStack, EquipmentClientInfo.Layer, int, int)` | Covered | `armor_layer_tint` (`hooks/armor_layer_tint.rs`) | Layer colour and the default dye colour share one hook. |
+| `getDefaultDyeColor(ItemStack)` | Covered | `armor_layer_tint` | Same hook as the layer tint. |
+| `getArmorTexture(ItemStack, EquipmentClientInfo.LayerType, EquipmentClientInfo.Layer, Identifier)` | Covered | `armor_layer_texture` (`hooks/armor_layer_texture.rs`) | — |
+| `getScopeOverlayTexture(ItemStack)` | Covered | `scope_overlay_texture` (`hooks/scope_overlay_texture.rs`) | An item scopes when its use animation is the spyglass's. |
+
+## `IClientMobEffectExtensions`
+
+Visibility is effect-file data; the drawing is code.
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `isVisibleInInventory(MobEffectInstance)` | Covered | mob effect file `hidden_in_inventory` | Static per effect, not per instance. |
+| `isVisibleInGui(MobEffectInstance)` | Covered | mob effect file `hidden_in_hud` | Static per effect, not per instance. |
+| `extractInventoryIcon(MobEffectInstance, AbstractContainerScreen<?>, GuiGraphicsExtractor, int, int, int, int, int)` | Covered | `effect_inventory_icon` (`hooks/effect_inventory_icon.rs`) | — |
+| `extractInventoryText(MobEffectInstance, AbstractContainerScreen<?>, GuiGraphicsExtractor, int, int, int, int)` | Covered | `effect_inventory_text` (`hooks/effect_inventory_text.rs`) | — |
+| `extractHudIcon(MobEffectInstance, Hud, GuiGraphicsExtractor, int, int, int, int, int)` | Covered | `effect_hud_icon` (`hooks/effect_hud_icon.rs`) | — |
+
+## `IAbstractBoatExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `canBoatInFluid(FluidState)` | Partial | `FluidTypeProperties.supports_boating` | Static per fluid, and only a water-family fluid supports boating; a mod fluid cannot opt in, and a boat type cannot declare the fluids it floats in. |
+| `canBoatInFluid(FluidType)` | Partial | `FluidTypeProperties.supports_boating` | Same. |
+
+## `IAdvancementBuilderExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `save(BootstrapContext<Advancement>, Identifier)` | n/a | — | Data generation helper: a Horizon mod ships its data files (JSON, content data) directly and has no generator step. |
+| `save(BootstrapContext<Advancement>, Identifier, ICondition...)` | n/a | — | Data generation helper: a Horizon mod ships its data files (JSON, content data) directly and has no generator step. |
+
+## `IAttributeExtension`
+
+Attributes are declared with `declare_entity_attributes`; tooltip lines for modifiers are edited by global hooks.
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `toValueComponent(AttributeModifier.Operation, double, TooltipFlag)` | Missing | — | No per-attribute formatter for a modifier value; a mod renders its own line from `add_attribute_tooltips`. |
+| `toComponent(AttributeModifier, TooltipFlag)` | Partial | `add_attribute_tooltips`, `gather_skipped_attribute_tooltips` (`hooks/`) | A mod can skip vanilla's line for a modifier and add its own; it does not replace the attribute's own formatter. |
+| `getDebugInfo(AttributeModifier, TooltipFlag)` | Missing | — | No debug-info formatter hook. |
+| `getBaseId()` | Missing | — | No read of an attribute's base modifier id. |
+| `toBaseComponent(double, double, boolean, TooltipFlag)` | Missing | — | No base-value formatter hook. |
+| `getMergedStyle(boolean)` | Missing | — | No merged-style hook. |
+
+## `IBlockGetterExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `getAuxLightManager(BlockPos)` | Missing | — | No auxiliary light layer for blocks; `BlockPart::light_emission` with `dynamic_light` is the nearest and feeds the main light engine. |
+| `getAuxLightManager(ChunkPos)` | Missing | — | Same, by chunk. |
+| `getModelData(BlockPos)` | Missing | — | Block `ModelData` is a design only (`docs/design/mod-api/baked-models.md`), not implemented. |
+
+## `IBucketPickupExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `getPickupSound(BlockState)` | Partial | `host.tags().fluid_pickup_sound(fluid)`, fluid file bucket sounds | A mod fluid declares its pickup sound in its fluid file and a mod reads any fluid's; there is no per-block-state answer. |
+
+## `IClientCommonPacketListenerExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `send(CustomPacketPayload)` | Covered | `send_payload_to_server` (`host/payloads.rs`), typed `ToServer` payloads | Both configuration and play; queued, not acknowledged. |
+| `disconnect(Component)` | Covered | `ClientHost::disconnect(reason)` (`host/network.rs`) | Takes effect at the end of the frame. |
+
+## `ICommandSourceExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `getGameProfile()` | Covered | `Host::player_profile(player)` for `CommandSource::Player` | Console, command blocks and functions have no profile, as NeoForge's empty `Optional`. |
+
+## `ICommandSourceStackExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `getScoreboard()` | Covered | `host/scoreboard.rs` (`team`, scores) | The server's scoreboard is a host area, not a property of the command source. |
+| `getAdvancement(Identifier)` | Covered | `ServerHost::advancement(id)` (`host/advancements.rs`) | — |
+| `getUnsidedLevel()` | n/a | — | A `LevelRef` handle is the level on either side; there is no sided/unsided level to unwrap. |
+| `getSourceProfile()` | Covered | `CommandSource::Player` then `player_profile` | Same as the profile row. |
+
+## `IDataComponentHolderExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `addToTooltip(DataComponentType<T>, Item.TooltipContext, TooltipDisplay, Consumer<Component>, TooltipFlag)` | Partial | `Registrar::register_tooltip_appender` (`item/tooltip_appender.rs`) | A mod appends a component's lines in the tooltip (`TooltipPlacement`); it does not call a component's tooltip provider directly for a stack. |
+| `addToTooltip(Supplier<? extends DataComponentType<T>>, Item.TooltipContext, TooltipDisplay, Consumer<Component>, TooltipFlag)` | Partial | `Registrar::register_tooltip_appender` | Same; the supplier overload only unwraps a registry holder. |
+
+## `IDataComponentMapBuilderExtensions`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `set(Supplier<? extends DataComponentType<T>>, T)` | n/a | — | Supplier-unwrapping overload of a Java builder. Item components are content data (`components` patch) or `modify_default_components`. |
+
+## `IEnchantmentExtension`
+
+NeoForge 26.3 declares no public method on this interface.
+
+## `IFluidStateExtension`
+
+The fluid-state receiver of the `IFluidExtension` methods (all but `appendHoverText`): the verdicts are the same.
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `getExplosionResistance(BlockGetter, BlockPos, Explosion)` | Partial | `WorldFluid.explosion_resistance` (fluid file `world.explosion_resistance`) | Static value carried by the fluid's block, not asked per position or blast. |
+| `getFluidType()` | Partial | `host.fluid_states().type_properties` | Reads water's and lava's type record; a mod fluid reads as inert. |
+| `canConvertToSource(ServerLevel, BlockPos)` | Partial | `create_fluid_source` (`hooks/create_fluid_source.rs`) | Global, not per fluid. |
+| `supportsBoating(AbstractBoat)` | Partial | `FluidTypeProperties.supports_boating` | Static; only the water family. |
+| `getBlockPathType(BlockGetter, BlockPos, Mob, boolean)` | Partial | `BlockPart::is_pathfindable` | Block-level path type only; no fluid `PathType`. |
+| `getAdjacentBlockPathType(BlockGetter, BlockPos, Mob, PathType)` | Partial | `BlockPart::adjacent_block_path_type` | Asked of the neighbour's block; no mob argument. |
+| `canHydrate(BlockGetter, BlockState, BlockPos)` | Partial | `FluidTypeProperties.can_hydrate` | Static; only the water family. |
+| `canExtinguish(BlockGetter, BlockPos)` | Partial | `FluidTypeProperties.can_extinguish` | Static; only the water family. |
+
+## `IFriendlyByteBufExtension`
+
+Horizon has no `FriendlyByteBuf`: a payload is a typed `PayloadCodec` value written and read through `PayloadWriter` and `PayloadReader` (`content/payload_codec.rs`), with bounded lengths.
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `readArray(IntFunction<T[]>, StreamDecoder<? super FriendlyByteBuf, T>)` | Covered | `PayloadReader::list(limit, read)` | Length-prefixed, capped by a limit. |
+| `writeArray(T[], StreamEncoder<? super FriendlyByteBuf, T>)` | Covered | `PayloadWriter::list(items, limit, write)` | — |
+| `writeByte(byte)` | Covered | `PayloadWriter` integer writers | Bytes are one of the fixed-width writers. |
+| `readMap(StreamDecoder<? super FriendlyByteBuf, K>, BiFunction<FriendlyByteBuf, K, V>)` | Partial | `PayloadReader::list` of pairs | No map helper; a mod encodes entries as a list of key and value. |
+| `writeMap(Map<K, V>, StreamEncoder<? super FriendlyByteBuf, K>, TriConsumer<FriendlyByteBuf, K, V>)` | Partial | `PayloadWriter::list` of pairs | Same. |
+
+## `IHolderExtension`
+
+A registry entry is a named value, `RegistryEntry { registry, id }`, or a typed key (`BlockKey`, `ItemKey`...); there is no `Holder` indirection.
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `getDelegate()` | n/a | — | Java holder indirection (a reference holder inside a wrapper); a key already names the entry. |
+| `unwrapLookup()` | n/a | — | Holder-to-lookup unwrapping; reads go through `Host::registry_entry` and `registry_entries`. |
+| `getKey()` | Covered | `RegistryEntry::id`, `key.id(host)` | — |
+| `key()` | Covered | `RegistryEntry::id`, `key.id(host)` | — |
+| `keyOrNull()` | Covered | `RegistryEntry::id`, `key.id(host)` | A name has no holder to be unbound, so the "or null" case is `registry_entry` returning `None`. |
+
+## `IHolderLookupProviderExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `holderOrThrow(ResourceKey<T>)` | Covered | `Host::registry_entry(registry, id)` (`host/keys.rs`) | `None` for an unknown entry, where NeoForge throws. |
+| `holder(ResourceKey<T>)` | Covered | `Host::registry_entry(registry, id)` | — |
+
+## `IHolderSetExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `addInvalidationListener(Runnable)` | Partial | `tags_updated` (`hooks/tags_updated.rs`) | A mod hears the tag reload; there is no per-set listener. |
+| `serializationType()` | n/a | — | Serialization form of a Java holder set; tags are data files and `registry_entry_in_tag` reads membership. |
+| `isImmediatelyResolvable()` | n/a | — | Same: no holder sets. |
+
+## `IItemPropertiesExtensions`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `component(Supplier<? extends DataComponentType<T>>, T)` | Covered | content item `components` patch (`crates/horizon-mod-package/src/content.rs`) | Item components are content data over a vanilla template. |
+
+## `IItemStackExtension`
+
+Receiver is the stack. Most methods are the `IItemExtension` rows; the verdicts repeat theirs (see `IItemExtension`).
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `onItemUseFirst(UseOnContext)` | Covered | `ItemPart::on_item_use_first` | — |
+| `shouldCauseBlockBreakReset(ItemStack)` | Covered | `ItemPart::should_cause_block_break_reset` | — |
+| `isPrimaryItemFor(Holder<Enchantment>)` | Covered | `ItemPart::is_primary_item_for` | — |
+| `supportsEnchantment(Holder<Enchantment>)` | Partial | `host.enchantment_supports` | Per item id, client read; not per stack. |
+| `getAllEnchantments(HolderLookup.RegistryLookup<Enchantment>)` | Covered | `get_enchantment_level` with no target | — |
+| `getEquipmentSlot()` | Covered | `ItemResource::equippable_slot` | — |
+| `onEntitySwing(LivingEntity, InteractionHand)` | Covered | `ItemPart::on_entity_swing` | — |
+| `onStopUsing(LivingEntity, int)` | Partial | `ItemPart::release_using` | Early release only. |
+| `getEntityLifespan(Level)` | Partial | `item_expire` | Adds ticks; no absolute lifespan. |
+| `onEntityItemUpdate(ItemEntity)` | Covered | `ItemPart::on_entity_item_update` | — |
+| `getXpRepairRatio()` | Covered | `ItemPart::xp_repair_ratio` | — |
+| `onAnimalArmorTick(Level, Mob)` | Covered | `ItemPart::animal_armor_tick` | — |
+| `canEquip(EquipmentSlot, LivingEntity)` | Covered | `ItemPart::can_equip` | — |
+| `onDroppedByPlayer(Player)` | Covered | `ItemPart::on_dropped_by_player` | — |
+| `getHighlightTip(Component)` | Covered | `ItemPart::highlight_tip` | — |
+| `doesSneakBypassUse(LevelReader, BlockPos, Player)` | Covered | `ItemPart::does_sneak_bypass_use` | — |
+| `isCombineRepairable()` | Covered | `ItemPart::is_combine_repairable` | — |
+| `isPiglinCurrency()` | Covered | `ItemPart::is_piglin_currency` | — |
+| `makesPiglinsNeutral(LivingEntity)` | Covered | `ItemPart::makes_piglins_neutral` | — |
+| `isGazeDisguise(Player, LivingEntity)` | Partial | item tag `minecraft:gaze_disguise_equipment` | Tag membership, not a per-stack answer. |
+| `canWalkOnPowderedSnow(LivingEntity)` | Partial | `ItemPart::can_walk_on_powdered_snow` | Players' feet slot only. |
+| `getSweepHitBox(Player, Entity)` | Partial | `ItemPart::sweep_hit_box` | No player or target arguments. |
+| `onDestroyed(ItemEntity, DamageSource)` | Partial | `ItemPart::item_destroyed` | Notice with the stack and damage type. |
+| `isNotReplaceableByPickAction(Player, int)` | Covered | `ItemPart::is_not_replaceable_by_pick_action` | — |
+| `canGrindstoneRepair()` | Covered | `ItemPart::can_grindstone_repair` | — |
+| `getCapability(ItemCapability<T, C>, C)` | Covered | `place.capability(host, &ITEM_ITEMS)` (`concepts/capabilities/item-places-and-components.md`) | Item capabilities register with `Registrar::item_capability`. |
+| `getCapability(ItemCapability<T, Void>)` | Covered | `place.capability(host, &ITEM_ITEMS)` | Void-context overload. |
+| `getAttributeModifiers()` | Partial | `item_attribute_modifier` (`hooks/item_attribute_modifier.rs`) | Global edit, not an item method. |
+| `canFitInsideContainerItems()` | Covered | `ItemPart::can_fit_inside_container_items` | — |
+| `onGlideDamage(LivingEntity, EquipmentSlot)` | Partial | `ItemPart::glide_damage` | Server, where glide wear is taken. |
+
+## `ILevelExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `getMaxEntityRadius()` | n/a | — | The padding vanilla's entity lookup adds around a query box. Horizon mods do not see the lookup's internals; a mod entity's box is declared as data or answered by `entity_size`. Not verified against Horizon's entity index. |
+| `increaseMaxEntityRadius(double)` | n/a | — | Same. |
+| `getModelDataManager()` | Missing | — | Block `ModelData` manager: design only (`docs/design/mod-api/baked-models.md`). |
+| `getSessionData()` | Missing | — | No session-scoped data store; see `IClientPacketListenerExtension`. |
+| `getCapability(BlockCapability<T, C>, BlockPos, C)` | Covered | `LevelRef::capability(host, &KEY, pos, side)` | Registered with `block_capability` / `block_entity_capability`. |
+| `getCapability(BlockCapability<T, C>, BlockPos, BlockState, BlockEntity, C)` | Covered | `LevelRef::capability` | The overload with a known state and block entity is a lookup by position. |
+| `getCapability(BlockCapability<T, Void>, BlockPos)` | Covered | `LevelRef::capability` | Void-context overload (`side` `None`). |
+| `getCapability(BlockCapability<T, Void>, BlockPos, BlockState, BlockEntity)` | Covered | `LevelRef::capability` | Same. |
+| `invalidateCapabilities(BlockPos)` | Covered | `LevelRef::invalidate_capabilities(host, pos)` | Moves the position's generation; takes effect at transaction commit. |
+| `invalidateCapabilities(ChunkPos)` | Partial | `LevelRef::invalidate_capabilities` | Per position only; a mod invalidates each position of a chunk itself. |
+| `getDescriptionKey()` | Missing | — | No read of the level's description key. |
+| `getDescription()` | Missing | — | No read of the level's display description. |
+
+## `ILevelReaderExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `isAreaLoaded(BlockPos, int)` | Partial | `LevelRef::is_loaded(pos)`, `chunk_loaded` (`host/levels.rs`) | One position or chunk; no area-radius test. |
+| `holderOrThrow(ResourceKey<T>)` | Covered | `Host::registry_entry` | — |
+| `holder(ResourceKey<T>)` | Covered | `Host::registry_entry` | — |
+
+## `IMenuProviderExtension`
+
+Mod menus are content data opened by `player_open_mod_menu` (see `IMenuTypeExtension`).
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `shouldTriggerClientSideContainerClosingOnOpen()` | Covered | `MenuReplace` argument of `player_open_mod_menu` | Chooses whether the client is first sent a close for the old screen. |
+| `writeClientSideData(ServerPlayer, AbstractContainerMenu, RegistryFriendlyByteBuf)` | Covered | `player_open_mod_menu(.., extra, ..)`, `menu_extra_data` (`hooks/menu_extra_data.rs`) | Up to 32 KiB of bytes the screen reads with `screen_extra_data`; the block-opened path asks the hook. |
+| `writeClientSideData(AbstractContainerMenu, RegistryFriendlyByteBuf)` | Covered | `player_open_mod_menu(.., extra, ..)` | Same bytes, without a player argument. |
+
+## `IMinecraftServerExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `getSessionData()` | Missing | — | No session-scoped data store on the server; see `IClientPacketListenerExtension`. |
+
+## `IMobEffectExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `getSortOrder(MobEffectInstance)` | Partial | mob effect content `sort_order` (`crates/horizon-mod-package/src/content.rs`) | One value per effect, compared where vanilla compares the colour; not computed from the instance. |
+
+## `IPacketFlowExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `isClientbound()` | n/a | — | Payload handlers are declared per direction (`ToClient`, `ToServer`, `Both`), so a handler never asks which way a packet flows. |
+| `isServerbound()` | n/a | — | Same. |
+| `getReceptionSide()` | n/a | — | Same: the side is the handler's declaration. |
+
+## `IPlayerExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `isCloseEnough(Entity, double)` | Covered | `player_within_entity_reach(player, entity, EntityReach)` | Both sides (local player only on a client). |
+| `openMenu(MenuProvider, BlockPos)` | Covered | `player_open_mod_menu` (`host/players.rs`), `player_open_menu` | Opens mod menu types and block entity menus; a vanilla menu has no provider a mod can build. |
+| `openMenu(MenuProvider, Consumer<RegistryFriendlyByteBuf>)` | Covered | `player_open_mod_menu`, `menu_extra_data` | The extra-data writer is the `extra` bytes. |
+| `mayFly()` | Covered | `player_may_fly(player)` | Both sides. |
+| `isFakePlayer()` | Covered | `player_is_fake(player)` | — |
+
+## `IPlayerListExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `broadcastAll(CustomPacketPayload)` | Covered | typed `Payload::send_to_all` | — |
+| `broadcastAll(CustomPacketPayload, ResourceKey<Level>)` | Covered | typed `Payload::send_in_level` | — |
+| `broadcast(double, double, double, double, ResourceKey<Level>, CustomPacketPayload)` | Covered | typed `Payload::send_near` | Position, radius and level. |
+| `broadcast(Player, double, double, double, double, ResourceKey<Level>, CustomPacketPayload)` | Covered | typed `Payload::send_near` with `exclude` | — |
+
+## `IRecipeOutputExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `accept(ResourceKey<Recipe<?>>, Recipe<?>, AdvancementHolder, ICondition...)` | n/a | — | Data generation helper: a Horizon mod ships its data files (JSON, content data) directly and has no generator step. |
+| `withConditions(ICondition...)` | n/a | — | Data generation helper: a Horizon mod ships its data files (JSON, content data) directly and has no generator step. |
+| `withContext(UnaryOperator<RecipeContextBuilder>)` | n/a | — | Data generation helper: a Horizon mod ships its data files (JSON, content data) directly and has no generator step. |
+
+## `IServerChunkCacheExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `sendToTrackingPlayersAndSelf(Entity, CustomPacketPayload)` | Partial | typed `Payload::send_tracking_entity` | Trackers only; the entity's own player is sent separately. |
+| `sendToTrackingPlayers(Entity, CustomPacketPayload)` | Covered | typed `Payload::send_tracking_entity` | — |
+
+## `IServerCommonPacketListenerExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `send(CustomPacketPayload)` | Covered | `PlayerRef::send_payload`, typed `Payload::send` | Queued at root commit. |
+| `send(Packet<?>, ChannelFutureListener)` | Covered | `Host::player_send_packet(player, ClientboundPlayPacket)` (`host/network.rs`) | Sends a named vanilla clientbound play packet as is; no listener. |
+| `send(CustomPacketPayload, ChannelFutureListener)` | Partial | `PlayerRef::send_payload` | Returns `PayloadAccepted` (queued), not a delivery acknowledgement; no completion callback. |
+
+## `IServerConfigurationPacketListenerExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `finishCurrentTask(ConfigurationTask.Type)` | Covered | `ConfigurationTaskContext::finish`, `IPayloadContext::finish_configuration_task` | For tasks registered with `register_configuration_task`. |
+
+## `IServerGamePacketListenerExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `sendBundled(CustomPacketPayload...)` | Partial | `PlayerRef::send_payload` in sequence | Each payload is queued in order in the same commit; they are not one bundle packet. |
+| `sendBundled(Iterable<CustomPacketPayload>)` | Partial | `PlayerRef::send_payload` in sequence | Same. |
+
+## `ITagAppenderExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `addTags(TagKey<T>...)` | n/a | — | Data generation helper: a Horizon mod ships its data files (JSON, content data) directly and has no generator step. |
+| `addOptionalTags(TagKey<T>...)` | n/a | — | Data generation helper: a Horizon mod ships its data files (JSON, content data) directly and has no generator step. |
+| `add(TagEntry)` | n/a | — | Data generation helper: a Horizon mod ships its data files (JSON, content data) directly and has no generator step. |
+| `replace()` | n/a | — | Data generation helper: a Horizon mod ships its data files (JSON, content data) directly and has no generator step. |
+| `replace(boolean)` | n/a | — | Data generation helper: a Horizon mod ships its data files (JSON, content data) directly and has no generator step. |
+| `remove(ResourceKey<T>)` | n/a | — | Data generation helper: a Horizon mod ships its data files (JSON, content data) directly and has no generator step. |
+| `remove(ResourceKey<T>, ResourceKey<T>...)` | n/a | — | Data generation helper: a Horizon mod ships its data files (JSON, content data) directly and has no generator step. |
+| `remove(TagKey<T>)` | n/a | — | Data generation helper: a Horizon mod ships its data files (JSON, content data) directly and has no generator step. |
+| `remove(TagKey<T>, TagKey<T>...)` | n/a | — | Data generation helper: a Horizon mod ships its data files (JSON, content data) directly and has no generator step. |
+
+## `ITagBuilderExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `removeElement(Identifier)` | n/a | — | Data generation helper: a Horizon mod ships its data files (JSON, content data) directly and has no generator step. |
+| `removeTag(Identifier)` | n/a | — | Data generation helper: a Horizon mod ships its data files (JSON, content data) directly and has no generator step. |
+
+## `ITransformationExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `isIdentity()` | n/a | — | Pure vector maths on a JOML-backed class; a mod uses its own maths crate. `Transformation` is a plain record for display entities. |
+| `transformPosition(Vector4f)` | n/a | — | Pure vector maths on a JOML-backed class; a mod uses its own maths crate. `Transformation` is a plain record for display entities. |
+| `transformNormal(Vector3f)` | n/a | — | Pure vector maths on a JOML-backed class; a mod uses its own maths crate. `Transformation` is a plain record for display entities. |
+| `rotateTransform(Direction)` | n/a | — | Pure vector maths on a JOML-backed class; a mod uses its own maths crate. `Transformation` is a plain record for display entities. |
+| `blockCenterToCorner()` | n/a | — | Pure vector maths on a JOML-backed class; a mod uses its own maths crate. `Transformation` is a plain record for display entities. |
+| `blockCornerToCenter()` | n/a | — | Pure vector maths on a JOML-backed class; a mod uses its own maths crate. `Transformation` is a plain record for display entities. |
+| `applyOrigin(Vector3f)` | n/a | — | Pure vector maths on a JOML-backed class; a mod uses its own maths crate. `Transformation` is a plain record for display entities. |
+
+## `ItemInstanceExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `canPerformAction(ItemAbility)` | Partial | `ItemPart::can_perform_action`, `block_tool_modification` | Per stack and plain string ability. |
+| `getTagEnchantments()` | Covered | `ItemStack::get` of `minecraft:enchantments` | The stack's own component, without hook edits. |
+| `getEnchantmentLevel(Holder<Enchantment>)` | Covered | `get_enchantment_level`, `get_enchantment_level_for` | — |
+| `getCraftingRemainder()` | Covered | `ItemPart::crafting_remainder` | — |
+
+## `IRegistryExtension`
+
+Registries are read through `Host::registry_entry`, `registry_entries`, `registry_protocol_id` and `registry_entry_in_tag` (`host/keys.rs`); a mod's own registry is `ModRegistry<T>`.
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `doesSync()` | n/a | — | Mod registries are local slot tables named in saves, and the mod check names mismatches (`mod_mismatch`); there is no per-registry sync flag. |
+| `getMaxId()` | Partial | `registry_entries(registry).len()` | A count, not a maximum id. |
+| `addCallback(RegistryCallback<T>)` | Missing | — | No callbacks on another mod's or a vanilla registry; a mod registers into its own `ModRegistry`. |
+| `addCallback(Class<C>, C)` | Missing | — | Same. |
+| `addAlias(Identifier, Identifier)` | Missing | — | No registry aliases a mod can add; entries are looked up by canonical name. |
+| `resolve(Identifier)` | Partial | `Host::registry_entry` | Resolves canonical names only, with no alias step. |
+| `resolve(ResourceKey<T>)` | Partial | `Host::registry_entry` | Same. |
+| `getId(ResourceKey<T>)` | Covered | `Host::registry_protocol_id(registry, name)` | — |
+| `getId(Identifier)` | Covered | `Host::registry_protocol_id(registry, name)` | — |
+| `containsValue(T)` | Partial | `Host::registry_entry` | By name; values of vanilla registries are not Rust values to compare. |
+| `getDataMap(DataMapType<T, A>)` | Covered | `host/data_maps.rs` (`data_map_value`, `data_map_entries`) | — |
+| `getKeyOrNull(T)` | Covered | `RegistryEntry::id`, `key.id(host)` | — |
+
+## `IMinecraftApiExtension`
+
+| Method | Verdict | Horizon | Notes |
+| --- | --- | --- | --- |
+| `server()` | n/a | — | Handle on the dedicated server for the management JSON-RPC API; Horizon mods do not extend it. |
+| `registryAccess()` | n/a | — | Same. |
+
 ## What the follow-up issues cover
 
 [arismoko/horizon#1038](https://github.com/arismoko/horizon/issues/1038) (blocks) and
@@ -381,20 +883,20 @@ integrated world's own chunks are told only through the server hooks.
 Vanilla's shearable species (sheep, mooshroom, snow golem, bogged, copper golem, sulfur cube) keep their own
 shearing when no part answers. Entity parts are native-only, so wasm mods do not have these methods yet.
 
-## IFallableExtension: falling tick
+## `IFallableExtension`
 
 | Method | Verdict | Horizon route |
 | --- | --- | --- |
-| `IFallableExtension.fallingTick(level, currentPosition, entity)` | **Partial** | Server `BlockPart::falling_tick` (`hooks/falling_tick.rs`) on the falling block's state, with its block position and entity handle and a `&mut dyn ServerHost`, for each tick that ends with it still in the air; not the landing, drop or removal tick. It is delivered after the ordered pass that ticked the falling block, so a write lands on the stored entity. NeoForge also calls it on the client; Horizon calls it only on the server. |
+| `IFallableExtension.fallingTick(level, currentPosition, entity)` | Partial | Server `BlockPart::falling_tick` (`hooks/falling_tick.rs`) on the falling block's state, with its block position and entity handle and a `&mut dyn ServerHost`, for each tick that ends with it still in the air; not the landing, drop or removal tick. It is delivered after the ordered pass that ticked the falling block, so a write lands on the stored entity. NeoForge also calls it on the client; Horizon calls it only on the server. |
 
-## IBaseRailBlockExtension: rail track
+## `IBaseRailBlockExtension`
 
 | Method | Verdict | Horizon route |
 | --- | --- | --- |
-| `getRailDirection(state, level, pos, cart)` | **Covered** | `BlockPart::rail_direction` (`hooks/rail_direction.rs`), on both sides with a `LevelSide`, starting from the `shape` property: the cart's movement asks with the cart wherever it reads the track under it, and `RailState` and a minecart item's placement ask with none. |
-| `canMakeSlopes(state, level, pos)` | **Covered** | Server `BlockPart::rail_can_make_slopes` (`hooks/rail_can_make_slopes.rs`), asked as `RailState` would make the rail climb. |
-| `isFlexibleRail(state, level, pos)` | **Covered** | Server `BlockPart::rail_flexible` (`hooks/rail_flexible.rs`), read into `RailState`'s straightness. |
-| `isValidRailShape(shape)` | **Covered** | Server `BlockPart::rail_valid_shape` (`hooks/rail_valid_shape.rs`), with the rail's state, asked before `RailState` writes a shape; a refused shape keeps the current one. It starts false for a value the rail's `shape` property lacks, as NeoForge's default answers. |
+| `getRailDirection(state, level, pos, cart)` | Covered | `BlockPart::rail_direction` (`hooks/rail_direction.rs`), on both sides with a `LevelSide`, starting from the `shape` property: the cart's movement asks with the cart wherever it reads the track under it, and `RailState` and a minecart item's placement ask with none. |
+| `canMakeSlopes(state, level, pos)` | Covered | Server `BlockPart::rail_can_make_slopes` (`hooks/rail_can_make_slopes.rs`), asked as `RailState` would make the rail climb. |
+| `isFlexibleRail(state, level, pos)` | Covered | Server `BlockPart::rail_flexible` (`hooks/rail_flexible.rs`), read into `RailState`'s straightness. |
+| `isValidRailShape(shape)` | Covered | Server `BlockPart::rail_valid_shape` (`hooks/rail_valid_shape.rs`), with the rail's state, asked before `RailState` writes a shape; a refused shape keeps the current one. It starts false for a value the rail's `shape` property lacks, as NeoForge's default answers. |
 
 A minecart now treats any block in `#minecraft:rails` built on `BaseRailBlock` as track (`BaseRailBlock.isRail`), where it used to accept only the four vanilla rail names.
 

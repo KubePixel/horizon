@@ -12,7 +12,7 @@ def counts(content):
     repeats the `IBlockExtension` row of the same method, so its tally is the block's minus its own rows: that one
     is derived after every section is read, so either section may come first."""
     sections = [(name, re.findall(r'^\| `([^`]+)` \| (Covered|Partial|Missing|n/a)\b', section, re.M))
-                for name, section in re.findall(r'## `(I\w+Extension)`\n(.*?)(?=\n## |\Z)', content, re.S)]
+                for name, section in re.findall(r'## `(I\w+Extensions?)`\n(.*?)(?=\n## |\Z)', content, re.S)]
     state_rows = next((rows for name, rows in sections if name == 'IBlockStateExtension'), None)
     result = {name: Counter(verdict for _, verdict in rows) for name, rows in sections}
     if state_rows is not None:
@@ -30,6 +30,9 @@ def render(content):
     for name, tally in tallies.items():
         values = [sum(tally.values())] + [tally[v] for v in ('Covered', 'Partial', 'Missing', 'n/a')]
         table.append(f'| `{name}` | ' + ' | '.join(map(str, values)) + ' |')
+    total = sum(tallies.values(), Counter())
+    values = [sum(total.values())] + [total[v] for v in ('Covered', 'Partial', 'Missing', 'n/a')]
+    table.append(f'| **All {len(tallies)} interfaces** | ' + ' | '.join(f'**{v}**' for v in values) + ' |')
     return content.replace('<!-- extension-counts -->', '\n'.join(table))
 
 
