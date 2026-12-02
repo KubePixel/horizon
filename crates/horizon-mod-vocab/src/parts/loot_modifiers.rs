@@ -77,3 +77,8 @@ pub fn loot_modifier_handler(id: &str) -> Option<Arc<dyn LootModifierHandler>> {
     let (owner, handler) = installed()?.keys.loot_modifiers.get(id)?;
     crate::mod_index_on(*owner).then(|| handler.clone())
 }
+
+/// Whether an enabled mod registered any loot modifier type (so modifier files can matter).
+pub fn loot_modifier_types_installed() -> bool {
+    installed().is_some_and(|i| !i.keys.loot_modifiers.is_empty())
+}

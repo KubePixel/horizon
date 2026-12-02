@@ -61,6 +61,103 @@ pub(in crate::game) fn read_loot_modifiers(files: &[(String, Vec<Vec<u8>>)]) -> 
         .collect()
 }
 
+/// What a call site knows of the roll beyond `LootDrops`.
+#[derive(Default)]
+pub(in crate::game) struct RollFacts {
+    /// `THIS_ENTITY`: the dead mob, the entity a use dropped from, or the player.
+    pub entity: Option<horizon_world::loot::LootEntity>,
+    /// Where the roll happens (`location_check`); the origin and dimension when none.
+    pub place: Option<horizon_world::loot::LootPlace>,
+    /// `LAST_DAMAGE_PLAYER` is set.
+    pub killed_by_player: bool,
+}
+
+/// Run `modifiers` over `drops`, in list order.
+pub(in crate::game) fn run_loot_modifiers(
+    modifiers: &[LootModifier],
+    items: &horizon_client::items::Items,
+    registry: &horizon_world::registry::BlockRegistry,
+    loot: Option<&horizon_world::loot::LootData>,
+    context: &LootDrops<'_>,
+    facts: RollFacts,
+    drops: &mut Vec<ItemStack>,
+) {
+    if modifiers.is_empty() {
+        return;
+    }
+    let block = context
+        .block
+        .and_then(|(_, state)| state.try_into_engine(&()).ok())
+        .and_then(|id| registry.state(id));
+    let held = context
+        .tool
+        .and_then(|tool| tool.try_into_engine(items).ok());
+    let place = facts
+        .place
+        .unwrap_or_else(|| horizon_world::loot::LootPlace {
+            origin: Some(context.origin),
+            level: Some(horizon_world::loot::LootLevel {
+                dimension: context.dimension.into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+    let matcher = |predicate: &Value, entity: &horizon_world::loot::LootEntity| {
+        loot.is_some_and(|data| data.entity_matches(predicate, Some(entity)))
+    };
+    let params = horizon_client::items::ModifierConditionParams {
+        table: context.table,
+        block: block.map(|b| (b.name.as_str(), &b.properties)),
+        held: held.as_ref(),
+        explosion: context.explosion,
+        player: context.player.is_some(),
+        killed_by_player: facts.killed_by_player,
+        entity: facts.entity.as_ref().map(|e| (e, &matcher as _)),
+        place: Some(&place),
+    };
+    let seed = context.origin.iter().fold(7i64, |s, c| {
+        s.wrapping_mul(31).wrapping_add(c.to_bits() as i64)
+    });
+    let mut random = horizon_core::random::LegacyRandom::new(seed);
+    let ctx = mod_api::LootModifierContext::from_drops(context);
+    let mut current = drops.clone();
+    for modifier in modifiers {
+        let Some(handler) = mod_api::__private::game::loot_modifier_handler(&modifier.kind) else {
+            log::warn!(
+                "Horizon: loot modifier {} has unknown type {}; skipped",
+                modifier.id,
+                modifier.kind
+            );
+            continue;
+        };
+        if !items.loot_modifier_condition(&modifier.conditions, params, &mut random) {
+            continue;
+        }
+        let Ok(api) = current
+            .iter()
+            .map(TryIntoApi::try_into_api)
+            .collect::<std::result::Result<Vec<_>, _>>()
+        else {
+            continue;
+        };
+        match handler.apply(api, ctx.clone(), &modifier.fields) {
+            Ok(out) => match out
+                .iter()
+                .map(|s| s.try_into_engine(items))
+                .collect::<std::result::Result<Vec<_>, _>>()
+            {
+                Ok(stacks) => current = stacks,
+                Err(e) => log::warn!(
+                    "Horizon: loot modifier {} returned a bad stack: {e:?}",
+                    modifier.id
+                ),
+            },
+            Err(e) => log::warn!("Horizon: loot modifier {} failed: {e}", modifier.id),
+        }
+    }
+    *drops = current;
+}
+
 impl Game<'_> {
     /// Whether the world's packs list any modifier (the roll's drops are then worth collecting).
     pub(in crate::game) fn has_loot_modifiers(&self) -> bool {
@@ -68,74 +165,90 @@ impl Game<'_> {
             .as_ref()
             .is_some_and(|t| !t.loot_modifiers.is_empty())
     }
+    /// The facts a call site's `LootDrops` implies: `this` is the dying mob or the player.
+    pub(in crate::game) fn loot_roll_facts(&mut self, context: &LootDrops<'_>) -> RollFacts {
+        let state = context
+            .block
+            .and_then(|(_, state)| state.try_into_engine(&()).ok());
+        let place = self.loot_place_with_block(context.origin, None, state);
+        let entity = match context.entity {
+            Some((id, kind)) => Some(
+                self.mobs
+                    .iter()
+                    .find(|m| m.id == id)
+                    .map(|m| self.mob_loot_entity(m))
+                    .unwrap_or_else(|| horizon_world::loot::LootEntity::new(kind)),
+            ),
+            None if context.player.is_some() => Some(self.killer_loot_entity(None)),
+            None => None,
+        };
+        RollFacts {
+            entity,
+            place: Some(place),
+            killed_by_player: !context.used && context.entity.is_some() && context.player.is_some(),
+        }
+    }
     /// Run the listed modifiers over `drops`, in list order, before the `loot_drops` listeners.
     pub(in crate::game) fn apply_loot_modifiers(
         &mut self,
         context: &LootDrops<'_>,
         drops: &mut Vec<ItemStack>,
     ) {
+        if !self.has_loot_modifiers() {
+            return;
+        }
+        let facts = self.loot_roll_facts(context);
+        let loot = self.server_loot.get().or_else(|| {
+            horizon_client::structure_blocks::loot_data(
+                &self.options.resources,
+                &self.pack_files(),
+                self.res.item_defaults(),
+            )
+        });
         let Some(tables) = self.world_tables.as_ref() else {
             return;
         };
-        if tables.loot_modifiers.is_empty() {
+        run_loot_modifiers(
+            &tables.loot_modifiers,
+            &tables.items,
+            self.pack.assets.registry,
+            loot.as_deref(),
+            context,
+            facts,
+            drops,
+        );
+    }
+    /// A table rolled outside a drop site (`/loot`, fishing, brushing): run the modifiers
+    /// over `drops` with what the caller knows.
+    pub(in crate::game) fn apply_table_modifiers(
+        &mut self,
+        table: &str,
+        origin: [f64; 3],
+        entity: Option<(u32, &str)>,
+        player: Option<u128>,
+        tool: Option<&ItemStack>,
+        drops: &mut Vec<ItemStack>,
+    ) {
+        if !self.has_loot_modifiers() {
             return;
         }
-        let items = &*tables.items;
-        let block = context
-            .block
-            .and_then(|(_, state)| state.try_into_engine(&()).ok())
-            .and_then(|id| self.pack.assets.registry.state(id));
-        let held = context
-            .tool
-            .and_then(|tool| tool.try_into_engine(items).ok());
-        let params = horizon_client::items::ModifierConditionParams {
-            table: context.table,
-            block: block.map(|b| (b.name.as_str(), &b.properties)),
-            held: held.as_ref(),
-            explosion: context.explosion,
-            player: context.player.is_some(),
+        let Ok(snapshot) = tool.try_into_api() else {
+            return;
         };
-        let seed = context.origin.iter().fold(7i64, |s, c| {
-            s.wrapping_mul(31).wrapping_add(c.to_bits() as i64)
+        let context = LootDrops::from(mod_api::__private::built::LootDrops {
+            weapon: None,
+            damage_source: None,
+            table,
+            dimension: self.dim.id(),
+            origin,
+            block: None,
+            entity,
+            player,
+            tool: snapshot.as_ref(),
+            explosion: None,
+            used: false,
         });
-        let mut random = horizon_core::random::LegacyRandom::new(seed);
-        let ctx = mod_api::LootModifierContext::from_drops(context);
-        let mut current = drops.clone();
-        for modifier in &tables.loot_modifiers {
-            let Some(handler) = mod_api::__private::game::loot_modifier_handler(&modifier.kind)
-            else {
-                log::warn!(
-                    "Horizon: loot modifier {} has unknown type {}; skipped",
-                    modifier.id,
-                    modifier.kind
-                );
-                continue;
-            };
-            if !items.loot_modifier_condition(&modifier.conditions, params, &mut random) {
-                continue;
-            }
-            let Ok(api) = current
-                .iter()
-                .map(TryIntoApi::try_into_api)
-                .collect::<std::result::Result<Vec<_>, _>>()
-            else {
-                continue;
-            };
-            match handler.apply(api, ctx.clone(), &modifier.fields) {
-                Ok(out) => match out
-                    .iter()
-                    .map(|s| s.try_into_engine(items))
-                    .collect::<std::result::Result<Vec<_>, _>>()
-                {
-                    Ok(stacks) => current = stacks,
-                    Err(e) => log::warn!(
-                        "Horizon: loot modifier {} returned a bad stack: {e:?}",
-                        modifier.id
-                    ),
-                },
-                Err(e) => log::warn!("Horizon: loot modifier {} failed: {e}", modifier.id),
-            }
-        }
-        *drops = current;
+        self.apply_loot_modifiers(&context, drops);
+        drops.retain(|stack| stack.count > 0 && &*stack.item != "minecraft:air");
     }
 }

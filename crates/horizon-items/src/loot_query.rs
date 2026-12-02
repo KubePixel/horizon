@@ -173,8 +173,14 @@ pub struct ModifierConditionParams<'a> {
     pub held: Option<&'a ItemStack>,
     /// The radius of the explosion that broke the block.
     pub explosion: Option<f32>,
-    /// A player is the roll's `this_entity`/killer.
+    /// A player is the roll's `this_entity`.
     pub player: bool,
+    /// `LAST_DAMAGE_PLAYER` is set (a player killed the mob).
+    pub killed_by_player: bool,
+    /// `LootContextParams.THIS_ENTITY`'s facts and the matcher of an entity predicate.
+    pub entity: Option<EntityTarget<'a>>,
+    /// Where the roll happens, for `minecraft:location_check`.
+    pub place: Option<&'a horizon_world::loot::LootPlace>,
 }
 
 impl Items {
@@ -191,19 +197,37 @@ impl Items {
         let (block, properties) = params.block.unwrap_or(("", &empty));
         let query = horizon_world::loot::query::current_query();
         query.set_id(params.table);
+        let location = |c: &Value| {
+            let place = params.place?;
+            // An offset has nothing to read (the place holds the origin's facts only).
+            if ["offsetX", "offsetY", "offsetZ"]
+                .iter()
+                .any(|axis| c[*axis].as_i64().is_some_and(|n| n != 0))
+            {
+                return None;
+            }
+            Some(horizon_world::loot::evaluate_location_check(
+                c,
+                Some(place),
+                None,
+                &|registry, value| self.holder_set(registry, value),
+            ))
+        };
         LootContext {
             query,
             items: self,
             block,
             properties,
             held: params.held,
-            killed_by_player: params.player && params.block.is_none(),
+            killed_by_player: params.killed_by_player,
             explosion_radius: params.explosion,
-            this_entity: params.player,
+            this_entity: params.player || params.entity.is_some(),
             entity_levels: None,
             block_levels: None,
-            target: None,
-            location: None,
+            target: params.entity,
+            location: params
+                .place
+                .map(|_| &location as &dyn Fn(&Value) -> Option<bool>),
             keep_empty: false,
         }
         .condition(condition, random)

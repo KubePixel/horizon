@@ -213,6 +213,14 @@ impl Game<'_> {
         if let Some(stack) = item.as_mut() {
             self.clean_stack(stack);
         }
+        if let Some(stack) = item.take() {
+            // The block holds one item: the first the modifiers leave.
+            let mut rolled = vec![stack];
+            let origin = pos.map(|c| f64::from(c) + 0.5);
+            let player = Some(self.native_acting_id());
+            self.apply_table_modifiers(&table, origin, None, player, None, &mut rolled);
+            item = rolled.into_iter().next();
+        }
         if let Some(BlockEntity::Brushable(b)) = self.world.block_entities.get_mut(&key) {
             b.loot_table = tag.get("LootTable").cloned();
             b.table_seed_tag = tag.get("LootTableSeed").cloned();

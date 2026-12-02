@@ -8,7 +8,7 @@ use horizon_client::chunk::Chunk;
 use horizon_core::position::ChunkPos;
 use std::sync::Arc;
 
-fn game<'a>(resources: &'a mut Option<std::sync::Arc<crate::game::Resources>>) -> Game<'a> {
+pub(in crate::game) fn game<'a>(resources: &'a mut Option<std::sync::Arc<crate::game::Resources>>) -> Game<'a> {
     let root = std::path::PathBuf::from(
         std::env::var_os("HORIZON_TEST_RESOURCES")
             .expect("set HORIZON_TEST_RESOURCES to prepared resources"),
@@ -189,114 +189,4 @@ fn control_one_break_rolls_the_table_once() {
         game.tick_server(false).unwrap();
     }
     assert_eq!(sticks(&mut game), "Test passed. Count: 1");
-}
-
-// Global loot modifiers as data (NeoForge's `global_loot_modifiers.json`).
-
-struct AddItem;
-impl mod_api::LootModifierHandler for AddItem {
-    fn apply(
-        &self,
-        mut generated: Vec<mod_api::ItemStack>,
-        _: mod_api::LootModifierContext,
-        fields: &str,
-    ) -> std::result::Result<Vec<mod_api::ItemStack>, String> {
-        let fields: serde_json::Value = serde_json::from_str(fields).map_err(|e| e.to_string())?;
-        let item = fields["item"].as_str().ok_or("no item")?;
-        let key = mod_api::__private::item_key(item).ok_or("unknown item")?;
-        generated.push(mod_api::ItemStack::new(key, 1).ok_or("bad stack")?);
-        Ok(generated)
-    }
-}
-struct Adder;
-#[mod_api::__subscriptions]
-impl mod_api::Hooks for Adder {
-    fn register(&self, r: &mut dyn mod_api::Registrar, _: &mod_api::RegistrationContext) {
-        r.loot_modifier_type("lm_test:add_item", std::sync::Arc::new(AddItem));
-    }
-}
-
-#[test]
-#[ignore = "daily"]
-fn global_loot_modifiers_apply_when_their_conditions_hold() {
-    let mods: mod_api::Mods = vec![mod_api::ModEntry::new(
-        "lm_test",
-        Box::new(Adder) as Box<dyn mod_api::Hooks>,
-    )]
-    .into();
-    mod_platform::testing::with_mods(mods.clone(), || {
-        crate::game::api_values::install_parts(&mods).unwrap();
-        let mut resources = None;
-        let mut game = game(&mut resources);
-        let dir = std::env::temp_dir().join(format!("horizon-glm-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let data = dir.join("datapacks/glm/data");
-        let write = |path: &str, text: &str| {
-            let path = data.join(path);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, text).unwrap();
-        };
-        write(
-            "minecraft/loot_table/entities/armor_stand.json",
-            r#"{"type":"minecraft:entity","pools":[{"rolls":1,"entries":[{"type":"minecraft:item","name":"minecraft:stick"}]}]}"#,
-        );
-        write(
-            "neoforge/loot_modifiers/global_loot_modifiers.json",
-            r#"{"entries":["glm:hit","glm:miss","glm:unknown","glm:broken"]}"#,
-        );
-        write(
-            "glm/loot_modifiers/hit.json",
-            r#"{"type":"lm_test:add_item","item":"minecraft:diamond","conditions":[{"type":"neoforge:loot_table_id","loot_table_id":"minecraft:blocks/stone"}]}"#,
-        );
-        write(
-            "glm/loot_modifiers/miss.json",
-            r#"{"type":"lm_test:add_item","item":"minecraft:emerald","conditions":[{"type":"neoforge:loot_table_id","loot_table_id":"minecraft:entities/zombie"}]}"#,
-        );
-        write(
-            "glm/loot_modifiers/unknown.json",
-            r#"{"type":"lm_test:nothing","conditions":[]}"#,
-        );
-        write("glm/loot_modifiers/broken.json", "{");
-        std::fs::write(
-            dir.join("datapacks/glm/pack.mcmeta"),
-            r#"{"pack":{"description":"fixture"}}"#,
-        )
-        .unwrap();
-        std::fs::write(
-            dir.join("datapacks.json"),
-            r#"{"enabled":["file/glm"],"disabled":[]}"#,
-        )
-        .unwrap();
-        game.world_root = dir;
-        let root = game.options.resources.clone();
-        let stack = crate::game::functions::pack_stack(
-            &game.world_root,
-            &root,
-            &horizon_assets::resource_source::ResourceSource::directory(root.clone()),
-            &Default::default(),
-            false,
-            &[],
-            &[],
-        );
-        game.world_tables = game.stage_world_tables(&stack, false, &root).unwrap().0;
-        let _ = horizon_client::structure_blocks::load_thread_loot_data(
-            &game.options.resources,
-            &game.pack_files(),
-            game.res.item_defaults(),
-        );
-        let stone = game
-            .pack
-            .assets
-            .registry
-            .default_state("minecraft:stone")
-            .unwrap();
-        let mut drops = vec![ItemStack::new("minecraft:cobblestone", 1)];
-        game.native_block_loot([0, 64, 0], stone, None, None, None, &mut drops);
-        let items: Vec<_> = drops.iter().map(|d| d.item.to_string()).collect();
-        assert_eq!(
-            items,
-            ["minecraft:cobblestone", "minecraft:diamond"],
-            "the matching modifier adds its item; the other table's, the unknown type and the broken file do nothing"
-        );
-    });
 }
