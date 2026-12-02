@@ -120,6 +120,8 @@ pub struct Parts {
     pub(crate) tooltip_appenders: Vec<TooltipAppenderPart>,
     /// The crash report lines, in registration order.
     pub(crate) crash_sections: Vec<CrashSectionPart>,
+    /// Management methods, in registration order.
+    pub(crate) rpc_methods: Vec<RpcMethodPart>,
     /// Command argument types the mods registered, by namespaced id, in registration order.
     pub(crate) command_arguments: Vec<CommandArgumentInfo>,
     /// Separately declared mod recipe types.

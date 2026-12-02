@@ -139,7 +139,12 @@ const PARENTS: [(&str, &[&str]); 1] = [("ModConfigEvent", &["Loading", "Reloadin
 /// calls from `Hooks::register`; a NeoForge capability is the capability key
 /// a mod asks or answers by. The rustdoc of each method and key in
 /// `horizon-mod-api` names the NeoForge name it stands under here.
-const API: [(&str, &str); 33] = [
+const API: [(&str, &str); 34] = [
+    // The dedicated server's management protocol: a mod's own methods under its namespace.
+    (
+        "RegisterRpcSchemaEvent",
+        "Registrar::rpc_method (a method under the mod's namespace with its schema and an RpcMethodHandler; the management server dispatches to it and lists it in rpc.discover)",
+    ),
     // Registries are built from declarations on both sides before any hook runs; client-only state goes in `client_setup`.
     (
         "InitializeClientRegistriesEvent",

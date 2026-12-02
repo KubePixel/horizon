@@ -14,6 +14,29 @@ use horizon_server_launch::config;
 use serde_json::{Value, json};
 use std::path::Path;
 
+/// The methods mods registered with the running game (empty when it isn't up or has none).
+pub fn mod_methods(shared: &Shared) -> Vec<Value> {
+    let reply = Game { shared }.ask("management-schema").ok();
+    reply
+        .and_then(|r| r["methods"].as_array().cloned())
+        .unwrap_or_default()
+}
+
+/// A mod's method: the game's handler answers on its server thread.
+pub fn mod_call(
+    shared: &Shared,
+    client: u32,
+    name: &str,
+    argument: &Value,
+) -> Result<Value, Failure> {
+    let request = json!({ "method": name, "params": argument });
+    let reply = Game { shared }.ask(&format!("management {client} {request}"))?;
+    match reply["error"].as_str() {
+        Some(error) => Err((INTERNAL_ERROR, Some(error.to_owned()))),
+        None => Ok(reply["value"].clone()),
+    }
+}
+
 /// A method's result (`short`: its name without `minecraft:`).
 pub fn call(shared: &Shared, client: u32, short: &str, argument: &Value) -> Result<Value, Failure> {
     let (game, lists) = (Game { shared }, Lists(&shared.dir));

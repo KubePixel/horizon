@@ -27,6 +27,7 @@ keys a mod asks or answers by.
 | `EntityAttributeModificationEvent` | `Registrar::modify_entity_attributes` |
 | `RegisterSpawnPlacementsEvent` | `Registrar::declare_spawn_placement` |
 | `RegisterTicketControllersEvent` | `Registrar::register_ticket_controller` |
+| `RegisterRpcSchemaEvent` | `Registrar::rpc_method(name, description, param, result, handler)`: a method in the mod's namespace on the dedicated server's management protocol, answered by an `RpcMethodHandler` on the server thread and listed in `rpc.discover` while the game runs. Notifications the server pushes are not covered. |
 | `RegisterBlockModelsEvent` | `register_model_loaders` with `bake_model_loader`, and `register_block_state_models` |
 | `RegisterGameRuleCategoryEvent` | `Registrar::game_rule_category` |
 | `RegisterTooltipAppendersEvent` | `Registrar::register_tooltip_appender` |

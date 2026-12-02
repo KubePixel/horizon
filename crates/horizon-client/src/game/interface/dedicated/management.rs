@@ -48,6 +48,37 @@ fn shown(user: &NameAndId) -> String {
     )
 }
 
+/// A method a mod registered (`RegisterRpcSchemaEvent`), answered by its handler on this thread: `{"value"}`,
+/// or `{"error"}` for an unknown name, an `Err` or a panic.
+fn mod_rpc_call(method: &str, params: &Value) -> Value {
+    let Some(found) = mod_api::__private::game::mod_rpc_methods()
+        .into_iter()
+        .find(|m| &*m.name == method)
+    else {
+        return json!({ "error": format!("unknown management method {method:?}") });
+    };
+    let call = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        found.handler.call(params)
+    }));
+    match call {
+        Ok(Ok(value)) => json!({ "value": value }),
+        Ok(Err(error)) => json!({ "error": error.to_string() }),
+        Err(_) => json!({ "error": format!("{method} panicked") }),
+    }
+}
+
+/// The mods' methods as `management_schema::Method` rows say them, for `rpc.discover`.
+pub(super) fn mod_rpc_schema() -> Value {
+    let pair = |p: &Option<(Box<str>, Box<str>)>| p.as_ref().map(|(n, s)| json!([n, s]));
+    let methods: Vec<Value> = mod_api::__private::game::mod_rpc_methods()
+        .iter()
+        .map(|m| {
+            json!({ "name": m.name, "description": m.description, "param": pair(&m.param), "result": pair(&m.result) })
+        })
+        .collect();
+    json!({ "methods": methods })
+}
+
 impl Game<'_> {
     pub(super) fn management(&mut self, state: &mut ServerState, request: &str) -> Value {
         let (connection, body) = request.split_once(' ').unwrap_or((request, "{}"));
@@ -59,6 +90,7 @@ impl Game<'_> {
         let entries = body["entries"].as_array().cloned().unwrap_or_default();
         let lists = state.lists.clone();
         match body["method"].as_str().unwrap_or_default() {
+            method if method.contains(':') => return mod_rpc_call(method, &body["params"]),
             // `GameRulesService.get`: every rule the server has, with its type and current value.
             "gamerules" => {
                 let rules = &self.ui.rules;
@@ -957,6 +989,72 @@ mod tests {
             assert_eq!(
                 game.management_online(&json!({"id": "64", "name": "guest12"})),
                 None
+            );
+        });
+    }
+
+    struct Power;
+    impl mod_api::RpcMethodHandler for Power {
+        fn call(&self, params: &Value) -> Result<Value, mod_api::RpcError> {
+            match params.as_str() {
+                Some("boom") => panic!("boom"),
+                Some("bad") => Err(mod_api::RpcError::new("no such grid")),
+                _ => Ok(json!({ "power": 7, "asked": params })),
+            }
+        }
+    }
+    struct Foreign;
+    impl mod_api::Hooks for Foreign {
+        fn subscribed(&self) -> &'static [Option<mod_api::HookId>] {
+            &[]
+        }
+        fn register(&self, r: &mut dyn mod_api::Registrar, _: &mod_api::RegistrationContext) {
+            r.rpc_method("minecraft:x", "d", None, None, std::sync::Arc::new(Power));
+        }
+    }
+    struct Grid;
+    impl mod_api::Hooks for Grid {
+        fn subscribed(&self) -> &'static [Option<mod_api::HookId>] {
+            &[]
+        }
+        fn register(&self, r: &mut dyn mod_api::Registrar, _: &mod_api::RegistrationContext) {
+            r.rpc_method(
+                "grid:get_power",
+                "Get the grid's power",
+                Some(("grid", "string")),
+                Some(("power", "object")),
+                std::sync::Arc::new(Power),
+            );
+        }
+    }
+
+    #[test]
+    fn a_management_method_outside_the_mods_namespace_refuses_the_mods() {
+        let mods: std::sync::Arc<[mod_api::ModEntry]> = vec![mod_api::ModEntry::new("grid", Box::new(Foreign))].into();
+        mod_platform::testing::with_mods(mods.clone(), || {
+            assert!(crate::game::api_values::install_parts(&mods).is_err());
+        });
+    }
+
+    #[test]
+    fn a_mods_management_method_answers_and_is_in_the_schema() {
+        let mods: std::sync::Arc<[mod_api::ModEntry]> = vec![mod_api::ModEntry::new("grid", Box::new(Grid))].into();
+        mod_platform::testing::with_mods(mods.clone(), || {
+            crate::game::api_values::install_parts(&mods).unwrap();
+            assert_eq!(
+                mod_rpc_call("grid:get_power", &json!("a")),
+                json!({ "value": { "power": 7, "asked": "a" } })
+            );
+            assert_eq!(
+                mod_rpc_call("grid:get_power", &json!("bad")),
+                json!({ "error": "no such grid" })
+            );
+            assert!(mod_rpc_call("grid:get_power", &json!("boom"))["error"].is_string());
+            assert!(mod_rpc_call("grid:nope", &json!(null))["error"].is_string());
+            assert_eq!(
+                mod_rpc_schema(),
+                json!({ "methods": [{ "name": "grid:get_power", "description": "Get the grid's power",
+                    "param": ["grid", "string"], "result": ["power", "object"] }] })
             );
         });
     }

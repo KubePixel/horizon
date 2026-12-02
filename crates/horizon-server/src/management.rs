@@ -623,8 +623,17 @@ fn dispatch(
             Some(format!("Method not found: {method}")),
         )
     };
+    let mut modded = None;
     let (short, param) = if name == "minecraft:rpc.discover" {
         ("rpc.discover", None)
+    } else if !name.starts_with("minecraft:") {
+        // A mod's method (`mymod:get_power`): the game lists it, so it is known once the game is up.
+        let found = crate::management_methods::mod_methods(shared)
+            .into_iter()
+            .find(|m| m["name"] == name.as_str())
+            .ok_or_else(not_found)?;
+        modded = Some(found);
+        ("", None)
     } else {
         let found = name
             .strip_prefix("minecraft:")
@@ -632,6 +641,10 @@ fn dispatch(
             .ok_or_else(not_found)?;
         (found.0, found.2)
     };
+    let param = modded
+        .as_ref()
+        .and_then(|m| Some((m["param"].get(0)?.as_str()?, "")))
+        .or(param);
     // Only `rpc.discover` answers before vanilla's server is up. The game restarts under this server, so
     // `server/status` answers then too: `started` false, as vanilla's heartbeat says before it is up.
     if !matches!(short, "rpc.discover" | "server/status")
@@ -664,7 +677,12 @@ fn dispatch(
         (Some(_), _) => return Err(invalid_params("Expected params as array or named")),
     };
     if short == "rpc.discover" {
-        return Ok(schema::discover());
+        return Ok(schema::discover_with(&crate::management_methods::mod_methods(
+            shared,
+        )));
+    }
+    if modded.is_some() {
+        return crate::management_methods::mod_call(shared, client, &name, &argument);
     }
     crate::management_methods::call(shared, client, short, &argument)
 }
@@ -1345,5 +1363,56 @@ mod tests {
         let _ = plain.read_to_end(&mut text);
         assert!(!text.starts_with(b"HTTP"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A mod's method reaches the game, whose handler answers; `rpc.discover` lists it, and a failed handler is
+    /// a JSON-RPC error. The game is a stand-in on the control endpoint.
+    #[test]
+    fn a_mods_method_is_dispatched_to_the_game_and_discovered() {
+        use std::net::TcpListener;
+        let shared = shared();
+        std::fs::create_dir_all(shared.dir.join(".horizon")).unwrap();
+        shared.state.lock().unwrap().phase = Phase::Running;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        std::fs::write(
+            horizon_server_launch::control_path(&shared.dir),
+            json!({"port": listener.local_addr().unwrap().port(), "token": "t"}).to_string(),
+        )
+        .unwrap();
+        let game = std::thread::spawn(move || {
+            for _ in 0..5 {
+                let (mut socket, _) = listener.accept().unwrap();
+                let mut reader = std::io::BufReader::new(socket.try_clone().unwrap());
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                writeln!(socket, "{{\"ok\":true}}").unwrap();
+                line.clear();
+                reader.read_line(&mut line).unwrap();
+                let reply = if line.trim() == "management-schema" {
+                    json!({ "methods": [{ "name": "grid:get_power", "description": "Get power",
+                        "param": ["grid", "string"], "result": ["power", "integer"] }] })
+                } else if line.contains("\"bad\"") {
+                    json!({ "error": "no such grid" })
+                } else {
+                    json!({ "value": 7 })
+                };
+                writeln!(socket, "{reply}").unwrap();
+            }
+        });
+        assert_eq!(
+            dispatch(&shared, 1, "grid:get_power", Some(&json!({"grid": "a"}))),
+            Ok(json!(7))
+        );
+        assert_eq!(
+            dispatch(&shared, 1, "grid:get_power", Some(&json!(["bad"]))),
+            Err((INTERNAL_ERROR, Some("no such grid".into())))
+        );
+        let found = dispatch(&shared, 1, "minecraft:rpc.discover", None).unwrap();
+        let listed = found["methods"].as_array().unwrap().last().unwrap().clone();
+        assert_eq!(listed["name"], "grid:get_power");
+        assert_eq!(listed["params"][0]["name"], "grid");
+        assert_eq!(listed["result"]["schema"], json!({"type": "integer"}));
+        game.join().unwrap();
+        let _ = std::fs::remove_dir_all(&shared.dir);
     }
 }

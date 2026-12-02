@@ -1,0 +1,1 @@
+A management protocol method a mod registers; the server thread calls it with the request's parameter.
