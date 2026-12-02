@@ -376,6 +376,20 @@ pub trait PlayersBackend {
     #[access(WorldOnly)]
     fn player_permission_level(&self, player: PlayerRef) -> Option<u8>;
     /// Side: server.
+    /// The player's answer to permission node `node` of kind `kind`, registered by any mod
+    /// (`Registrar::register_permission_node`, NeoForge's `PermissionAPI.getPermission`): the
+    /// node's default, a Boolean `Level` node yes when the player's permission level is at
+    /// least its level. Refused, never granted, for a node no mod registered of that name and
+    /// kind, a stale or unavailable player and on a client. A node answer doesn't change the
+    /// player's operator level, nor vanilla's checks.
+    #[access(WorldOnly)]
+    fn player_permission(
+        &self,
+        player: PlayerRef,
+        node: &str,
+        kind: PermissionKind,
+    ) -> Result<PermissionValue, PermissionError>;
+    /// Side: server.
     /// `Player.hasInfiniteMaterials`: the `instabuild` ability, which
     /// creative mode gives.
     #[access(WorldOnly)]

@@ -12,6 +12,7 @@ pub(crate) mod chunk_generator;
 pub(crate) mod biome_fill_refusal;
 pub(crate) mod chunk_refusal;
 pub(crate) mod feature_refusal;
+pub(crate) mod permission_node;
 pub(crate) mod structure_refusal;
 pub(crate) mod clock_adjustment;
 pub(crate) mod criteria;

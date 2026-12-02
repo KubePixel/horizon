@@ -1,0 +1,119 @@
+//! Permission nodes (`docs/design/mod-api/permission-nodes.md`): named, typed questions a
+//! server-side mod asks about a player, NeoForge's `PermissionGatherEvent.Nodes`. A node is
+//! registered once with its default answer; `player.permission(host, name, kind)` asks it.
+//! Slice 1: Boolean and integer nodes, the built-in handler (each node's default) and online
+//! players; selectable handlers, contexts, offline UUIDs and text nodes come later.
+
+/// A node's value type: with its name, a node's identity (the same name may name a Boolean and an
+/// integer node, which are different nodes).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub enum PermissionKind {
+    /// A yes or no.
+    Bool,
+    /// A number (a limit, a count).
+    Int,
+}
+
+/// A node's answer, of its kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub enum PermissionValue {
+    /// A Boolean node's answer.
+    Bool(bool),
+    /// An integer node's answer.
+    Int(i32),
+}
+
+impl PermissionValue {
+    /// The kind of node this answers.
+    pub fn kind(self) -> PermissionKind {
+        match self {
+            Self::Bool(_) => PermissionKind::Bool,
+            Self::Int(_) => PermissionKind::Int,
+        }
+    }
+}
+
+/// What a node answers when nothing else decides (the built-in handler's answer).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub enum PermissionDefault {
+    /// A Boolean node: yes for a player whose permission level is at least this (0 to 4,
+    /// vanilla's `hasPermissions`), no otherwise.
+    Level(u8),
+    /// The same answer for every player.
+    Value(PermissionValue),
+}
+
+/// A permission node a mod registers with `Registrar::register_permission_node`: its name, a
+/// case-sensitive dot-separated id (`mymod.command.home`, no namespace rule or wildcard), and
+/// its default answer.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub struct PermissionNode {
+    /// The node's name.
+    pub name: String,
+    /// Its default answer, which also gives its kind.
+    pub default: PermissionDefault,
+}
+
+impl PermissionNode {
+    /// A Boolean node granted to players of permission level `level` or more.
+    pub fn level(name: &str, level: u8) -> Self {
+        Self {
+            name: name.into(),
+            default: PermissionDefault::Level(level),
+        }
+    }
+    /// A node of `value`'s kind that answers `value` by default.
+    pub fn value(name: &str, value: PermissionValue) -> Self {
+        Self {
+            name: name.into(),
+            default: PermissionDefault::Value(value),
+        }
+    }
+    /// The node's kind.
+    pub fn kind(&self) -> PermissionKind {
+        match self.default {
+            PermissionDefault::Level(_) => PermissionKind::Bool,
+            PermissionDefault::Value(value) => value.kind(),
+        }
+    }
+    /// Whether the name is a valid node name: dot-separated non-empty parts of ASCII letters,
+    /// digits, `_` and `-`.
+    pub fn valid_name(name: &str) -> bool {
+        !name.is_empty()
+            && name.split('.').all(|part| {
+                !part.is_empty()
+                    && part
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+            })
+    }
+}
+
+/// Why a permission query has no answer. A protected operation treats it as refused; it is
+/// never a grant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub enum PermissionError {
+    /// No mod registered a node of that name and kind.
+    Unregistered,
+    /// The player handle is stale or the player isn't available.
+    UnavailablePlayer,
+    /// Asked on a client: clients can't authorize server actions.
+    Client,
+}
+
+impl crate::NoBackend for PermissionError {
+    /// No game: no player to answer for.
+    fn no_backend() -> Self {
+        Self::UnavailablePlayer
+    }
+}

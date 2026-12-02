@@ -1,6 +1,8 @@
 # Permission nodes and handlers: proposed design
 
-**Status: the approved design for arismoko/horizon#1034 (merged in arismoko/horizon#2876); the build is arismoko/horizon#1034 and is not done.** The two gather hooks and the query API described here do not exist yet; the build follows this document. It does not change sound hooks or existing permissions.
+**Status: the approved design for arismoko/horizon#1034 (merged in arismoko/horizon#2876); the build is arismoko/horizon#1034 and is in progress.** It does not change sound hooks or existing permissions.
+
+**Built so far (slice 1):** Boolean and integer nodes, registered from `Hooks::register` with `Registrar::register_permission_node(PermissionNode::level(name, level) | PermissionNode::value(name, value))` (`world/permission_node.rs`; invalid names, levels above 4 and a repeated name and kind refuse the mods), and asked with `player.permission(host, name, kind)`, which the built-in handler answers from the node's default (a `Level` node by the player's permission level). Not yet: the gather hooks at server start, mod-written resolvers, selectable handlers, contexts, offline UUID queries, string and component nodes, command paths.
 
 ## Boundary and existing contracts
 

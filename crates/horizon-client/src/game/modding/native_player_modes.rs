@@ -26,6 +26,29 @@ impl Game<'_> {
             PlayerRead::Acting { .. } => 0,
         })
     }
+    /// The player's answer to permission node `node` of `kind` (`PermissionAPI.getPermission`):
+    /// the built-in handler, the node's default.
+    pub(super) fn player_permission(
+        &self,
+        player: PlayerRef,
+        node: &str,
+        kind: mod_api::PermissionKind,
+    ) -> Result<mod_api::PermissionValue, mod_api::PermissionError> {
+        use mod_api::{PermissionDefault, PermissionError, PermissionValue};
+        if !self.is_logical_server() {
+            return Err(PermissionError::Client);
+        }
+        let node =
+            mod_api::__private::permission_node(node, kind).ok_or(PermissionError::Unregistered)?;
+        let level = self
+            .player_permission_level(player)
+            .ok_or(PermissionError::UnavailablePlayer)?;
+        Ok(match node.default {
+            PermissionDefault::Level(at) => PermissionValue::Bool(level >= at),
+            PermissionDefault::Value(value) => value,
+            _ => return Err(PermissionError::Unregistered),
+        })
+    }
     /// `Player.hasInfiniteMaterials`: the `instabuild` ability, which
     /// creative mode gives.
     pub(super) fn player_has_infinite_materials(&self, player: PlayerRef) -> Option<bool> {

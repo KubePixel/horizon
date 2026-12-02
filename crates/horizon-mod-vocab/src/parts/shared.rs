@@ -57,6 +57,8 @@ impl<P: ?Sized> Clone for Attached<P> {
 // exhaustive: its fields are private, so mods cannot build or destructure it
 pub struct Parts {
     pub(crate) key_mappings: Vec<(&'static str, crate::KeyRegistration)>,
+    /// Permission nodes by owner, in registration order (`Registrar::register_permission_node`).
+    pub(crate) permission_nodes: Vec<(&'static str, crate::PermissionNode)>,
     /// Settings by owner, in registration order (`Registrar::register_setting`).
     pub(crate) settings: Vec<(&'static str, crate::SettingSpec)>,
     /// Block parts, and block entity parts as the block parts they also are.
