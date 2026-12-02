@@ -545,7 +545,10 @@ fn native_and_compiled_wasm_part_state_count_ticks() {
             // The fixture registers its part state cases only beside this observer.
             let observer = "wasm_part_state_observer";
             let mut mods = super::block_entity_tick_reply_tests::wasm_mods_with(&[observer]);
-            mods.push(mod_api::ModEntry::new(observer, Box::new(PartStateObserver)));
+            mods.push(mod_api::ModEntry::new(
+                observer,
+                Box::new(PartStateObserver),
+            ));
             mods
         } else {
             vec![mod_api::ModEntry::new(
