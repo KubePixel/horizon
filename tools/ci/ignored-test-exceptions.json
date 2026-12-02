@@ -1310,5 +1310,13 @@
     "path": "crates/horizon-client/src/game/modding/payload_transport/config_tests.rs",
     "reason": "needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD",
     "rationale": "Existing separately supplied input HORIZON_WASM_FIXTURE in tools/ci/ignored-tests/wasm-fixture.txt; its dedicated workflow/harness must supply this input, which ordinary prepared resources do not contain. needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD"
+  },
+  {
+    "package": "horizon-client",
+    "target": "lib",
+    "test": "game::mod_registry_entries_tests::a_compiled_guests_mod_registry_reads_like_the_games",
+    "path": "crates/horizon-client/src/game/modding/mod_registry_entries_tests.rs",
+    "reason": "needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD",
+    "rationale": "Existing separately supplied input HORIZON_WASM_FIXTURE in tools/ci/ignored-tests/wasm-fixture.txt; its dedicated workflow/harness must supply this input, which ordinary prepared resources do not contain. needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD"
   }
 ]

@@ -56,6 +56,43 @@ fn isolated() {
     });
 }
 
+/// The compiled guest's registry reads like the native one's: declared and filled across the
+/// wasm boundary (the fixture registers it beside its observer).
+#[test]
+#[ignore = "needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD"]
+fn a_compiled_guests_mod_registry_reads_like_the_games() {
+    crate::game::in_own_process(
+        "game::mod_registry_entries_tests::a_compiled_guests_mod_registry_reads_like_the_games",
+        || {
+            horizon_guest_stack::run_on_guest_stack(|| {
+                const OBSERVER: &str = "wasm_mod_registry_observer";
+                struct Observer;
+                #[mod_api::__subscriptions]
+                impl Hooks for Observer {}
+                let mut mods = super::block_entity_tick_reply_tests::wasm_mods_with(&[OBSERVER]);
+                mods.push(ModEntry::new(OBSERVER, Box::new(Observer)));
+                let mods: mod_api::Mods = mods.into();
+                mod_platform::testing::with_mods(mods.clone(), || {
+                    crate::game::api_values::install_parts(&mods).unwrap();
+                    crate::game::native_entity_refs::tests::with_game(|game| {
+                        let entries: Vec<String> = game
+                            .registry_entries("wasm_fixture:chemical")
+                            .unwrap()
+                            .iter()
+                            .map(ToString::to_string)
+                            .collect();
+                        assert_eq!(entries, ["wasm_fixture:water", "wasm_fixture:steam"]);
+                        assert!(
+                            game.registry_entry("wasm_fixture:chemical", "wasm_fixture:steam")
+                                .is_some()
+                        );
+                    });
+                });
+            })
+        },
+    );
+}
+
 /// A mod registry's tags load from `data/<ns>/tags/<registry namespace>/<registry path>/` with
 /// the game's tag loader (references to other tags included), as the world loads them.
 #[test]
