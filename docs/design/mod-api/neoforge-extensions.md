@@ -797,10 +797,10 @@ Registries are read through `Host::registry_entry`, `registry_entries`, `registr
 | --- | --- | --- | --- |
 | `doesSync()` | n/a | — | Mod registries are local slot tables named in saves, and the mod check names mismatches (`mod_mismatch`); there is no per-registry sync flag. |
 | `getMaxId()` | Partial | `registry_entries(registry).len()` | A count, not a maximum id. |
-| `addCallback(RegistryCallback<T>)` | Missing | — | No callbacks on another mod's or a vanilla registry; a mod registers into its own `ModRegistry`. |
-| `addCallback(Class<C>, C)` | Missing | — | Same. |
-| `addAlias(Identifier, Identifier)` | Missing | — | No registry aliases a mod can add; entries are looked up by canonical name. |
-| `resolve(Identifier)` | Partial | `Host::registry_entry` | Resolves canonical names only, with no alias step. |
+| `addCallback(RegistryCallback<T>)` | Partial | `ModRegistry::entries`, `mod_registry(name)` | Registration seals once, so a bake callback is a read after it: every entry of a mod registry, in slot order, from any hook after `register`. No per-add callbacks, and none on a vanilla registry. |
+| `addCallback(Class<C>, C)` | Partial | `ModRegistry::entries` | Same. |
+| `addAlias(Identifier, Identifier)` | Partial | `Registrar::add_registry_alias(registry, old, new)` | For the mod's own entries in `minecraft:block`, `item`, `entity_type`, `block_entity_type` or a mod registry. Applied to chunk palettes, item stacks, saved entities and block entities. The load refuses a target that is not registered, an old id that is a real entry, and loops. Not applied to recipes, tags, loot tables or commands yet: an old id in a data file does not resolve. |
+| `resolve(Identifier)` | Partial | `Host::registry_entry` | Follows the aliases a mod added (`add_registry_alias`), then looks the entry up by name. |
 | `resolve(ResourceKey<T>)` | Partial | `Host::registry_entry` | Same. |
 | `getId(ResourceKey<T>)` | Covered | `Host::registry_protocol_id(registry, name)` | — |
 | `getId(Identifier)` | Covered | `Host::registry_protocol_id(registry, name)` | — |

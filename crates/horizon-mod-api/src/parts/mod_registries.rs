@@ -51,9 +51,57 @@ impl ModRegistriesRegistrar for PartRegistrar {
             ))
         })
     }
+
+    fn add_registry_alias(&mut self, registry: &str, old: &str, new: &str) -> Result<(), String> {
+        let result = self.check_alias(registry, old, new);
+        match result {
+            Ok(new) => {
+                self.parts.registry_aliases.push(RegistryAlias {
+                    owner: self.mod_id,
+                    registry: registry.to_owned(),
+                    old: old.to_owned(),
+                    new,
+                });
+                Ok(())
+            }
+            Err(reason) => Err(self.refuse(format!(
+                "mod {} alias {old:?} in {registry}: {reason}",
+                self.mod_id
+            ))),
+        }
+    }
 }
 
+/// The registries aliases may name besides the mods' own.
+const ALIASED: [&str; 4] = [
+    "minecraft:block",
+    "minecraft:item",
+    "minecraft:entity_type",
+    "minecraft:block_entity_type",
+];
+
 impl PartRegistrar {
+    /// The alias rows of `add_registry_alias`, checked against what is known at registration.
+    fn check_alias(&self, registry: &str, old: &str, new: &str) -> Result<String, String> {
+        if !ALIASED.contains(&registry)
+            && !self.parts.mod_registries.iter().any(|t| t.name == registry)
+        {
+            return Err(format!("{registry} is no aliasable registry"));
+        }
+        let new = owned_declaration_id(self.mod_id, new)?;
+        if !namespaced(old) || old == new {
+            return Err(format!("{old} is not an id other than {new}"));
+        }
+        if self
+            .parts
+            .registry_aliases
+            .iter()
+            .any(|a| a.registry == registry && a.old == old)
+        {
+            return Err(format!("{old} is aliased already"));
+        }
+        Ok(new)
+    }
     /// Records `message` as a refusal of the mods and gives it back as the error.
     fn refuse(&mut self, message: String) -> String {
         self.refused.push(message.clone());

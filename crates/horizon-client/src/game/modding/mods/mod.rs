@@ -1130,6 +1130,9 @@ pub(in crate::game) fn register_iterated_registries(
     if let Some(ids) = builtin.get("minecraft:entity_type") {
         mod_api::__private::resolve_entity_types(ids.names.iter().map(String::as_str))
             .map_err(|errors| errors.join("\n"))?;
+        super::api_values::check_registry_aliases("minecraft:entity_type", |id| {
+            ids.names.iter().any(|name| name == id)
+        })?;
     }
     if let Some(ids) = builtin.get("minecraft:game_event") {
         mod_api::__private::resolve_game_events(ids.names.iter().map(String::as_str))
@@ -1181,6 +1184,9 @@ fn register_block_entity_types(
     }
     mod_api::__private::resolve_block_entity_types(types.names(), |id| types.key(id))
         .map_err(|errors| errors.join("\n"))?;
+    super::api_values::check_registry_aliases("minecraft:block_entity_type", |id| {
+        types.key(id).is_some()
+    })?;
     let additions: Vec<(String, String)> = if let Some(current) = block_entity_types::current() {
         current
             .memberships()

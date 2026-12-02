@@ -35,6 +35,7 @@ keys a mod asks or answers by.
 | `RegisterPayloadHandlersEvent` | `Registrar::payload_handlers` |
 | `RegisterConfigurationTasksEvent` | `Registrar::register_configuration_task` |
 | `NewRegistryEvent` | `ModRegistry::declare` (`Registrar::declare_mod_registry`); entries with `ModRegistry::register` |
+| `ModifyRegistriesEvent` | `Registrar::add_registry_alias(registry, old, new)` for a renamed id (blocks, items, entity types, block entity types, mod registries); the add/bake callbacks are `ModRegistry::entries`, read once registration seals. Aliases apply to saved chunks, stacks, entities and block entities and to `Host::registry_entry`; recipes, tags, loot tables and commands do not resolve them yet |
 | `DataPackRegistryEvent.NewRegistry` | `Registrar::declare_datapack_registry` |
 | `PermissionGatherEvent.Nodes` | `Registrar::register_permission_node`; asked with `PlayerRef::permission` or `server_permission` |
 | `PermissionGatherEvent.Handler` | `Registrar::register_permission_handler`; a server selects one with `server.toml`'s `[permissions] handler` |

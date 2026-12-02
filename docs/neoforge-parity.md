@@ -14,7 +14,7 @@ Last updated: 2026-12-02.
 | --- | --- | --- |
 | Mod loading (FML, `neoforge.mods.toml`, dependencies) | `horizon-mod.toml` manifest, dependency order | ✅ |
 | Load phases (construct, common setup, load complete, IMC) | `Hooks::register`, first server reload, direct calls between mods ([load phases](modding/src/concepts/load-phases.md)) | ✅ |
-| Event bus: all 389 NeoForge events | One hook per event, or a route through data, the API or load phases ([every event](neoforge-events-coverage.md), [routes](modding/src/reference/neoforge-events.md)) | 🟡 365 answered, 4 partial, 20 missing |
+| Event bus: all 389 NeoForge events | One hook per event, or a route through data, the API or load phases ([every event](neoforge-events-coverage.md), [routes](modding/src/reference/neoforge-events.md)) | 🟡 366 answered, 4 partial, 19 missing |
 | Event bus: the 305 events ATM10's mods use | Same | ✅ 0 unanswered |
 | Built-in registries (`DeferredRegister`: blocks, items, entities, BEs, menus, sounds, particles, effects…) | `Registrar` methods and content files | ✅ |
 | Custom registries (`NewRegistryEvent`) | `declare_mod_registry`, `ModRegistry<T>`, tags | ✅ native and wasm |
@@ -80,16 +80,16 @@ The other 53 interfaces (including the new fluid-state one), grouped by area:
 | Client: key mappings, font, locale, session | 14 | 8 | 4 | 2 | 0 |
 | Client: rendering (render state, vertex consumer, block entity renderer) | 8 | 1 | 0 | 4 | 3 |
 | Packet listeners, packet flow, player list, chunk cache | 17 | 10 | 4 | 0 | 3 |
-| Byte buffer, holders, registries | 27 | 12 | 7 | 3 | 5 |
+| Byte buffer, holders, registries | 27 | 12 | 10 | 0 | 5 |
 | Item stack and item properties | 38 | 25 | 12 | 0 | 1 |
 | Level, block getter, player, server | 29 | 15 | 2 | 8 | 4 |
 | Fluid state, bucket pickup, boat, rail, fallable, mob effect, attribute, command source | 28 | 8 | 14 | 5 | 1 |
 | Data generation (tags, recipes, advancements, models), transformation | 32 | 0 | 0 | 0 | 32 |
-| **Subtotal** | **221** | **98** | **48** | **26** | **49** |
+| **Subtotal** | **221** | **98** | **51** | **23** | **49** |
 
 | All 62 interfaces | Methods | Covered | Partial | Missing | n/a |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| **Total** | **444** | **211** | **146** | **35** | **52** |
+| **Total** | **444** | **211** | **149** | **32** | **52** |
 
 ## Client
 

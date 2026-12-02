@@ -33,6 +33,7 @@ pub mod paletted;
 pub mod position;
 pub mod prepared_files;
 pub mod random;
+pub mod registry_alias;
 pub mod release;
 pub mod storage;
 pub mod text;

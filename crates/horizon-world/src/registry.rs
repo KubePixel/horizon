@@ -268,7 +268,13 @@ impl BlockRegistry {
         {
             return hit;
         }
-        let id = BlockState::from_nbt(tag).ok().and_then(|state| {
+        let id = BlockState::from_nbt(tag).ok().and_then(|mut state| {
+            // A renamed block (`Registrar::add_registry_alias`) loads under its new name.
+            if self.default_state(&state.name).is_none()
+                && let Some(new) = horizon_core::registry_alias::resolve("minecraft:block", &state.name)
+            {
+                state.name = new;
+            }
             self.id(&state).or_else(|| {
                 // Missing properties take the block's defaults.
                 let default = self.default_state(&state.name)?;
