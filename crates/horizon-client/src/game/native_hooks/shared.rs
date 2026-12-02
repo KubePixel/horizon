@@ -2815,7 +2815,19 @@ impl Game<'_> {
                 loaded.iter().map(|&(x, z, _)| (x, z)).chain(lit),
             );
         }
+        let chunk_data = mod_api::__private::listened(mod_api::HookId::ChunkDataLoad);
         for (x, z, new) in loaded {
+            // ChunkDataEvent.Load comes before ChunkEvent.Load, for a chunk read from the save.
+            if chunk_data && !new {
+                let data = self
+                    .world
+                    .chunks
+                    .get(&(x, z))
+                    .and_then(|chunk| chunk.saved.as_deref())
+                    .map(|extras| Self::mod_chunk_keys(&extras.root))
+                    .unwrap_or_default();
+                self.native_chunk_data_load(dimension, [x, z], &data);
+            }
             self.native_chunk_load(dimension, [x, z], new);
         }
     }

@@ -222,8 +222,8 @@ impl Game<'_> {
                     let started = Instant::now();
                     for _ in 0..SNAPSHOTS_PER_FRAME {
                         let Some(&key) = keys.front() else { break };
-                        let chunks = self.with_entities(self.world.chunks.get(&key));
-                        self.native_full_chunk_snapshots(&chunks);
+                        let mut chunks = self.with_entities(self.world.chunks.get(&key));
+                        self.native_full_chunk_snapshots(&mut chunks);
                         self.save.save_later(
                             &chunks,
                             self.pack.assets.registry,
@@ -476,8 +476,8 @@ impl Game<'_> {
         for key in &keys {
             self.world.modified.remove(key);
         }
-        let chunks = self.with_entities(keys.iter().filter_map(|k| self.world.chunks.get(k)));
-        self.native_full_chunk_snapshots(&chunks);
+        let mut chunks = self.with_entities(keys.iter().filter_map(|k| self.world.chunks.get(k)));
+        self.native_full_chunk_snapshots(&mut chunks);
         self.save
             .save_later(&chunks, self.pack.assets.registry, world_biomes!(self))?;
         // Prepare entities while the chunk writer runs, then use one barrier.

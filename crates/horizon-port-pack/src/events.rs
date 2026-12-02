@@ -227,7 +227,7 @@ const API: [(&str, &str); 25] = [
 /// particles `add_hit_effects` / `add_destroy_effects`, an item drawn by code
 /// `register_special_model_renderer` (26.3's special item models), and armour models vanilla
 /// 26.3's equipment assets.
-const PIECEWISE: [(&str, &[&str]); 5] = [
+const PIECEWISE: [(&str, &[&str]); 3] = [
     (
         "RegisterClientExtensionsEvent",
         &[
@@ -254,23 +254,6 @@ const PIECEWISE: [(&str, &[&str]); 5] = [
             "effect_hud_icon",
             "effect_inventory_icon",
             "effect_inventory_text",
-        ],
-    ),
-    // A chunk's own mod data: an attachment type with a codec on `Holder::Chunk` is saved and
-    // loaded with the chunk (`docs/modding/src/concepts/attachments.md`), and the chunk hooks say
-    // when; the chunk's raw save compound is not handed to mods.
-    (
-        "ChunkDataEvent.Load",
-        &[
-            "chunk attachments (Holder::Chunk, with a codec)",
-            "chunk_load",
-        ],
-    ),
-    (
-        "ChunkDataEvent.Save",
-        &[
-            "chunk attachments (Holder::Chunk, with a codec)",
-            "chunk_unload",
         ],
     ),
     // A material's atlas: a mod's own texture atlas, which Horizon stitches into its GUI atlas.

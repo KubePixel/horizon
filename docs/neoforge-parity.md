@@ -47,7 +47,7 @@ Last updated: 2026-12-02.
 | Villager trades, brewing, fuel | Data (26.3 made them data) plus trade and brewing hooks | ✅ |
 | Custom stats, game rules, creative tabs, sound events | All registrable | ✅ |
 | Fluid types (`FluidType`) | World fluids (fluid file: flow, bucket, fog, explosion resistance) | 🟡 bucket sounds in progress |
-| Chunk data load/save (`ChunkDataEvent`) | Chunk attachments with codecs | 🟡 no raw save data |
+| Chunk data load/save (`ChunkDataEvent`) | `chunk_data_load`, `chunk_data_save` (namespaced keys), or chunk attachments with codecs | ✅ |
 
 ## Extension methods
 
