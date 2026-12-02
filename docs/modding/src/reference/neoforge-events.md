@@ -122,6 +122,8 @@ A 1.21.1 event whose 26.3 name has the Horizon hook. The hook's documentation us
 | `GatherDataEvent` | Data generation runs at development time, not in the game. |
 | `Event` (a mod's own event types) | A Horizon library declares its own events as mod hooks. |
 | `RegisterRenderBuffersEvent` | Horizon's draw submission has no shared buffer source to reserve a render type's buffer in; a mod's pipeline is `register_render_pipelines`'. |
+| `FrameGraphSetupEvent` | Adds passes and resources to vanilla's per-frame Blaze3D frame graph. Horizon's wgpu renderer has no frame graph to add to; draw with `register_render_pipelines` or a render-level stage hook. |
+| `PrepareRenderBuffersEvent` | Prepares render buffers before the frame draws. There is no shared buffer source; a render pipeline owns its buffers. |
 | `RegisterLootContextParamsEvent` | Loot runs with the parameters the game supplies for each loot type; use loot modifiers. |
 | `RegisterStructureConversionsEvent` | Horizon's datafixers upgrade structure files; ship templates in the current data version. |
 | `RegisterPipelineModifiersEvent` | Horizon's renderer has no vanilla pipeline objects to modify; draw with your own pipeline from `register_render_pipelines`, and let a resource or shader pack change vanilla's look. |

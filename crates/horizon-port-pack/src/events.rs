@@ -394,7 +394,7 @@ const LOADING: [(&str, &str); 6] = [
 /// `RenderLevelStageEvent.RegisterStageEvent` added stages of a mod's own;
 /// 26.3's stages are the events nested in `RenderLevelStageEvent`
 /// (`AfterSky` to `AfterLevel`).
-const UNHOOKED: [(&str, &str); 14] = [
+const UNHOOKED: [(&str, &str); 16] = [
     (
         "RegisterGameRuleEntryFactoryEvent",
         "maps a custom game rule type to an editing widget; Horizon's rules are only the boolean and integer kinds (game_rule_bool, game_rule_int), which its game rules screen already shows as a toggle and a number field, so no custom type or widget exists",
@@ -438,6 +438,14 @@ const UNHOOKED: [(&str, &str); 14] = [
     (
         "GatherDataEvent",
         "data generation runs at development time, not in the game",
+    ),
+    (
+        "FrameGraphSetupEvent",
+        "adds passes and resources to the frame graph vanilla's Blaze3D renderer builds each frame; Horizon's wgpu renderer has no frame graph a mod could add nodes to, a mod's own draw is a register_render_pipelines pipeline or a render-level stage hook",
+    ),
+    (
+        "PrepareRenderBuffersEvent",
+        "lets a mod prepare its render buffers before the frame draws; Horizon has no shared buffer source (see RegisterRenderBuffersEvent), a pipeline of register_render_pipelines owns the buffers it draws from",
     ),
     ("IdMappingEvent", "not in NeoForge 26.3"),
     ("RegisterNamedRenderTypesEvent", "not in NeoForge 26.3"),
