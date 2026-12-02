@@ -22,6 +22,21 @@
   <a href="https://discord.gg/playhorizon"><b>Discord</b></a>
 </p>
 
+## This fork: NeoForge parity for All The Mods 10
+
+This private fork builds what Horizon's mod loader needs to port full NeoForge mods, with
+All The Mods 10 as the reference pack.
+
+- **Live tracker:** [NeoForge parity tracker](https://github.com/KubePixel/horizon/issues/2), what is being built and what has landed.
+- **Full picture:** [`docs/neoforge-parity.md`](docs/neoforge-parity.md), every NeoForge system with its Horizon route.
+
+| Measure | Status |
+| --- | --- |
+| NeoForge events used by ATM10 | 0 of 305 unanswered |
+| NeoForge extension methods | 201 of 223 answered (113 covered, 88 partial) |
+| Permissions, mod registries, configuration tasks | Complete, native and wasm |
+| Moving structures (Create contraptions) | Core done; explosions, carried block entities and sync in progress |
+
 <p align="center">
   <img src="docs/media/readme/hero-lookout.webp" alt="A player's view from a wooden lookout over a village: a friend in diamond armour sneaks at the edge while a creeper flashes white behind her, another friend rides a horse between the houses below, and forest, snowy peaks and the sea run to the horizon" width="100%">
 </p>
