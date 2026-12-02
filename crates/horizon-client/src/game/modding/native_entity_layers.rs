@@ -221,6 +221,7 @@ impl Game<'_> {
         light: u32,
         out: &mut Vec<Vertex>,
     ) {
+        self.extract_entity_render_data(mob, id, partial);
         let entity = entity_render_state(mob, id, partial);
         let feet = mob.previous.lerp(mob.position, f64::from(partial));
         let feet = DVec3::new(feet.x, feet.y, feet.z);
@@ -230,7 +231,7 @@ impl Game<'_> {
         );
         let block = [feet.x, feet.y, feet.z].map(|c| c.floor() as i32);
         for layer in layers.iter() {
-            self.guarded_entity_draw(&layer.failed, partial, block, pose, light, out, |draw| {
+            self.guarded_entity_draw(&layer.failed, id, partial, block, pose, light, out, |draw| {
                 layer.inner.submit(&entity, parts, draw)
             });
         }

@@ -72,6 +72,7 @@ pub(in crate::game) fn begin_entity_frame() {
         player_post: mod_api::__private::listened(HookId::RenderPlayerPost),
     };
     let equipment = mod_api::__private::listened(HookId::RenderWornEquipment);
+    super::native_render_data::begin_entity_frame();
     FRAME.with_borrow_mut(|frame| {
         frame.listened = hooks;
         frame.equipment = equipment;
@@ -292,6 +293,7 @@ impl Game<'_> {
         let Some(resolved) = super::native_entity_renderers::living_renderer(mob) else {
             return false;
         };
+        self.extract_entity_render_data(mob, mob.id, partial);
         let entity = entity_render_state(mob, mob.id, partial);
         let feet = mob.previous.lerp(mob.position, f64::from(partial));
         let feet = DVec3::new(feet.x, feet.y, feet.z);
@@ -369,6 +371,7 @@ impl Game<'_> {
         hook: impl FnOnce(&MobRender<'_>, &mut BlockEntityDraw),
     ) {
         let render = mob_render(mob, render_id(mob.id, local, self.own_entity_id()), partial);
+        self.extract_entity_render_data(mob, render.id, partial);
         let a = f64::from(partial);
         let feet = mob.previous.lerp(mob.position, a);
         let feet = DVec3::new(feet.x, feet.y, feet.z);
@@ -381,7 +384,8 @@ impl Game<'_> {
             diffuse_lights(self.nether_lighting()),
             std::mem::take(out),
         )
-        .animated(self.animation_time());
+        .animated(self.animation_time())
+        .with_subject(render.id);
         hook(&render, &mut draw);
         *out = draw.into_vertices();
     }

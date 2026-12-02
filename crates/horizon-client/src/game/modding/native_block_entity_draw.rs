@@ -236,6 +236,8 @@ pub struct BlockEntityDraw {
     records: Vec<PreparedRecord>,
     /// What is drawn shows the enchanted armour glint (`native_draw_set_glint`).
     glint: bool,
+    /// The entity drawn, whose render data `render_data` reads.
+    subject: Option<u32>,
 }
 
 struct PreparedRecord {
@@ -377,7 +379,17 @@ impl BlockEntityDraw {
             prepared: false,
             records: Vec::new(),
             glint: false,
+            subject: None,
         }
+    }
+
+    /// Draws entity `id`: its render data is what `render_data` reads.
+    pub(super) fn with_subject(mut self, id: u32) -> Self {
+        self.subject = Some(id);
+        self
+    }
+    pub(super) fn subject(&self) -> Option<u32> {
+        self.subject
     }
 
     /// This frame on the client's animation clock (`Game::animation_time`),
@@ -806,6 +818,7 @@ impl Game<'_> {
             ),
             records: Vec::new(),
             glint: false,
+            subject: None,
         };
         let now = self.world.game_time;
         let mut kept = self.kept_block_entities.borrow_mut();
@@ -1426,6 +1439,7 @@ mod tests {
             prepared: false,
             records: Vec::new(),
             glint: false,
+            subject: None,
         }
     }
 

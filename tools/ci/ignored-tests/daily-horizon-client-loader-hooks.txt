@@ -49,3 +49,4 @@ horizon-client game::loot_modifier_tests::a_mob_kill_runs_the_modifiers_without_
 horizon-client game::loot_modifier_tests::a_chests_first_roll_runs_the_modifiers lib daily resources
 horizon-client game::stand_break_loot_tests::global_loot_modifiers_apply_when_their_conditions_hold lib daily resources
 horizon-client game::client_reload::tests::client_started_reaches_each_listener_once_per_firing lib daily resources
+horizon-client game::native_render_data_tests::data_set_at_extraction_is_read_by_the_same_frames_draw lib daily resources

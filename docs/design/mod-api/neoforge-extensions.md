@@ -374,10 +374,10 @@ Mod keys are declared with `KeyRegistration` (`client/key_mapping.rs`) and liste
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `getRenderData(ContextKey<T>)` | Missing | — | Vanilla render states are not exposed to mods, so a mod cannot attach or read render data on them. A mod's own draw hooks (`block_entity_submit`, `render_*_pre/post`) carry their own state. Block-entity `ModelData` is a design only (`docs/design/mod-api/baked-models.md`). |
-| `setRenderData(ContextKey<T>, T)` | Missing | — | Same. |
-| `getRenderDataOrThrow(ContextKey<T>)` | Missing | — | Same. |
-| `getRenderDataOrDefault(ContextKey<T>, T)` | Missing | — | Same. |
+| `getRenderData(ContextKey<T>)` | Partial | `RenderData::get`; `BlockEntityDrawContext::render_data` / `level_render_data` | Typed slots (`bool`, `i64`, `f64`, `String`) keyed by a mod-namespaced string, not a `ContextKey`. Mods fill them in `extract_level_render_state` (`ExtractLevelRenderStateEvent`) and `extract_entity_render_state` (`RegisterRenderStateModifiersEvent`, living entities a mod's hook, renderer or layer draws) and read them in the same frame's mob, entity renderer and entity layer draws. Vanilla render states themselves, and block entities, carry no mod data. |
+| `setRenderData(ContextKey<T>, T)` | Partial | `RenderData::set` | Same: written on the `data` the two extract hooks receive. |
+| `getRenderDataOrThrow(ContextKey<T>)` | Partial | `RenderData::get_or_throw` | Same; panics when unset. |
+| `getRenderDataOrDefault(ContextKey<T>, T)` | Partial | `RenderData::get_or` | Same. |
 
 ## `ITexturedModelExtension`
 

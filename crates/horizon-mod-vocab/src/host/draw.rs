@@ -362,6 +362,16 @@ pub trait BlockEntityDrawContext {
     fn partial(&self) -> f32 {
         unimplemented!("BlockEntityDrawContext::draw_partial")
     }
+    /// `getRenderData` on the entity being drawn: the value a mod's `extract_entity_render_state`
+    /// stored under `key` this frame; none for a draw with no entity, or when nothing was stored.
+    fn render_data(&self, key: &str) -> Option<RenderValue> {
+        unimplemented!("BlockEntityDrawContext::draw_render_data")
+    }
+    /// `getRenderData` on the level's render state: the value a mod's `extract_level_render_state`
+    /// stored under `key` this frame.
+    fn level_render_data(&self, key: &str) -> Option<RenderValue> {
+        unimplemented!("BlockEntityDrawContext::draw_level_render_data")
+    }
     /// The level's game time, or the scene's tick for a ticking scene block entity.
     fn game_time(&self) -> i64 {
         unimplemented!("BlockEntityDrawContext::draw_game_time")

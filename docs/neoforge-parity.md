@@ -87,7 +87,7 @@ The other 53 interfaces (including the new fluid-state one), grouped by area:
 
 | All 62 interfaces | Methods | Covered | Partial | Missing | n/a |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| **Total** | **444** | **216** | **154** | **22** | **52** |
+| **Total** | **444** | **216** | **158** | **18** | **52** |
 
 ## Client
 

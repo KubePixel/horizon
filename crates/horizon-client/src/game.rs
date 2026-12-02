@@ -5529,6 +5529,7 @@ impl Game<'_> {
         self.maps.slots.next_frame();
         // LevelExtractor.extract: the transient blocks queued since the last frame.
         self.drain_transient_block_queue();
+        self.extract_level_render_state(camera.to_array(), alpha as f32);
         self.prepare_entity_culling(camera);
         self.prepare_occlusion_culling(camera);
         self.prepare_trims();

@@ -1,0 +1,74 @@
+//! Render data mods attach to a frame's render states (`IRenderStateExtension`): the level's, set
+//! by `extract_level_render_state` (`ExtractLevelRenderStateEvent`), and each drawn entity's, set
+//! by `extract_entity_render_state` (`RegisterRenderStateModifiersEvent`), both read back by the
+//! draws of the same frame through `BlockEntityDrawContext::render_data` and
+//! `level_render_data`. Nothing is extracted or stored while no mod listens.
+use super::{
+    Game, native_block_entity_draw::BlockEntityDraw, native_mob_draw::entity_render_state,
+};
+use horizon_client::{fast_hash::FxHashMap, mobs::Mob};
+use mod_api::{HookId, RenderData, RenderValue};
+use std::cell::RefCell;
+
+#[derive(Default)]
+struct Store {
+    level: RenderData,
+    entities: FxHashMap<u32, RenderData>,
+    entity_listened: bool,
+}
+
+thread_local! {
+    static STORE: RefCell<Store> = RefCell::default();
+}
+
+/// Starts a frame's entity extraction: forgets the last frame's entity data and asks whether a
+/// modifier listens.
+pub(in crate::game) fn begin_entity_frame() {
+    let listened = mod_api::__private::listened(HookId::ExtractEntityRenderState);
+    STORE.with_borrow_mut(|s| {
+        s.entities.clear();
+        s.entity_listened = listened;
+    });
+}
+
+impl Game<'_> {
+    /// Extracts the level's render data for a frame (`ExtractLevelRenderStateEvent`), before any
+    /// of it is drawn.
+    pub(in crate::game) fn extract_level_render_state(&self, camera: [f64; 3], alpha: f32) {
+        let mut data = RenderData::default();
+        if mod_api::__private::listened(HookId::ExtractLevelRenderState) {
+            let view = mod_api::WorldRenderView::new(camera, alpha, self.world.game_time);
+            self.native_extract_level_render_state(&view, &mut data);
+        }
+        STORE.with_borrow_mut(|s| s.level = data);
+    }
+
+    /// Runs the entity modifiers once a frame for `mob`, told as entity `id`, before a mod's hook,
+    /// renderer or layer draws it.
+    pub(in crate::game) fn extract_entity_render_data(&self, mob: &Mob, id: u32, partial: f32) {
+        let pending = STORE.with_borrow(|s| s.entity_listened && !s.entities.contains_key(&id));
+        if !pending {
+            return;
+        }
+        let mut data = RenderData::default();
+        self.native_extract_entity_render_state(&entity_render_state(mob, id, partial), &mut data);
+        STORE.with_borrow_mut(|s| s.entities.insert(id, data));
+    }
+
+    pub(super) fn native_draw_render_data(
+        &self,
+        draw: &BlockEntityDraw,
+        key: &str,
+    ) -> Option<RenderValue> {
+        let id = draw.subject()?;
+        STORE.with_borrow(|s| s.entities.get(&id)?.raw(key).cloned())
+    }
+
+    pub(super) fn native_draw_level_render_data(
+        &self,
+        _draw: &BlockEntityDraw,
+        key: &str,
+    ) -> Option<RenderValue> {
+        STORE.with_borrow(|s| s.level.raw(key).cloned())
+    }
+}
