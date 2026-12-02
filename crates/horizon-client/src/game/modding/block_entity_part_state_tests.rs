@@ -522,6 +522,11 @@ fn tick_in(game: &mut Game<'_>, pos: (i32, i32, i32), mode: i32) {
 ///   guest goes on from the saved count under the fresh handle;
 /// - an undecodable saved value is refused before the closure runs and keeps its bytes;
 /// - a closure that traps (wasm) leaves the stored value and no open transaction.
+/// The native mod that turns the compiled fixture's part state cases on; it listens to nothing.
+struct PartStateObserver;
+#[mod_api::__subscriptions]
+impl mod_api::Hooks for PartStateObserver {}
+
 #[test]
 #[ignore = "needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD"]
 fn native_and_compiled_wasm_part_state_count_ticks() {
@@ -537,7 +542,11 @@ fn native_and_compiled_wasm_part_state_count_ticks() {
     horizon_guest_stack::run_on_guest_stack(|| {
         let wasm = std::env::var("PART_STATE_TARGET").unwrap() == "wasm";
         let mods: mod_api::Mods = if wasm {
-            super::block_entity_tick_reply_tests::wasm_mods()
+            // The fixture registers its part state cases only beside this observer.
+            let observer = "wasm_part_state_observer";
+            let mut mods = super::block_entity_tick_reply_tests::wasm_mods_with(&[observer]);
+            mods.push(mod_api::ModEntry::new(observer, Box::new(PartStateObserver)));
+            mods
         } else {
             vec![mod_api::ModEntry::new(
                 "wasm_fixture",

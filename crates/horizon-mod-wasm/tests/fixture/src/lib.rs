@@ -273,8 +273,11 @@ impl Hooks for Mod {
         mod_api::Flow::Continue
     }
 
-    fn blocks(&self, _: &mod_api::RegistrationContext, event: &mut mod_api::BlocksEvent<'_>) {
-        part_state::blocks(event);
+    fn blocks(&self, cx: &mod_api::RegistrationContext, event: &mut mod_api::BlocksEvent<'_>) {
+        // Only the part state test, which builds its game from the content root, has the block.
+        if cx.mods().get(part_state::OBSERVER).is_some() {
+            part_state::blocks(event);
+        }
     }
 
     fn register(&self, registrar: &mut dyn mod_api::Registrar, cx: &mod_api::RegistrationContext) {
@@ -287,7 +290,9 @@ impl Hooks for Mod {
         predicted_use::register(registrar);
         cauldron::register(registrar);
         tick_reply::register(registrar);
-        part_state::register(registrar);
+        if cx.mods().get(part_state::OBSERVER).is_some() {
+            part_state::register(registrar);
+        }
         registrar.register_custom_stat("steps").unwrap();
         if cx.mods().get("wasm_storage_attempt_observer").is_some() {
             storage_attempts::register(registrar);
