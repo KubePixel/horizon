@@ -6,12 +6,10 @@ Generated: `python tools/neoforge_api_list.py`, then
 then the script again. The answers come from the port tool's tables (`crates/horizon-port-pack/src/events.rs`)
 and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neoforge-events.md) explains the routes.
 
-**380 answered, 7 not quite, 2 missing.**
+**382 answered, 7 not quite, 0 missing.**
 
 | Event | Status | Horizon |
 | --- | --- | --- |
-| `ConfigureMainRenderTargetEvent` | ❌ missing |  |
-| `RegisterRpcSchemaEvent` | ❌ missing |  |
 | `PlayerDestroyItemEvent` | 🟡 not quite | player_destroy_item |
 | `PlayerNegotiationEvent` | 🟡 not quite | player_login, player_login_profile |
 | `RegisterClientExtensionsEvent` | 🟡 not quite | fluid files (sprite, tint), register_fluid_models, compute_fog_color, render_fog, get_arm_pose, play_hit_sound, play_break_sound, add_hit_effects, add_destroy_effects, should_bob_as_entity, should_spread_as_entity, armor_layer_tint, armor_layer_texture, first_person_overlay, scope_overlay_texture, render_hand, item_tooltip (Text font), register_special_model_renderer, equipment assets (data), mob effect files (hidden_in_hud, hidden_in_inventory), effect_hud_icon, effect_inventory_icon, effect_inventory_text |
@@ -80,6 +78,7 @@ and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neo
 | `ClientTickEvent.Pre` | ✅ hook | client_tick_pre |
 | `CommandEvent` | ✅ hook | player_command |
 | `ComputeFovModifierEvent` | ✅ hook | compute_fov_modifier |
+| `ConfigureMainRenderTargetEvent` | ✅ hook | configure_main_render_target |
 | `CreateFluidSourceEvent` | ✅ hook | create_fluid_source |
 | `CriticalHitEvent` | ✅ hook | critical_hit |
 | `CropGrowEvent.Post` | ✅ hook | crop_grow_post |
@@ -386,6 +385,7 @@ and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neo
 | `RegisterItemDecorationsEvent` | ✅ mod API | ItemPart::item_decorations (an item's part is its decorator) |
 | `RegisterKeyMappingsEvent` | ✅ mod API | Registrar::register_key_mapping |
 | `RegisterPayloadHandlersEvent` | ✅ mod API | Registrar::payload_handlers |
+| `RegisterRpcSchemaEvent` | ✅ mod API | Registrar::rpc_method (a method under the mod's namespace with its schema and an RpcMethodHandler; the management server dispatches to it and lists it in rpc.discover) |
 | `RegisterSpawnPlacementsEvent` | ✅ mod API | Registrar::declare_spawn_placement |
 | `RegisterTicketControllersEvent` | ✅ mod API | Registrar::register_ticket_controller |
 | `RegisterTooltipAppendersEvent` | ✅ mod API | Registrar::register_tooltip_appender (a component's lines and their placement) |
