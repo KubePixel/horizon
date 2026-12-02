@@ -33,7 +33,47 @@ impl Game<'_> {
                 horizon_client::lang::get("horizon.developer_offline.single_player").into(),
             );
         }
-        self.start_lan_hub(settings, net, config)
+        let integrated = config.integrated;
+        self.start_lan_hub(settings, net, config)?;
+        if integrated {
+            self.select_world_permission_handler();
+        }
+        Ok(())
+    }
+    /// A single player or LAN world's permission handler: `[permissions] handler` in its
+    /// `serverconfig/horizon-server.toml` (where NeoForge keeps a world's server config), if a mod
+    /// registered it; else the built-in handler. A dedicated server reads its `server.toml`.
+    pub(in crate::game) fn select_world_permission_handler(&mut self) {
+        let path = self
+            .world_root
+            .join("serverconfig")
+            .join("horizon-server.toml");
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            return;
+        };
+        let configured = match super::dedicated::parse_permission_handler(&text) {
+            Ok(configured) => configured,
+            Err(e) => {
+                log::error!(
+                    "Horizon: {}: {e}; the built-in permission handler answers",
+                    path.display()
+                );
+                None
+            }
+        };
+        let selected = configured.filter(|id| {
+            let known = mod_api::__private::permission_handler(id).is_some();
+            if !known {
+                log::warn!(
+                    "Horizon: {}: no mod registered permission handler {id}; the built-in handler answers",
+                    path.display()
+                );
+            }
+            known
+        });
+        if let Some(host) = self.lan.as_mut() {
+            host.hub.permission_handler = selected;
+        }
     }
     /// Join single player's integrated server through memory.
     pub(super) fn connect_local(

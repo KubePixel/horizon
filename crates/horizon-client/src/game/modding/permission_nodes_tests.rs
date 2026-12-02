@@ -136,6 +136,35 @@ fn isolated() {
                 game.server_permission(stranger, "garden.badge", PermissionKind::Text),
                 Ok(PermissionValue::Text(mod_api::Text::literal("Gardener")))
             );
+            // A single player or LAN world selects one in its serverconfig file.
+            let world = tempfile::tempdir().unwrap();
+            game.world_root = world.path().to_path_buf();
+            let config = world.path().join("serverconfig");
+            std::fs::create_dir_all(&config).unwrap();
+            let select = |game: &mut crate::game::Game<'_>, text: &str| {
+                std::fs::write(config.join("horizon-server.toml"), text).unwrap();
+                game.select_world_permission_handler();
+                game.lan.as_ref().unwrap().hub.permission_handler.clone()
+            };
+            assert_eq!(
+                select(
+                    game,
+                    "[permissions]
+handler = \"garden:policy\"
+"
+                ),
+                Some("garden:policy".to_owned())
+            );
+            assert_eq!(
+                select(
+                    game,
+                    "[permissions]
+handler = \"garden:missing\"
+"
+                ),
+                None,
+                "an unknown handler leaves the built-in one"
+            );
             // A registered handler answers nothing until the server selects it.
             assert_eq!(
                 game.server_permission(FAVOURED, "garden.harvest_rare", PermissionKind::Bool),

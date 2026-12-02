@@ -140,8 +140,10 @@ impl crate::NoBackend for PermissionError {
 
 /// A permission policy a mod offers (NeoForge's `IPermissionHandler`, from
 /// `PermissionGatherEvent.Handler`): registered with `Registrar::register_permission_handler`,
-/// it answers every node once the server configuration selects it (`server.toml`'s
-/// `[permissions] handler`). Without a selection the built-in handler answers each node's default.
+/// it answers every node once the server configuration selects it (`[permissions] handler` in a
+/// dedicated server's `server.toml`, or in a single player or LAN world's
+/// `serverconfig/horizon-server.toml`). Without a selection the built-in handler answers each
+/// node's default.
 pub trait PermissionHandler: Send + Sync + 'static {
     /// The answer to registered node `node` for the player of `uuid`; `online` is their handle
     /// when the query came through one, and `default` the built-in handler's answer (the node's

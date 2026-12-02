@@ -359,7 +359,9 @@ fn load_permission_handler() -> Option<String> {
     }
 }
 
-fn parse_permission_handler(text: &str) -> std::result::Result<Option<String>, String> {
+pub(in crate::game) fn parse_permission_handler(
+    text: &str,
+) -> std::result::Result<Option<String>, String> {
     #[derive(serde::Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Permissions {
