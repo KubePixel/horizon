@@ -319,6 +319,19 @@ impl Game<'_> {
         Some(self.native_level_read_world(level)?.shape.logical_height)
     }
 
+    /// `ILevelExtension.getDescriptionKey`: `dimension.<namespace>.<path>` of the dimension id.
+    pub(super) fn level_description_key(&self, level: LevelRef) -> Option<String> {
+        self.native_level_read_world(level)?;
+        let (namespace, path) = level.dimension_id().split_once(':')?;
+        Some(format!("dimension.{namespace}.{}", path.replace('/', ".")))
+    }
+
+    /// `ILevelExtension.getDescription`: the key in the game's language, the key when missing.
+    pub(super) fn level_description(&self, level: LevelRef) -> Option<String> {
+        let key = self.level_description_key(level)?;
+        Some(horizon_client::lang::get_or(&key, &key))
+    }
+
     /// `BlockGetter.getBlockFloorHeight` with an empty collision context.
     /// Uses the normal dynamic shapes, querying below only when this shape is empty.
     pub(super) fn level_block_floor_height(

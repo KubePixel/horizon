@@ -331,7 +331,7 @@ n/a with the reason. A row with no route is Missing.
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `getSessionData()` | Missing | — | No session-scoped data store on the client connection. Attachments hold data per player, entity, block entity, chunk or level; a mod keeps anything else in its own statics. |
+| `getSessionData()` | Missing | — | No client-connection data store: a client cannot write attachments. A mod keeps per-connection data in its own statics. |
 
 ## `IFontExtension`
 
@@ -354,7 +354,7 @@ Mod keys are declared with `KeyRegistration` (`client/key_mapping.rs`) and liste
 | `getKeyModifier()` | Covered | `RegisteredKeyBind::modifiers` | Same encoding. |
 | `setKeyModifierAndCode(KeyModifier, InputConstants.Key)` | Covered | `ClientHost::set_keybind(owner, id, key, modifiers)` | Sets key and modifiers together. |
 | `isConflictContextAndModifierActive()` | Partial | `ClientHost::is_down`, `all_keybinds` | A mod can compare context and modifiers itself; the game does not expose its own "active now" answer. |
-| `hasKeyModifierConflict(KeyMapping)` | Missing | — | No query for whether another binding on the same key shares a modifier set; a mod compares `all_keybinds` rows itself. |
+| `hasKeyModifierConflict(KeyMapping)` | Covered | `RegisteredKeyBind::has_key_modifier_conflict(&other)` | Contexts overlap and one mapping's modifier set holds the other's key; compare two `all_keybinds` rows. |
 | `getDisplayName()` | Covered | `RegisteredKeyBind::label` | Already translated; a vanilla mapping gives the held key through `KeyMapping::label`. |
 
 ## `IMinecraftExtension`
@@ -480,12 +480,12 @@ Attributes are declared with `declare_entity_attributes`; tooltip lines for modi
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `toValueComponent(AttributeModifier.Operation, double, TooltipFlag)` | Missing | — | No per-attribute formatter for a modifier value; a mod renders its own line from `add_attribute_tooltips`. |
+| `toValueComponent(AttributeModifier.Operation, double, TooltipFlag)` | Partial | `AttributeTooltip::display` (`declare_attribute`) | `Ranged`, `Percentage` and `Boolean` read the amount as NeoForge's three attribute classes do; a mod cannot supply an arbitrary formatter. Tested in `item_tooltip` (`mymod:swim`, `mymod:glide`). |
 | `toComponent(AttributeModifier, TooltipFlag)` | Partial | `add_attribute_tooltips`, `gather_skipped_attribute_tooltips` (`hooks/`) | A mod can skip vanilla's line for a modifier and add its own; it does not replace the attribute's own formatter. |
-| `getDebugInfo(AttributeModifier, TooltipFlag)` | Missing | — | No debug-info formatter hook. |
-| `getBaseId()` | Missing | — | No read of an attribute's base modifier id. |
-| `toBaseComponent(double, double, boolean, TooltipFlag)` | Missing | — | No base-value formatter hook. |
-| `getMergedStyle(boolean)` | Missing | — | No merged-style hook. |
+| `getDebugInfo(AttributeModifier, TooltipFlag)` | Partial | F3+H tooltip line (`attribute_lines_filtered`) | A mod attribute's line is followed by the modifier id on advanced tooltips; the text is not customisable per attribute. |
+| `getBaseId()` | Covered | `AttributeTooltip::base_modifier` | The namespaced id of the attribute's base modifier, set at `declare_attribute`. |
+| `toBaseComponent(double, double, boolean, TooltipFlag)` | Partial | `AttributeTooltip::base_modifier` | The base modifier reads as the green total of the player's base and its amount, in the display's format; not a custom formatter. |
+| `getMergedStyle(boolean)` | Partial | `Sentiment` argument of `declare_attribute` | The colour of a rising or falling value follows the declared sentiment (positive, neutral, negative); no arbitrary style. |
 
 ## `IBlockGetterExtension`
 
@@ -644,15 +644,15 @@ Receiver is the stack. Most methods are the `IItemExtension` rows; the verdicts 
 | `getMaxEntityRadius()` | n/a | — | The padding vanilla's entity lookup adds around a query box. Horizon mods do not see the lookup's internals; a mod entity's box is declared as data or answered by `entity_size`. Not verified against Horizon's entity index. |
 | `increaseMaxEntityRadius(double)` | n/a | — | Same. |
 | `getModelDataManager()` | Missing | — | Block `ModelData` manager: design only (`docs/design/mod-api/baked-models.md`). |
-| `getSessionData()` | Missing | — | No session-scoped data store; see `IClientPacketListenerExtension`. |
+| `getSessionData()` | Partial | `AttachmentType` with no codec on `Holder::Level` | Server side: a codec-less level attachment is never saved or synced and lives with the open world, so it serves a server level's session data. A client cannot write attachments, so a client level has none. |
 | `getCapability(BlockCapability<T, C>, BlockPos, C)` | Covered | `LevelRef::capability(host, &KEY, pos, side)` | Registered with `block_capability` / `block_entity_capability`. |
 | `getCapability(BlockCapability<T, C>, BlockPos, BlockState, BlockEntity, C)` | Covered | `LevelRef::capability` | The overload with a known state and block entity is a lookup by position. |
 | `getCapability(BlockCapability<T, Void>, BlockPos)` | Covered | `LevelRef::capability` | Void-context overload (`side` `None`). |
 | `getCapability(BlockCapability<T, Void>, BlockPos, BlockState, BlockEntity)` | Covered | `LevelRef::capability` | Same. |
 | `invalidateCapabilities(BlockPos)` | Covered | `LevelRef::invalidate_capabilities(host, pos)` | Moves the position's generation; takes effect at transaction commit. |
 | `invalidateCapabilities(ChunkPos)` | Partial | `LevelRef::invalidate_capabilities` | Per position only; a mod invalidates each position of a chunk itself. |
-| `getDescriptionKey()` | Missing | — | No read of the level's description key. |
-| `getDescription()` | Missing | — | No read of the level's display description. |
+| `getDescriptionKey()` | Covered | `LevelRef::description_key(host)` | `dimension.<namespace>.<path>` of the dimension id; a mod dimension ships that key in its language file. |
+| `getDescription()` | Covered | `LevelRef::description(host)` | The key translated, or the key itself when no language file has it (a string, not a component). |
 
 ## `ILevelReaderExtension`
 
@@ -676,7 +676,7 @@ Mod menus are content data opened by `player_open_mod_menu` (see `IMenuTypeExten
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `getSessionData()` | Missing | — | No session-scoped data store on the server; see `IClientPacketListenerExtension`. |
+| `getSessionData()` | Covered | `AttachmentType` with no codec on `Holder::Level` | A codec-less level attachment is never saved or synced and lives with the open world: the server's session data. |
 
 ## `IMobEffectExtension`
 

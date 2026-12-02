@@ -246,6 +246,19 @@ pub trait LevelsBackend {
     /// None for a stale or unavailable level. Does not load chunks.
     #[access(WorldOnly)]
     fn level_logical_height(&self, level: LevelRef) -> Option<i32>;
+    /// Side: both.
+    /// The translation key of the level's display name (NeoForge's `ILevelExtension.getDescriptionKey`):
+    /// `dimension.<namespace>.<path>` of its dimension id (`dimension.minecraft.the_nether`). A
+    /// mod dimension names itself by shipping that key in its language file. None for a stale or
+    /// unavailable level.
+    #[access(WorldOnly)]
+    fn level_description_key(&self, level: LevelRef) -> Option<String>;
+    /// Side: both.
+    /// The level's display name (`ILevelExtension.getDescription`): [`level_description_key`] in
+    /// the game's language, or the key itself when no language file has it. None for a stale or
+    /// unavailable level.
+    #[access(WorldOnly)]
+    fn level_description(&self, level: LevelRef) -> Option<String>;
     /// Side: server.
     /// The level's world border as [min_x, min_z, max_x, max_z], using the
     /// previous size while it moves. Horizon currently shares one border

@@ -1,0 +1,4 @@
+# Daily rows for the NeoForge extension routes: a level's description key and session data.
+# PACKAGE TEST TARGET daily REASON; exact logical libtest identities, sorted.
+horizon-client game::extension_routes_tests::a_codecless_level_attachment_holds_session_data lib daily resources
+horizon-client game::extension_routes_tests::a_level_names_itself_by_a_dimension_translation_key lib daily resources

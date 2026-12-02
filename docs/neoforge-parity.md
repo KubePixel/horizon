@@ -77,19 +77,19 @@ The other 53 interfaces (including the new fluid-state one), grouped by area:
 | Area | Methods | Covered | Partial | Missing | n/a |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Client: items, blocks, fluids, mob effects | 28 | 19 | 5 | 4 | 0 |
-| Client: key mappings, font, locale, session | 14 | 8 | 4 | 2 | 0 |
+| Client: key mappings, font, locale, session | 14 | 9 | 4 | 1 | 0 |
 | Client: rendering (render state, vertex consumer, block entity renderer) | 8 | 1 | 0 | 4 | 3 |
 | Packet listeners, packet flow, player list, chunk cache | 17 | 10 | 4 | 0 | 3 |
 | Byte buffer, holders, registries | 27 | 12 | 7 | 3 | 5 |
 | Item stack and item properties | 38 | 25 | 12 | 0 | 1 |
-| Level, block getter, player, server | 29 | 15 | 2 | 8 | 4 |
-| Fluid state, bucket pickup, boat, rail, fallable, mob effect, attribute, command source | 28 | 8 | 14 | 5 | 1 |
+| Level, block getter, player, server | 29 | 18 | 3 | 4 | 4 |
+| Fluid state, bucket pickup, boat, rail, fallable, mob effect, attribute, command source | 28 | 9 | 18 | 0 | 1 |
 | Data generation (tags, recipes, advancements, models), transformation | 32 | 0 | 0 | 0 | 32 |
-| **Subtotal** | **221** | **98** | **48** | **26** | **49** |
+| **Subtotal** | **221** | **103** | **53** | **16** | **49** |
 
 | All 62 interfaces | Methods | Covered | Partial | Missing | n/a |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| **Total** | **444** | **211** | **146** | **35** | **52** |
+| **Total** | **444** | **216** | **151** | **25** | **52** |
 
 ## Client
 

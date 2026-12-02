@@ -115,3 +115,43 @@ pub struct RegisteredKeyBind {
     /// Conflict scene declared for this binding (`Universal`, `InGame`, `Gui`).
     pub context: KeyConflictContext,
 }
+
+impl RegisteredKeyBind {
+    /// NeoForge's `KeyMapping.hasKeyModifierConflict`: the two mappings' conflict contexts overlap
+    /// and one's modifier set holds the other's key (a mapping on Shift against one bound to
+    /// Shift + Z). Two mappings on the same key are a plain conflict, not this one.
+    pub fn has_key_modifier_conflict(&self, other: &Self) -> bool {
+        let held_by = |modifiers: u32, key: &str| {
+            [(1, "shift"), (2, "control"), (4, "alt")]
+                .iter()
+                .any(|&(bit, name)| {
+                    modifiers & bit != 0
+                        && (key == format!("key.keyboard.left.{name}")
+                            || key == format!("key.keyboard.right.{name}"))
+                })
+        };
+        self.context.conflicts(other.context)
+            && (held_by(self.modifiers, &other.key) || held_by(other.modifiers, &self.key))
+    }
+}
+#[cfg(test)]
+mod modifier_conflict_tests {
+    use super::*;
+    fn bind(key: &str, modifiers: u32, context: KeyConflictContext) -> RegisteredKeyBind {
+        let mut b = RegisteredKeyBind::default();
+        b.key = key.to_owned();
+        b.modifiers = modifiers;
+        b.context = context;
+        b
+    }
+    #[test]
+    fn a_modifier_set_holding_the_other_key_conflicts_in_overlapping_contexts() {
+        use KeyConflictContext::*;
+        let sneak = bind("key.keyboard.left.shift", 0, InGame);
+        let boost = bind("key.keyboard.z", 1, Universal);
+        assert!(sneak.has_key_modifier_conflict(&boost));
+        assert!(boost.has_key_modifier_conflict(&sneak));
+        assert!(!bind("key.keyboard.z", 2, Universal).has_key_modifier_conflict(&sneak));
+        assert!(!sneak.has_key_modifier_conflict(&bind("key.keyboard.z", 1, Gui)));
+    }
+}
