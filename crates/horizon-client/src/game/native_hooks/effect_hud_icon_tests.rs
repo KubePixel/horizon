@@ -95,11 +95,11 @@ fn a_compiled_guest_draws_its_effects_hud_icon_in_place() {
                     });
                     count.get()
                 };
-                let vanilla = mod_platform::testing::with_mods(Vec::new().into(), &drawn);
+                let vanilla = mod_platform::testing::with_mods(Vec::new().into(), drawn);
                 let mods: mod_api::Mods =
                     crate::game::block_entity_tick_reply_tests::wasm_mods_with(&[]).into();
                 // The guest cancels speed's sprite and fills its square instead.
-                let guest = mod_platform::testing::with_mods(mods, &drawn);
+                let guest = mod_platform::testing::with_mods(mods, drawn);
                 assert!(guest > vanilla, "the guest's fill: {guest} > {vanilla}");
             })
         },
