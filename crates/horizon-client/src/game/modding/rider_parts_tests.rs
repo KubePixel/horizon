@@ -20,6 +20,10 @@ impl mod_api::EntityPart for StandingPig {
     ) {
         event.allowed = false;
     }
+    fn rider_under_fluid(&self, _: &dyn mod_api::Host, event: &mut mod_api::RiderUnderFluidEvent<'_>) {
+        assert_eq!(event.fluid, "minecraft:water");
+        event.stays = false;
+    }
 }
 struct RiderMod;
 #[mod_api::__subscriptions]
@@ -122,5 +126,31 @@ fn captured_drops_wait_for_the_mod_to_take_them() {
         assert_eq!(taken[0].count(), 2);
         let spawned = mob.spawn_at_location(game, stack(), 0.5).unwrap();
         assert!(spawned.is_some(), "after the capture it spawns again");
+    });
+}
+
+/// A pig's part throws its rider off in water though the pig is not in the tag; a cow has no
+/// part and keeps the tag's answer.
+#[test]
+#[ignore = "daily"]
+fn a_vehicle_part_decides_if_its_rider_stays_under_water() {
+    if run_fresh_cases(
+        "game::rider_parts_tests::a_vehicle_part_decides_if_its_rider_stays_under_water",
+        "HORIZON_RIDER_FLUID_CHILD",
+        &["valid"],
+    ) {
+        return;
+    }
+    install();
+    with_game(|game| {
+        game.resolve_parts().unwrap();
+        game.next_entity = game.next_entity.max(4);
+        add(game, 1, "minecraft:pig", 0.5);
+        add(game, 2, "minecraft:zombie", 0.5);
+        add(game, 3, "minecraft:cow", 4.5);
+        add(game, 4, "minecraft:zombie", 4.5);
+        assert!(game.mount_throws_rider(1, 2, false), "the pig's part throws");
+        assert!(!game.mount_throws_rider(3, 4, false), "a cow keeps vanilla's answer");
+        assert!(game.mount_throws_rider(3, 4, true), "the tag still throws");
     });
 }

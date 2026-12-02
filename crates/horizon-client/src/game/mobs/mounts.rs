@@ -664,7 +664,7 @@ impl Game<'_> {
         // client). When `entity_mount` keeps it on, the mount still reads this tick's input.
         let i = if keys.shift
             || !self.mobs[i].alive()
-            || (self.throws_rider_underwater(&self.mobs[i]) && self.rider_eyes_in_water())
+            || (self.mount_throws_rider(self.mobs[i].id, self.own_entity_id() as u32, self.throws_rider_underwater(&self.mobs[i])) && self.rider_eyes_in_water())
         {
             self.dismount_mount();
             let Some(i) = self.mount_index().filter(|&i| self.mobs[i].alive()) else {
@@ -738,7 +738,7 @@ impl Game<'_> {
             .filter_map(|m| {
                 let mount = m.extra.mount?;
                 let under = self.mobs.iter().find(|v| v.id == mount)?;
-                self.throws_rider_underwater(under).then_some(m.id)
+                self.mount_throws_rider(under.id, m.id, self.throws_rider_underwater(under)).then_some(m.id)
             })
             .collect();
         for rider in swimmers {
