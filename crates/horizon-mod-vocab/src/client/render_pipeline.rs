@@ -30,6 +30,10 @@ pub struct RenderPipeline {
     /// What the shader samples with `pipeline_texture(uv)`, if anything ([`Self::textured`]).
     /// `None`, the default, binds no texture: the shader reads only its input and `frame`.
     pub texture: Option<PipelineTexture>,
+    /// Stencil state, for a pipeline that reads or writes the main target's stencil
+    /// ([`Self::with_stencil`]). `None`, the default, leaves the stencil alone. A pipeline that
+    /// has it is refused unless a mod asked for stencil ([`crate::MainTargetRequest::Stencil`]).
+    pub stencil: Option<PipelineStencil>,
 }
 impl RenderPipeline {
     /// Describe a required pipeline that draws [`PipelineVertexFormat::PositionTexColor`]
@@ -49,6 +53,7 @@ impl RenderPipeline {
             depth,
             optional: false,
             texture: None,
+            stencil: None,
         }
     }
     /// The owning mod, assigned by the host after registration.
@@ -63,6 +68,14 @@ impl RenderPipeline {
         self
     }
 
+    /// Draw with stencil state: the pipeline tests against and writes the main target's stencil
+    /// as `stencil` says. It needs [`crate::MainTargetRequest::Stencil`]; a load refuses the
+    /// pipeline, naming it, when no mod asked or the device has no stencil format.
+    pub fn with_stencil(mut self, stencil: PipelineStencil) -> Self {
+        self.stencil = Some(stencil);
+        self
+    }
+
     /// Let the shader sample `texture` with `pipeline_texture(uv)` (vanilla's `Sampler0`, as
     /// `RenderPipeline.withSampler` declares it). A texture the load refuses
     /// ([`PipelineTextureError`]) refuses the pipeline as a missing shader does: a required one
@@ -72,6 +85,109 @@ impl RenderPipeline {
         self.texture = Some(texture);
         self
     }
+}
+
+/// The stencil state of a pipeline ([`RenderPipeline::with_stencil`]): a fragment passes when
+/// `reference` compares as `compare` against the stored value; the operations run on a stencil
+/// failure, a depth failure and a pass. All 8 stencil bits are read and written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub struct PipelineStencil {
+    /// The value compared against the stored stencil, and written by [`StencilOp::Replace`].
+    pub reference: u8,
+    /// How `reference` compares with the stored value.
+    pub compare: StencilCompare,
+    /// What happens to the stored value when the stencil comparison fails.
+    pub fail_op: StencilOp,
+    /// What happens when the stencil comparison passes and the depth test fails.
+    pub depth_fail_op: StencilOp,
+    /// What happens when both pass.
+    pub pass_op: StencilOp,
+}
+impl PipelineStencil {
+    /// Pass where the stencil equals `reference`, leaving it unchanged (a mask test).
+    pub fn test_equal(reference: u8) -> Self {
+        Self::new(
+            reference,
+            StencilCompare::Equal,
+            StencilOp::Keep,
+            StencilOp::Keep,
+            StencilOp::Keep,
+        )
+    }
+    /// Always pass and write `reference` where the fragment passes depth (a mask write).
+    pub fn write(reference: u8) -> Self {
+        Self::new(
+            reference,
+            StencilCompare::Always,
+            StencilOp::Keep,
+            StencilOp::Keep,
+            StencilOp::Replace,
+        )
+    }
+    /// Describe stencil state from its five parts.
+    pub fn new(
+        reference: u8,
+        compare: StencilCompare,
+        fail_op: StencilOp,
+        depth_fail_op: StencilOp,
+        pass_op: StencilOp,
+    ) -> Self {
+        Self {
+            reference,
+            compare,
+            fail_op,
+            depth_fail_op,
+            pass_op,
+        }
+    }
+}
+
+/// How a stencil reference compares with the stored value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub enum StencilCompare {
+    /// Never passes.
+    Never,
+    /// Passes when the reference is less than the stored value.
+    Less,
+    /// Passes when they are equal.
+    Equal,
+    /// Passes when the reference is less than or equal to the stored value.
+    LessEqual,
+    /// Passes when the reference is greater than the stored value.
+    Greater,
+    /// Passes when they differ.
+    NotEqual,
+    /// Passes when the reference is greater than or equal to the stored value.
+    GreaterEqual,
+    /// Always passes.
+    Always,
+}
+
+/// What a stencil operation does to the stored value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub enum StencilOp {
+    /// Leave the stored value.
+    Keep,
+    /// Set it to 0.
+    Zero,
+    /// Set it to the reference.
+    Replace,
+    /// Flip every bit.
+    Invert,
+    /// Add 1, stopping at 255.
+    IncrementClamp,
+    /// Subtract 1, stopping at 0.
+    DecrementClamp,
+    /// Add 1, wrapping 255 to 0.
+    IncrementWrap,
+    /// Subtract 1, wrapping 0 to 255.
+    DecrementWrap,
 }
 
 /// A texture a pipeline's shader samples ([`RenderPipeline::textured`]): always a rectangle of

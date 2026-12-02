@@ -128,3 +128,14 @@ A 1.21.1 event whose 26.3 name has the Horizon hook. The hook's documentation us
 | `RegisterStructureConversionsEvent` | Horizon's datafixers upgrade structure files; ship templates in the current data version. |
 | `RegisterPipelineModifiersEvent` | Horizon's renderer has no vanilla pipeline objects to modify; draw with your own pipeline from `register_render_pipelines`, and let a resource or shader pack change vanilla's look. |
 | `IdMappingEvent`, `RegisterNamedRenderTypesEvent`, `RenderLevelStageEvent.RegisterStageEvent` | Not in NeoForge 26.3. |
+
+## `ConfigureMainRenderTargetEvent`
+
+Its hook is `configure_main_render_target`, asked once at startup; its one request is
+`MainTargetRequest::Stencil` (a stencil aspect on the main depth attachment). Colour format, samples, extent and
+other attachments are the renderer's and are not offered. A mod draws with the stencil through
+`RenderPipeline::with_stencil` on its own `register_render_pipelines` pipelines, which a load refuses, naming the
+pipeline, when stencil was not requested. Status: the request, the decision and the pipeline stencil state are
+built and tested, but the renderer's other passes still draw into a `Depth32Float` target, so for now the main
+target does not yet gain its stencil and a stencil pipeline is refused with that reason. See
+`docs/design/mod-api/main-target-config.md`.

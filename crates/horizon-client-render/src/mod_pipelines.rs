@@ -11,8 +11,8 @@
 //! from the quad's vanilla-space colour and to the frame, which stores vanilla's 2.2 encoding
 //! in every format the renderer draws today.
 use mod_api::{
-    Identifier, PipelineBlend, PipelineTexture, PipelineTextureError, RenderPipeline,
-    RenderPipelineError, RenderPipelineRef, WorldDepth,
+    Identifier, PipelineBlend, PipelineStencil, PipelineTexture, PipelineTextureError,
+    RenderPipeline, RenderPipelineError, RenderPipelineRef, WorldDepth,
 };
 use naga::valid::{Capabilities, ValidationFlags, Validator};
 use std::sync::OnceLock;
@@ -137,6 +137,8 @@ pub struct Built {
     pub shader: String,
     pub blend: PipelineBlend,
     pub depth: WorldDepth,
+    /// The stencil state it draws with; only ever `Some` when the main target has stencil.
+    pub stencil: Option<PipelineStencil>,
     /// Whether the load may go on without it ([`RenderPipeline::optional()`]).
     pub optional: bool,
     /// What its shader samples, if anything.
@@ -182,23 +184,36 @@ impl Pipelines {
         generation: u64,
         read: impl Fn(&str) -> Result<String, String>,
     ) -> Result<Self, String> {
+        Self::build_for(registered, generation, crate::main_target::format(), read)
+    }
+
+    /// [`Self::build`] for a main target whose depth attachment is `main_depth`: a pipeline
+    /// that declares stencil state is refused, naming why, unless that format has a stencil.
+    pub(crate) fn build_for(
+        registered: &[RenderPipeline],
+        generation: u64,
+        main_depth: wgpu::TextureFormat,
+        read: impl Fn(&str) -> Result<String, String>,
+    ) -> Result<Self, String> {
         let mut required = Vec::new();
         let built = registered
             .iter()
             .map(|pipeline| {
                 let mut file = fragment_file(&pipeline.fragment);
-                let loaded = read(&file)
-                    .and_then(|text| compose_with(&text, pipeline.texture.is_some()))
-                    .and_then(|shader| {
-                        let texture = match &pipeline.texture {
-                            None => None,
-                            Some(texture) => Some(load_texture(texture).map_err(|cause| {
-                                file = "its texture".into();
-                                texture_refusal(cause)
-                            })?),
-                        };
-                        Ok((shader, texture))
-                    });
+                let loaded =
+                    crate::main_target::check_stencil(pipeline.stencil.is_some(), main_depth)
+                        .and_then(|()| read(&file))
+                        .and_then(|text| compose_with(&text, pipeline.texture.is_some()))
+                        .and_then(|shader| {
+                            let texture = match &pipeline.texture {
+                                None => None,
+                                Some(texture) => Some(load_texture(texture).map_err(|cause| {
+                                    file = "its texture".into();
+                                    texture_refusal(cause)
+                                })?),
+                            };
+                            Ok((shader, texture))
+                        });
                 match loaded {
                     Ok((shader, texture)) => Some(Built {
                         owner: pipeline.owner().to_owned(),
@@ -206,6 +221,7 @@ impl Pipelines {
                         shader,
                         blend: pipeline.blend,
                         depth: pipeline.depth,
+                        stencil: pipeline.stencil,
                         optional: pipeline.optional,
                         texture,
                     }),
@@ -594,6 +610,36 @@ fn pipeline_fragment(input: PipelineInput) -> vec4<f32> {
             Err(RenderPipelineError::Invalid)
         );
         assert_eq!(set.slot(glow), Ok(0));
+    }
+
+    #[test]
+    fn stencil_state_validates_over_a_stencil_main_target_and_is_refused_otherwise() {
+        use crate::main_target::{PLAIN_DEPTH, STENCIL_DEPTH};
+        let masked = pipeline("example:mask", "example:glow")
+            .with_stencil(mod_api::PipelineStencil::test_equal(1));
+        let read = |_: &str| Ok(GLOW.to_owned());
+        let set = Pipelines::build_for(&[masked.clone()], 1, STENCIL_DEPTH, read).unwrap();
+        let built = set.built()[0].as_ref().unwrap();
+        assert_eq!(built.stencil, masked.stencil);
+
+        let error = Pipelines::build_for(&[masked.clone()], 1, PLAIN_DEPTH, read).unwrap_err();
+        assert!(
+            error.contains("example:mask") && error.contains("no mod asked"),
+            "{error}"
+        );
+        // An optional one is left out and resolves as invalid; a plain pipeline is unaffected.
+        let set = Pipelines::build_for(
+            &[masked.optional(), pipeline("example:glow", "example:glow")],
+            1,
+            PLAIN_DEPTH,
+            read,
+        )
+        .unwrap();
+        assert_eq!(
+            set.resolve(&id("example:mask")),
+            Err(RenderPipelineError::Invalid)
+        );
+        assert!(set.resolve(&id("example:glow")).is_ok());
     }
 
     #[test]

@@ -87,7 +87,67 @@ pub struct ModPipelines {
     generation: u64,
     /// By slot; `None` for a pipeline the load refused.
     pipelines: Vec<Option<Compiled>>,
+    /// By slot: the stencil reference a pipeline that declared stencil state draws with.
+    stencil_refs: Vec<Option<u32>>,
     runs: Vec<Run>,
+}
+
+/// The depth-stencil state of a mod pipeline over a main depth of `format`: depth is never
+/// written; stencil is the pipeline's own where it declared one and the format has a stencil
+/// aspect, otherwise off (compare always, keep), which leaves a stencil buffer untouched.
+pub(crate) fn depth_stencil_state(
+    format: wgpu::TextureFormat,
+    depth: WorldDepth,
+    stencil: Option<mod_api::PipelineStencil>,
+) -> wgpu::DepthStencilState {
+    use mod_api::{StencilCompare as C, StencilOp as O};
+    let op = |op| match op {
+        O::Zero => wgpu::StencilOperation::Zero,
+        O::Replace => wgpu::StencilOperation::Replace,
+        O::Invert => wgpu::StencilOperation::Invert,
+        O::IncrementClamp => wgpu::StencilOperation::IncrementClamp,
+        O::DecrementClamp => wgpu::StencilOperation::DecrementClamp,
+        O::IncrementWrap => wgpu::StencilOperation::IncrementWrap,
+        O::DecrementWrap => wgpu::StencilOperation::DecrementWrap,
+        _ => wgpu::StencilOperation::Keep,
+    };
+    let compare = |compare| match compare {
+        C::Never => wgpu::CompareFunction::Never,
+        C::Less => wgpu::CompareFunction::Less,
+        C::Equal => wgpu::CompareFunction::Equal,
+        C::LessEqual => wgpu::CompareFunction::LessEqual,
+        C::Greater => wgpu::CompareFunction::Greater,
+        C::NotEqual => wgpu::CompareFunction::NotEqual,
+        C::GreaterEqual => wgpu::CompareFunction::GreaterEqual,
+        _ => wgpu::CompareFunction::Always,
+    };
+    let stencil = match stencil.filter(|_| format.has_stencil_aspect()) {
+        Some(s) => {
+            let face = wgpu::StencilFaceState {
+                compare: compare(s.compare),
+                fail_op: op(s.fail_op),
+                depth_fail_op: op(s.depth_fail_op),
+                pass_op: op(s.pass_op),
+            };
+            wgpu::StencilState {
+                front: face,
+                back: face,
+                read_mask: 0xff,
+                write_mask: 0xff,
+            }
+        }
+        None => wgpu::StencilState::default(),
+    };
+    wgpu::DepthStencilState {
+        format,
+        depth_write_enabled: Some(false),
+        depth_compare: Some(match depth {
+            WorldDepth::ThroughWalls => wgpu::CompareFunction::Always,
+            _ => wgpu::CompareFunction::GreaterEqual,
+        }),
+        stencil,
+        bias: Default::default(),
+    }
 }
 
 impl ModPipelines {
@@ -186,6 +246,7 @@ impl ModPipelines {
             vertices: buffer("Mod pipeline quads", 0, wgpu::BufferUsages::VERTEX),
             generation: 0,
             pipelines: Vec::new(),
+            stencil_refs: Vec::new(),
             runs: Vec::new(),
         }
     }
@@ -255,16 +316,11 @@ impl ModPipelines {
                 ..Default::default()
             },
             // No depth is written. Reversed depth: nearer is greater.
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: wgpu::TextureFormat::Depth32Float,
-                depth_write_enabled: Some(false),
-                depth_compare: Some(match built.depth {
-                    WorldDepth::ThroughWalls => wgpu::CompareFunction::Always,
-                    _ => wgpu::CompareFunction::GreaterEqual,
-                }),
-                stencil: Default::default(),
-                bias: Default::default(),
-            }),
+            depth_stencil: Some(depth_stencil_state(
+                crate::main_target::format(),
+                built.depth,
+                built.stencil,
+            )),
             multisample: Default::default(),
             fragment: Some(wgpu::FragmentState {
                 module: &shader,
@@ -387,6 +443,11 @@ impl ModPipelines {
             }
         }
         self.generation = set.generation();
+        self.stencil_refs = set
+            .built()
+            .iter()
+            .map(|built| built.as_ref()?.stencil.map(|s| u32::from(s.reference)))
+            .collect();
         self.pipelines = pipelines;
         Ok(())
     }
@@ -477,6 +538,9 @@ impl ModPipelines {
                 pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
             }
             pass.set_pipeline(pipeline);
+            if let Some(Some(reference)) = self.stencil_refs.get(run.slot) {
+                pass.set_stencil_reference(*reference);
+            }
             // Only a textured pipeline has group 1; the others draw as they did before it.
             if let Some(texture) = texture {
                 pass.set_bind_group(1, texture, &[]);
@@ -515,6 +579,24 @@ impl super::Renderer {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_stencil_pipeline_follows_the_main_depth_format() {
+        use crate::main_target::{PLAIN_DEPTH, STENCIL_DEPTH};
+        let stencil = mod_api::PipelineStencil::write(7);
+        let on = depth_stencil_state(STENCIL_DEPTH, WorldDepth::Tested, Some(stencil));
+        assert_eq!(on.format, STENCIL_DEPTH);
+        assert_eq!(on.stencil.front.pass_op, wgpu::StencilOperation::Replace);
+        assert_eq!(on.stencil.front.compare, wgpu::CompareFunction::Always);
+        assert_eq!((on.stencil.read_mask, on.stencil.write_mask), (0xff, 0xff));
+        // No stencil format, or no stencil declared: stencil off, which keeps vanilla's state.
+        let plain = depth_stencil_state(PLAIN_DEPTH, WorldDepth::Tested, Some(stencil));
+        assert_eq!(plain.format, PLAIN_DEPTH);
+        assert_eq!(plain.stencil, wgpu::StencilState::default());
+        let none = depth_stencil_state(STENCIL_DEPTH, WorldDepth::Tested, None);
+        assert_eq!(none.stencil, wgpu::StencilState::default());
+        assert_eq!(none.depth_write_enabled, Some(false));
+    }
+
     use super::*;
     use crate::gfx::world_primitives::{self, STAGES, WorldPrimitives};
     use glam::Vec3;

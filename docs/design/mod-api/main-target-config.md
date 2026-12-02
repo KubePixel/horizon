@@ -8,6 +8,37 @@ The initial supported change proposed here is adding stencil through a typed
 The colour format is never offered. This is a review proposal, not an adopted
 claim of full NeoForge parity.
 
+## Status
+
+Built (partial; the main target itself does not switch yet):
+
+- Route: client hook `configure_main_render_target` (collect, asked once at startup, before the
+  renderer exists), request `MainTargetRequest::Stencil`; NeoForge label
+  `ConfigureMainRenderTargetEvent`. This is a deviation from the design's `ClientHost` /
+  `MainTargetConfigWire` field table: with one capability a typed request list is enough, and a
+  refusal of the other fields is by absence (they cannot be expressed). Wire encoding comes
+  from the derive.
+- Renderer: `horizon_client_render::main_target` (`depth_format(requested, features)` picks
+  `Depth32FloatStencil8` only when requested and supported; `Depth32Float` otherwise).
+- Mods: `RenderPipeline::with_stencil(PipelineStencil)` (reference, compare, three ops);
+  `Pipelines::build_for` refuses it, naming the pipeline and why, unless the main depth has a
+  stencil aspect; `gfx::mod_pipelines::depth_stencil_state` builds it and the draw sets the
+  reference.
+- Tests: format switches only when requested and supported; stencil pipeline validates over a
+  stencil format and is refused otherwise; pipeline state follows the format.
+
+Remaining, why `main_target::format()` still returns `Depth32Float`: every consumer must follow
+the format at once or wgpu rejects the pass. About 80 pipeline `depth_stencil` states and 55
+render passes attach the main depth (`grep Depth32Float`/`depth_stencil_attachment` in
+`crates/horizon-client-render/src`: `gfx.rs` `Renderer::depth`, world, terrain, entity, sky,
+particles, OIT, MSAA, mesh shader, visbuffer, shader-pack and native-pack post, frame
+generation, hi-Z culling, `pack_center_depth`, post chains). Each pass needs `stencil_ops`
+(clear 0 / load, store) when the format has a stencil aspect, every sampled or copied view of
+the depth needs `aspect: DepthOnly`, and `DEPTH32FLOAT_STENCIL8` must be requested at device
+creation when a mod asks. Shadow maps, hi-Z pyramids and pack shadow targets are not the main
+depth and stay `Depth32Float`. That work needs GPU verification of every pass and was left for a
+focused follow-up; then `format()` returns `depth_format` of the device.
+
 ## Evidence and limits
 
 Vanilla 26.3 was inspected only through `tools/rea_vanilla.py` from
