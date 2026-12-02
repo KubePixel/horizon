@@ -1017,7 +1017,12 @@ impl Game<'_> {
             };
             let age = item.age as f32 + partial;
             let min_offset_y = -lo.y + 0.0625;
-            let bob = (age / 10.0 + item.bob_offset).sin() * 0.1 + 0.1;
+            let (bobs, spreads) = self.dropped_item_bob_and_spread(&item.stack);
+            let bob = if bobs {
+                (age / 10.0 + item.bob_offset).sin() * 0.1 + 0.1
+            } else {
+                0.0
+            };
             let spin = item_render::item_spin(age, item.bob_offset);
             let pose = glam::Mat4::from_translation(pos.as_vec3())
                 * glam::Mat4::from_translation(glam::Vec3::new(0.0, bob + min_offset_y, 0.0))
@@ -1049,7 +1054,11 @@ impl Game<'_> {
                 + i64::from(item.stack.damage);
             let (copy_buf, copy_len) = item_render::cluster_poses_stack(
                 pose,
-                item_render::rendered_amount(item.stack.count),
+                if spreads {
+                    item_render::rendered_amount(item.stack.count)
+                } else {
+                    1
+                },
                 seed,
                 hi.z - lo.z,
             );
@@ -1142,6 +1151,25 @@ fn item_hdr_light(state: &ItemRenderState, light: u32) -> u32 {
 fn item_hdr_light_level(hdr_light: u8, light: u32) -> u32 {
     let block = ((light >> 8) & 0xff).max(u32::from(hdr_light) * 16);
     (light & !0xff00) | block << 8
+}
+
+impl Game<'_> {
+    /// Whether a dropped item's `stack` bobs and shows its spread-out copies
+    /// (`IClientItemExtensions.shouldBobAsEntity` / `shouldSpreadAsEntity`): both, unless a part
+    /// of its item says otherwise.
+    pub(in crate::game) fn dropped_item_bob_and_spread(
+        &self,
+        stack: &horizon_client::items::ItemStack,
+    ) -> (bool, bool) {
+        let (mut bob, mut spread) = (true, true);
+        if mod_api::__private::item_listens(mod_api::HookId::ShouldBobAsEntity, &stack.item) {
+            self.native_should_bob_as_entity(stack, &mut bob);
+        }
+        if mod_api::__private::item_listens(mod_api::HookId::ShouldSpreadAsEntity, &stack.item) {
+            self.native_should_spread_as_entity(stack, &mut spread);
+        }
+        (bob, spread)
+    }
 }
 
 #[cfg(test)]
