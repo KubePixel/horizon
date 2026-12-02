@@ -162,6 +162,39 @@ fn register_mod_effects_with_owners(
 pub fn mod_effects() -> &'static [EffectDef] {
     MOD_EFFECTS.get().map_or(&[], Vec::as_slice)
 }
+/// The content mods' effects hidden from the HUD's icons and from the inventory's panels, by id.
+static HIDDEN_EFFECTS: std::sync::RwLock<(
+    std::collections::BTreeSet<String>,
+    std::collections::BTreeSet<String>,
+)> = std::sync::RwLock::new((
+    std::collections::BTreeSet::new(),
+    std::collections::BTreeSet::new(),
+));
+/// Sets which mod effects the HUD's icons (`hud`) and the inventory's panels (`inventory`) leave
+/// out (NeoForge's `IClientMobEffectExtensions.isVisibleInGui` / `isVisibleInInventory`).
+pub fn set_hidden_effects(
+    hud: impl IntoIterator<Item = String>,
+    inventory: impl IntoIterator<Item = String>,
+) {
+    *HIDDEN_EFFECTS.write().unwrap_or_else(|e| e.into_inner()) =
+        (hud.into_iter().collect(), inventory.into_iter().collect());
+}
+/// Whether the HUD's effect icons leave effect `id` out.
+pub fn hidden_in_hud(id: &str) -> bool {
+    HIDDEN_EFFECTS
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .0
+        .contains(id)
+}
+/// Whether the inventory's effect panels leave effect `id` out.
+pub fn hidden_in_inventory(id: &str) -> bool {
+    HIDDEN_EFFECTS
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .1
+        .contains(id)
+}
 /// Every registered effect: vanilla's, then the content mods'.
 pub fn all_effects() -> impl Iterator<Item = &'static EffectDef> {
     EFFECTS.iter().chain(mod_effects())

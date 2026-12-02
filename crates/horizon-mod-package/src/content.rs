@@ -832,6 +832,13 @@ pub struct MobEffect {
     /// compares the colour, which it is when absent.
     #[serde(default)]
     pub sort_order: Option<i32>,
+    /// Hidden from the HUD's effect icons (NeoForge's
+    /// `IClientMobEffectExtensions.isVisibleInGui` answering false).
+    #[serde(default)]
+    pub hidden_in_hud: bool,
+    /// Hidden from the inventory's effect panels (`isVisibleInInventory` answering false).
+    #[serde(default)]
+    pub hidden_in_inventory: bool,
 }
 
 /// Vanilla's `DyeColor` names, by id.
@@ -2680,10 +2687,16 @@ capabilities = ["registries"]
             ),
             (
                 "data/ruby/horizon/mob_effect/curse/dark.json",
-                br#"{"category": "harmful", "color": 0}"#,
+                br#"{"category": "harmful", "color": 0, "hidden_in_hud": true}"#,
             ),
         ];
         let content = hmod("effects", MANIFEST_TEXT, files).unwrap();
+        let hidden: Vec<_> = content
+            .effects
+            .iter()
+            .map(|e| (e.hidden_in_hud, e.hidden_in_inventory))
+            .collect();
+        assert_eq!(hidden, [(true, false), (false, false)], "shown unless hidden");
         let effects: Vec<_> = content
             .effects
             .iter()

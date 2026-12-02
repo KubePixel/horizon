@@ -1303,6 +1303,10 @@ fn register_mob_effects(mods: &[horizon_client::mod_content::ContentMod]) {
     use horizon_client::brewing::{self, Category};
     use horizon_mod_package::content::EffectCategory;
     let effects = horizon_client::mod_content::mob_effects_with_owners(mods);
+    horizon_client_core::potions::set_hidden_effects(
+        effects.iter().filter(|(_, e)| e.hidden_in_hud).map(|(_, e)| e.id.clone()),
+        effects.iter().filter(|(_, e)| e.hidden_in_inventory).map(|(_, e)| e.id.clone()),
+    );
     if effects.is_empty() {
         return;
     }

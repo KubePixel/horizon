@@ -2629,6 +2629,8 @@ impl Game<'_> {
             .effects
             .list
             .iter()
+            // A mod's effect may keep out of the HUD (`isVisibleInGui`).
+            .filter(|e| !horizon_client_core::potions::hidden_in_hud(e.id))
             .map(hud_overlays::EffectIcon::from)
             .collect();
         let draws = hud_overlays::effects(batch.width as i32, false, &icons);

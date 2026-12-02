@@ -75,6 +75,11 @@ pub fn panels<'a>(
     text_width: &dyn Fn(&str) -> i32,
 ) -> Vec<EffectPanel<'a>> {
     let available = space.available();
+    // A mod's effect may keep out of the panels (`isVisibleInInventory`).
+    let effects: Vec<&'a EffectInstance> = effects
+        .iter()
+        .filter(|e| !horizon_client_core::potions::hidden_in_inventory(e.id))
+        .collect();
     if effects.is_empty() || available < 32 || layout.hidden {
         return Vec::new();
     }
@@ -86,7 +91,7 @@ pub fn panels<'a>(
     } else {
         33
     };
-    let mut sorted: Vec<_> = effects.iter().map(|e| (e, EffectIcon::from(e))).collect();
+    let mut sorted: Vec<_> = effects.iter().map(|e| (*e, EffectIcon::from(*e))).collect();
     java_sort(&mut sorted, |a, b| compare_effects(&a.1, &b.1));
     sorted
         .into_iter()
@@ -280,6 +285,25 @@ mod tests {
         );
         assert_eq!((p[0].x, p[0].y, p[0].width), (250, 37, 87));
         assert_eq!((p[1].x, p[1].y, p[1].width), (250, 70, 99));
+    }
+
+    /// A mod's effect hidden from the inventory (`isVisibleInInventory` false) gets no panel,
+    /// and the others space as if it weren't there.
+    #[test]
+    fn a_hidden_mod_effect_gets_no_panel() {
+        horizon_client_core::potions::set_hidden_effects([], ["hidden_test:aura".to_owned()]);
+        let effects = [
+            EffectInstance::new("speed", 450, 0),
+            EffectInstance::new("hidden_test:aura", 450, 0),
+        ];
+        let p = layout(480, &effects);
+        assert_eq!(p.len(), 1);
+        assert_eq!(p[0].icon.id, "speed");
+        assert!(
+            layout(480, &effects[1..]).is_empty(),
+            "nothing left to show"
+        );
+        horizon_client_core::potions::set_hidden_effects([], []);
     }
 
     #[test]
