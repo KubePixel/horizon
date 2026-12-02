@@ -27,6 +27,7 @@ keys a mod asks or answers by.
 | `EntityAttributeModificationEvent` | `Registrar::modify_entity_attributes` |
 | `RegisterSpawnPlacementsEvent` | `Registrar::declare_spawn_placement` |
 | `RegisterTicketControllersEvent` | `Registrar::register_ticket_controller` |
+| `RegisterBlockModelsEvent` | `register_model_loaders` with `bake_model_loader`, and `register_block_state_models` |
 | `RegisterGameRuleCategoryEvent` | `Registrar::game_rule_category` |
 | `RegisterTooltipAppendersEvent` | `Registrar::register_tooltip_appender` |
 | `RegisterCauldronInteractionEvent.Dispatcher` | `CauldronInteractions::register`: the block is the dispatcher |
@@ -57,6 +58,9 @@ higher-level store does. None of them is one hook; the port tool reports them as
 | NeoForge | Horizon |
 | --- | --- |
 | `RegisterClientExtensionsEvent` | A fluid's still sprite, tint and underwater fog: its fluid file. Its flowing and overlay sprites: `register_fluid_models`. The view in a fluid: `compute_fog_color` and `render_fog`. An item's arm pose: `get_arm_pose`. An item drawn by code: `register_special_model_renderer` (26.3's special item models). Whether a dropped item bobs or spreads its copies: `should_bob_as_entity` and `should_spread_as_entity`. Armour models: vanilla's equipment assets; their layer colours and default dye: `armor_layer_tint`; their layer textures: `armor_layer_texture`. What a worn or held item shows over the first-person view: `first_person_overlay`. A scope's texture: `scope_overlay_texture` (an item scopes when its use animation is the spyglass's). The first-person transform of a held item: `render_hand`, which adjusts the hand's pose or draws in place of vanilla's (global, not asked of the item). An item's font: its tooltip lines set a `Text` font through `item_tooltip`, and an `ItemPart::item_decorations` draws its count text itself. A block's hit and break sounds: `play_hit_sound` and `play_break_sound`; its mining and break particles: `add_hit_effects` and `add_destroy_effects`. An effect hidden from the HUD or inventory: its mob effect file (`hidden_in_hud`, `hidden_in_inventory`); its HUD icon and inventory panel drawn by code: `effect_hud_icon`, `effect_inventory_icon` and `effect_inventory_text`. |
+| `RegisterFeatureRenderersEvent` | `submit_custom_geometry`, `register_entity_renderers` and a block entity's drawing parts (Horizon has no feature types) |
+| `RegisterPictureInPictureRenderersEvent` | `DrawContext::entity`, `register_special_model_renderer` and `screen_render_post` (screens draw straight into the frame) |
+| `RegisterCustomEnvironmentEffectRendererEvent` | `sky_environment` (weather, clouds, time for a player), a `dimension_type`'s visual attributes, `render_level_stage` and `render_fog` |
 | `RegisterMaterialAtlasesEvent` | A mod's own texture atlas: `register_texture_atlases`. |
 | `RegisterMapDecorationRenderersEvent` | `map_decoration_draw`: asked for each decoration of a mod type on a held or framed map, with a draw context at the decoration (map pixels, turned by its rotation); cancel keeps vanilla's sprite out. The cartography screen keeps the sprite. Plain icons: `map_decorations`. |
 
@@ -120,4 +124,5 @@ A 1.21.1 event whose 26.3 name has the Horizon hook. The hook's documentation us
 | `RegisterRenderBuffersEvent` | Horizon's draw submission has no shared buffer source to reserve a render type's buffer in; a mod's pipeline is `register_render_pipelines`'. |
 | `RegisterLootContextParamsEvent` | Loot runs with the parameters the game supplies for each loot type; use loot modifiers. |
 | `RegisterStructureConversionsEvent` | Horizon's datafixers upgrade structure files; ship templates in the current data version. |
+| `RegisterPipelineModifiersEvent` | Horizon's renderer has no vanilla pipeline objects to modify; draw with your own pipeline from `register_render_pipelines`, and let a resource or shader pack change vanilla's look. |
 | `IdMappingEvent`, `RegisterNamedRenderTypesEvent`, `RenderLevelStageEvent.RegisterStageEvent` | Not in NeoForge 26.3. |

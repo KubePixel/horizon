@@ -139,13 +139,21 @@ const PARENTS: [(&str, &[&str]); 1] = [("ModConfigEvent", &["Loading", "Reloadin
 /// calls from `Hooks::register`; a NeoForge capability is the capability key
 /// a mod asks or answers by. The rustdoc of each method and key in
 /// `horizon-mod-api` names the NeoForge name it stands under here.
-const API: [(&str, &str); 32] = [
+const API: [(&str, &str); 33] = [
     // Registries are built from declarations on both sides before any hook runs; client-only state goes in `client_setup`.
     (
         "InitializeClientRegistriesEvent",
         "Registrar::declare_mod_registry (a registry exists on both sides once registration seals; client-only state in client_setup)",
     ),
-    ("RegisterGameRuleCategoryEvent", "Registrar::game_rule_category"),
+    // 26.x block models are `neoforge:*` loaders and definition types, the two hooks Horizon has.
+    (
+        "RegisterBlockModelsEvent",
+        "register_model_loaders (a model's loader, with bake_model_loader) and register_block_state_models (a blockstate's definition type)",
+    ),
+    (
+        "RegisterGameRuleCategoryEvent",
+        "Registrar::game_rule_category",
+    ),
     (
         "RegisterTooltipAppendersEvent",
         "Registrar::register_tooltip_appender (a component's lines and their placement)",
@@ -255,7 +263,34 @@ const API: [(&str, &str); 32] = [
 /// particles `add_hit_effects` / `add_destroy_effects`, an item drawn by code
 /// `register_special_model_renderer` (26.3's special item models), and armour models vanilla
 /// 26.3's equipment assets.
-const PIECEWISE: [(&str, &[&str]); 3] = [
+const PIECEWISE: [(&str, &[&str]); 6] = [
+    // 26.x's feature renderers draw a feature type entities and block entities submit; Horizon
+    // has no feature types, so a mod submits its own geometry or uses its entity and block
+    // entity renderers.
+    (
+        "RegisterFeatureRenderersEvent",
+        &[
+            "submit_custom_geometry",
+            "register_entity_renderers",
+            "block entity drawing parts",
+        ],
+    ),
+    // Vanilla draws a GUI picture-in-picture element off-screen into a texture; Horizon's
+    // screens draw an entity or a model straight into the frame.
+    (
+        "RegisterPictureInPictureRenderersEvent",
+        &[
+            "DrawContext::entity",
+            "register_special_model_renderer",
+            "screen_render_post",
+        ],
+    ),
+    // A dimension's weather and clouds are its visual attributes and sky_environment; a mod
+    // draws its own in the level stages, without replacing vanilla's effect renderer.
+    (
+        "RegisterCustomEnvironmentEffectRendererEvent",
+        &["sky_environment", "render_level_stage", "render_fog"],
+    ),
     (
         "RegisterClientExtensionsEvent",
         &[
@@ -359,7 +394,7 @@ const LOADING: [(&str, &str); 6] = [
 /// `RenderLevelStageEvent.RegisterStageEvent` added stages of a mod's own;
 /// 26.3's stages are the events nested in `RenderLevelStageEvent`
 /// (`AfterSky` to `AfterLevel`).
-const UNHOOKED: [(&str, &str); 13] = [
+const UNHOOKED: [(&str, &str); 14] = [
     (
         "RegisterGameRuleEntryFactoryEvent",
         "maps a custom game rule type to an editing widget; Horizon's rules are only the boolean and integer kinds (game_rule_bool, game_rule_int), which its game rules screen already shows as a toggle and a number field, so no custom type or widget exists",
@@ -367,6 +402,10 @@ const UNHOOKED: [(&str, &str); 13] = [
     (
         "AddDebugSubscriptionFlagsEvent",
         "adds flags for the server-to-client debug data streams of vanilla's debug views; Horizon has no such subscription channel, a mod's debug renderer is client-side (register_debug_renderers) and a mod sends server data with its own payload",
+    ),
+    (
+        "RegisterPipelineModifiersEvent",
+        "edits the shader and state of a vanilla render pipeline object; Horizon's renderer has no vanilla pipeline objects to modify, a mod draws with its own pipeline from register_render_pipelines, and a resource pack or shader pack replaces the look of vanilla drawing",
     ),
     (
         "RegisterLootContextParamsEvent",
