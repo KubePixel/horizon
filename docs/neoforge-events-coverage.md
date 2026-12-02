@@ -6,7 +6,7 @@ Generated: `python tools/neoforge_api_list.py`, then
 then the script again. The answers come from the port tool's tables (`crates/horizon-port-pack/src/events.rs`)
 and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neoforge-events.md) explains the routes.
 
-**365 answered, 4 not quite, 20 missing.**
+**370 answered, 4 not quite, 15 missing.**
 
 | Event | Status | Horizon |
 | --- | --- | --- |
@@ -16,7 +16,6 @@ and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neo
 | `ExtractLevelRenderStateEvent` | ❌ missing |  |
 | `FrameGraphSetupEvent` | ❌ missing |  |
 | `InitializeClientRegistriesEvent` | ❌ missing |  |
-| `ModifyRegistriesEvent` | ❌ missing |  |
 | `PrepareRenderBuffersEvent` | ❌ missing |  |
 | `RegisterBlockModelsEvent` | ❌ missing |  |
 | `RegisterCustomEnvironmentEffectRendererEvent` | ❌ missing |  |
@@ -26,10 +25,6 @@ and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neo
 | `RegisterPipelineModifiersEvent` | ❌ missing |  |
 | `RegisterRenderStateModifiersEvent` | ❌ missing |  |
 | `RegisterRpcSchemaEvent` | ❌ missing |  |
-| `RenderLevelStageEvent.AfterOpaqueFeatures` | ❌ missing |  |
-| `RenderLevelStageEvent.AfterTranslucentFeatures` | ❌ missing |  |
-| `RenderLevelStageEvent.AfterTranslucentParticles` | ❌ missing |  |
-| `RenderLevelStageEvent.OitTranslucent` | ❌ missing |  |
 | `PlayerDestroyItemEvent` | 🟡 not quite | player_destroy_item |
 | `PlayerNegotiationEvent` | 🟡 not quite | player_login, player_login_profile |
 | `RegisterClientExtensionsEvent` | 🟡 not quite | fluid files (sprite, tint), register_fluid_models, compute_fog_color, render_fog, get_arm_pose, play_hit_sound, play_break_sound, add_hit_effects, add_destroy_effects, should_bob_as_entity, should_spread_as_entity, armor_layer_tint, armor_layer_texture, first_person_overlay, scope_overlay_texture, render_hand, item_tooltip (Text font), register_special_model_renderer, equipment assets (data), mob effect files (hidden_in_hud, hidden_in_inventory), effect_hud_icon, effect_inventory_icon, effect_inventory_text |
@@ -309,9 +304,13 @@ and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neo
 | `RenderItemInFrameEvent` | ✅ hook | render_item_in_frame |
 | `RenderLevelStageEvent.AfterLevel` | ✅ hook | world_drawn |
 | `RenderLevelStageEvent.AfterOpaqueBlocks` | ✅ hook | render_level_stage |
+| `RenderLevelStageEvent.AfterOpaqueFeatures` | ✅ hook | render_level_stage |
 | `RenderLevelStageEvent.AfterSky` | ✅ hook | render_level_stage |
 | `RenderLevelStageEvent.AfterTranslucentBlocks` | ✅ hook | render_level_stage |
+| `RenderLevelStageEvent.AfterTranslucentFeatures` | ✅ hook | render_level_stage |
+| `RenderLevelStageEvent.AfterTranslucentParticles` | ✅ hook | render_level_stage |
 | `RenderLevelStageEvent.AfterWeather` | ✅ hook | render_level_stage |
+| `RenderLevelStageEvent.OitTranslucent` | ✅ hook | render_level_stage |
 | `RenderNameTagEvent.CanRender` | ✅ hook | render_name_tag |
 | `RenderNameTagEvent.DoRender` | ✅ hook | render_name_tag |
 | `RenderTooltipEvent.GatherComponents` | ✅ hook | render_tooltip_gather_components |
@@ -379,6 +378,7 @@ and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neo
 | `TagsUpdatedEvent` | ✅ another phase's hook | tags_updated |
 | `EntityAttributeCreationEvent` | ✅ mod API | Registrar::declare_entity_attributes |
 | `EntityAttributeModificationEvent` | ✅ mod API | Registrar::modify_entity_attributes |
+| `ModifyRegistriesEvent` | ✅ mod API | Registrar::add_registry_alias (callbacks: ModRegistry::entries once registration seals) |
 | `NewDatapackRegistryEvent` | ✅ mod API | Registrar::declare_datapack_registry |
 | `NewRegistryEvent` | ✅ mod API | ModRegistry::declare (Registrar::declare_mod_registry) |
 | `PermissionGatherEvent.Handler` | ✅ mod API | Registrar::register_permission_handler, selected by server.toml's [permissions] handler |
