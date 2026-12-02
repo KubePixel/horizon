@@ -9,7 +9,7 @@ pub trait Hooks {
         side = "both",
         contract = "listen",
         context = "registration",
-        neoforge = "RegisterCauldronInteractionEvent"
+        neoforge = "RegisterCauldronInteractionEvent.Interaction"
     )]
     fn register_cauldron_interaction();
 }

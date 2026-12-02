@@ -28,7 +28,7 @@ weather stages. Nothing is dropped, and the order between stages is kept."#]
     #[hook(
         side = "client",
         contract = "listen",
-        neoforge = "RenderLevelStageEvent",
+        neoforge = "RenderLevelStageEvent.AfterSky / .AfterOpaqueBlocks / .AfterTranslucentBlocks / .AfterWeather",
         cancellable = false
     )]
     fn render_level_stage();

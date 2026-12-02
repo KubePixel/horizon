@@ -1,7 +1,7 @@
 # NeoForge parity: what Horizon has
 
-Where Horizon stands against NeoForge's systems, for porting full NeoForge mods (All The Mods 10 is the
-reference pack). The live checklist of work in progress is the GitHub issue [NeoForge parity tracker](https://github.com/KubePixel/horizon/issues/2);
+Where Horizon stands against NeoForge 26.3's whole public API, for porting any full NeoForge mod (All The
+Mods 10 is the real-world test pack). The live checklist of work in progress is the GitHub issue [NeoForge parity tracker](https://github.com/KubePixel/horizon/issues/2);
 this page is the full picture and is updated when work lands.
 
 ✅ has a Horizon route that works · 🟡 partial · ❌ missing
@@ -14,7 +14,8 @@ Last updated: 2026-12-02.
 | --- | --- | --- |
 | Mod loading (FML, `neoforge.mods.toml`, dependencies) | `horizon-mod.toml` manifest, dependency order | ✅ |
 | Load phases (construct, common setup, load complete, IMC) | `Hooks::register`, first server reload, direct calls between mods ([load phases](modding/src/concepts/load-phases.md)) | ✅ |
-| Event bus (305 events used by ATM10) | One hook per event, or a route through data, the API or load phases ([routes](modding/src/reference/neoforge-events.md)) | ✅ 0 unanswered |
+| Event bus: all 389 NeoForge events | One hook per event, or a route through data, the API or load phases ([every event](neoforge-events-coverage.md), [routes](modding/src/reference/neoforge-events.md)) | 🟡 358 answered, 5 partial, 26 missing |
+| Event bus: the 305 events ATM10's mods use | Same | ✅ 0 unanswered |
 | Built-in registries (`DeferredRegister`: blocks, items, entities, BEs, menus, sounds, particles, effects…) | `Registrar` methods and content files | ✅ |
 | Custom registries (`NewRegistryEvent`) | `declare_mod_registry`, `ModRegistry<T>`, tags | ✅ native and wasm |
 | Datapack registries | `declare_datapack_registry` | ✅ |
@@ -46,12 +47,15 @@ Last updated: 2026-12-02.
 | Item abilities | Item abilities | ✅ |
 | Villager trades, brewing, fuel | Data (26.3 made them data) plus trade and brewing hooks | ✅ |
 | Custom stats, game rules, creative tabs, sound events | All registrable | ✅ |
-| Fluid types (`FluidType`) | World fluids (fluid file: flow, bucket, fog, explosion resistance) | 🟡 bucket sounds in progress |
+| Fluid types (`FluidType`) | World fluids (fluid file: flow, bucket and its sounds, fog, explosion resistance) | ✅ |
 | Chunk data load/save (`ChunkDataEvent`) | `chunk_data_load`, `chunk_data_save` (namespaced keys), or chunk attachments with codecs | ✅ |
 
 ## Extension methods
 
-`IBlockExtension`, `IItemExtension` and the rest: 223 methods. Per-method table in
+NeoForge 26.3 has 62 extension interfaces with 443 methods (`python tools/neoforge_api_list.py` lists
+them). The table below covers the 8 gameplay interfaces, 223 methods; the other 54 interfaces (220
+methods: client extensions, packet listeners, holders, tags, registries, byte buffers…) are being audited.
+Per-method table in
 [neoforge-extensions.md](design/mod-api/neoforge-extensions.md); recount with
 `python tools/neoforge_extension_counts.py`.
 
@@ -92,7 +96,7 @@ Last updated: 2026-12-02.
 
 | System | Status |
 | --- | --- |
-| Moving structures (contraptions) | ✅ core done; carried explosions, carried block-entity drawing and data sync in progress |
+| Moving structures (contraptions) | ✅ core done, explosions break carried blocks, carried block entities drawn and synced |
 
 ## Real gaps
 

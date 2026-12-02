@@ -5,7 +5,7 @@ pub trait Hooks {
     #[hook(
         side = "client",
         contract = "listen",
-        neoforge = "RenderNameTagEvent",
+        neoforge = "RenderNameTagEvent.CanRender / .DoRender",
         cancellable = false
     )]
     fn render_name_tag();

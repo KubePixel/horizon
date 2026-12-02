@@ -139,7 +139,16 @@ const PARENTS: [(&str, &[&str]); 1] = [("ModConfigEvent", &["Loading", "Reloadin
 /// calls from `Hooks::register`; a NeoForge capability is the capability key
 /// a mod asks or answers by. The rustdoc of each method and key in
 /// `horizon-mod-api` names the NeoForge name it stands under here.
-const API: [(&str, &str); 25] = [
+const API: [(&str, &str); 27] = [
+    (
+        "NewDatapackRegistryEvent",
+        "Registrar::declare_datapack_registry",
+    ),
+    // 26.3 registers a payload's client handler in its own event; Horizon takes it with the payload.
+    (
+        "RegisterClientPayloadHandlersEvent",
+        "payload_handlers (a payload's client handler)",
+    ),
     // 1.21.1's event registered a book's categories, its search (aggregate) categories and a
     // recipe type's category finder; the hook answers all three, with the displays.
     (
@@ -332,7 +341,19 @@ const LOADING: [(&str, &str); 6] = [
 /// `RenderLevelStageEvent.RegisterStageEvent` added stages of a mod's own;
 /// 26.3's stages are the events nested in `RenderLevelStageEvent`
 /// (`AfterSky` to `AfterLevel`).
-const UNHOOKED: [(&str, &str); 6] = [
+const UNHOOKED: [(&str, &str); 9] = [
+    (
+        "GatherDataEvent.Client",
+        "data generation runs at development time, not in the game",
+    ),
+    (
+        "GatherDataEvent.Server",
+        "data generation runs at development time, not in the game",
+    ),
+    (
+        "GatherDataRegistryEntriesEvent",
+        "data generation runs at development time, not in the game",
+    ),
     (
         "RegisterRenderBuffersEvent",
         "Horizon's draw submission has no shared buffer source to reserve a render type's buffer in; a mod's pipeline is register_render_pipelines'",
@@ -503,7 +524,8 @@ impl Catalog {
 /// An event (`…Event`, nested or not) or a capability (`Capabilities.X.Y`).
 fn is_name(s: &str) -> bool {
     let first = s.split('.').next().unwrap_or_default();
-    (first.ends_with("Event") || first == "Capabilities")
+    // 26.3 names one event without the suffix.
+    (first.ends_with("Event") || first == "Capabilities" || first == "RegisterBlockStateModels")
         && s.chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_')
 }

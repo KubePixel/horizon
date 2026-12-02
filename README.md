@@ -22,20 +22,24 @@
   <a href="https://discord.gg/playhorizon"><b>Discord</b></a>
 </p>
 
-## This fork: NeoForge parity for All The Mods 10
+## This fork: full NeoForge API parity
 
-This private fork builds what Horizon's mod loader needs to port full NeoForge mods, with
-All The Mods 10 as the reference pack.
+This private fork builds what Horizon's mod loader needs to port any full NeoForge mod: every public
+event, extension method and registration API of NeoForge 26.3. All The Mods 10 is the real-world test
+pack.
 
 - **Live tracker:** [NeoForge parity tracker](https://github.com/KubePixel/horizon/issues/2), what is being built and what has landed.
 - **Full picture:** [`docs/neoforge-parity.md`](docs/neoforge-parity.md), every NeoForge system with its Horizon route.
+- **Every event:** [`docs/neoforge-events-coverage.md`](docs/neoforge-events-coverage.md), all 389 NeoForge events, one by one.
 
 | Measure | Status |
 | --- | --- |
+| NeoForge events (all 389 of 26.3) | 358 answered, 5 partial, 26 missing |
 | NeoForge events used by ATM10 | 0 of 305 unanswered |
-| NeoForge extension methods | 201 of 223 answered (113 covered, 88 partial) |
+| Extension methods: block, item, entity, fluid and BE interfaces | 201 of 223 answered (113 covered, 88 partial) |
+| Extension methods: the other 54 interfaces | 220 methods, audit in progress |
 | Permissions, mod registries, configuration tasks | Complete, native and wasm |
-| Moving structures (Create contraptions) | Core done; explosions, carried block entities and sync in progress |
+| Moving structures (Create contraptions) | Core done, including explosions, carried block entities and data sync |
 
 <p align="center">
   <img src="docs/media/readme/hero-lookout.webp" alt="A player's view from a wooden lookout over a village: a friend in diamond armour sneaks at the edge while a creeper flashes white behind her, another friend rides a horse between the houses below, and forest, snowy peaks and the sea run to the horizon" width="100%">
