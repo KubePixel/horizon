@@ -278,7 +278,7 @@ impl Game<'_> {
                 &worn,
                 &[],
                 Default::default(),
-                added.is_some().then_some(&mut parts),
+                (added.is_some() || self.armor_models_worn(mob, false)).then_some(&mut parts),
                 out,
             );
         });

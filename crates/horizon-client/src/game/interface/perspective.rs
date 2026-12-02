@@ -882,7 +882,8 @@ impl Game<'_> {
         } else {
             None
         };
-        let want_parts = hooks.any_post_for(true) || layers.is_some();
+        let want_parts =
+            hooks.any_post_for(true) || layers.is_some() || self.armor_models_worn(m, true);
         let armor = if shows(Layer::Helmet) {
             self.player_armor_layers()
         } else {

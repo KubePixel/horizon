@@ -50,3 +50,4 @@ horizon-client game::loot_modifier_tests::a_chests_first_roll_runs_the_modifiers
 horizon-client game::client_reload::tests::client_started_reaches_each_listener_once_per_firing lib daily resources
 horizon-client game::native_render_data_tests::data_set_at_extraction_is_read_by_the_same_frames_draw lib daily resources
 horizon-client game::world_fluid_tests::a_mods_fluid_properties_reach_their_consumers lib daily resources
+horizon-client game::native_armor_models_tests::a_part_draws_its_own_armor_model_in_place_of_the_equipment_layer lib daily resources

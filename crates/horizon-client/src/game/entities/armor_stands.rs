@@ -431,6 +431,11 @@ impl Game<'_> {
             let (Some(stack), Some(own)) = (m.extra.slot_stack(slot), layers.as_deref()) else {
                 continue;
             };
+            // A mod's `armor_model_submit` draws this piece instead.
+            if Self::draws_own_armor_model(&stack.item) {
+                *layers = None;
+                continue;
+            }
             let listens = |hook| mod_api::__private::item_listens(hook, &stack.item);
             if !listens(mod_api::HookId::ArmorLayerTint)
                 && !listens(mod_api::HookId::ArmorLayerTexture)
@@ -480,6 +485,10 @@ impl Game<'_> {
             let Some((item, stack)) = item else {
                 continue;
             };
+            // A mod's `armor_model_submit` draws this piece instead.
+            if Self::draws_own_armor_model(item) {
+                continue;
+            }
             if shown.hides(worn_slot, Drawn::Base) {
                 continue;
             }
