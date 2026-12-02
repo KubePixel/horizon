@@ -237,6 +237,7 @@ const PIECEWISE: [(&str, &[&str]); 5] = [
             "render_fog",
             "get_arm_pose",
             "play_hit_sound",
+            "play_break_sound",
             "add_hit_effects",
             "add_destroy_effects",
             "should_bob_as_entity",

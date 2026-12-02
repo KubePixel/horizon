@@ -93,7 +93,7 @@ impl Game<'_> {
     /// also plays): the block's break sound at its centre, at `(volume + 1) / 2` and pitch × 0.8.
     /// None for air.
     pub(in crate::game) fn play_break_sound(&mut self, pos: [i32; 3], state: BlockStateId) {
-        if self.res.facts().is_air(state) {
+        if self.res.facts().is_air(state) || self.block_break_sound_handled(state, pos) {
             return;
         }
         let sound = self.block_sound_type(pos, state, None, BlockSoundCause::Break);
