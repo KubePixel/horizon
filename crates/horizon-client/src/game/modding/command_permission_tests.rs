@@ -2,9 +2,9 @@
 //! A mod command guarded by a permission node (`Command::permission_node`): its level decides
 //! until the server selects a permission handler, and then the handler's answer decides.
 use mod_api::{
-    Command, Flow, Hooks, ModEntry, PermissionError, PermissionHandler, PermissionNode,
-    PermissionValue, PlayerRef, RegisterCommandsEvent, Registrar, RegistrationContext,
-    RunModCommandEvent, ServerHost,
+    Command, Flow, Hooks, ModEntry, PermissionContext, PermissionError, PermissionHandler,
+    PermissionNode, PermissionValue, PlayerRef, RegisterCommandsEvent, Registrar,
+    RegistrationContext, RunModCommandEvent, ServerHost,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -21,6 +21,7 @@ impl PermissionHandler for Policy {
         _: u128,
         _: Option<PlayerRef>,
         default: PermissionValue,
+        _: &[PermissionContext],
     ) -> Result<PermissionValue, PermissionError> {
         Ok(if node.name == "garden.home" {
             PermissionValue::Bool(GRANT.load(Ordering::Relaxed))

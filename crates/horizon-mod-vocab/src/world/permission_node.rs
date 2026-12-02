@@ -71,6 +71,42 @@ pub struct PermissionNode {
     pub name: String,
     /// Its default answer, which also gives its kind.
     pub default: PermissionDefault,
+    /// The context keys a query may give it (NeoForge's `PermissionDynamicContextKey`s): a
+    /// handler sees only these, each with a value of its kind.
+    pub contexts: Vec<PermissionContextKey>,
+}
+
+/// A context key a node declares: its name and the kind of value a query gives it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub struct PermissionContextKey {
+    /// The key's name, unique on its node.
+    pub name: String,
+    /// The kind of value it takes.
+    pub kind: PermissionKind,
+}
+
+/// One context a query gives a node (NeoForge's `PermissionDynamicContext`): a declared key's
+/// value, such as the level or the target a command acts on.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub struct PermissionContext {
+    /// The key's name.
+    pub key: String,
+    /// Its value, of the key's kind.
+    pub value: PermissionValue,
+}
+
+impl PermissionContext {
+    /// Context `key` with `value`.
+    pub fn new(key: &str, value: PermissionValue) -> Self {
+        Self {
+            key: key.into(),
+            value,
+        }
+    }
 }
 
 impl PermissionNode {
@@ -79,6 +115,7 @@ impl PermissionNode {
         Self {
             name: name.into(),
             default: PermissionDefault::Level(level),
+            contexts: Vec::new(),
         }
     }
     /// A node of `value`'s kind that answers `value` by default.
@@ -86,7 +123,17 @@ impl PermissionNode {
         Self {
             name: name.into(),
             default: PermissionDefault::Value(value),
+            contexts: Vec::new(),
         }
+    }
+    /// The same node, taking context `name` of `kind` from a query (`PermissionDynamicContextKey`).
+    /// A repeated name refuses the node at registration.
+    pub fn with_context(mut self, name: &str, kind: PermissionKind) -> Self {
+        self.contexts.push(PermissionContextKey {
+            name: name.into(),
+            kind,
+        });
+        self
     }
     /// The node's kind.
     pub fn kind(&self) -> PermissionKind {
@@ -147,13 +194,16 @@ impl crate::NoBackend for PermissionError {
 pub trait PermissionHandler: Send + Sync + 'static {
     /// The answer to registered node `node` for the player of `uuid`; `online` is their handle
     /// when the query came through one, and `default` the built-in handler's answer (the node's
-    /// default, by their permission level). Return a value of the node's kind: another kind, or a
-    /// panic, is `PermissionError::Handler`, never a grant. An error is passed to the asker.
+    /// default, by their permission level). `contexts` are the query's contexts the node declares,
+    /// each of its key's kind; the others are left out. Return a value of the node's kind: another
+    /// kind, or a panic, is `PermissionError::Handler`, never a grant. An error is passed to the
+    /// asker.
     fn permission(
         &self,
         node: &PermissionNode,
         uuid: u128,
         online: Option<crate::PlayerRef>,
         default: PermissionValue,
+        contexts: &[PermissionContext],
     ) -> Result<PermissionValue, PermissionError>;
 }

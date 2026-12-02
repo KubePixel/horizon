@@ -34,6 +34,16 @@ impl Game<'_> {
         node: &str,
         kind: mod_api::PermissionKind,
     ) -> Result<mod_api::PermissionValue, mod_api::PermissionError> {
+        self.player_permission_in(player, node, kind, &[])
+    }
+    /// [`Game::player_permission`] with the query's contexts.
+    pub(super) fn player_permission_in(
+        &self,
+        player: PlayerRef,
+        node: &str,
+        kind: mod_api::PermissionKind,
+        contexts: &[mod_api::PermissionContext],
+    ) -> Result<mod_api::PermissionValue, mod_api::PermissionError> {
         use mod_api::PermissionError;
         if !self.is_logical_server() {
             return Err(PermissionError::Client);
@@ -43,7 +53,7 @@ impl Game<'_> {
         let level = self
             .player_permission_level(player)
             .ok_or(PermissionError::UnavailablePlayer)?;
-        self.answer_permission(node, player.uuid(), Some(player), level)
+        self.answer_permission(node, player.uuid(), Some(player), level, contexts)
     }
     /// The answer to permission node `node` of `kind` for the player of `uuid`, online or not
     /// (`PermissionAPI.getOfflinePermission`): the built-in handler, by the player's level, an
@@ -53,6 +63,16 @@ impl Game<'_> {
         uuid: u128,
         node: &str,
         kind: mod_api::PermissionKind,
+    ) -> Result<mod_api::PermissionValue, mod_api::PermissionError> {
+        self.server_permission_in(uuid, node, kind, &[])
+    }
+    /// [`Game::server_permission`] with the query's contexts.
+    pub(super) fn server_permission_in(
+        &self,
+        uuid: u128,
+        node: &str,
+        kind: mod_api::PermissionKind,
+        contexts: &[mod_api::PermissionContext],
     ) -> Result<mod_api::PermissionValue, mod_api::PermissionError> {
         use mod_api::PermissionError;
         if !self.is_logical_server() {
@@ -68,7 +88,7 @@ impl Game<'_> {
             }
             None => hub.map_or(0, |hub| hub.default_permission(uuid)),
         };
-        self.answer_permission(node, uuid, None, level)
+        self.answer_permission(node, uuid, None, level, contexts)
     }
     /// The selected handler's answer to `node` (`server.toml`'s `[permissions] handler`), given
     /// the built-in one (the node's default by `level`); the built-in one with none selected. A
@@ -79,6 +99,7 @@ impl Game<'_> {
         uuid: u128,
         online: Option<PlayerRef>,
         level: u8,
+        contexts: &[mod_api::PermissionContext],
     ) -> Result<mod_api::PermissionValue, mod_api::PermissionError> {
         let default = permission_default(node, level)?;
         let selected = self
@@ -88,8 +109,18 @@ impl Game<'_> {
         let Some(handler) = selected.and_then(mod_api::__private::permission_handler) else {
             return Ok(default);
         };
+        // Only the contexts the node declares, each of its key's kind, reach the handler.
+        let declared: Vec<mod_api::PermissionContext> = contexts
+            .iter()
+            .filter(|context| {
+                node.contexts
+                    .iter()
+                    .any(|key| key.name == context.key && key.kind == context.value.kind())
+            })
+            .cloned()
+            .collect();
         let answer = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            handler.permission(node, uuid, online, default)
+            handler.permission(node, uuid, online, default, &declared)
         }));
         match answer {
             Ok(Ok(value)) if value.kind() == node.kind() => Ok(value),

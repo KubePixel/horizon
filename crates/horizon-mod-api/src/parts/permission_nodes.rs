@@ -7,6 +7,12 @@ impl PermissionNodesRegistrar for PartRegistrar {
             Some("invalid name")
         } else if matches!(node.default, crate::PermissionDefault::Level(level) if level > 4) {
             Some("permission level above 4")
+        } else if node.contexts.iter().enumerate().any(|(i, key)| {
+            node.contexts[..i]
+                .iter()
+                .any(|prior| prior.name == key.name)
+        }) {
+            Some("a context key declared twice")
         } else if self
             .parts
             .permission_nodes
@@ -76,6 +82,7 @@ mod tests {
             _: u128,
             _: Option<crate::PlayerRef>,
             default: crate::PermissionValue,
+            _: &[crate::PermissionContext],
         ) -> Result<crate::PermissionValue, crate::PermissionError> {
             Ok(default)
         }

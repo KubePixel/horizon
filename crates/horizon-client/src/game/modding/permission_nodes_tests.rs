@@ -2,8 +2,8 @@
 //! Permission nodes (`Registrar::register_permission_node`, `PlayerRef::permission`): a node
 //! answers its default for a player, by their permission level.
 use mod_api::{
-    Hooks, ModEntry, PermissionError, PermissionHandler, PermissionKind, PermissionNode,
-    PermissionValue, PlayerRef, Registrar, RegistrationContext,
+    Hooks, ModEntry, PermissionContext, PermissionError, PermissionHandler, PermissionKind,
+    PermissionNode, PermissionValue, PlayerRef, Registrar, RegistrationContext,
 };
 use std::sync::Arc;
 
@@ -18,8 +18,14 @@ impl PermissionHandler for Policy {
         uuid: u128,
         _: Option<PlayerRef>,
         default: PermissionValue,
+        contexts: &[PermissionContext],
     ) -> Result<PermissionValue, PermissionError> {
         Ok(match node.name.as_str() {
+            "garden.plant" => PermissionValue::Bool(
+                contexts
+                    .iter()
+                    .any(|c| c.key == "crop" && c.value == PermissionValue::String("wheat".into())),
+            ),
             "garden.harvest_rare" if uuid == FAVOURED => PermissionValue::Bool(true),
             "garden.plots" if uuid == FAVOURED => PermissionValue::Bool(true),
             "garden.title" if uuid == FAVOURED => PermissionValue::String("Head gardener".into()),
@@ -49,6 +55,10 @@ impl Hooks for Mod {
             "garden.badge",
             PermissionValue::Text(mod_api::Text::literal("Gardener")),
         ))
+        .unwrap();
+        r.register_permission_node(
+            PermissionNode::level("garden.plant", 0).with_context("crop", PermissionKind::String),
+        )
         .unwrap();
         r.register_permission_handler("policy", Arc::new(Policy))
             .unwrap();
@@ -190,6 +200,32 @@ handler = \"garden:missing\"
                 game.server_permission(FAVOURED, "garden.plots", PermissionKind::Int),
                 Err(PermissionError::Handler),
                 "a value of another kind is an error, never a grant"
+            );
+            // A query's contexts reach the handler only when the node declares them, in kind.
+            let plant = |game: &crate::game::Game<'_>, context: PermissionContext| {
+                game.server_permission_in(
+                    stranger,
+                    "garden.plant",
+                    PermissionKind::Bool,
+                    &[context],
+                )
+            };
+            let crop = |value: PermissionValue| PermissionContext::new("crop", value);
+            let wheat = || PermissionValue::String("wheat".into());
+            assert_eq!(plant(game, crop(wheat())), Ok(PermissionValue::Bool(true)));
+            assert_eq!(
+                plant(game, crop(PermissionValue::String("carrot".into()))),
+                Ok(PermissionValue::Bool(false))
+            );
+            assert_eq!(
+                plant(game, PermissionContext::new("soil", wheat())),
+                Ok(PermissionValue::Bool(false)),
+                "an undeclared key is left out"
+            );
+            assert_eq!(
+                plant(game, crop(PermissionValue::Int(1))),
+                Ok(PermissionValue::Bool(false)),
+                "a value of another kind is left out"
             );
             assert_eq!(
                 game.server_permission(FAVOURED, "garden.title", PermissionKind::String),

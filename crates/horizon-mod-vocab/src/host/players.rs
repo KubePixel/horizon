@@ -45,6 +45,18 @@ pub trait PlayersServerHost {
         kind: PermissionKind,
     ) -> Result<PermissionValue, PermissionError>;
     /// Side: server.
+    /// [`server_permission`](Self::server_permission) with the query's `contexts`
+    /// (`PermissionAPI.getOfflinePermission`'s dynamic contexts): a selected handler sees the ones
+    /// the node declares, of their keys' kinds; the built-in handler answers the default.
+    #[access(WorldOnly)]
+    fn server_permission_in(
+        &self,
+        uuid: u128,
+        node: &str,
+        kind: PermissionKind,
+        contexts: &[PermissionContext],
+    ) -> Result<PermissionValue, PermissionError>;
+    /// Side: server.
     /// Sets the player limit from the next login and server list ping on
     /// (Paper's `Server.setMaxPlayers`); players already on stay, even when
     /// they are more than the new limit. `server.properties` is not changed,
@@ -401,6 +413,18 @@ pub trait PlayersBackend {
         player: PlayerRef,
         node: &str,
         kind: PermissionKind,
+    ) -> Result<PermissionValue, PermissionError>;
+    /// Side: server.
+    /// [`player_permission`](Self::player_permission) with the query's `contexts`
+    /// (`PermissionAPI.getPermission`'s dynamic contexts): a selected handler sees the ones the
+    /// node declares, of their keys' kinds; the built-in handler answers the default.
+    #[access(WorldOnly)]
+    fn player_permission_in(
+        &self,
+        player: PlayerRef,
+        node: &str,
+        kind: PermissionKind,
+        contexts: &[PermissionContext],
     ) -> Result<PermissionValue, PermissionError>;
     /// Side: server.
     /// `Player.hasInfiniteMaterials`: the `instabuild` ability, which

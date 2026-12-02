@@ -15,6 +15,7 @@ impl PermissionHandler for Policy {
         uuid: u128,
         _: Option<PlayerRef>,
         default: PermissionValue,
+        _: &[PermissionContext],
     ) -> Result<PermissionValue, PermissionError> {
         Ok(match node.name.as_str() {
             "wasm_fixture.home" if uuid == FAVOURED => PermissionValue::Bool(true),
