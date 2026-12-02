@@ -22,6 +22,12 @@ fn fluid_wire_round_trips_and_truncation() {
         explosion_resistance: 2.5,
         bucket_fill_sound: Some("a:item.oil.fill".into()),
         bucket_empty_sound: None,
+        light_level: 7,
+        density: -5,
+        motion_scale: 0.02,
+        can_swim: true,
+        supports_boating: true,
+        ..WorldFluid::default()
     });
     round(FluidLook {
         id: "a:oil".into(),
@@ -37,6 +43,7 @@ fn fluid_wire_round_trips_and_truncation() {
             explosion_resistance: 100.0,
             bucket_fill_sound: None,
             bucket_empty_sound: Some("a:item.oil.empty".into()),
+            ..WorldFluid::default()
         }),
     });
     round(FluidFile {
@@ -102,4 +109,31 @@ fn fluid_wire_invalid_option_tag() {
         Reader::decode::<FluidLook>(&[0, 0, 0, 0, 2]),
         Err(WireError::Tag(2))
     );
+}
+
+#[test]
+fn a_world_fluids_type_properties_are_checked_and_default_neutral() {
+    let base = WorldFluid::default();
+    assert_eq!((base.light_level, base.density, base.motion_scale), (0, 1000, 0.014));
+    assert_eq!(base.fall_distance_modifier, 1.0);
+    assert!(!(base.can_swim || base.can_drown || base.can_extinguish || base.can_hydrate));
+    assert!(!(base.can_push_entity || base.supports_boating));
+    assert!(base.check().is_ok());
+    for bad in [
+        WorldFluid { light_level: 16, ..base.clone() },
+        WorldFluid { motion_scale: -0.1, ..base.clone() },
+        WorldFluid { motion_scale: f64::NAN, ..base.clone() },
+        WorldFluid { fall_distance_modifier: -1.0, ..base.clone() },
+        WorldFluid { fall_distance_modifier: f32::INFINITY, ..base.clone() },
+    ] {
+        assert!(bad.check().is_err());
+    }
+    let look = FluidLook {
+        id: "a:oil".into(),
+        sprite: None,
+        tint: None,
+        fog: None,
+        world: Some(WorldFluid { light_level: 9, ..base }),
+    };
+    assert_eq!(look.world_block().unwrap().properties.light, Some(9));
 }

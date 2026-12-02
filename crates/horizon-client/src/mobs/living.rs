@@ -100,8 +100,21 @@ impl Default for Steps {
         }
     }
 }
+/// What the mod fluids a mob is in declare (`FluidType.Properties`).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ModFluids {
+    /// One of them pushes it (`can_push_entity`).
+    pub pushes: bool,
+    /// One of them puts out a fire on it (`can_extinguish`).
+    pub extinguishes: bool,
+    /// Its eyes are in one it drowns in (`can_drown`).
+    pub eye_drowns: bool,
+    /// The smallest `fall_distance_modifier` of those it is in, when under 1.
+    pub fall_factor: Option<f32>,
+}
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Fluids {
+    pub modded: ModFluids,
     /// The boat whose fluid interaction box last seated this passenger.
     pub boat: Option<(u32, crate::motion::RiddenBoat)>,
     pub water: f64,
@@ -173,20 +186,38 @@ impl MobWorld<'_> {
     /// Entity.updateFluidHeightAndDoFluidPushing's currents over the deflated
     /// box: the flow of every water and lava block it touches, summed (a thin
     /// fluid layer scales its flow down), as (water, lava).
-    fn fluid_currents(&self, bounds: Aabb) -> (CurrentAccumulator, CurrentAccumulator) {
+    fn fluid_currents(
+        &self,
+        bounds: Aabb,
+    ) -> (CurrentAccumulator, CurrentAccumulator, CurrentAccumulator, f64) {
         let base_y = bounds.min_position().y;
         let b = bounds.deflate(Vec3::new(0.001, 0.001, 0.001));
         let (lo, hi) = (b.min_position(), b.max_position());
         let mut scene = FlowScene(self);
         let (mut water, mut lava) = (CurrentAccumulator::default(), CurrentAccumulator::default());
+        // Every mod fluid that pushes shares one current, scaled by the deepest one's `motion_scale`.
+        let mut modded = CurrentAccumulator::default();
+        let mut mod_scale = (0.0, 0.0);
         for x in lo.x.floor() as i32..=(hi.x.ceil() as i32 - 1) {
             for y in lo.y.floor() as i32..=(hi.y.ceil() as i32 - 1) {
                 for z in lo.z.floor() as i32..=(hi.z.ceil() as i32 - 1) {
                     let p = BlockPos::new(x, y, z);
                     let state = self.fluid_tables.fluid(self.world.block(x, y, z));
                     let current = match state.kind() {
-                        // A mod's fluid is in neither tag, so it pushes no entity.
-                        FluidKind::Empty | FluidKind::Mod(_) | FluidKind::ModFlowing(_) => continue,
+                        FluidKind::Empty => continue,
+                        // A mod's fluid pushes when it declares `can_push_entity`.
+                        kind @ (FluidKind::Mod(_) | FluidKind::ModFlowing(_)) => {
+                            match kind.mod_props() {
+                                Some(p) if p.can_push_entity => {
+                                    let top = f64::from(y) + self.fluid_height(x, y, z).1 - base_y;
+                                    if top > mod_scale.0 {
+                                        mod_scale = (top, p.motion_scale);
+                                    }
+                                    &mut modded
+                                }
+                                _ => continue,
+                            }
+                        }
                         FluidKind::Water | FluidKind::FlowingWater => &mut water,
                         FluidKind::Lava | FluidKind::FlowingLava => &mut lava,
                     };
@@ -205,13 +236,13 @@ impl MobWorld<'_> {
                 }
             }
         }
-        (water, lava)
+        (water, lava, modded, mod_scale.1)
     }
     /// `Entity.updateFluidInteraction`'s pushes for an entity fluids push
     /// (`isPushedByFluid`) with the box `bounds`: its `velocity` after the
     /// water's and the lava's currents (`EntityFluidInteraction.applyCurrentTo`).
     pub fn pushed_by_currents(&self, bounds: Aabb, mut velocity: Vec3) -> Vec3 {
-        let (water, lava) = self.fluid_currents(bounds);
+        let (water, lava, modded, mod_scale) = self.fluid_currents(bounds);
         let lava_scale = if self.dimension_type.fast_lava {
             0.007
         } else {
@@ -223,6 +254,9 @@ impl MobWorld<'_> {
         }
         if lava.height > 0.0 {
             let _ = lava.apply_to(&mut pushed, lava_scale);
+        }
+        if modded.height > 0.0 {
+            let _ = modded.apply_to(&mut pushed, mod_scale);
         }
         velocity
     }
@@ -1056,8 +1090,13 @@ impl Mob {
         self.fluids = self.fluid_interaction(w, boat.map(|(_, b)| b));
         self.fluids.boat = boat;
         // EntityFluidInteraction.applyCurrentTo: the flow pushes the mob.
-        if (self.fluids.in_water || self.fluids.in_lava) && self.pushed_by_fluid() {
+        if (self.fluids.in_water || self.fluids.in_lava || self.fluids.modded.pushes)
+            && self.pushed_by_fluid()
+        {
             self.velocity = w.pushed_by_currents(self.bounds(), self.velocity);
+        }
+        if let Some(factor) = self.fluids.modded.fall_factor {
+            self.fall_distance *= f64::from(factor);
         }
         if self.fluids.in_water {
             self.fall_distance = 0.0;

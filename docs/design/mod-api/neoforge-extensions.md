@@ -215,11 +215,11 @@ entity coverage is data, handles and global hooks. On the server a mod can act o
 | `isEyeInFluidType(type)` | Partial | `host.entity_eye_fluid` | Compare its answer. Both sides. |
 | `canStartSwimming()` | Partial | `can_swim_in_fluid` (`hooks/can_swim_in_fluid.rs`) | Players only: admission to swim in the fluid at hand decides the swim flag, sneak-to-dive and swim sprint; mobs keep vanilla's rule. |
 | `getFluidMotionScale(type)` | Partial | `fluid_flow` (`hooks/fluid_flow.rs`) | Global: scaling the current a fluid block pushes with scales the push for every entity it moves (player, mobs, items, orbs, armor stands, arrows); not keyed by entity. |
-| `isPushedByFluid(type)` | Partial | `FluidTypeProperties.can_push_entity` | Per-fluid data, not a per-entity answer. |
-| `canSwimInFluidType(type)` | Partial | `FluidTypeProperties.can_swim` | Per-fluid data. |
-| `canFluidExtinguish(type)` | Partial | `FluidTypeProperties.can_extinguish` | Per-fluid data. |
-| `getFluidFallDistanceModifier(type)` | Partial | `FluidTypeProperties.fall_distance_modifier` | Per-fluid data. |
-| `canHydrateInFluidType(type)` | Partial | `FluidTypeProperties.can_hydrate` | Per-fluid data. |
+| `isPushedByFluid(type)` | Covered | `WorldFluid.can_push_entity`, `FluidTypeProperties.can_push_entity` | Per fluid, as the player, mobs, items, orbs and arrows read it: a mod fluid declares it (default off) and its current pushes with its `motion_scale`; the deepest pushing mod fluid's scale serves all at once. A per-entity override is not asked. |
+| `canSwimInFluidType(type)` | Covered | `WorldFluid.can_swim`, `FluidTypeProperties.can_swim` | Per fluid: a sprinting player swims in a mod fluid that declares it (swim flag, sneak-to-dive, swim physics), without a mod listening to `can_swim_in_fluid`. Mobs' water buoyancy and drag stay water's. |
+| `canFluidExtinguish(type)` | Covered | `WorldFluid.can_extinguish`, `FluidTypeProperties.can_extinguish` | Per fluid: a mod fluid that declares it puts out a burning player, mob or arrow touching it. |
+| `getFluidFallDistanceModifier(type)` | Covered | `WorldFluid.fall_distance_modifier`, `FluidTypeProperties.fall_distance_modifier` | Per fluid: each tick in a mod fluid multiplies the fall (the smallest of those it is in; 0 resets it) for the player, mobs and anything on the shared fluid tick (arrows). |
+| `canHydrateInFluidType(type)` | Covered | `WorldFluid.can_hydrate`, `FluidTypeProperties.can_hydrate` | Per fluid: farmland's moisture scan counts a mod fluid that declares it, after the block's `can_be_hydrated` part. |
 | `getSoundFromFluidType(type, action)` | Missing | — | Entities do not swim or splash in a mod fluid at all: the swim sound, the splash effect and the touching-water state are water-only for players and mobs (mod fluids are tracked by #3341), so a per-fluid swim or splash sound would have no place to play. Bucket fill and empty sounds are per-fluid data (`WorldFluid`). |
 | `sendPairingData(player, consumer)` | Partial | `player_start_tracking` (`hooks/player_start_tracking.rs`), `PlayerRef::send_payload` | A global hook heard when a player starts tracking an entity; the mod sends its payload then, after the entity's spawn packets rather than bundled with them. |
 | `copyAttachmentsFrom(entity, wasDeath)` | Partial | attachments survive dimension change; player respawn keeps `copy_on_death` entries; mob conversion copies every entry with a codec; `player_clone` (`hooks/base.rs`) | Copy rules are the attachment store's; there is no per-entity hook at the copy. |
@@ -264,21 +264,20 @@ are reachable through `BlockEntityRef`.
 ## `IFluidExtension`
 
 Fluid type facts are one record, `FluidTypeProperties` (`crates/horizon-mod-vocab/src/block/fluid_states.rs`), read with
-`host.fluid_states().type_properties(key)`. They are static per fluid, not per position or block, and they are
-derived today: the record describes water's and lava's families and gives every other fluid inert values
-(`crates/horizon-client/src/game/modding/native_block_states.rs`). A mod's own fluid declares a sprite and tint,
-not its type properties, so "partial" below means the vanilla answer is readable but a mod fluid cannot set it.
+`host.fluid_states().type_properties(key)`. They are static per fluid, not per position or block. The record describes water's and lava's families, and a mod's world
+fluid declares its own in the fluid file's `world` object (`crates/horizon-client/src/game/modding/native_block_states.rs`);
+any other fluid reads inert values.
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
 | `getExplosionResistance(state, level, pos, explosion)` | Partial | `WorldFluid.explosion_resistance` (fluid file `world.explosion_resistance`) | A mod's world fluid declares one static value, carried by its block; not asked per position or blast. |
-| `getFluidType()` | Partial | `host.fluid_states().type_properties` | Reads water's and lava's type record; a mod's own fluid cannot declare one and reads as inert. |
+| `getFluidType()` | Covered | `host.fluid_states().type_properties` | A mod's world fluid declares light, density, temperature, viscosity, motion scale, fall modifier and the push, swim, drown, extinguish, hydrate and boating answers in its fluid file (`world`); any other fluid reads neutral values. Rarity, sounds beyond the bucket's and path types are not declared. |
 | `canConvertToSource(state, level, pos)` | Partial | `create_fluid_source` (`hooks/create_fluid_source.rs`) | Global `CreateFluidSourceEvent`; not per-fluid and not a Part. |
-| `supportsBoating(state, boat)` | Partial | `FluidTypeProperties.supports_boating` | Static, and only a water-family fluid supports boating; a mod fluid cannot opt in. |
+| `supportsBoating(state, boat)` | Covered | `WorldFluid.supports_boating`, `FluidTypeProperties.supports_boating` | Per fluid: a boat's water scan (status, level, underwater) counts a mod fluid that declares it. |
 | `getBlockPathType(state, level, pos, mob, canFloat)` | Partial | `BlockPart::is_pathfindable` (`hooks/is_pathfindable.rs`) | Block-level path computation type only; no fluid `PathType`. |
 | `getAdjacentBlockPathType(state, level, pos, mob, pathType)` | Partial | `BlockPart::adjacent_block_path_type` (`hooks/adjacent_block_path_type.rs`) | Asked of the neighbour's block state; a mod world fluid answers through its block's part. No mob is supplied. |
-| `canHydrate(state, level, pos, farmland)` | Partial | `FluidTypeProperties.can_hydrate` | Static, and only a water-family fluid hydrates; a mod fluid cannot opt in. |
-| `canExtinguish(state, level, pos)` | Partial | `FluidTypeProperties.can_extinguish` | Static, and only a water-family fluid extinguishes; a mod fluid cannot opt in. |
+| `canHydrate(state, level, pos, farmland)` | Covered | `WorldFluid.can_hydrate`, `FluidTypeProperties.can_hydrate` | Per fluid, read by farmland's random tick. |
+| `canExtinguish(state, level, pos)` | Covered | `WorldFluid.can_extinguish`, `FluidTypeProperties.can_extinguish` | Per fluid, read for burning players, mobs and arrows. |
 | `appendHoverText(stack, context, display, lines, flag)` | Partial | `fluid_tooltip` (`hooks/fluid_tooltip.rs`) | Global `FluidTooltipEvent`: edits a drawn fluid's lines; not a per-fluid method. |
 
 ## `BlockItemExtension`
@@ -464,8 +463,8 @@ Visibility is effect-file data; the drawing is code.
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `canBoatInFluid(FluidState)` | Partial | `FluidTypeProperties.supports_boating` | Static per fluid, and only a water-family fluid supports boating; a mod fluid cannot opt in, and a boat type cannot declare the fluids it floats in. |
-| `canBoatInFluid(FluidType)` | Partial | `FluidTypeProperties.supports_boating` | Same. |
+| `canBoatInFluid(FluidState)` | Partial | `WorldFluid.supports_boating`, `FluidTypeProperties.supports_boating` | Per fluid, and a mod fluid can opt in; a boat type cannot declare the fluids it floats in on its own. |
+| `canBoatInFluid(FluidType)` | Partial | `WorldFluid.supports_boating`, `FluidTypeProperties.supports_boating` | Per fluid, and a mod fluid can opt in; a boat type cannot declare the fluids it floats in on its own. |
 
 ## `IAdvancementBuilderExtension`
 
@@ -547,13 +546,13 @@ The fluid-state receiver of the `IFluidExtension` methods (all but `appendHoverT
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
 | `getExplosionResistance(BlockGetter, BlockPos, Explosion)` | Partial | `WorldFluid.explosion_resistance` (fluid file `world.explosion_resistance`) | Static value carried by the fluid's block, not asked per position or blast. |
-| `getFluidType()` | Partial | `host.fluid_states().type_properties` | Reads water's and lava's type record; a mod fluid reads as inert. |
+| `getFluidType()` | Covered | `host.fluid_states().type_properties` | As `IFluidExtension.getFluidType`. |
 | `canConvertToSource(ServerLevel, BlockPos)` | Partial | `create_fluid_source` (`hooks/create_fluid_source.rs`) | Global, not per fluid. |
-| `supportsBoating(AbstractBoat)` | Partial | `FluidTypeProperties.supports_boating` | Static; only the water family. |
+| `supportsBoating(AbstractBoat)` | Covered | `WorldFluid.supports_boating` | As `IFluidExtension.supportsBoating`. |
 | `getBlockPathType(BlockGetter, BlockPos, Mob, boolean)` | Partial | `BlockPart::is_pathfindable` | Block-level path type only; no fluid `PathType`. |
 | `getAdjacentBlockPathType(BlockGetter, BlockPos, Mob, PathType)` | Partial | `BlockPart::adjacent_block_path_type` | Asked of the neighbour's block; no mob argument. |
-| `canHydrate(BlockGetter, BlockState, BlockPos)` | Partial | `FluidTypeProperties.can_hydrate` | Static; only the water family. |
-| `canExtinguish(BlockGetter, BlockPos)` | Partial | `FluidTypeProperties.can_extinguish` | Static; only the water family. |
+| `canHydrate(BlockGetter, BlockState, BlockPos)` | Covered | `WorldFluid.can_hydrate` | As `IFluidExtension.canHydrate`. |
+| `canExtinguish(BlockGetter, BlockPos)` | Covered | `WorldFluid.can_extinguish` | As `IFluidExtension.canExtinguish`. |
 
 ## `IFriendlyByteBufExtension`
 

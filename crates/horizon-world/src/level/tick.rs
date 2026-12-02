@@ -1127,7 +1127,10 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                             self.level
                                 .before_can_be_hydrated(state, pos, fluid, at, &mut hydrates);
                         }
-                        if hydrates.unwrap_or_else(|| b.is_water_fluid(fluid.kind())) {
+                        if hydrates.unwrap_or_else(|| {
+                            b.is_water_fluid(fluid.kind())
+                                || fluid.kind().mod_props().is_some_and(|p| p.can_hydrate)
+                        }) {
                             near_water = true;
                             break 'search;
                         }

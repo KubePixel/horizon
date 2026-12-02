@@ -51,7 +51,10 @@ impl MotionWorld<'_, '_, '_> {
             }
             self.player.fire_ticks -= 1;
         }
-        if self.player.fluids.was_touching_water {
+        let in_extinguisher = self.player.fluids.interaction.trackers().iter().any(|t| {
+            t.height > 0.0 && t.fluid.mod_props().is_some_and(|p| p.can_extinguish)
+        });
+        if self.player.fluids.was_touching_water || in_extinguisher {
             self.player.fire_ticks = self.player.fire_ticks.min(0);
         }
         Ok(())
@@ -68,7 +71,10 @@ impl MotionWorld<'_, '_, '_> {
             .registry
             .state(self.block(eye))
             .is_some_and(|state| state.name == "minecraft:bubble_column");
-        let submerged = self.player.is_eye_in_fluid(WATER) && !bubble_column;
+        let eye_drowns = self.player.fluids.interaction.trackers().iter().any(|t| {
+            t.eyes_inside && t.fluid.mod_props().is_some_and(|p| p.can_drown)
+        });
+        let submerged = (self.player.is_eye_in_fluid(WATER) || eye_drowns) && !bubble_column;
         let drowns = submerged
             && !self.player.status.water_breathing
             && !self.player.status.breath_of_the_nautilus

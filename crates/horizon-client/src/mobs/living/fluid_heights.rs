@@ -75,8 +75,24 @@ impl MobWorld<'_> {
                                 out.lava = out.lava.max(depth);
                                 out.in_lava = true;
                             }
-                            // A mod's fluid is in neither tag: no entity swims in it.
-                            Fluid::None | Fluid::Modded => {}
+                            // A mod's fluid is in neither tag; its own properties apply.
+                            Fluid::Modded => {
+                                let kind = self.fluid_tables.fluid(self.world.block(x, y, z)).kind();
+                                if let Some(p) = kind.mod_props() {
+                                    let m = &mut out.modded;
+                                    m.pushes |= p.can_push_entity;
+                                    m.extinguishes |= p.can_extinguish;
+                                    if p.fall_distance_modifier < 1.0 {
+                                        m.fall_factor = Some(
+                                            m.fall_factor
+                                                .map_or(p.fall_distance_modifier, |f| {
+                                                    f.min(p.fall_distance_modifier)
+                                                }),
+                                        );
+                                    }
+                                }
+                            }
+                            Fluid::None => {}
                         }
                     }
                 }
@@ -91,6 +107,16 @@ impl MobWorld<'_> {
             let eyes = match fluid {
                 Fluid::Water => &mut out.eye_in_water,
                 Fluid::Lava => &mut out.eye_in_lava,
+                Fluid::Modded
+                    if self
+                        .fluid_tables
+                        .fluid(self.world.block(ex, y, ez))
+                        .kind()
+                        .mod_props()
+                        .is_some_and(|p| p.can_drown) =>
+                {
+                    &mut out.modded.eye_drowns
+                }
                 Fluid::None | Fluid::Modded => continue,
             };
             if f64::from(y) + h < lo.y || eye_y < f64::from(y) {
