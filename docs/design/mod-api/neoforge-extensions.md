@@ -170,7 +170,7 @@ which is the same place NeoForge's item components live. Reads are on `host` (`h
 | `shouldCauseBlockBreakReset(oldStack, newStack)` | Covered | `ItemPart::should_cause_block_break_reset` (`hooks/should_cause_block_break_reset.rs`) | `MultiPlayerGameMode.sameDestroyTarget`'s item half, single player and a server's client alike: the break keeps its stack and the part of that stack's item may overturn `!isSameItemSameComponents`. |
 | `canContinueUsing(stack, otherStack)` | Partial | vanilla's `isSameItem` test in `updatingUsingItem` (`game/items/using_item.rs`) | The use goes on while the hand holds the same item, whatever its components, which is the case mods override this for (an item whose data changes while used); a mod cannot keep a use going across a different item. |
 | `getCreatorModId(registries, stack)` | Covered | `ItemPart::creator_mod_id` (`hooks/creator_mod_id.rs`), read by `ItemResource::creator_mod_id` | Both sides, from the stack alone. The answer arrives as the item id's namespace; a part sets another mod or none. An item without a part costs one table lookup. |
-| `onAnimalArmorTick(stack, level, mob)` | Missing | — | No per-item animal-armour tick. |
+| `onAnimalArmorTick(stack, level, mob)` | Covered | `ItemPart::animal_armor_tick` (`hooks/animal_armor_tick.rs`) | Once each running server tick for each living mob of the level in place wearing body armour, with the mob and its type. |
 | `damageItem(stack, amount, entity, onBreak)` | Covered | `ItemPart::damage_item` (`hooks/damage_item.rs`) | Runs on the server for the parts of the worn item, after Unbreaking, on every wear path (a player's tools, armour and shield, a dispenser's tool, a mob's armour). The part gets the stack, the wearing or using entity (`None` for a dispenser's tool) and the amount about to be lost, and changes it (0 or less leaves the item whole), cancels the wear, or sets `break_now` to break the item whatever durability is left, the Horizon form of calling `onBroken`. |
 | `onDestroyed(itemEntity, source)` | Missing | — | `item_despawn` is lifetime removal, not damage destruction. |
 | `isGazeDisguise(stack, player, target)` | Partial | item tag `minecraft:gaze_disguise_equipment` | Vanilla 26.3 reads the tag (endermen, creaking); a mod adds its item to the tag instead of answering per stack. |
@@ -432,5 +432,6 @@ and `--ignored`. These are CPU/model-registry proofs, not GPU rendering or scree
 
 ## Changes
 
+- `onAnimalArmorTick` is Covered by `ItemPart::animal_armor_tick`.
 - `getSweepHitBox` is Partial through `ItemPart::sweep_hit_box`; `applyStructureRotation` was already answered by a block entity type's `transform` and is Covered.
 - `enchant_power_bonus` contract v2 widens server to both sides: client enchant particles now consume the shared power answer through a per-game cache, rebuilt after parts reload or complete server-tag publication, including tag-update listeners (arismoko/horizon#3749).
