@@ -139,7 +139,17 @@ const PARENTS: [(&str, &[&str]); 1] = [("ModConfigEvent", &["Loading", "Reloadin
 /// calls from `Hooks::register`; a NeoForge capability is the capability key
 /// a mod asks or answers by. The rustdoc of each method and key in
 /// `horizon-mod-api` names the NeoForge name it stands under here.
-const API: [(&str, &str); 27] = [
+const API: [(&str, &str); 30] = [
+    ("RegisterGameRuleCategoryEvent", "Registrar::game_rule_category"),
+    (
+        "RegisterTooltipAppendersEvent",
+        "Registrar::register_tooltip_appender (a component's lines and their placement)",
+    ),
+    // A block key is its own dispatcher: a mod's cauldron block is one the moment its entries name it.
+    (
+        "RegisterCauldronInteractionEvent.Dispatcher",
+        "register_cauldron_interaction's CauldronInteractions::register (the block is the dispatcher)",
+    ),
     (
         "NewDatapackRegistryEvent",
         "Registrar::declare_datapack_registry",
@@ -340,7 +350,19 @@ const LOADING: [(&str, &str); 6] = [
 /// `RenderLevelStageEvent.RegisterStageEvent` added stages of a mod's own;
 /// 26.3's stages are the events nested in `RenderLevelStageEvent`
 /// (`AfterSky` to `AfterLevel`).
-const UNHOOKED: [(&str, &str); 9] = [
+const UNHOOKED: [(&str, &str); 12] = [
+    (
+        "ModifyRegistriesEvent",
+        "adds callbacks and aliases to NeoForge's Java registry objects; Horizon's registries are tables of names and slots the game owns, a mod's own is declare_mod_registry's, and it reads its entries once registration seals",
+    ),
+    (
+        "RegisterLootContextParamsEvent",
+        "registers the parameter sets a loot table is validated against; Horizon's loot tables run with the parameters the game supplies for each loot type, and a mod changes drops with loot modifiers, not new parameter sets",
+    ),
+    (
+        "RegisterStructureConversionsEvent",
+        "adds Java-side fixers for old structure template data; Horizon upgrades structure files with its own datafixers, and a mod ships templates in the current data version",
+    ),
     (
         "GatherDataEvent.Client",
         "data generation runs at development time, not in the game",
