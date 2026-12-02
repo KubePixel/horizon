@@ -89,6 +89,15 @@ moves. Use it for a multiblock's parts, or a block whose data names its own posi
   collide with it and draw it, gliding between server ticks. Vanilla clients see the lifted cells
   as air.
 
+## Players using carried blocks
+
+When a player right-clicks and their view, within their block reach, meets a carried block before
+any world block, the server spends the click on the structure and every mod hears
+`structure_block_use` with the player's UUID, the structure, the local cell, the face, the point and
+the hand. No item is used and nothing is placed. A mod opens the carried block's menu or changes
+its data with `level.set_structure_cell_data`. The server casts the ray itself, so vanilla clients
+can use carried blocks too.
+
 ## Limits
 
 - A structure holds at most 4,096 cells, spans at most 256 blocks on each axis, and covers at
@@ -101,6 +110,7 @@ moves. Use it for a multiblock's parts, or a block whose data names its own posi
 
 - The game's own rays, projectiles and explosions don't hit carried blocks yet (a mod's ray can,
   through `level.clip_structures`).
-- Players can't use or break carried blocks.
+- Players can't break carried blocks, and a carried block does nothing of its own when used: a mod
+  answers the click.
 - Block entity renderers (a chest's lid, a sign's text) don't draw on a carried cell.
 - Riding and pushing are teleports, so a rider is taken off its vehicle.

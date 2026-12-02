@@ -185,7 +185,10 @@ matrix), tinted and lit as the world cell its centre is in; a frame draws it bet
 the tick began and its placement now (straight translation, shortest-arc rotation), a transfer
 resetting it (shortcuts: rebuilt each frame, no block-entity renderers). Rays: `level.clip_structures(host, from, to)`
 (`Game::level_clip_structures`) answers the nearest carried block a ray meets through
-`CarrierGeometry::clip`; the game's own player picks, projectiles and explosions don't use it yet. A carried structure does not move, collide, tick or draw yet
+`CarrierGeometry::clip`; projectiles and explosions don't use it yet. A player's use click: the server casts the
+player's view ray against the structures before the click reaches the world
+(`Game::guest_structure_use`); a carried block nearer than the aimed world block spends the click
+and fires `structure_block_use` (shortcut: reach 4.5 / 5 without attribute modifiers; no breaking). A carried structure does not move, collide, tick or draw yet
 (slices 3, 4, 6, 7 and 8).
 
 These names are proposed additions, not available APIs. `LevelRef::assemble` returns

@@ -527,6 +527,16 @@ impl Game<'_> {
                 };
                 host.hub.ack(conn, p.sequence);
                 let hit = Hit::from_use_item_on(&p);
+                // A moving structure's block in front of the aimed one takes the click; the
+                // client's prediction is put back.
+                if self.guest_structure_use(gi, Some(hit.point), p.hand == 1) {
+                    if let Some(host) = self.lan.as_ref() {
+                        for pos in [hit.pos, hit.beside()] {
+                            host.hub.send_block_correction(conn, &self.world, pos);
+                        }
+                    }
+                    return;
+                }
                 let hand = if p.hand == 1 { Hand::Off } else { Hand::Main };
                 let _ = self.guest_use_item_on(conn, gi, hit, hand);
             }
@@ -535,6 +545,9 @@ impl Game<'_> {
                     return;
                 };
                 host.hub.ack(conn, p.sequence);
+                if self.guest_structure_use(gi, None, p.hand == 1) {
+                    return;
+                }
                 let hand = if p.hand == 1 { Hand::Off } else { Hand::Main };
                 let _ = self.guest_use_item(conn, gi, hand, Some((p.yaw, p.pitch)));
             }

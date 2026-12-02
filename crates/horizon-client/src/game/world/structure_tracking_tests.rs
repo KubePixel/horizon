@@ -10,7 +10,7 @@ use std::sync::{Arc, atomic::AtomicI32, mpsc};
 
 /// A placed Horizon guest of the hosted world that was sent chunk (0, 0), and what its client
 /// is sent.
-fn horizon_guest(game: &mut Game<'_>) -> mpsc::Receiver<Out> {
+pub(in crate::game) fn horizon_guest(game: &mut Game<'_>) -> mpsc::Receiver<Out> {
     game.lan_host(
         crate::game::lan::LanSettings {
             port: 0,
