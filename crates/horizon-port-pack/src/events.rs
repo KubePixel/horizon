@@ -61,7 +61,7 @@ pub const CATALOG: &str = include_str!(concat!(env!("OUT_DIR"), "/hook-counterpa
 /// with render pipelines, and `RegisterRenderPipelinesEvent` registers a
 /// pipeline: its shaders with the vertex format, blend and depth state it
 /// draws with.
-const RENAMED: [(&str, &str); 23] = [
+const RENAMED: [(&str, &str); 22] = [
     // A mod's own sprite source type: `register_sprite_sources` registers it, `sprite_source`
     // runs it (both name 26.3's `RegisterSpriteSourcesEvent`).
     (
@@ -118,10 +118,6 @@ const RENAMED: [(&str, &str); 23] = [
         "CustomizeGuiOverlayEvent.DebugText",
         "RegisterDebugEntriesEvent",
     ),
-    (
-        "RegisterRecipeBookCategoriesEvent",
-        "RegisterRecipeBookSearchCategoriesEvent",
-    ),
     ("RegisterShadersEvent", "RegisterRenderPipelinesEvent"),
 ];
 
@@ -143,7 +139,13 @@ const PARENTS: [(&str, &[&str]); 1] = [("ModConfigEvent", &["Loading", "Reloadin
 /// calls from `Hooks::register`; a NeoForge capability is the capability key
 /// a mod asks or answers by. The rustdoc of each method and key in
 /// `horizon-mod-api` names the NeoForge name it stands under here.
-const API: [(&str, &str); 23] = [
+const API: [(&str, &str); 24] = [
+    // 1.21.1's event registered a book's categories, its search (aggregate) categories and a
+    // recipe type's category finder; the hook answers all three, with the displays.
+    (
+        "RegisterRecipeBookCategoriesEvent",
+        "recipe_book_categories (a type's categories, displays and each book's search groups)",
+    ),
     (
         "RegisterItemDecorationsEvent",
         "ItemPart::item_decorations (an item's part is its decorator)",

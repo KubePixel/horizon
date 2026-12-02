@@ -35,6 +35,7 @@ keys a mod asks or answers by.
 | `DataPackRegistryEvent.NewRegistry` | `Registrar::declare_datapack_registry` |
 | `PermissionGatherEvent.Nodes` | `Registrar::register_permission_node`; asked with `PlayerRef::permission` or `server_permission` |
 | `RegisterItemDecorationsEvent` | `ItemPart::item_decorations`: an item's part is its decorator |
+| `RegisterRecipeBookCategoriesEvent` (1.21.1) | `recipe_book_categories`: a recipe type's categories, their displays and each book's search groups |
 | `AddSectionGeometryEvent.SectionRenderingContext` | the event of `add_section_geometry` |
 | `Capabilities.Item.BLOCK` / `ENTITY` / `ENTITY_AUTOMATION` / `ITEM` | `mod_api::ITEMS` / `ENTITY_ITEMS` / `ENTITY_AUTOMATION` / `ITEM_ITEMS` |
 | `Capabilities.Fluid.BLOCK` / `ENTITY` / `ITEM` | `mod_api::FLUIDS` / `ENTITY_FLUIDS` / `ITEM_FLUIDS` |
@@ -92,7 +93,6 @@ A 1.21.1 event whose 26.3 name has the Horizon hook. The hook's documentation us
 | `RegisterSpriteSourceTypesEvent` | `RegisterSpriteSourcesEvent` |
 | `RegisterShadersEvent` | `RegisterRenderPipelinesEvent` |
 | `RegisterColorHandlersEvent.Block` / `.Item` | `RegisterColorHandlersEvent.BlockTintSources` / `.ItemTintSources` |
-| `RegisterRecipeBookCategoriesEvent` | `RegisterRecipeBookSearchCategoriesEvent` |
 | `BlockEvent.BreakEvent` | `BreakBlockEvent` |
 | `EnderManAngerEvent` | `EndermanAngerEvent` |
 | `EntityTeleportEvent.ChorusFruit` | `EntityTeleportEvent.ItemConsumption` |

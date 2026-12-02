@@ -182,10 +182,7 @@ fn labels_give_counterparts_phases_notes_and_new_names() {
     // A label names each event of a comma-separated list.
     assert_eq!(c.status("OneEvent"), hooked(&["two_events"]));
     assert_eq!(c.status("TwoEvent"), hooked(&["two_events"]));
-    for missing in [
-        "ModConfigEvent.Unloading",
-        "IPlayerExtension.openMenu",
-    ] {
+    for missing in ["ModConfigEvent.Unloading", "IPlayerExtension.openMenu"] {
         assert_eq!(c.status(missing), (Status::Missing, None), "{missing}");
     }
 }
@@ -474,14 +471,12 @@ fn the_built_in_catalog_has_the_hooks_of_names_changed_since_1_21_1() {
         assert_eq!(under, new, "{old}");
         assert!(hooks.contains(&hook.to_owned()), "{old}: {hooks:?}");
     }
-    // 26.3's event registers search categories only, which the hook's label notes.
-    assert_eq!(
+    // 1.21.1's event registered a book's categories, search categories and a type's finder,
+    // which recipe_book_categories answers whole.
+    assert!(matches!(
         c.status("RegisterRecipeBookCategoriesEvent"),
-        (
-            Status::Noted(hooks(&["recipe_book_categories"])),
-            Some("RegisterRecipeBookSearchCategoriesEvent".to_owned())
-        )
-    );
+        (Status::Api(answer), None) if answer.starts_with("recipe_book_categories")
+    ));
 }
 
 #[test]
