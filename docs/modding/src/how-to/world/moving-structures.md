@@ -121,5 +121,8 @@ block is in front of a world block, the world block can't be dug through it.
 - Explosions don't break carried blocks: they shield the entities and world blocks behind them
   from the blast.
 - The game doesn't break or use carried blocks itself: a mod answers the click and the swing.
-- Block entity renderers (a chest's lid, a sign's text) don't draw on a carried cell.
+- A carried cell draws its block entity's renderer when it needs only the block state and saved
+  data: a chest (closed), a sign with its text, a bed. Renderers that are animated (a lid
+  opening, a bell swinging) or read the world (a banner's layers, a skull's profile, an end
+  gateway) draw nothing on a carried cell.
 - Riding and pushing are teleports, so a rider is taken off its vehicle.

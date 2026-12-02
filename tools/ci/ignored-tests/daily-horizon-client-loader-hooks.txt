@@ -27,6 +27,7 @@ horizon-client game::permission_nodes_tests::a_node_answers_its_default_by_the_p
 horizon-client game::powder_snow_boots_tests::boot_parts_decide_whether_a_player_walks_on_powder_snow lib daily resources
 horizon-client game::scaffolding_class_tests::scaffolding_is_found_by_class lib daily resources
 horizon-client game::sneak_bypass_tests::a_sneaking_player_uses_a_block_when_both_hands_bypass lib daily resources
+horizon-client game::structure_block_entity_tests::a_carried_chest_is_drawn_with_its_structure lib daily resources
 horizon-client game::structure_clip_tests::a_carried_block_taken_out_is_gone_from_the_structure lib daily resources
 horizon-client game::structure_clip_tests::a_carried_wall_shields_from_a_blast lib daily resources
 horizon-client game::structure_clip_tests::a_ray_hits_a_moving_structure_where_it_stands lib daily resources

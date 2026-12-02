@@ -2,8 +2,10 @@
 //! cell by cell at its placement, as a carried block is drawn (`moving_block_vertices`), turned
 //! with it. A window draws the structures its server shows it the same way (they are its live
 //! structures).
-// shortcut: rebuilt each frame and without block-entity renderers (a chest's body), until
-// slice 8 adds cached meshes and local block-entity contexts.
+// shortcut: rebuilt each frame; block-entity renderers that take only the state and saved
+// data are drawn (chests closed, signs with text, beds, ...), not banners (layers), skulls
+// (profiles) or animated ones (lids opening), until slice 8 adds cached meshes and local
+// block-entity contexts.
 // shortcut: a frame interpolates within the tick a placement arrived in; a server sending
 // placements less often than each tick shows them as steps.
 use super::Game;
@@ -60,7 +62,7 @@ impl Game<'_> {
 
     /// The level in place's live structures' blocks, camera-relative, `alpha` of the way from
     /// their placement when this tick began to their placement now.
-    pub(super) fn live_structure_geometry(
+    pub(in crate::game) fn live_structure_geometry(
         &self,
         camera: glam::DVec3,
         alpha: f64,
@@ -99,6 +101,16 @@ impl Game<'_> {
                 );
                 let m = cell_matrix(placed, local, camera).as_mat4();
                 self.block_vertices_at(state, seed, m, out);
+                if self.res.block_entity_render().renders(state.0) {
+                    let sign = super::carrier_transfers::cell_data(cell).map(|data| {
+                        let mut sign = horizon_client::signs::SignData::default();
+                        sign.hanging = cell.name().ends_with("hanging_sign");
+                        sign.decode(&horizon_core::nbt::Tag::Compound(data));
+                        sign
+                    });
+                    let light = self.world.light(seed.x, seed.y, seed.z);
+                    self.special_block_model_with(state, m, light, sign.as_ref(), out);
+                }
             }
         }
         self.lit_block_entity(start..out.len());
