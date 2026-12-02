@@ -24,6 +24,27 @@ pub fn permission_handlers() -> &'static [(&'static str, String, Arc<dyn crate::
     installed().map_or(&[], |installed| &installed.keys.permission_handlers)
 }
 
+/// Every registered permission resolver: its mod, its node's name and kind, and the resolver.
+pub fn permission_resolvers() -> &'static [(
+    &'static str,
+    String,
+    crate::PermissionKind,
+    Arc<dyn crate::PermissionResolver>,
+)] {
+    installed().map_or(&[], |installed| &installed.keys.permission_resolvers)
+}
+
+/// The resolver of node `name` of `kind`, if its mod registered one.
+pub fn permission_resolver(
+    name: &str,
+    kind: crate::PermissionKind,
+) -> Option<&'static Arc<dyn crate::PermissionResolver>> {
+    permission_resolvers()
+        .iter()
+        .find(|(_, node, node_kind, _)| node == name && *node_kind == kind)
+        .map(|(_, _, _, resolver)| resolver)
+}
+
 /// The permission handler of `id`, if a mod registered it.
 pub fn permission_handler(id: &str) -> Option<&'static Arc<dyn crate::PermissionHandler>> {
     permission_handlers()
@@ -48,5 +69,15 @@ pub trait PermissionNodesRegistrar {
         &mut self,
         id: &str,
         handler: Arc<dyn crate::PermissionHandler>,
+    ) -> Result<(), String>;
+    /// Give node `name` of `kind`, which the calling mod registered before, its own answer
+    /// (NeoForge's `PermissionResolver`): the built-in handler asks `resolver` in place of the
+    /// node's default. A node of another mod, one not registered, or a second resolver comes back
+    /// as the error and refuses the mods at startup.
+    fn register_permission_resolver(
+        &mut self,
+        name: &str,
+        kind: crate::PermissionKind,
+        resolver: Arc<dyn crate::PermissionResolver>,
     ) -> Result<(), String>;
 }

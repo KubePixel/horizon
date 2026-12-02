@@ -37,6 +37,42 @@ impl PermissionNodesRegistrar for PartRegistrar {
         Ok(())
     }
 
+    fn register_permission_resolver(
+        &mut self,
+        name: &str,
+        kind: crate::PermissionKind,
+        resolver: Arc<dyn crate::PermissionResolver>,
+    ) -> Result<(), String> {
+        let owned =
+            self.parts.permission_nodes.iter().any(|(owner, node)| {
+                *owner == self.mod_id && node.name == name && node.kind() == kind
+            });
+        let reason = if !owned {
+            Some("not a node this mod registered")
+        } else if self
+            .parts
+            .permission_resolvers
+            .iter()
+            .any(|(_, node, node_kind, _)| node == name && *node_kind == kind)
+        {
+            Some("given a resolver twice")
+        } else {
+            None
+        };
+        if let Some(reason) = reason {
+            let message = format!(
+                "mod {}: permission resolver for {name:?} ({kind:?}): {reason}",
+                self.mod_id
+            );
+            self.refused.push(message.clone());
+            return Err(message);
+        }
+        self.parts
+            .permission_resolvers
+            .push((self.mod_id, name.to_owned(), kind, resolver));
+        Ok(())
+    }
+
     fn register_permission_handler(
         &mut self,
         id: &str,

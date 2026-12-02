@@ -101,15 +101,7 @@ impl Game<'_> {
         level: u8,
         contexts: &[mod_api::PermissionContext],
     ) -> Result<mod_api::PermissionValue, mod_api::PermissionError> {
-        let default = permission_default(node, level)?;
-        let selected = self
-            .lan
-            .as_ref()
-            .and_then(|host| host.hub.permission_handler.as_deref());
-        let Some(handler) = selected.and_then(mod_api::__private::permission_handler) else {
-            return Ok(default);
-        };
-        // Only the contexts the node declares, each of its key's kind, reach the handler.
+        // Only the contexts the node declares, each of its key's kind, reach its mod's code.
         let declared: Vec<mod_api::PermissionContext> = contexts
             .iter()
             .filter(|context| {
@@ -119,14 +111,23 @@ impl Game<'_> {
             })
             .cloned()
             .collect();
-        let answer = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        // The node's own resolver answers in place of its declared default.
+        let default = match mod_api::__private::permission_resolver(&node.name, node.kind()) {
+            Some(resolver) => {
+                checked_answer(node, || resolver.resolve(uuid, online, level, &declared))?
+            }
+            None => permission_default(node, level)?,
+        };
+        let selected = self
+            .lan
+            .as_ref()
+            .and_then(|host| host.hub.permission_handler.as_deref());
+        let Some(handler) = selected.and_then(mod_api::__private::permission_handler) else {
+            return Ok(default);
+        };
+        checked_answer(node, || {
             handler.permission(node, uuid, online, default, &declared)
-        }));
-        match answer {
-            Ok(Ok(value)) if value.kind() == node.kind() => Ok(value),
-            Ok(Err(error)) => Err(error),
-            _ => Err(mod_api::PermissionError::Handler),
-        }
+        })
     }
     /// `Player.hasInfiniteMaterials`: the `instabuild` ability, which
     /// creative mode gives.
@@ -190,6 +191,19 @@ impl Game<'_> {
 }
 
 /// A node's built-in answer for a player of permission level `level`.
+/// A mod's answer for `node`: an error, a panic or a value of another kind is
+/// `PermissionError::Handler`, never a grant.
+fn checked_answer(
+    node: &mod_api::PermissionNode,
+    answer: impl FnOnce() -> Result<mod_api::PermissionValue, mod_api::PermissionError>,
+) -> Result<mod_api::PermissionValue, mod_api::PermissionError> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(answer)) {
+        Ok(Ok(value)) if value.kind() == node.kind() => Ok(value),
+        Ok(Err(error)) => Err(error),
+        _ => Err(mod_api::PermissionError::Handler),
+    }
+}
+
 fn permission_default(
     node: &mod_api::PermissionNode,
     level: u8,

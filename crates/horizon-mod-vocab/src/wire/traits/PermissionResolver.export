@@ -1,0 +1,1 @@
+A permission node's own answer, registered with Registrar::register_permission_resolver; the built-in handler asks it.

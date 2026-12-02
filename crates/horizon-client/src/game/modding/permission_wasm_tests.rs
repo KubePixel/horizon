@@ -35,6 +35,12 @@ fn a_compiled_guests_permission_handler_answers_when_selected() {
                 let home = |game: &crate::game::Game<'_>, uuid| {
                     game.server_permission(uuid, "wasm_fixture.home", PermissionKind::Bool)
                 };
+                // The guest's resolver answers its node: ten times the level.
+                game.lan.as_mut().unwrap().hub.ops.insert(other, 2);
+                assert_eq!(
+                    game.server_permission(other, "wasm_fixture.tens", PermissionKind::Int),
+                    Ok(PermissionValue::Int(20))
+                );
                 // Not selected: the node's default (level 4) refuses both.
                 assert_eq!(home(game, favoured), Ok(PermissionValue::Bool(false)));
                 game.lan.as_mut().unwrap().hub.permission_handler =

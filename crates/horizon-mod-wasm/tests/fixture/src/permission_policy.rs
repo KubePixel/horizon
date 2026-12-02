@@ -25,7 +25,28 @@ impl PermissionHandler for Policy {
     }
 }
 
+/// The node's own answer: ten times the player's permission level.
+struct Tens;
+impl PermissionResolver for Tens {
+    fn resolve(
+        &self,
+        _: u128,
+        _: Option<PlayerRef>,
+        level: u8,
+        _: &[PermissionContext],
+    ) -> Result<PermissionValue, PermissionError> {
+        Ok(PermissionValue::Int(i32::from(level) * 10))
+    }
+}
+
 pub fn register(r: &mut dyn Registrar) {
+    r.register_permission_node(PermissionNode::value(
+        "wasm_fixture.tens",
+        PermissionValue::Int(-1),
+    ))
+    .unwrap();
+    r.register_permission_resolver("wasm_fixture.tens", PermissionKind::Int, Arc::new(Tens))
+        .unwrap();
     r.register_permission_node(PermissionNode::level("wasm_fixture.home", 4))
         .unwrap();
     r.register_permission_node(PermissionNode::value(

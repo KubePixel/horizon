@@ -61,6 +61,7 @@ handler!(dyn ItemPart, "ItemPart");
 handler!(dyn MenuPart, "MenuPart");
 handler!(dyn FluidPart, "FluidPart");
 handler!(dyn crate::PermissionHandler, "PermissionHandler");
+handler!(dyn crate::PermissionResolver, "PermissionResolver");
 handler!(dyn ServerReloadListener, "ServerReloadListener");
 handler!(dyn LoadCondition, "LoadCondition");
 handler!(dyn GameTestFunction, "GameTestFunction");

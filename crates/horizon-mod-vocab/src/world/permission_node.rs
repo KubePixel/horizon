@@ -207,3 +207,21 @@ pub trait PermissionHandler: Send + Sync + 'static {
         contexts: &[PermissionContext],
     ) -> Result<PermissionValue, PermissionError>;
 }
+
+/// A node's own answer, written by its mod (NeoForge's `PermissionResolver`, a node's default):
+/// registered with `Registrar::register_permission_resolver`, the built-in handler asks it in
+/// place of the node's declared default, and a selected handler receives its answer as
+/// `default`.
+pub trait PermissionResolver: Send + Sync + 'static {
+    /// The node's answer for the player of `uuid`: `online` is their handle when the query came
+    /// through one, `level` their permission level (an online player's own, else the operator
+    /// list's), and `contexts` the query's contexts the node declares. Return a value of the
+    /// node's kind; another kind, an error or a panic is `PermissionError::Handler`.
+    fn resolve(
+        &self,
+        uuid: u128,
+        online: Option<crate::PlayerRef>,
+        level: u8,
+        contexts: &[PermissionContext],
+    ) -> Result<PermissionValue, PermissionError>;
+}

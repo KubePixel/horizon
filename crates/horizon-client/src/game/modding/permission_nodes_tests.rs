@@ -9,6 +9,20 @@ use std::sync::Arc;
 
 const FAVOURED: u128 = 0x0c;
 
+/// The garden beds a player may keep: one more than their permission level.
+struct Beds;
+impl mod_api::PermissionResolver for Beds {
+    fn resolve(
+        &self,
+        _: u128,
+        _: Option<PlayerRef>,
+        level: u8,
+        _: &[PermissionContext],
+    ) -> Result<PermissionValue, PermissionError> {
+        Ok(PermissionValue::Int(i32::from(level) + 1))
+    }
+}
+
 /// Lets one UUID harvest at level 0, answers a wrong kind for the plots, and else the default.
 struct Policy;
 impl PermissionHandler for Policy {
@@ -60,6 +74,13 @@ impl Hooks for Mod {
             PermissionNode::level("garden.plant", 0).with_context("crop", PermissionKind::String),
         )
         .unwrap();
+        r.register_permission_node(PermissionNode::value(
+            "garden.beds",
+            PermissionValue::Int(0),
+        ))
+        .unwrap();
+        r.register_permission_resolver("garden.beds", PermissionKind::Int, Arc::new(Beds))
+            .unwrap();
         r.register_permission_handler("policy", Arc::new(Policy))
             .unwrap();
     }
@@ -132,6 +153,16 @@ fn isolated() {
             assert_eq!(
                 player.permission(&*game, "garden.nothing", PermissionKind::Bool),
                 Err(PermissionError::Unregistered)
+            );
+            // A node's own resolver answers in place of its declared default.
+            assert_eq!(
+                game.server_permission(op, "garden.beds", PermissionKind::Int),
+                Ok(PermissionValue::Int(4)),
+                "an offline level 3 operator"
+            );
+            assert_eq!(
+                game.server_permission(stranger, "garden.beds", PermissionKind::Int),
+                Ok(PermissionValue::Int(1))
             );
             // A string node answers its string, and is another node than a Boolean of its name.
             assert_eq!(
