@@ -28,6 +28,9 @@ keys a mod asks or answers by.
 | `EntityAttributeModificationEvent` | `Registrar::modify_entity_attributes` |
 | `RegisterSpawnPlacementsEvent` | `Registrar::declare_spawn_placement` |
 | `RegisterTicketControllersEvent` | `Registrar::register_ticket_controller` |
+| `RegisterGameRuleCategoryEvent` | `Registrar::game_rule_category` |
+| `RegisterTooltipAppendersEvent` | `Registrar::register_tooltip_appender` |
+| `RegisterCauldronInteractionEvent.Dispatcher` | `CauldronInteractions::register`: the block is the dispatcher |
 | `RegisterCapabilitiesEvent` | `Registrar::block_capability`, `Registrar::block_entity_capability` (see [Capabilities](../concepts/capabilities.md)) |
 | `RegisterPayloadHandlersEvent` | `Registrar::payload_handlers` |
 | `RegisterConfigurationTasksEvent` | `Registrar::register_configuration_task` |
@@ -112,4 +115,7 @@ A 1.21.1 event whose 26.3 name has the Horizon hook. The hook's documentation us
 | `GatherDataEvent` | Data generation runs at development time, not in the game. |
 | `Event` (a mod's own event types) | A Horizon library declares its own events as mod hooks. |
 | `RegisterRenderBuffersEvent` | Horizon's draw submission has no shared buffer source to reserve a render type's buffer in; a mod's pipeline is `register_render_pipelines`'. |
+| `ModifyRegistriesEvent` | Horizon's registries are not Java objects with callbacks or aliases; a mod's own registry is `declare_mod_registry`'s. |
+| `RegisterLootContextParamsEvent` | Loot runs with the parameters the game supplies for each loot type; use loot modifiers. |
+| `RegisterStructureConversionsEvent` | Horizon's datafixers upgrade structure files; ship templates in the current data version. |
 | `IdMappingEvent`, `RegisterNamedRenderTypesEvent`, `RenderLevelStageEvent.RegisterStageEvent` | Not in NeoForge 26.3. |
