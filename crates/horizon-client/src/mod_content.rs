@@ -137,6 +137,15 @@ pub fn set_fluid_looks(mods: &[ContentMod]) {
     *FLUID_LOOKS.write().unwrap_or_else(|e| e.into_inner()) = looks;
 }
 
+/// The fog colour (`0xRRGGBB`) a camera inside world fluid `block` sees, if its look sets one.
+pub fn fluid_fog(block: &str) -> Option<u32> {
+    FLUID_LOOKS
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(block)
+        .and_then(|look| look.fog)
+}
+
 /// Registers the world fluids the mods declare, before any block table is read from the root.
 /// Returns their registry names, source and flowing, for the fluid keys.
 pub fn register_world_fluids(

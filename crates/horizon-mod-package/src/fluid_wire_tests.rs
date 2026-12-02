@@ -24,6 +24,7 @@ fn fluid_wire_round_trips_and_truncation() {
         id: "a:oil".into(),
         sprite: Some("a:block/oil".into()),
         tint: Some(0x3F2A10),
+        fog: Some(0x203050),
         world: Some(WorldFluid {
             tick_delay: 9,
             drop_off: 3,
@@ -35,6 +36,7 @@ fn fluid_wire_round_trips_and_truncation() {
     round(FluidFile {
         sprite: Some("a:block/brine".into()),
         tint: Some(0x123456),
+        fog: None,
         world: None,
     });
 }

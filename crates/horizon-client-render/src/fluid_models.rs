@@ -257,6 +257,7 @@ mod tests {
             id: id.into(),
             sprite: sprite.map(Into::into),
             tint,
+            fog: None,
             world: Some(WorldFluid::default()),
         }
     }

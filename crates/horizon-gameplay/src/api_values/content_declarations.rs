@@ -267,6 +267,7 @@ impl TryIntoEngine<()> for (String, mod_api::WorldFluid) {
             id: id.clone(),
             sprite: None,
             tint: None,
+            fog: None,
             world: Some(engine::WorldFluid {
                 tick_delay: fluid.tick_delay,
                 drop_off: fluid.drop_off,

@@ -175,6 +175,17 @@ impl Game<'_> {
         let forward = self.forward();
         let at = [camera.x, camera.y, camera.z];
         let fog_type = self.camera_submersion(at);
+        // A mod's world fluid with a fog of its own, around the camera, in place of water's.
+        let water_fog_color = if fog_type == FogType::Water {
+            let eye = [at[0].floor() as i32, at[1].floor() as i32, at[2].floor() as i32];
+            let state = self.world.block(eye[0], eye[1], eye[2]);
+            let name = &self.res.facts().get(state).name;
+            horizon_client::mod_content::fluid_fog(name).map_or(water_fog_color, |rgb| {
+                [rgb >> 16 & 0xFF, rgb >> 8 & 0xFF, rgb & 0xFF].map(|c| c as f32 / 255.0)
+            })
+        } else {
+            water_fog_color
+        };
         let (rain, thunder) = self.view_weather(self.clock.fraction() as f32);
         let title_fog = horizon_client::fog::FogTables::default();
         let tables = if self.title.is_some() {

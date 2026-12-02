@@ -638,6 +638,7 @@ struct CreativeTabFile {
 struct FluidFile {
     sprite: Option<String>,
     tint: Option<u32>,
+    fog: Option<u32>,
     world: Option<WorldFluid>,
 }
 
@@ -699,6 +700,9 @@ pub struct FluidLook {
     pub sprite: Option<String>,
     /// `0xAARRGGBB`.
     pub tint: Option<u32>,
+    /// `0xRRGGBB`: the fog a camera inside the world fluid sees, in place of water's
+    /// (`IClientFluidTypeExtensions.modifyFogColor`); none keeps water's.
+    pub fog: Option<u32>,
     /// How it exists in the world; none for a fluid only a tank holds.
     pub world: Option<WorldFluid>,
 }
@@ -1490,6 +1494,7 @@ impl Content {
                 id: fluid,
                 sprite: file.sprite,
                 tint: file.tint,
+                fog: file.fog,
                 world: file.world,
             };
             // Every registry name a fluid takes: its id, and its flowing form if it flows.
@@ -3890,11 +3895,11 @@ capabilities = ["registries"]
     }
 
     #[test]
-    fn fluids_declare_a_sprite_and_a_tint() {
+    fn fluids_declare_a_sprite_a_tint_and_a_fog() {
         let files: &[(&str, &[u8])] = &[
             (
                 "data/ruby/horizon/fluid/steam.json",
-                br#"{"sprite":"ruby:gui/fluids/steam","tint":4291343520}"#,
+                br#"{"sprite":"ruby:gui/fluids/steam","tint":4291343520,"fog":2109520}"#,
             ),
             ("data/ruby/horizon/fluid/bare.json", b"{}"),
         ];
@@ -3906,12 +3911,14 @@ capabilities = ["registries"]
                     id: "ruby:bare".into(),
                     sprite: None,
                     tint: None,
+                    fog: None,
                     world: None,
                 },
                 FluidLook {
                     id: "ruby:steam".into(),
                     sprite: Some("ruby:gui/fluids/steam".into()),
                     tint: Some(4291343520),
+                    fog: Some(2109520),
                     world: None,
                 },
             ]

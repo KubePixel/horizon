@@ -2755,6 +2755,7 @@ mod tests {
                             id: "reload_fluid:oil".into(),
                             sprite: None,
                             tint: None,
+                            fog: None,
                             world: Some(Default::default()),
                         },
                     ]);
