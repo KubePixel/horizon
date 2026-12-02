@@ -28,6 +28,9 @@ impl Hub {
                 root.children.retain(|c| !hidden.contains(c));
             }
         }
+        for path in &g.refused_command_paths {
+            refuse_path(&mut packet, path);
+        }
         if g.brand == "horizon" {
             g.send(&C::CustomPayload(
                 horizon_protocol::packets::configuration::CustomPayload {
@@ -37,5 +40,77 @@ impl Hub {
             ));
         }
         g.send(&C::Commands(packet));
+    }
+}
+
+/// Takes the node at `path` (names from the root) out of `packet`'s tree for a player its
+/// permission node refuses: a leaf goes, a node with children stays to reach them but no longer
+/// runs. A path the tree doesn't have changes nothing.
+pub(crate) fn refuse_path(packet: &mut play::Commands, path: &[String]) {
+    let mut parent = packet.root as usize;
+    let mut at = None;
+    for name in path {
+        let Some(node) = packet.nodes.get(parent) else {
+            return;
+        };
+        let Some(child) = node.children.iter().copied().find(|&c| {
+            packet
+                .nodes
+                .get(c as usize)
+                .is_some_and(|n| n.name == *name)
+        }) else {
+            return;
+        };
+        at = Some((parent, child));
+        parent = child as usize;
+    }
+    let Some((parent, child)) = at else {
+        return;
+    };
+    if packet.nodes[child as usize].children.is_empty() {
+        packet.nodes[parent].children.retain(|&c| c != child);
+    } else {
+        packet.nodes[child as usize].executable = false;
+    }
+}
+
+#[cfg(test)]
+mod refuse_tests {
+    use super::*;
+
+    fn node(name: &str, kind: u8, executable: bool, children: Vec<i32>) -> play::CommandNode {
+        play::CommandNode {
+            kind,
+            executable,
+            restricted: false,
+            children,
+            redirect: None,
+            name: name.into(),
+            parser: None,
+            suggestions: None,
+        }
+    }
+
+    #[test]
+    fn a_refused_leaf_goes_and_a_refused_branch_stops_running() {
+        // root -> home (runnable) -> list (runnable); root -> warp (runnable)
+        let mut packet = play::Commands {
+            nodes: vec![
+                node("", 0, false, vec![1, 3]),
+                node("home", 1, true, vec![2]),
+                node("list", 1, true, vec![]),
+                node("warp", 1, true, vec![]),
+            ],
+            root: 0,
+        };
+        refuse_path(&mut packet, &["warp".into()]);
+        assert_eq!(packet.nodes[0].children, [1]);
+        refuse_path(&mut packet, &["home".into()]);
+        assert!(!packet.nodes[1].executable && packet.nodes[2].executable);
+        assert_eq!(packet.nodes[1].children, [2]);
+        refuse_path(&mut packet, &["home".into(), "list".into()]);
+        assert!(packet.nodes[1].children.is_empty());
+        refuse_path(&mut packet, &["nothing".into()]);
+        assert_eq!(packet.nodes[0].children, [1]);
     }
 }

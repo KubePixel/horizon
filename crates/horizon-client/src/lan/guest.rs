@@ -563,6 +563,10 @@ pub struct Guest {
     /// Root command names the mods took out of this player's command tree
     /// (`native_player_commands_sent`); their tree is sent without them.
     pub hidden_commands: Vec<String>,
+    /// Mod command paths (node names from the root) whose permission node the selected handler
+    /// refuses this player (`Command::permission_node`): a leaf is left out of their tree, a
+    /// node with children is sent but not runnable.
+    pub refused_command_paths: Vec<Vec<String>>,
     /// `Player.getAbilities`: set from the game mode when it changes, and
     /// written by server mods. Saved with the player.
     pub abilities: super::abilities::PlayerAbilities,
@@ -935,6 +939,7 @@ impl Guest {
             released: false,
             transfer_unresolved: Vec::new(),
             hidden_commands: Vec::new(),
+            refused_command_paths: Vec::new(),
             abilities: Default::default(),
             dimension: "minecraft:overworld".into(),
             menu: None,

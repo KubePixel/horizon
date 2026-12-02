@@ -194,6 +194,27 @@ pub(super) fn path_permission_node(tree: &Value, path: &[&str]) -> Option<(Strin
     for name in path {
         entry = entry["children"].get(*name)?;
     }
+    path_permission_node_at(entry)
+}
+
+/// Every runnable entry of `tree` (from [`command_tree`]) a permission node guards, with its path
+/// from `path` and the node.
+fn guarded_paths(tree: &Value, path: &mut Vec<String>, out: &mut Vec<(Vec<String>, String)>) {
+    let Some(children) = tree["children"].as_object() else {
+        return;
+    };
+    for (name, child) in children {
+        path.push(name.clone());
+        if let Some((node, _)) = path_permission_node_at(child) {
+            out.push((path.clone(), node));
+        }
+        guarded_paths(child, path, out);
+        path.pop();
+    }
+}
+
+/// The permission node guarding one runnable `entry`, with the declaring usage's level.
+fn path_permission_node_at(entry: &Value) -> Option<(String, u8)> {
     if entry[NODE_FREE].as_bool() == Some(true) {
         return None;
     }
@@ -2140,12 +2161,43 @@ impl Game<'_> {
                     g.native_player_commands_sent(uuid, &name, &mut kept);
                 });
             }
+            let refused = self.refused_command_paths(uuid);
             if let Some(host) = self.lan.as_mut() {
                 let _ = host.hub.update_guest(conn, |g| {
                     g.hidden_commands = names.into_iter().filter(|n| !kept.contains(n)).collect();
+                    g.refused_command_paths = refused;
                 });
             }
         }
+    }
+
+    /// The mod command paths whose permission node the selected handler refuses the player of
+    /// `uuid` (`Command::permission_node`); none without a handler, when levels decide. An error
+    /// refuses, as when the path runs.
+    fn refused_command_paths(&self, uuid: u128) -> Vec<Vec<String>> {
+        let handler = self
+            .lan
+            .as_ref()
+            .is_some_and(|host| host.hub.permission_handler.is_some());
+        let Some(commands) = self.native_commands.registered.as_ref().filter(|_| handler) else {
+            return Vec::new();
+        };
+        let mut guarded = Vec::new();
+        guarded_paths(&commands.tree, &mut Vec::new(), &mut guarded);
+        let player = self.player(uuid);
+        guarded
+            .into_iter()
+            .filter(|(_, node)| {
+                let answer = match player {
+                    Some(player) => {
+                        self.player_permission(player, node, mod_api::PermissionKind::Bool)
+                    }
+                    None => self.server_permission(uuid, node, mod_api::PermissionKind::Bool),
+                };
+                answer != Ok(mod_api::PermissionValue::Bool(true))
+            })
+            .map(|(path, _)| path)
+            .collect()
     }
 
     /// `Hub::resend_commands` with the mods' say on each tree.

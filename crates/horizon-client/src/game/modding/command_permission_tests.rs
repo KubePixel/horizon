@@ -84,6 +84,15 @@ fn isolated() {
             GRANT.store(false, Ordering::Relaxed);
             assert!(!home(game), "refused by the handler");
             assert_eq!(RUNS.load(Ordering::Relaxed), 1);
+            // The refused path leaves that player's tree, and comes back once granted.
+            let refused = |game: &mut crate::game::Game<'_>| {
+                game.native_filter_commands(Some(12));
+                let hub = &game.lan.as_ref().unwrap().hub;
+                hub.guest(12).unwrap().refused_command_paths.clone()
+            };
+            assert_eq!(refused(game), [vec!["home".to_owned()]]);
+            GRANT.store(true, Ordering::Relaxed);
+            assert!(refused(game).is_empty());
         });
     });
 }
