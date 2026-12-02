@@ -1793,6 +1793,16 @@ impl Game<'_> {
             let Some(s) = self.gui.atlas.sprites.get(d.sprite).copied() else {
                 continue;
             };
+            let z = -0.02 - count as f32 * 0.001;
+            if let Some((canceled, mut patches)) =
+                self.mod_draws_decoration(d, show_only_frame, z, m, light, out)
+            {
+                self.map_patches.append(&mut patches);
+                if canceled {
+                    count += 1;
+                    continue;
+                }
+            }
             let dm = decoration_pose(d, -0.02 - count as f32 * 0.001);
             let p = |x: f32, y: f32| dm.transform_point3(glam::Vec3::new(x, y, 0.0)).to_array();
             let mut q = |corners: [[f32; 3]; 4], uv: [[f32; 2]; 4]| {
@@ -1873,6 +1883,63 @@ impl Game<'_> {
             }
             count += 1;
         }
+    }
+    /// `IMapDecorationRenderer`: a decoration of a mod's type is offered to `map_decoration_draw`
+    /// with a context at its centre (map pixels, turned by its rotation). True when a mod drew
+    /// it and kept vanilla's sprite out; the mod's drawing is already in `out`.
+    fn mod_draws_decoration(
+        &self,
+        d: &Decoration,
+        frame: bool,
+        z: f32,
+        m: glam::Mat4,
+        light: u32,
+        out: &mut Vec<Vertex>,
+    ) -> Option<(bool, Vec<horizon_client::font::Patch>)> {
+        if !mod_api::__private::listened(mod_api::HookId::MapDecorationDraw) {
+            return None;
+        }
+        let ty = horizon_client::map_decoration_types::registered().id_of(d.sprite)?;
+        let mut batch = HudBatch::scratch([1, 1]);
+        let mut canceled = false;
+        {
+            let mut draw = crate::game::host::draw::GameDrawContext::new(self, &mut batch);
+            self.native_map_decoration_draw(mod_api::__private::MapDecorationDrawCall {
+                draw: &mut draw,
+                decoration: ty,
+                x: i32::from(d.x),
+                y: i32::from(d.y),
+                rot: i32::from(d.rot),
+                name: d.name.as_deref(),
+                in_frame: frame,
+                canceled: &mut canceled,
+            });
+        }
+        let tm = glam::Mat4::from_translation(glam::Vec3::new(
+            f32::from(d.x) / 2.0 + 64.0,
+            f32::from(d.y) / 2.0 + 64.0,
+            z,
+        )) * glam::Mat4::from_rotation_z((f32::from(d.rot) * 360.0 / 16.0).to_radians());
+        for (i, quad) in batch.vertices.as_chunks::<6>().0.iter().enumerate() {
+            // Later quads sit a little nearer the viewer, as the HUD paints in order.
+            let shift = -(i as f32) * 0.00002;
+            for v in [quad[5], quad[2], quad[1], quad[0]] {
+                out.push(Vertex {
+                    normal: [0; 4],
+                    pos: m
+                        .transform_point3(tm.transform_point3(glam::Vec3::new(
+                            v.pos[0], v.pos[1], shift,
+                        )))
+                        .to_array(),
+                    uv: v.uv,
+                    layer: 0,
+                    color: v.color,
+                    light,
+                    glint_uv: [0.0, 0.0],
+                });
+            }
+        }
+        Some((canceled, batch.patches))
     }
     /// The icons `native_map_decorations` adds to map `id`, as it is drawn
     /// (`frame`: in an item frame or on a screen, which show only what
@@ -2203,6 +2270,85 @@ mod tests {
         // Second use toggles the marker off.
         assert!(game.use_map_on_banner(&hit, &stack, &stack));
         assert!(game.map(map_id).unwrap().banners.is_empty());
+    }
+
+    struct Drawer;
+    #[mod_api::__subscriptions]
+    impl mod_api::Hooks for Drawer {
+        fn map_decoration_draw(
+            &self,
+            _: &dyn mod_api::ClientHost,
+            event: &mut mod_api::MapDecorationDrawEvent<'_>,
+        ) -> mod_api::Flow {
+            assert_eq!((event.decoration, event.x, event.y), ("icons:x", 20, -30));
+            event.draw.fill([-1.0, -1.0, 1.0, 1.0], 0xFF20_8040);
+            if event.in_frame {
+                return mod_api::Flow::Continue;
+            }
+            event.draw.fill([-2.0, -2.0, 2.0, 2.0], 0xFF80_4020);
+            mod_api::Flow::Cancel
+        }
+    }
+
+    /// A mod type's decoration is drawn by `map_decoration_draw`, which adds its vertices;
+    /// cancelling keeps vanilla's sprite out.
+    #[test]
+    #[ignore = "daily"]
+    fn a_mod_draws_its_map_decoration_and_keeps_the_sprite_out() {
+        crate::game::in_own_process(
+            "game::maps::tests::a_mod_draws_its_map_decoration_and_keeps_the_sprite_out",
+            || {
+                let sprite = DECORATION_TYPES[0].1;
+                horizon_client::map_decoration_types::register(
+                    vec![mod_api::MapDecorationType {
+                        id: "icons:x".into(),
+                        sprite: sprite.into(),
+                        show_on_item_frame: true,
+                    }],
+                    |_| false,
+                );
+                let drawn = |mods: Vec<mod_api::ModEntry>, frame: bool| {
+                    let mut count = 0;
+                    mod_platform::testing::with_mods(mods.into(), || {
+                        crate::game::native_entity_refs::tests::with_game(|game| {
+                            let mut map = MapData::fresh(0.0, 0.0, 0, "minecraft:overworld");
+                            map.decorations.push(Decoration {
+                                sprite,
+                                x: 20,
+                                y: -30,
+                                rot: 4,
+                                name: None,
+                                key: Key::Remote,
+                            });
+                            game.maps.data.insert(7, map);
+                            // The fixture's atlas may lack the sprites a map is drawn with.
+                            for name in ["horizon/map0", sprite] {
+                                game.gui.atlas.sprites.entry(name.to_owned()).or_insert(
+                                    horizon_client::hud::Rect {
+                                        u0: 0.0,
+                                        v0: 0.0,
+                                        u1: 0.5,
+                                        v1: 0.5,
+                                        w: 8,
+                                        h: 8,
+                                    },
+                                );
+                            }
+                            let mut out = Vec::new();
+                            game.map_vertices(7, frame, glam::Mat4::IDENTITY, 0, &mut out);
+                            count = out.len();
+                        });
+                    });
+                    count
+                };
+                let vanilla = drawn(Vec::new(), false);
+                let mods = || vec![mod_api::ModEntry::new("icons", Box::new(Drawer))];
+                // Cancelled: the sprite's quad (4) is replaced by the mod's two fills (8).
+                assert_eq!(drawn(mods(), false), vanilla + 4);
+                // Not cancelled in a frame: the sprite stays and one fill is added.
+                assert_eq!(drawn(mods(), true), vanilla + 4);
+            },
+        );
     }
 }
 
