@@ -138,11 +138,12 @@ impl RegisteredKeyBind {
 mod modifier_conflict_tests {
     use super::*;
     fn bind(key: &str, modifiers: u32, context: KeyConflictContext) -> RegisteredKeyBind {
-        let mut b = RegisteredKeyBind::default();
-        b.key = key.to_owned();
-        b.modifiers = modifiers;
-        b.context = context;
-        b
+        RegisteredKeyBind {
+            key: key.to_owned(),
+            modifiers,
+            context,
+            ..Default::default()
+        }
     }
     #[test]
     fn a_modifier_set_holding_the_other_key_conflicts_in_overlapping_contexts() {
