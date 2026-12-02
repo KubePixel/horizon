@@ -174,6 +174,11 @@ fn labels_give_counterparts_phases_notes_and_new_names() {
             Some("AnvilCraftEvent.Pre".to_owned())
         )
     );
+    // Client extensions are answered method by method elsewhere: not quite one hook.
+    assert!(matches!(
+        c.status("RegisterClientExtensionsEvent").0,
+        Status::Noted(places) if places.iter().any(|p| p == "render_fog")
+    ));
     // A label names each event of a comma-separated list.
     assert_eq!(c.status("OneEvent"), hooked(&["two_events"]));
     assert_eq!(c.status("TwoEvent"), hooked(&["two_events"]));

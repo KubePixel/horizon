@@ -189,6 +189,25 @@ const API: [(&str, &str); 19] = [
     ("Capabilities.Energy.ITEM", "mod_api::ITEM_ENERGY"),
 ];
 
+/// Registration events whose objects' methods the mod API answers one by one in other places,
+/// none of them one hook for the event: shown as not quite one, with those places. Client
+/// extensions (`docs/design/mod-api/client-extensions.md`): a fluid's still sprite and tint are
+/// its `data/<id>/horizon/fluid/` file, its flowing and overlay sprites `register_fluid_models`,
+/// the view in it `compute_fog_color` and `render_fog` (which name the camera's fog type), an
+/// item's arm pose `get_arm_pose`, a block's hit sound `play_hit_sound`; item renderers are the
+/// baked-model path, and armour models vanilla 26.3's equipment assets.
+const PIECEWISE: [(&str, &[&str]); 1] = [(
+    "RegisterClientExtensionsEvent",
+    &[
+        "fluid files (sprite, tint)",
+        "register_fluid_models",
+        "compute_fog_color",
+        "render_fog",
+        "get_arm_pose",
+        "play_hit_sound",
+    ],
+)];
+
 /// Events NeoForge dropped after 1.21.1 because vanilla made what they built
 /// into data, with what a port writes instead (from a native mod's data, or
 /// `data_pack_files`): registries, or for fuel an item component. NeoForge's
@@ -341,7 +360,17 @@ impl Catalog {
 
     /// The catalog's answer for `name` as it is written, else the tables'.
     fn answer(&self, name: &str) -> Status {
+        let said = |table: &[(&str, &str)]| {
+            let found = table.iter().find(|(event, _)| *event == name);
+            found.map(|(_, said)| (*said).to_owned())
+        };
         let status = self.lookup(name);
+        // A hook that only mentions the name is a weaker answer than the mod API's own.
+        if matches!(status, Status::Noted(_))
+            && let Some(what) = said(&API)
+        {
+            return Status::Api(what);
+        }
         if status != Status::Missing {
             return status;
         }
@@ -349,12 +378,11 @@ impl Catalog {
             let written = written.iter().map(|w| (*w).to_owned()).collect();
             return Status::Data(written);
         }
-        let said = |table: &[(&str, &str)]| {
-            let found = table.iter().find(|(event, _)| *event == name);
-            found.map(|(_, said)| (*said).to_owned())
-        };
         if let Some(what) = said(&API) {
             return Status::Api(what);
+        }
+        if let Some((_, owners)) = PIECEWISE.iter().find(|(event, _)| *event == name) {
+            return Status::Noted(owners.iter().map(|o| (*o).to_owned()).collect());
         }
         if let Some(place) = said(&LOADING) {
             return Status::Loading(place);
