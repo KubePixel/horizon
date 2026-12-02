@@ -196,7 +196,7 @@ entity coverage is data, handles and global hooks. On the server a mod can act o
 | `getPersistentData()` | Covered | `AttachmentStore`, `AttachmentHolder::Entity` | Saved and synced attachments replace the writable compound; the data is typed, not raw NBT. |
 | `shouldRiderSit()` | Missing | — | Rider pose is engine-owned. |
 | `canRiderInteract()` | Missing | — | No rider-interaction query. |
-| `canBeRiddenUnderFluidType(type, rider)` | Missing | — | `entity_mount` fires on mount/dismount, not on fluid riding. |
+| `canBeRiddenUnderFluidType(type, rider)` | Partial | the `minecraft:dismounts_underwater` entity type tag (data) | 26.3's own route: a mount type in the tag throws a rider whose eyes are in water, read from the loaded data so a mod's data adds its mount; water only, not per fluid or per rider. |
 | `canTrample(level, state, pos, distance)` | Partial | `farmland_trample` (`hooks/farmland_trample.rs`) | Global `BlockEvent.FarmlandTrampleEvent`; per-entity override is not exposed. |
 | `getClassification(includeVehicles)` | Partial | `host.entity_classification`, content entity type | A read of the template's category; a mod entity cannot set a different one per entity. |
 | `isAddedToLevel()` | Partial | `entity_join_level` / `entity_leave_level`, `host.entity_added_to_level` | State is tracked by the game; the handles tell a mod after the fact. |

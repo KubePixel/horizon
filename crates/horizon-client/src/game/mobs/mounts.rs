@@ -664,7 +664,7 @@ impl Game<'_> {
         // client). When `entity_mount` keeps it on, the mount still reads this tick's input.
         let i = if keys.shift
             || !self.mobs[i].alive()
-            || (dismounts_underwater(self.mobs[i].species()) && self.rider_eyes_in_water())
+            || (self.throws_rider_underwater(&self.mobs[i]) && self.rider_eyes_in_water())
         {
             self.dismount_mount();
             let Some(i) = self.mount_index().filter(|&i| self.mobs[i].alive()) else {
@@ -712,6 +712,21 @@ impl Game<'_> {
         });
         true
     }
+    /// `Entity.dismountsUnderwater`: whether `mount`'s type is in the
+    /// `minecraft:dismounts_underwater` entity type tag as the data loaded it, so a datapack or a
+    /// mod's data can add its own mount (or take vanilla's out); vanilla's members when no tag
+    /// data was loaded.
+    pub(super) fn throws_rider_underwater(&self, mount: &horizon_client::mobs::Mob) -> bool {
+        match self
+            .res
+            .mob_data()
+            .entity_tags
+            .get("minecraft:dismounts_underwater")
+        {
+            Some(kinds) => kinds.contains(&*mount.kind.id),
+            None => dismounts_underwater(mount.species()),
+        }
+    }
     /// `LivingEntity.baseTick` for the mobs that ride a mount of the `dismounts_underwater` tag (a baby
     /// zombie on a chicken): with their eyes in water they get off it.
     pub(super) fn dismount_underwater_mob_riders(&mut self) {
@@ -723,7 +738,7 @@ impl Game<'_> {
             .filter_map(|m| {
                 let mount = m.extra.mount?;
                 let under = self.mobs.iter().find(|v| v.id == mount)?;
-                dismounts_underwater(under.species()).then_some(m.id)
+                self.throws_rider_underwater(under).then_some(m.id)
             })
             .collect();
         for rider in swimmers {
@@ -2322,6 +2337,26 @@ mod tests {
 #[cfg(test)]
 mod off_level_tests {
     use super::*;
+
+    #[test]
+    #[ignore = "daily"]
+    fn the_underwater_dismount_reads_the_loaded_entity_type_tag() {
+        crate::game::native_entity_refs::tests::with_game(|game| {
+            assert!(
+                game.res
+                    .mob_data()
+                    .entity_tags
+                    .contains_key("minecraft:dismounts_underwater"),
+                "the tag comes from the loaded data, where a mod's data can extend it"
+            );
+            let mob = |game: &crate::game::Game<'_>, kind: &str| {
+                let kind = game.res.mob_types().get(kind).unwrap().clone();
+                horizon_client::mobs::Mob::new(90, kind, Vec3::ZERO, 0.0)
+            };
+            assert!(game.throws_rider_underwater(&mob(game, "minecraft:horse")));
+            assert!(!game.throws_rider_underwater(&mob(game, "minecraft:cow")));
+        });
+    }
 
     #[test]
     #[ignore = "daily"]
