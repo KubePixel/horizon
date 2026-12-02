@@ -82,3 +82,77 @@ fn a_ray_hits_a_moving_structure_where_it_stands() {
     });
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+#[ignore = "daily"]
+fn a_carried_block_taken_out_is_gone_from_the_structure() {
+    let root =
+        std::env::temp_dir().join(format!("horizon-structure-remove-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("data")).unwrap();
+    crate::save::write_dat(
+        &root.join("level.dat"),
+        horizon_core::nbt::Tag::compound([(
+            "Data",
+            horizon_core::nbt::Tag::Compound(Default::default()),
+        )]),
+    )
+    .unwrap();
+    with_game(|game| {
+        use mod_api::StructureRefusal as R;
+        game.world_root = root.clone();
+        game.world.carrier_data_existed_at_open = true;
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let registry = game.pack.assets.registry;
+        game.world
+            .set(2, 64, 2, registry.default_state("minecraft:stone").unwrap())
+            .unwrap();
+        game.world
+            .set(3, 64, 2, registry.default_state("minecraft:dirt").unwrap())
+            .unwrap();
+        let level = game.level(game.dim.id()).unwrap();
+        let lifted = game
+            .level_assemble_structure(level, &[[2, 64, 2], [3, 64, 2]])
+            .unwrap();
+        assert_eq!(game.world.carried_collision.len(), 2);
+
+        assert_eq!(
+            game.level_remove_structure_cell(level, lifted, [1, 0, 0]),
+            Ok("minecraft:dirt".into())
+        );
+        assert_eq!(
+            game.world.carried_collision.len(),
+            1,
+            "it collides without it"
+        );
+        assert_eq!(
+            game.level_clip_structures(level, [3.5, 70.0, 2.5], [3.5, 60.0, 2.5]),
+            None
+        );
+        assert!(
+            game.level_clip_structures(level, [2.5, 70.0, 2.5], [2.5, 60.0, 2.5])
+                .is_some()
+        );
+        assert_eq!(
+            game.level_remove_structure_cell(level, lifted, [1, 0, 0]),
+            Err(R::Unsupported { pos: [1, 0, 0] })
+        );
+        assert_eq!(
+            game.level_remove_structure_cell(level, lifted, [0, 0, 0]),
+            Err(R::Empty),
+            "its last block"
+        );
+        // It lands without the block taken out: that cell stays air.
+        game.level_disassemble_structure(level, lifted, lifted.origin)
+            .unwrap();
+        let air = registry.default_state("minecraft:air").unwrap();
+        assert_eq!(game.world.block(3, 64, 2), air);
+        assert_eq!(
+            game.world.block(2, 64, 2),
+            registry.default_state("minecraft:stone").unwrap()
+        );
+    });
+    let _ = std::fs::remove_dir_all(&root);
+}

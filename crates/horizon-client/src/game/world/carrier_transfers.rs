@@ -1848,6 +1848,55 @@ impl Game<'_> {
         Ok(())
     }
 
+    pub(crate) fn level_remove_structure_cell(
+        &mut self,
+        level: mod_api::LevelRef,
+        structure: mod_api::StructureRef,
+        local: [i32; 3],
+    ) -> Result<String, mod_api::StructureRefusal> {
+        use mod_api::StructureRefusal as R;
+        if !self.is_logical_server() {
+            return Err(R::Client);
+        }
+        if !self.level_handle_current(level) {
+            return Err(R::Stale);
+        }
+        let index = self
+            .live_structure_index(level, structure)
+            .ok_or(R::UnknownStructure)?;
+        let live = &self.live_structures[index];
+        let carrier = &live.carrier;
+        let at = carrier
+            .cells()
+            .iter()
+            .position(|cell| local_of(cell) == local)
+            .ok_or(R::Unsupported { pos: local })?;
+        if carrier.cells().len() == 1 {
+            return Err(R::Empty);
+        }
+        let name = carrier.cells()[at].name().to_owned();
+        let mut cells = carrier.cells().to_vec();
+        cells.remove(at);
+        let rebuilt = Carrier::new(
+            carrier.dimension(),
+            carrier.uuid(),
+            carrier.generation(),
+            carrier.revision().wrapping_add(1),
+            carrier.transform(),
+            cells,
+        )
+        .map_err(|_| R::Failed)?;
+        let (handle, drawn_from, uuid) = (live.handle, live.drawn_from, live.handle.uuid);
+        let mut live = LiveStructure::new(handle, rebuilt);
+        live.dirty = true;
+        live.drawn_from = drawn_from;
+        self.live_structures[index] = live;
+        self.release_structure_tickets(uuid);
+        self.hold_structure_tickets();
+        self.refresh_carried_collision();
+        Ok(name)
+    }
+
     /// The live structure `structure` of the level in place, by index, for a motion step:
     /// refused like the other writes when it can't move.
     fn movable_structure(

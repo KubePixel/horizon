@@ -236,14 +236,15 @@ pub fn placement(carrier: &Carrier) -> Message {
     }
 }
 
-/// What one connection was sent: each structure it holds, by identity, with the placement it
-/// last saw. It goes with the connection.
+/// What one connection was sent: each structure it holds, by identity, with the placement and
+/// the number of blocks it last saw. It goes with the connection.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Sent(Vec<(u128, u32, RigidTransform)>);
+pub struct Sent(Vec<(u128, u32, RigidTransform, usize)>);
 
 /// What brings a connection holding `sent` up to date with the structures it can see,
 /// `visible`: a removal for each it can no longer see (an older generation included), a
-/// snapshot for each it lacks, a placement for each that moved; and what it then holds. None
+/// snapshot for each it lacks or whose blocks were added or taken away, a placement for each
+/// that moved; and what it then holds. None
 /// when it is up to date. A structure whose snapshot cannot be made is left out, and tried
 /// again next time.
 pub fn sync(sent: &Sent, visible: &[&Carrier]) -> Option<(Vec<Message>, Sent)> {
@@ -252,19 +253,23 @@ pub fn sync(sent: &Sent, visible: &[&Carrier]) -> Option<(Vec<Message>, Sent)> {
     let mut messages: Vec<Message> = sent
         .0
         .iter()
-        .filter(|(uuid, generation, _)| !visible.iter().any(|c| same(c, *uuid, *generation)))
-        .map(|&(uuid, generation, _)| Message::Removed { uuid, generation })
+        .filter(|(uuid, generation, ..)| !visible.iter().any(|c| same(c, *uuid, *generation)))
+        .map(|&(uuid, generation, ..)| Message::Removed { uuid, generation })
         .collect();
     let mut held = Vec::with_capacity(visible.len());
     for carrier in visible {
         let (uuid, generation, placed) =
             (carrier.uuid(), carrier.generation(), carrier.transform());
-        match sent
+        let blocks = carrier.cells().len();
+        // shortcut: a carried block entity's data changes aren't sent (clients draw no block
+        // entity on a carried cell yet); only a change of its blocks resends it whole.
+        let seen = sent
             .0
             .iter()
-            .find(|(u, g, _)| *u == uuid && *g == generation)
-        {
-            Some((_, _, seen)) if *seen != placed => messages.push(placement(carrier)),
+            .find(|(u, g, ..)| *u == uuid && *g == generation)
+            .filter(|(.., count)| *count == blocks);
+        match seen {
+            Some((_, _, seen, _)) if *seen != placed => messages.push(placement(carrier)),
             Some(_) => {}
             None => match snapshot(carrier) {
                 Ok(snapshot) => messages.extend(snapshot),
@@ -274,7 +279,7 @@ pub fn sync(sent: &Sent, visible: &[&Carrier]) -> Option<(Vec<Message>, Sent)> {
                 }
             },
         }
-        held.push((uuid, generation, placed));
+        held.push((uuid, generation, placed, blocks));
     }
     (!messages.is_empty()).then_some((messages, Sent(held)))
 }
@@ -466,6 +471,20 @@ mod tests {
                 pivot: [0.0; 3],
                 rotation: [1.0, 0.0, 0.0, 0.0],
             }]
+        );
+        let smaller = Carrier::new(
+            "minecraft:overworld",
+            7,
+            2,
+            7,
+            moved.transform(),
+            moved.cells()[1..].to_vec(),
+        )
+        .unwrap();
+        let (messages, sent) = sync(&sent, &[&smaller]).unwrap();
+        assert!(
+            matches!(messages[0], Message::Manifest { revision: 7, .. }),
+            "a block taken away resends it whole"
         );
         let (messages, sent) = sync(&sent, &[]).unwrap();
         assert_eq!(

@@ -38,6 +38,7 @@ and the `StructureRefusal` says why.
 | `level.clip_structures(host, from, to) -> Option<StructureHit>` | The nearest structure block a ray meets: the structure, the local cell, the face (in world space) and the point. World blocks are not looked at; compare with `level.clip`. |
 | `level.structure_cell_data(host, structure, local)` | Reads the saved compound of the block entity in its local cell `local`. |
 | `level.set_structure_cell_data(host, structure, local, data)` | Replaces that compound. The next level save writes it. |
+| `level.remove_structure_cell(host, structure, local) -> Result<String, _>` | Takes the block in that cell out for good and answers its id; refused for the structure's last block (`Empty`). No drops of its own: read the cell's data first. |
 
 A `StructureRef` is an id plus a generation: a handle from an earlier generation of the same
 structure is refused as `UnknownStructure`. Its `origin` is the block position its local origin
@@ -100,7 +101,8 @@ can use carried blocks too.
 
 A left-click (a swing) that meets a carried block the same way is heard as
 `structure_block_attack`, with the player's UUID, the structure, the local cell, the face and the
-point. The game doesn't dig the carried block: the mod decides what a hit does. While a carried
+point. The game doesn't dig the carried block: the mod decides what a hit does, and breaks it
+with `level.remove_structure_cell` (dropping what it should itself). While a carried
 block is in front of a world block, the world block can't be dug through it.
 
 ## Limits

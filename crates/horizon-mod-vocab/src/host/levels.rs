@@ -1798,6 +1798,21 @@ pub trait LevelsBackendMut {
         cells: &[[i32; 3]],
     ) -> Result<StructureRef, StructureRefusal>;
     /// Side: server.
+    /// Take the block in `structure`'s local cell `local` out of it for good, with its block
+    /// entity, and answer its block id (`minecraft:chest`): what a mod breaking a carried block
+    /// calls, reading the cell's data first (`level_structure_cell_data`) for what it drops. No
+    /// drops, effects or sounds of its own. The structure keeps its other blocks, collides and is
+    /// drawn without it, and the next level save writes it. Refusals: `Client`, `Stale`,
+    /// `UnknownStructure` (not in this level, or an earlier generation), `Unsupported` (no block
+    /// in that cell) and `Empty` (it is the structure's last block: land it or keep it).
+    #[access(WorldOnly)]
+    fn level_remove_structure_cell(
+        &mut self,
+        level: LevelRef,
+        structure: StructureRef,
+        local: [i32; 3],
+    ) -> Result<String, StructureRefusal>;
+    /// Side: server.
     /// Replace the saved compound of the block entity `structure` carries in its local cell
     /// `local`; its `id` stays the cell's, whatever `data` names. The structure keeps it and the
     /// next level save writes it. Refusals: `Client`, `Stale`, `UnknownStructure` (not in this
