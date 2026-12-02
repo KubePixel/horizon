@@ -138,6 +138,16 @@ impl Game<'_> {
         at: glam::DVec3,
         out: &mut Vec<Vertex>,
     ) {
+        self.block_vertices_at(state, seed, glam::Mat4::from_translation(at.as_vec3()), out);
+    }
+    /// [`Self::moving_block_vertices`] drawn through `m` (camera-relative), which may turn it.
+    pub(super) fn block_vertices_at(
+        &self,
+        state: BlockStateId,
+        seed: horizon_core::position::BlockPos,
+        m: glam::Mat4,
+        out: &mut Vec<Vertex>,
+    ) {
         let chunks = &self.world.chunks;
         let (cx, cz) = (seed.x >> 4, seed.z >> 4);
         let region: [[Option<&horizon_client::chunk::Chunk>; 3]; 3] = std::array::from_fn(|dz| {
@@ -167,7 +177,7 @@ impl Game<'_> {
         self.tinted_block_model_vertices(
             state,
             horizon_core::random::position_seed(seed),
-            glam::Mat4::from_translation(at.as_vec3()),
+            m,
             light,
             false,
             tint,

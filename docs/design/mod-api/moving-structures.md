@@ -178,7 +178,11 @@ leaves its sight (shortcut: seen whole once any of its chunks was sent). A windo
 (`Game::remote_structures`) to its own live structures, which it otherwise has none of: a
 snapshot counts once whole and valid, an older placement is ignored, a removal drops it, and its
 `carried_collision` follows, so a client's player collides with a structure where the server has
-it; a new session forgets them. Drawing them (slice 8) is next. A carried structure does not move, collide, tick or draw yet
+it; a new session forgets them. Slice 8 started: the frame draws the level in place's live
+structures (`game/world/structure_drawing.rs`), each cell's block model through the
+structure's placement turned with it (`block_vertices_at`, the piston's moving-block path with a
+matrix), tinted and lit as the world cell its centre is in (shortcuts: latest placement, no
+interpolation, rebuilt each frame, no block-entity renderers). A carried structure does not move, collide, tick or draw yet
 (slices 3, 4, 6, 7 and 8).
 
 These names are proposed additions, not available APIs. `LevelRef::assemble` returns
