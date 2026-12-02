@@ -95,7 +95,7 @@ same facts is `StateFacts` in `crates/horizon-items/src/blocks.rs`.
 | `collisionExtendsVertically(state, level, pos, entity)` | Partial | block tags `minecraft:fences`, `minecraft:walls` | `Entity.getOnPos` treats a block in either tag (or a fence gate) as reaching above its cell (`movement_properties.rs`); a mod adds its block to a tag instead of answering per state and entity. |
 | `shouldDisplayFluidOverlay(state, level, pos, fluid)` | Partial | `BlockPart::should_display_fluid_overlay` (`hooks/should_display_fluid_overlay.rs`) | Client side, resolved per (state, fluid) on the client thread at join and on `refresh_render_visibility`, and read by the fluid mesher from a table. The level and position are dropped (the meshing workers run no mod code), and the fluid is asked as its source at amount 8 or its flowing form at amount 7. `overlay` starts with vanilla's `HalfTransparentBlock`/`LeavesBlock` test. |
 | `getToolModifiedState(state, context, ability, simulate)` | Covered | `BlockPart::tool_modified_state` (`hooks/tool_modified_state.rs`) | Asked of the clicked block before the global `block_tool_modification`, with the vanilla result: the part allows, replaces or, cancelled, denies the action. `simulate` is `ToolUse::simulated`. Axe, shovel and hoe actions and a shovel dousing a campfire. |
-| `isScaffolding(state, level, pos, entity)` | Missing | — | Scaffolding is identified by block class; no content field or Part. |
+| `isScaffolding(state, level, pos, entity)` | Partial | block class `ScaffoldingBlock` (a block built on `minecraft:scaffolding`'s template) | The climbing rule (`LivingEntity.handleOnClimbable`) reads the class, NeoForge's default, so a mod's scaffolding block works; no per-state or per-entity answer. |
 | `hidesNeighborFace(level, pos, state, neighborState, direction)` | Missing | — | `block_render_visibility` hides a whole state from the mesher, not one face. |
 | `supportsExternalFaceHiding(state)` | Missing | — | No per-face culling query. |
 | `canBeHydrated(state, level, pos, fluid)` | Covered | `BlockPart::can_be_hydrated` (`hooks/can_be_hydrated.rs`) | The farmland's answer for each non-empty fluid in its 9×2×9 scan (with the fluid's position), `None` for the `#water` rule. The fluid's own side (`IFluidExtension.canHydrate`) is a fluid row. |
@@ -432,6 +432,7 @@ and `--ignored`. These are CPU/model-registry proofs, not GPU rendering or scree
 
 ## Changes
 
+- `isScaffolding` is Partial: the climbing rule reads the scaffolding block class, so a template-built mod block counts.
 - `sendPairingData` and `canStartSwimming` are Partial: `player_start_tracking` with a payload, and the player-only `can_swim_in_fluid`, already answer them; `ILivingEntityExtension.canSwimInFluidType` names that hook too.
 - `addRunningEffects` is Partial through `BlockPart::add_running_effects` (no runner argument).
 - `getRelocability` is Partial through `BlockPart::block_relocatable`, asked by moving-structure assembly.

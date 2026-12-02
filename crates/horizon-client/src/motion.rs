@@ -171,6 +171,9 @@ pub struct MotionResources {
     /// `LivingEntity.onClimbable` tags plus open trapdoors above a ladder.
     pub climbing: ClimbingRegistry<'static>,
     pub fall_reset: BTreeSet<String>,
+    /// The blocks that are scaffolding (`IBlockExtension.isScaffolding`, by default an instance of
+    /// `ScaffoldingBlock`): vanilla's and a mod's built on its template, by class.
+    pub scaffolding: BTreeSet<String>,
     /// `BlockTags.INSIDE_STEP_SOUND_BLOCKS`.
     pub inside_step_sound: BTreeSet<String>,
     /// `BlockTags.COMBINATION_STEP_SOUND_BLOCKS`.
@@ -258,6 +261,12 @@ impl MotionResources {
             soul_speed_blocks: tag("minecraft:soul_speed_blocks")?,
             climbing,
             fall_reset: tag("minecraft:fall_damage_resetting")?,
+            scaffolding: facts
+                .states
+                .iter()
+                .filter(|state| state.has_class("ScaffoldingBlock"))
+                .map(|state| state.name.to_string())
+                .collect(),
             inside_step_sound: tag("minecraft:inside_step_sound_blocks")?,
             combination_step_sound: tag("minecraft:combination_step_sound_blocks")?,
             crystal_sound: tag("minecraft:crystal_sound_blocks")?,
