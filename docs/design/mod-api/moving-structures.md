@@ -195,8 +195,9 @@ count changed (`lan::structures::sync`; carried block-entity data changes aren't
 (`Game::structure_outline`: its block's outline edges turned with the structure) when it is
 nearer than the picked world block. Arrows and tridents clip `carried_collision` too
 (`ArrowScene::clip_carried`) and glance off (shortcut: deflected, not stuck); thrown items hit
-them as a block on the face they entered (`projectiles::clip_including_carried`); explosions
-don't yet. A carried structure does not move, collide, tick or draw yet
+them as a block on the face they entered (`projectiles::clip_including_carried`). Explosions: carried boxes block
+`seen_percent`'s exposure rays and end a blast's block rays (shortcut: carried blocks are
+blast-proof, not damaged). A carried structure does not move, collide, tick or draw yet
 (slices 3, 4, 6, 7 and 8).
 
 These names are proposed additions, not available APIs. `LevelRef::assemble` returns

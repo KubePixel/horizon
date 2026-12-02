@@ -490,6 +490,7 @@ impl Game<'_> {
                 false,
             ),
         };
+        let carried = &self.world.carried_collision;
         let (mut hits, mut count) = (0, 0);
         let mut xx = 0.0;
         while xx <= 1.0 {
@@ -510,7 +511,9 @@ impl Game<'_> {
                         RayFluidMode::None,
                         4096,
                     )
-                    .is_ok_and(|r| r.miss);
+                    .is_ok_and(|r| r.miss)
+                        // A moving structure's blocks shield as the world's do.
+                        && !carried.iter().any(|b| b.clip(from, to).is_some());
                     if missed {
                         hits += 1;
                     }
@@ -659,6 +662,16 @@ impl Game<'_> {
                             || pos[1] >= max_y
                             || !(-30_000_000..30_000_000).contains(&pos[0])
                             || !(-30_000_000..30_000_000).contains(&pos[2])
+                        {
+                            break;
+                        }
+                        // shortcut: a moving structure's blocks stop the ray whole (they
+                        // are not broken by blasts), until carried cells take explosion damage.
+                        if self
+                            .world
+                            .carried_collision
+                            .iter()
+                            .any(|b| b.contains(Vec3::new(xp, yp, zp)))
                         {
                             break;
                         }

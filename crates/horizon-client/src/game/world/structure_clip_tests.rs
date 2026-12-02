@@ -161,7 +161,8 @@ fn a_carried_block_taken_out_is_gone_from_the_structure() {
 #[test]
 #[ignore = "daily"]
 fn the_crosshair_outlines_a_carried_block() {
-    let root = std::env::temp_dir().join(format!("horizon-structure-outline-{}", std::process::id()));
+    let root =
+        std::env::temp_dir().join(format!("horizon-structure-outline-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("data")).unwrap();
     crate::save::write_dat(
@@ -178,11 +179,19 @@ fn the_crosshair_outlines_a_carried_block() {
         game.world
             .chunks
             .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
-        let stone = game.pack.assets.registry.default_state("minecraft:stone").unwrap();
+        let stone = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:stone")
+            .unwrap();
         game.world.set(4, 64, 6, stone).unwrap();
         let level = game.level(game.dim.id()).unwrap();
         let lifted = game.level_assemble_structure(level, &[[4, 64, 6]]).unwrap();
-        assert_eq!(game.level_move_structure(level, lifted, [0.0, 1.0, 0.0]), Ok(1.0));
+        assert_eq!(
+            game.level_move_structure(level, lifted, [0.0, 1.0, 0.0]),
+            Ok(1.0)
+        );
         // The player stands north of it, its eyes level with the lifted stone, looking south.
         game.player = Some(
             horizon_client::motion::PlayerMotion::new(
@@ -206,4 +215,48 @@ fn the_crosshair_outlines_a_carried_block() {
         assert_eq!(game.structure_outline(), None, "looking away");
     });
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A moving structure's blocks between a blast and an entity shield it as world blocks do.
+#[test]
+#[ignore = "daily"]
+fn a_carried_wall_shields_from_a_blast() {
+    with_game(|game| {
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let (center, min, max) = ([2.5, 65.0, 2.5], [7.2, 64.0, 2.2], [7.8, 65.8, 2.8]);
+        assert_eq!(game.seen_percent(center, min, max), 1.0, "in the open");
+        game.world.carried_collision = vec![horizon_core::geometry::Aabb::new(
+            horizon_core::geometry::Vec3::new(5.0, 60.0, 0.0),
+            horizon_core::geometry::Vec3::new(6.0, 70.0, 5.0),
+        )];
+        assert_eq!(
+            game.seen_percent(center, min, max),
+            0.0,
+            "behind the carried wall"
+        );
+
+        // A blast's block rays end at it: dirt behind it stays, dirt in the open goes.
+        let dirt = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:dirt")
+            .unwrap();
+        game.world.set(7, 64, 2, dirt).unwrap();
+        game.world.set(0, 64, 2, dirt).unwrap();
+        game.options.dedicated = Some(Vec::new());
+        let level = game.level(game.dim.id()).unwrap();
+        let blocks = mod_api::ExplosionInteraction::Block;
+        let settings = mod_api::ExplosionSettings::default();
+        game.level_explode(level, None, [2.5, 64.5, 2.5], 4.0, false, blocks, settings)
+            .unwrap();
+        assert_eq!(
+            game.world.block(7, 64, 2),
+            dirt,
+            "shielded by the carried wall"
+        );
+        assert_ne!(game.world.block(0, 64, 2), dirt, "blown up in the open");
+    });
 }
