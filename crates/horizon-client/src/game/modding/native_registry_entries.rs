@@ -188,7 +188,11 @@ impl Game<'_> {
     /// `RegistryAccess.lookup` followed by `HolderGetter.get`: unknown registry/entry is absent.
     pub(super) fn registry_entry(&self, registry: &str, id: &str) -> Option<RegistryEntry> {
         let registry = normalized(registry);
-        let id = normalized(id);
+        let mut id = normalized(id);
+        // A retired id answers as the entry that replaced it (`Registrar::add_registry_alias`).
+        if let Some(new) = horizon_core::registry_alias::resolve(&registry, &id) {
+            id = new.into();
+        }
         self.registry_has_entry(&registry, &id).then_some(())?;
         Some(RegistryEntry::new(
             Identifier::parse(&registry).ok()?,

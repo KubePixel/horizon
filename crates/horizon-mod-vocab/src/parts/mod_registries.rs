@@ -26,6 +26,25 @@ impl ModRegistryTable {
     }
 }
 
+/// An alias a mod declared (NeoForge's `IRegistryExtension.addAlias`): `old` resolves to `new`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RegistryAlias {
+    /// The declaring mod, the owner of `new`'s namespace.
+    pub owner: &'static str,
+    /// `minecraft:block`, `minecraft:item`, `minecraft:entity_type`, `minecraft:block_entity_type`
+    /// or a mod registry's name.
+    pub registry: String,
+    /// The retired id.
+    pub old: String,
+    /// The entry that replaced it.
+    pub new: String,
+}
+
+/// Every alias mods declared, in declaration order.
+pub fn registry_aliases() -> &'static [RegistryAlias] {
+    installed().map_or(&[], |installed| &installed.keys.registry_aliases)
+}
+
 /// Every registry mods declared, in declaration order.
 pub fn mod_registries() -> &'static [ModRegistryTable] {
     installed().map_or(&[], |installed| &installed.keys.mod_registries)
@@ -50,4 +69,13 @@ pub trait ModRegistriesRegistrar {
     /// `id` is in a namespace the calling mod owns and unique in the registry; otherwise it comes
     /// back as the error and refuses the mods at startup. Prefer [`crate::ModRegistry::register`].
     fn register_mod_registry_entry(&mut self, registry: &str, id: &str) -> Result<u32, String>;
+    /// Make the retired id `old` resolve to the calling mod's entry `new` in `registry`
+    /// (NeoForge's `IRegistryExtension.addAlias`), from `Hooks::register`. `registry` is
+    /// `minecraft:block`, `minecraft:item`, `minecraft:entity_type`,
+    /// `minecraft:block_entity_type` or a declared mod registry. The game applies it where
+    /// saves and data name ids: chunk palettes, item stacks, saved entities and block entities.
+    /// `new` is in a namespace the mod owns; `old` is a namespaced id, not `new`, aliased once.
+    /// At load the game refuses the mods when `new` is not registered, when `old` is a real
+    /// entry, or when aliases loop. Anything else comes back as the error and refuses the mods.
+    fn add_registry_alias(&mut self, registry: &str, old: &str, new: &str) -> Result<(), String>;
 }

@@ -137,6 +137,7 @@ pub(in crate::game) fn resolve_item_registry(items: &crate::items::Items) -> Res
                 .join("\n")
         },
     )?;
+    check_registry_aliases("minecraft:item", |id| items.get(id).is_some())?;
     resolve_enchantment_registry(items)
 }
 
@@ -162,6 +163,7 @@ pub(in crate::game) fn resolve_block_definitions(
         mod_platform::__private::part_tests::install_parts_fixture(&[])
             .map_err(|errors| errors.join("\n"))?;
     }
+    check_registry_aliases("minecraft:block", |id| registry.default_state(id).is_some())?;
     block_state::clear();
     if mod_api::__private::block_definitions().is_some() {
         return bind_worker_blocks(registry);
@@ -2059,7 +2061,51 @@ pub(in crate::game) fn install_parts(mods: &[mod_api::ModEntry]) -> Result<(), V
         (horizon_engine_slots::platform()
             .map_err(|e| vec![e.to_string()])?
             .install_parts)(mods, schema, super::native_dimensions::valid_shape)
-    })
+    })?;
+    install_registry_aliases()
+}
+
+/// Gives the readers the aliases mods declared (`Registrar::add_registry_alias`) and checks the
+/// mod registries' ones; the vanilla-kind registries are checked where their ids are known
+/// ([`check_registry_aliases`]).
+fn install_registry_aliases() -> Result<(), Vec<String>> {
+    let aliases = mod_api::__private::registry_aliases();
+    horizon_core::registry_alias::install(
+        aliases
+            .iter()
+            .map(|a| (a.registry.clone(), a.old.clone(), a.new.clone())),
+    );
+    let mut errors = Vec::new();
+    for table in mod_api::__private::mod_registries() {
+        if let Err(error) = check_registry_aliases(&table.name, |id| table.slot(id).is_some()) {
+            errors.push(error);
+        }
+    }
+    if errors.is_empty() { Ok(()) } else { Err(errors) }
+}
+
+/// Refuses the aliases of `registry` whose target `exists` not, whose old id is a real entry,
+/// or that loop. Run where the registry's ids are known.
+pub(in crate::game) fn check_registry_aliases(
+    registry: &str,
+    exists: impl Fn(&str) -> bool,
+) -> Result<(), String> {
+    let aliases = mod_api::__private::registry_aliases();
+    let mut errors = Vec::new();
+    for a in aliases.iter().filter(|a| a.registry == registry) {
+        if !exists(&a.new) {
+            errors.push(format!(
+                "mod {} aliases {} to {}, which {registry} does not register",
+                a.owner, a.old, a.new
+            ));
+        } else if exists(&a.old) {
+            errors.push(format!(
+                "mod {} aliases {}, which is a real entry of {registry}",
+                a.owner, a.old
+            ));
+        }
+    }
+    if errors.is_empty() { Ok(()) } else { Err(errors.join("\n")) }
 }
 #[cfg(test)]
 pub(in crate::game) fn register_game_keys(ids: impl IntoIterator<Item = String>) {

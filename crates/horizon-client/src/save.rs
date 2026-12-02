@@ -2103,6 +2103,7 @@ fn decode_after_sections(
             }
         };
         for mut entry in entities.iter().cloned() {
+            horizon_core::registry_alias::rewrite_id("minecraft:block_entity_type", &mut entry);
             if crate::block_entity_nbt::id(&entry).is_some_and(|id| id.starts_with("minecraft:")) {
                 // Check registry ids here. Other codecs can require
                 // dynamic world data beyond the chunk reader's tables.
@@ -3639,7 +3640,10 @@ impl SaveDir {
         if let Some(root) = self.read_record("entities", x, z)
             && let Some(Tag::List(list)) = root.tag.get("Entities")
         {
-            out.extend(list.iter().cloned());
+            out.extend(list.iter().cloned().map(|mut entity| {
+                horizon_core::registry_alias::rewrite_id("minecraft:entity_type", &mut entity);
+                entity
+            }));
         }
         out
     }

@@ -70,6 +70,8 @@ pub struct Parts {
     )>,
     /// Registries mods declared in code, with their entries (`Registrar::declare_mod_registry`).
     pub(crate) mod_registries: Vec<crate::parts::ModRegistryTable>,
+    /// Registry aliases mods declared (`Registrar::add_registry_alias`).
+    pub(crate) registry_aliases: Vec<crate::parts::RegistryAlias>,
     /// Configuration tasks by owner, in registration order (`Registrar::register_configuration_task`).
     pub(crate) configuration_tasks: Vec<(&'static str, String, Arc<dyn crate::IConfigurationTask>)>,
     /// Settings by owner, in registration order (`Registrar::register_setting`).

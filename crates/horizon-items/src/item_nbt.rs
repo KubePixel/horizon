@@ -134,7 +134,10 @@ fn decode_item<'a>(
     prototype: impl Fn(&str) -> Option<&'a horizon_core::nbt::Compound>,
 ) -> Option<crate::items::ItemStack> {
     let (namespace, path) = horizon_world::datafix::identifier(&text(tag.get("id"))?)?;
-    let id = format!("{namespace}:{path}");
+    let mut id = format!("{namespace}:{path}");
+    if let Some(new) = horizon_core::registry_alias::resolve("minecraft:item", &id) {
+        id = new;
+    }
     if id == "minecraft:air" {
         return None;
     }
