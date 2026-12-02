@@ -2309,7 +2309,7 @@ fn local_of(cell: &Cell) -> [i32; 3] {
 }
 
 /// The block-entity compound a carried cell holds, decoded.
-fn cell_data(cell: &Cell) -> Option<horizon_core::nbt::Compound> {
+pub(super) fn cell_data(cell: &Cell) -> Option<horizon_core::nbt::Compound> {
     let (named, _) =
         horizon_core::nbt::read_named(cell.data()?, horizon_core::nbt::Limits::saved()).ok()?;
     match named.tag {

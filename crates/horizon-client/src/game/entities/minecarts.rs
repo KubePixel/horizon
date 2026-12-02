@@ -2288,6 +2288,18 @@ impl Game<'_> {
         light: u8,
         out: &mut Vec<Vertex>,
     ) {
+        self.special_block_model_with(state, m, light, None, out);
+    }
+
+    /// [`Self::special_block_model`] of a block whose saved sign text is `sign`.
+    pub(in crate::game) fn special_block_model_with(
+        &self,
+        state: BlockStateId,
+        m: glam::Mat4,
+        light: u8,
+        sign: Option<&horizon_client::signs::SignData>,
+        out: &mut Vec<Vertex>,
+    ) {
         let scene = horizon_client::block_entity_render::Scene {
             camera: glam::DVec3::ZERO,
             spyglass_outline: self.camera_type.is_first_person() && self.scoping(),
@@ -2304,7 +2316,7 @@ impl Game<'_> {
             atlas_revision: self.gui.atlas.revision,
             nether: self.nether_lighting(),
             lid: &|_: [i32; 3]| 0.0,
-            sign: &|_| None,
+            sign: &|_| sign,
             sign_revision: None,
             banner: &|_, _| {},
             skull: &|_| None,
