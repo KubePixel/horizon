@@ -61,6 +61,8 @@ pub struct Parts {
     pub(crate) permission_nodes: Vec<(&'static str, crate::PermissionNode)>,
     /// Registries mods declared in code, with their entries (`Registrar::declare_mod_registry`).
     pub(crate) mod_registries: Vec<crate::parts::ModRegistryTable>,
+    /// Configuration tasks by owner, in registration order (`Registrar::register_configuration_task`).
+    pub(crate) configuration_tasks: Vec<(&'static str, String, Arc<dyn crate::IConfigurationTask>)>,
     /// Settings by owner, in registration order (`Registrar::register_setting`).
     pub(crate) settings: Vec<(&'static str, crate::SettingSpec)>,
     /// Block parts, and block entity parts as the block parts they also are.

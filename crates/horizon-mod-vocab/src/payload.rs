@@ -184,6 +184,8 @@ pub enum PayloadContextError {
     Disconnected,
     /// No space remains for queued work.
     Backpressure,
+    /// No configuration task of that id is running on this connection.
+    NoTask,
 }
 
 /// Status of work submitted through the payload context.
@@ -257,6 +259,7 @@ pub enum PayloadHandleError {
 
 crate::wire::wire_handlers::handler!(dyn IPayloadHandler, "IPayloadHandler");
 crate::wire::wire_handlers::handler!(dyn PayloadWork, "PayloadWork");
+crate::wire::wire_handlers::handler!(dyn IConfigurationTask, "IConfigurationTask");
 
 /// One receiving owner for a registered id and direction, never an all-mod broadcast.
 /// Return `Failed` when application decoding fails; the session names the channel
@@ -309,4 +312,34 @@ pub trait IPayloadContext {
         &mut self,
         work: Arc<dyn PayloadWork>,
     ) -> Result<PayloadWorkStatus, PayloadContextError>;
+    /// End configuration task `task` (`Registrar::register_configuration_task`), the one running
+    /// on this connection, from the handler of its client's answer: the next task, or the end of
+    /// configuration, follows. `NoTask` when that task isn't the running one, or out of the
+    /// configuration phase.
+    fn finish_configuration_task(&mut self, task: &str) -> Result<(), PayloadContextError> {
+        let _ = task;
+        Err(PayloadContextError::NoTask)
+    }
+}
+
+/// A configuration task a mod runs for each joining client before it plays (NeoForge's
+/// `ICustomConfigurationTask`, `docs/design/mod-api/configuration-tasks.md`): it sends what the
+/// client needs (its server config) and holds the client until it is finished.
+pub trait IConfigurationTask: Send + Sync + 'static {
+    /// Begin the task for one connection, on that connection's thread (no game host: send what
+    /// the mod holds). Finish it here or from a configuration payload handler with
+    /// `IPayloadContext::finish_configuration_task`. An error drops that connection.
+    fn start(&self, task: &mut dyn ConfigurationTaskContext) -> Result<(), String>;
+}
+
+/// What a configuration task can do with the connection it runs for.
+pub trait ConfigurationTaskContext {
+    /// Whether the client accepts configuration payload `id` (it has the mod that declares it).
+    fn client_has(&self, id: &PayloadId) -> bool;
+    /// Send configuration payload `id` to the client.
+    fn send(&mut self, id: &PayloadId, bytes: PayloadBytes) -> Result<(), PayloadSendError>;
+    /// End the task now (a client without the mod: nothing to wait for).
+    fn finish(&mut self);
+    /// Drop this connection with `reason`.
+    fn disconnect(&mut self, reason: Text);
 }

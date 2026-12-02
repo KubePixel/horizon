@@ -10,6 +10,8 @@ use std::sync::{Arc, OnceLock};
 pub struct Transport {
     pub local: Arc<Local>,
     pub connection: Option<Arc<Connection>>,
+    /// The mod configuration task running on this connection, until it is finished.
+    pub configuration_task: std::sync::Mutex<Option<String>>,
 }
 impl Transport {
     pub fn capture(side: Side) -> Result<Arc<Self>, String> {
@@ -23,6 +25,7 @@ impl Transport {
         Arc::new(Self {
             connection: Some(Connection::new(local.clone(), side)),
             local,
+            configuration_task: Default::default(),
         })
     }
     pub(crate) fn empty() -> Arc<Self> {
@@ -32,6 +35,7 @@ impl Transport {
                 Arc::new(Self {
                     local: Local::empty(),
                     connection: None,
+                    configuration_task: Default::default(),
                 })
             })
             .clone()
@@ -96,6 +100,21 @@ impl Transport {
             Some(connection) => connection.finish_configuration_with(publish),
             None => publish(),
         }
+    }
+    /// Ends configuration task `task` if it is the one running.
+    pub fn finish_configuration_task(
+        &self,
+        task: &str,
+    ) -> Result<(), mod_api::PayloadContextError> {
+        let mut running = self
+            .configuration_task
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if running.as_deref() != Some(task) {
+            return Err(mod_api::PayloadContextError::NoTask);
+        }
+        *running = None;
+        Ok(())
     }
     pub fn close(&self) {
         if let Some(connection) = &self.connection {

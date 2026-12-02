@@ -448,3 +448,185 @@ fn controlled_peer(port: u16, expected: &[u8], game: &super::super::Game<'_>, ne
         }
     }
 }
+
+// A mod configuration task (`Registrar::register_configuration_task`): it sends its payload to
+// the joining client and holds configuration until the client's answer finishes it.
+const TASK: &str = "task_probe:greet";
+const HELLO: &str = "task_probe:hello";
+const ANSWER: &str = "task_probe:answer";
+struct Greet;
+impl mod_api::IConfigurationTask for Greet {
+    fn start(&self, task: &mut dyn mod_api::ConfigurationTaskContext) -> Result<(), String> {
+        let hello = PayloadId(HELLO.into());
+        if !task.client_has(&hello) {
+            task.finish();
+            return Ok(());
+        }
+        task.send(&hello, PayloadBytes(b"welcome".to_vec()))
+            .map_err(|error| format!("{error:?}"))
+    }
+}
+struct Answer;
+impl IPayloadHandler for Answer {
+    fn handle(
+        &self,
+        _: PayloadBytes,
+        context: &mut dyn IPayloadContext,
+    ) -> Result<(), mod_api::PayloadHandleError> {
+        assert_eq!(
+            context.finish_configuration_task("task_probe:other"),
+            Err(PayloadContextError::NoTask)
+        );
+        context
+            .finish_configuration_task(TASK)
+            .map_err(|error| mod_api::PayloadHandleError::Failed(format!("{error:?}")))
+    }
+}
+/// The client's half: it answers the task's payload.
+struct Reply;
+impl IPayloadHandler for Reply {
+    fn handle(
+        &self,
+        _: PayloadBytes,
+        context: &mut dyn IPayloadContext,
+    ) -> Result<(), mod_api::PayloadHandleError> {
+        context
+            .reply(&PayloadId(ANSWER.into()), PayloadBytes(b"ok".to_vec()))
+            .map(drop)
+            .map_err(|error| mod_api::PayloadHandleError::Failed(format!("{error:?}")))
+    }
+}
+struct TaskProbe;
+#[mod_api::__subscriptions]
+impl Hooks for TaskProbe {
+    fn register(&self, registrar: &mut dyn Registrar, _: &mod_api::RegistrationContext) {
+        registrar
+            .payload_handlers()
+            .registrar("1")
+            .executes_on(HandlerThread::Network)
+            .configuration_to_client(PayloadId(HELLO.into()), Some(Arc::new(Reply)))
+            .configuration_to_server(PayloadId(ANSWER.into()), Arc::new(Answer));
+        registrar
+            .register_configuration_task("greet", Arc::new(Greet))
+            .unwrap();
+    }
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_configuration_task_holds_the_client_until_it_answers() {
+    super::tests::require_resources();
+    crate::game::in_own_process(
+        "game::payload_transport::config_tests::a_configuration_task_holds_the_client_until_it_answers",
+        configuration_task_case,
+    );
+}
+
+fn configuration_task_case() {
+    use horizon_protocol::packets::configuration as cfg;
+    let mods: mod_api::Mods = vec![ModEntry::new("task_probe", Box::new(TaskProbe))].into();
+    mod_platform::testing::with_mods(mods.clone(), || {
+        crate::game::api_values::install_parts(&mods).unwrap();
+        super::super::native_entity_refs::tests::with_client_game(|game| {
+            game.settings.render_distance = 2;
+            game.settings.simulation_distance = 2;
+            let options = horizon_client::title::WorldOptions {
+                world_type: horizon_client::save::WorldPreset::Flat,
+                ..Default::default()
+            };
+            game.open_integrated(
+                "config_task",
+                Some("Configuration task"),
+                Some(1),
+                true,
+                Some(&options),
+            )
+            .unwrap();
+            let deadline = Instant::now() + Duration::from_secs(60);
+            while !game
+                .remote
+                .as_ref()
+                .is_some_and(|r| r.logged_in && r.joined)
+            {
+                game.poll_remote().unwrap();
+                assert!(Instant::now() < deadline);
+                std::thread::yield_now();
+            }
+            let port = game
+                .integrated
+                .as_ref()
+                .unwrap()
+                .call(|server| {
+                    server.publish(super::super::lan::LanSettings {
+                        port: 0,
+                        guest_commands: false,
+                        force_game_mode: false,
+                    })
+                })
+                .expect("integrated server answered publication request")
+                .unwrap();
+            let (mut c, local, known) = configuration_peer(port);
+            c.send(&cfg::Serverbound::SelectKnownPacks(known).encode())
+                .unwrap();
+            // The task's payload comes before the end of configuration.
+            loop {
+                let (id, body) = c.recv().unwrap();
+                match cfg::Clientbound::decode_with_payload_codecs(id, &body, &local.codecs)
+                    .unwrap()
+                {
+                    cfg::Clientbound::CustomPayload(p) if p.channel == HELLO => {
+                        assert_eq!(p.data, b"welcome");
+                        break;
+                    }
+                    cfg::Clientbound::FinishConfiguration(_) => {
+                        panic!("finished before the task ran")
+                    }
+                    cfg::Clientbound::Disconnect(p) => panic!("disconnected: {p:?}"),
+                    _ => {}
+                }
+            }
+            // It holds the client: no finish until the answer.
+            c.reader
+                .set_read_timeout(Some(Duration::from_millis(500)))
+                .unwrap();
+            loop {
+                match c.recv() {
+                    Err(error) if error.is_timed_out() => break,
+                    Ok((id, body)) => {
+                        let packet =
+                            cfg::Clientbound::decode_with_payload_codecs(id, &body, &local.codecs)
+                                .unwrap();
+                        assert!(
+                            !matches!(packet, cfg::Clientbound::FinishConfiguration(_)),
+                            "finished early"
+                        );
+                    }
+                    Err(error) => panic!("{error}"),
+                }
+            }
+            c.reader
+                .set_read_timeout(Some(Duration::from_secs(30)))
+                .unwrap();
+            c.send(
+                &cfg::Serverbound::CustomPayload(cfg::CustomPayload {
+                    channel: ANSWER.into(),
+                    data: b"ok".to_vec(),
+                })
+                .try_encode_with_payload_codecs(&local.codecs)
+                .unwrap(),
+            )
+            .unwrap();
+            loop {
+                let (id, body) = c.recv().unwrap();
+                match cfg::Clientbound::decode_with_payload_codecs(id, &body, &local.codecs)
+                    .unwrap()
+                {
+                    cfg::Clientbound::FinishConfiguration(_) => break,
+                    cfg::Clientbound::Disconnect(p) => panic!("disconnected: {p:?}"),
+                    _ => {}
+                }
+            }
+            game.leave_server(None).unwrap();
+        });
+    });
+}

@@ -340,6 +340,12 @@ impl IPayloadContext for MainContext<'_, '_> {
     fn check_payload_token(&self, token: &mod_api::PayloadToken) -> Result<(), PayloadSendError> {
         mod_api::__private::game::check_payload_token(token)
     }
+    fn finish_configuration_task(&mut self, task: &str) -> Result<(), PayloadContextError> {
+        if self.epoch.phase != horizon_protocol::payload_negotiation::Phase::Configuration {
+            return Err(PayloadContextError::NoTask);
+        }
+        self.endpoint.transport().finish_configuration_task(task)
+    }
     fn disconnect(&mut self, reason: Text) {
         self.disconnect = Some(reason);
     }

@@ -256,6 +256,13 @@ impl IPayloadContext for NetworkContext<'_> {
         super::staging_probe::prepared(&self.incoming.id.0, false);
         Ok(PayloadAccepted::Queued)
     }
+    fn finish_configuration_task(&mut self, task: &str) -> Result<(), PayloadContextError> {
+        if self.incoming.epoch.phase != horizon_protocol::payload_negotiation::Phase::Configuration
+        {
+            return Err(PayloadContextError::NoTask);
+        }
+        self.endpoint.transport().finish_configuration_task(task)
+    }
     fn check_payload_token(&self, token: &mod_api::PayloadToken) -> Result<(), PayloadSendError> {
         mod_api::__private::game::check_payload_token(token)
     }

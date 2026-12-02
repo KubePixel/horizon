@@ -90,6 +90,9 @@ pub struct Local {
         horizon_mod_runtime::byte_channel::Sender<()>,
         horizon_mod_runtime::byte_channel::Receiver<()>,
     )>,
+    /// The mods' configuration tasks (server side), frozen at capture with the payloads: the
+    /// connections run them on their own threads.
+    pub configuration_tasks: Vec<(&'static str, String, Arc<dyn mod_api::IConfigurationTask>)>,
 }
 impl Local {
     /// Capture only enabled declarations, then the engine's own (`engine`), which every
@@ -144,6 +147,9 @@ impl Local {
         };
         let mut local = Self::new(manifest, registry);
         local.raw = raw;
+        if side == Side::Server {
+            local.configuration_tasks = mod_api::__private::configuration_tasks().to_vec();
+        }
         Ok(Arc::new(local))
     }
     pub(crate) fn empty() -> Arc<Self> {
@@ -196,12 +202,15 @@ impl Local {
             registry,
             declarations,
             raw: HashMap::new(),
+            configuration_tasks: Vec::new(),
         }
     }
     /// Whether a connection needs per-connection state: a negotiated declaration,
     /// or a raw channel, which a vanilla peer also uses.
     pub fn has_declarations(&self) -> bool {
-        !self.manifest.entries().is_empty() || !self.raw.is_empty()
+        !self.manifest.entries().is_empty()
+            || !self.raw.is_empty()
+            || !self.configuration_tasks.is_empty()
     }
     /// Whether a mod declared a negotiated payload, beside the engine's own declarations.
     /// Only then does a client open negotiation itself: otherwise it answers the server's

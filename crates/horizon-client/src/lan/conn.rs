@@ -1834,6 +1834,16 @@ fn login_and_configure(
         lost(shared, &format!("{name} ({})", uuid_string(uuid)), &text);
         return Ok(None);
     }
+    // Then the mods' configuration tasks, in registration order.
+    if let Some(text) =
+        run_configuration_tasks(c, &mut info, &payload_transport, &mut payload_negotiation)?
+    {
+        let reason =
+            horizon_core::nbt::Tag::String(horizon_core::nbt::JavaString::from(text.as_str()));
+        let _ = send(c, cfg::Clientbound::Disconnect(cfg::Disconnect { reason }));
+        lost(shared, &format!("{name} ({})", uuid_string(uuid)), &text);
+        return Ok(None);
+    }
     if let Some(epoch) = payload_transport.epoch()
         && !epoch.wait_main()
     {
@@ -2121,6 +2131,107 @@ fn accept_code_of_conduct(
     })
 }
 
+/// What a mod's configuration task can do with the joining connection.
+struct TaskConnection<'a> {
+    sender: Option<&'a super::config_payloads::ConfigSender>,
+    epoch: Option<Arc<crate::raw_payloads::connection::Epoch>>,
+    finished: bool,
+    disconnect: Option<mod_api::Text>,
+}
+impl mod_api::ConfigurationTaskContext for TaskConnection<'_> {
+    fn client_has(&self, id: &mod_api::PayloadId) -> bool {
+        self.epoch
+            .as_ref()
+            .is_some_and(|epoch| epoch.active() && epoch.peer.can_send(epoch.phase, id).is_ok())
+    }
+    fn send(
+        &mut self,
+        id: &mod_api::PayloadId,
+        bytes: mod_api::PayloadBytes,
+    ) -> Result<(), mod_api::PayloadSendError> {
+        let (Some(sender), Some(epoch)) = (self.sender, self.epoch.as_ref()) else {
+            return Err(mod_api::PayloadSendError::Disconnected);
+        };
+        crate::raw_payloads::Endpoint::configuration(sender.clone())
+            .prepare(epoch, id, bytes)?
+            .publish()
+    }
+    fn finish(&mut self) {
+        self.finished = true;
+    }
+    fn disconnect(&mut self, reason: mod_api::Text) {
+        self.disconnect = Some(reason);
+    }
+}
+
+/// The mods' configuration tasks (`Registrar::register_configuration_task`), one at a time:
+/// each starts, and unless it finished there the connection reads packets, as the game's own
+/// tasks do, until a configuration payload handler finishes it. A task that fails or asks for
+/// it drops the connection: the reason, then.
+fn run_configuration_tasks(
+    c: &mut ConfigIo<'_>,
+    info: &mut ClientInformation,
+    transport: &Arc<Transport>,
+    negotiation: &mut horizon_protocol::payload_negotiation::Negotiation,
+) -> Result<Option<String>, String> {
+    for (owner, id, task) in &transport.local.configuration_tasks {
+        *transport
+            .configuration_task
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(id.clone());
+        let sender = c.sender.clone();
+        let mut connection = TaskConnection {
+            sender: sender.as_ref(),
+            epoch: transport.epoch(),
+            finished: false,
+            disconnect: None,
+        };
+        let started = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            task.start(&mut connection)
+        }));
+        let failure = match started {
+            Ok(Ok(())) => None,
+            Ok(Err(error)) => Some(format!("mod {owner} configuration task {id}: {error}")),
+            Err(_) => Some(format!("mod {owner} configuration task {id} panicked")),
+        };
+        if let Some(failure) = failure {
+            log::warn!("Horizon: {failure}");
+            return Ok(Some(failure));
+        }
+        if connection.disconnect.take().is_some() {
+            return Ok(Some(format!("mod {owner} configuration task {id}")));
+        }
+        let running = || {
+            transport
+                .configuration_task
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .is_some()
+        };
+        if connection.finished || !running() {
+            continue;
+        }
+        wait_alive_polling(
+            c,
+            transport,
+            negotiation,
+            |packet| match packet {
+                Ok(cfg::Serverbound::FinishConfiguration(_)) => {
+                    Some(Err("Unexpected configuration task".to_owned()))
+                }
+                Ok(cfg::Serverbound::ClientInformation(i)) => {
+                    *info = i;
+                    None
+                }
+                Ok(_) => None,
+                Err(err) => Some(Err(err)),
+            },
+            || (!running()).then_some(Ok(())),
+        )?;
+    }
+    Ok(None)
+}
+
 /// Read configuration packets until `answer` has a result, sending a
 /// keep-alive every `KEEP_ALIVE_EVERY` meanwhile
 /// (ServerConfigurationPacketListenerImpl.tick).
@@ -2128,7 +2239,19 @@ fn wait_alive<T>(
     c: &mut ConfigIo<'_>,
     transport: &Transport,
     negotiation: &mut horizon_protocol::payload_negotiation::Negotiation,
+    answer: impl FnMut(Result<cfg::Serverbound, String>) -> Option<Result<T, String>>,
+) -> Result<T, String> {
+    wait_alive_polling(c, transport, negotiation, answer, || None)
+}
+
+/// [`wait_alive`], asking `poll` after every packet read (a payload consumed on the way
+/// included): a result there ends the wait too.
+fn wait_alive_polling<T>(
+    c: &mut ConfigIo<'_>,
+    transport: &Transport,
+    negotiation: &mut horizon_protocol::payload_negotiation::Negotiation,
     mut answer: impl FnMut(Result<cfg::Serverbound, String>) -> Option<Result<T, String>>,
+    mut poll: impl FnMut() -> Option<Result<T, String>>,
 ) -> Result<T, String> {
     if let Some(sender) = c.sender.clone() {
         return std::thread::scope(|scope| {
@@ -2152,10 +2275,18 @@ fn wait_alive<T>(
                 };
                 let packet = match receive_configuration(c, id, &payload, transport, negotiation) {
                     Ok(Some(packet)) => Ok(packet),
-                    Ok(None) => continue,
+                    Ok(None) => {
+                        if let Some(result) = poll() {
+                            break result;
+                        }
+                        continue;
+                    }
                     Err(e) => Err(e),
                 };
                 if let Some(result) = answer(packet) {
+                    break result;
+                }
+                if let Some(result) = poll() {
                     break result;
                 }
             };
@@ -2238,6 +2369,9 @@ fn wait_alive<T>(
                     }
                 }
                 if let Some(result) = answer(packet) {
+                    break result;
+                }
+                if let Some(result) = poll() {
                     break result;
                 }
             };

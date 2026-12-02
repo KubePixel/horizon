@@ -12,5 +12,5 @@ pub use payload::{
     PayloadProtocol, PayloadRegistrar, PayloadSendError, PayloadWork, PayloadWorkStatus,
     RegisterClientPayloadHandlersEvent, RegisterPayloadHandlersEvent,
 };
-pub use payload::{PayloadBusy, PayloadHandleError};
+pub use payload::{ConfigurationTaskContext, IConfigurationTask, PayloadBusy, PayloadHandleError};
 pub use payload::{PayloadToken, ToClient, ToServer};
