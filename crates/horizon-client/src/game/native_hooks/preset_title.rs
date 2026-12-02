@@ -17,6 +17,8 @@ impl Game<'_> {
         self.title_change(Some(id));
         self.screen_state.build.reopened();
         self.title = Some(title);
+        let none = self.screen_change_view(Screen::Playing);
+        self.native_screen_init_pre(&screen_view_with_id(&none, id));
         self.build_screen();
         self.screen_state.observed = self.observed_now();
         let none = self.screen_change_view(Screen::Playing);

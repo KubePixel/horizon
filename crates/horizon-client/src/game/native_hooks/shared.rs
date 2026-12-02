@@ -294,6 +294,8 @@ impl Game<'_> {
         }
         open(self);
         self.screen_state.build.reopened();
+        let none = self.screen_change_view(Screen::Playing);
+        self.native_screen_init_pre(&screen_view_with_id(&none, id));
         self.build_screen();
         // Told here, so the frame's `observe_screen` sees no change to announce.
         self.screen_state.observed = self.observed_now();
@@ -367,6 +369,8 @@ impl Game<'_> {
         if let Some(title) = self.title.as_mut() {
             title.mode = mode;
         }
+        let none = self.screen_change_view(Screen::Playing);
+        self.native_screen_init_pre(&screen_view_with_id(&none, id));
         self.build_screen();
         self.screen_state.observed = self.observed_now();
         let none = self.screen_change_view(Screen::Playing);
@@ -472,11 +476,13 @@ impl Game<'_> {
                 );
             }
             if let Some(new) = &current {
+                self.native_screen_init_pre(&new.view());
                 self.native_screen_init_post(&new.view());
             }
         } else if let (Some(old), Some(new)) = (&self.screen_state.observed, &current)
             && old.rect != new.rect
         {
+            self.native_screen_init_pre(&new.view());
             self.native_screen_init_post(&new.view());
         }
         self.screen_state.observed = current;

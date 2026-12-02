@@ -629,3 +629,51 @@ fn no_mods_is_a_plain_assignment() {
         });
     });
 }
+
+/// Logs the screen init hooks.
+struct InitProbe(Arc<Mutex<Vec<String>>>);
+#[mod_api::__subscriptions]
+impl Hooks for InitProbe {
+    // Heard, so a screen change goes through the announced path.
+    fn screen_opening(
+        &self,
+        _host: &dyn ClientHost,
+        _event: &mut ScreenOpeningEvent<'_>,
+    ) -> Option<ScreenOpening> {
+        None
+    }
+    fn screen_init_pre(&self, _host: &dyn ClientHost, event: &mut mod_api::ScreenInitPreEvent<'_>) {
+        self.0
+            .lock()
+            .unwrap()
+            .push(format!("pre {}", event.screen.id));
+    }
+    fn screen_init_post(
+        &self,
+        _host: &dyn ClientHost,
+        event: &mut mod_api::ScreenInitPostEvent<'_>,
+    ) {
+        self.0
+            .lock()
+            .unwrap()
+            .push(format!("post {}", event.screen.id));
+    }
+}
+
+/// A screen opening fires `screen_init_pre` before it is built and `screen_init_post` after
+/// (`ScreenEvent.Init.Pre`, then `.Post`).
+#[test]
+#[ignore = "daily"]
+fn a_screen_opening_fires_init_pre_then_post() {
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let mods = vec![ModEntry::new("init", Box::new(InitProbe(log.clone())))].into();
+    with_game_of(mods, |game| {
+        // The frame's observer announces a screen it sees open, and one whose rectangle changed.
+        game.observe_change(observed("inventory", false));
+        assert_eq!(take(&log), ["pre inventory", "post inventory"]);
+        let mut resized = observed("inventory", false);
+        resized.as_mut().unwrap().rect = [0.0, 0.0, 640.0, 480.0];
+        game.observe_change(resized);
+        assert_eq!(take(&log), ["pre inventory", "post inventory"]);
+    });
+}
