@@ -115,7 +115,6 @@ A 1.21.1 event whose 26.3 name has the Horizon hook. The hook's documentation us
 | `GatherDataEvent` | Data generation runs at development time, not in the game. |
 | `Event` (a mod's own event types) | A Horizon library declares its own events as mod hooks. |
 | `RegisterRenderBuffersEvent` | Horizon's draw submission has no shared buffer source to reserve a render type's buffer in; a mod's pipeline is `register_render_pipelines`'. |
-| `ModifyRegistriesEvent` | Horizon's registries are not Java objects with callbacks or aliases; a mod's own registry is `declare_mod_registry`'s. |
 | `RegisterLootContextParamsEvent` | Loot runs with the parameters the game supplies for each loot type; use loot modifiers. |
 | `RegisterStructureConversionsEvent` | Horizon's datafixers upgrade structure files; ship templates in the current data version. |
 | `IdMappingEvent`, `RegisterNamedRenderTypesEvent`, `RenderLevelStageEvent.RegisterStageEvent` | Not in NeoForge 26.3. |

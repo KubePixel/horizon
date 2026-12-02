@@ -350,11 +350,7 @@ const LOADING: [(&str, &str); 6] = [
 /// `RenderLevelStageEvent.RegisterStageEvent` added stages of a mod's own;
 /// 26.3's stages are the events nested in `RenderLevelStageEvent`
 /// (`AfterSky` to `AfterLevel`).
-const UNHOOKED: [(&str, &str); 12] = [
-    (
-        "ModifyRegistriesEvent",
-        "adds callbacks and aliases to NeoForge's Java registry objects; Horizon's registries are tables of names and slots the game owns, a mod's own is declare_mod_registry's, and it reads its entries once registration seals",
-    ),
+const UNHOOKED: [(&str, &str); 11] = [
     (
         "RegisterLootContextParamsEvent",
         "registers the parameter sets a loot table is validated against; Horizon's loot tables run with the parameters the game supplies for each loot type, and a mod changes drops with loot modifiers, not new parameter sets",
