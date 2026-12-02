@@ -34,6 +34,7 @@ keys a mod asks or answers by.
 | `RegisterPayloadHandlersEvent` | `Registrar::payload_handlers` |
 | `RegisterConfigurationTasksEvent` | `Registrar::register_configuration_task` |
 | `NewRegistryEvent` | `ModRegistry::declare` (`Registrar::declare_mod_registry`); entries with `ModRegistry::register` |
+| `InitializeClientRegistriesEvent` | `Registrar::declare_mod_registry`: a registry exists on both sides once registration seals; client-only state goes in `client_setup` |
 | `ModifyRegistriesEvent` | `Registrar::add_registry_alias(registry, old, new)` for a renamed id (blocks, items, entity types, block entity types, mod registries); the add/bake callbacks are `ModRegistry::entries`, read once registration seals. Aliases apply to saved chunks, stacks, entities and block entities and to `Host::registry_entry`; recipes, tags, loot tables and commands do not resolve them yet |
 | `DataPackRegistryEvent.NewRegistry` | `Registrar::declare_datapack_registry` |
 | `PermissionGatherEvent.Nodes` | `Registrar::register_permission_node`; asked with `PlayerRef::permission` or `server_permission` |
@@ -112,6 +113,8 @@ A 1.21.1 event whose 26.3 name has the Horizon hook. The hook's documentation us
 
 | NeoForge | Why |
 | --- | --- |
+| `RegisterGameRuleEntryFactoryEvent` | Horizon's rules are only boolean and integer (`game_rule_bool`, `game_rule_int`), which the game rules screen already shows; there is no custom rule type or widget. |
+| `AddDebugSubscriptionFlagsEvent` | Horizon has no server-to-client debug subscription channel; a debug renderer is client-side (`register_debug_renderers`) and a mod sends server data with its own payload. |
 | `GatherDataEvent` | Data generation runs at development time, not in the game. |
 | `Event` (a mod's own event types) | A Horizon library declares its own events as mod hooks. |
 | `RegisterRenderBuffersEvent` | Horizon's draw submission has no shared buffer source to reserve a render type's buffer in; a mod's pipeline is `register_render_pipelines`'. |
