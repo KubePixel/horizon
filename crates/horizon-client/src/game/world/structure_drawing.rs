@@ -103,8 +103,10 @@ impl Game<'_> {
                 self.block_vertices_at(state, seed, m, out);
                 if self.res.block_entity_render().renders(state.0) {
                     let sign = super::carrier_transfers::cell_data(cell).map(|data| {
-                        let mut sign = horizon_client::signs::SignData::default();
-                        sign.hanging = cell.name().ends_with("hanging_sign");
+                        let mut sign = horizon_client::signs::SignData {
+                            hanging: cell.name().ends_with("hanging_sign"),
+                            ..Default::default()
+                        };
                         sign.decode(&horizon_core::nbt::Tag::Compound(data));
                         sign
                     });
