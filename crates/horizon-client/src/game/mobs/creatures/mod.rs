@@ -1092,8 +1092,24 @@ impl Game<'_> {
     /// `Mob.getMaxSpawnClusterSize` as the entity parts of the finalized `mob`'s type answer it
     /// (`EntityPart::spawn_cluster_size`), asked with `mob` lent as it stands before it joins the
     /// level: the first part in dispatch order to answer wins, and none answering leaves vanilla's
-    /// `vanilla` to the spawner. A type with no part costs one table lookup. Server-side.
+    /// `vanilla` to the spawner. A type with no part costs one table lookup. Then the
+    /// `mob_spawn_cluster_size` listeners (`SpawnClusterSizeEvent`) may change it. Server-side.
     pub(super) fn spawn_cluster_size(
+        &self,
+        mob: &mut Mob,
+        reason: SpawnReason,
+        spawner: Option<mod_api::SpawnSource>,
+        vanilla: u32,
+    ) -> Option<u32> {
+        let answer = self.part_spawn_cluster_size(mob, reason, spawner, vanilla);
+        if !mod_api::__private::listened(mod_api::HookId::MobSpawnClusterSize) {
+            return answer;
+        }
+        let mut size = answer.unwrap_or(vanilla);
+        self.native_mob_spawn_cluster_size(self.dim.id(), &mob.kind.id, reason, &mut size);
+        (answer.is_some() || size != vanilla).then_some(size)
+    }
+    fn part_spawn_cluster_size(
         &self,
         mob: &mut Mob,
         reason: SpawnReason,

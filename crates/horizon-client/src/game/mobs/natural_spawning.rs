@@ -3038,6 +3038,58 @@ mod tests {
         }
     }
 
+    /// Changes any type's pack limit (`SpawnClusterSizeEvent`): one more zombie than its part
+    /// allows, cows in pairs.
+    struct ClusterListener;
+    #[mod_api::__subscriptions]
+    impl mod_api::Hooks for ClusterListener {
+        fn register(&self, r: &mut dyn mod_api::Registrar, _: &mod_api::RegistrationContext) {
+            r.entity_part("minecraft:zombie", ZombieClusters);
+        }
+        fn mob_spawn_cluster_size(
+            &self,
+            _: &dyn mod_api::Host,
+            event: &mut mod_api::MobSpawnClusterSizeEvent<'_>,
+        ) {
+            match event.kind {
+                "minecraft:zombie" => event.size += 1,
+                "minecraft:cow" => event.size = 2,
+                _ => {}
+            }
+        }
+    }
+
+    /// The `mob_spawn_cluster_size` listeners see the part's answer (or vanilla's) and change it
+    /// for any type; a type nobody changes stays vanilla's.
+    #[test]
+    #[ignore = "daily"]
+    fn listeners_change_any_types_spawn_cluster_size() {
+        use super::super::native_entity_refs::tests::{run_fresh_cases, with_game};
+        if run_fresh_cases(
+            "game::natural_spawning::tests::listeners_change_any_types_spawn_cluster_size",
+            "HORIZON_SPAWN_CLUSTER_LISTENER_CHILD",
+            &["valid"],
+        ) {
+            return;
+        }
+        let entries = || vec![mod_api::ModEntry::new("clusters", Box::new(ClusterListener))];
+        mod_platform::__private::install(entries().into());
+        crate::game::api_values::install_parts(&entries()).unwrap();
+        with_game(|game| {
+            game.resolve_parts().unwrap();
+            let mob = |id: &str| {
+                let kind = game.res.mob_types().get(id).unwrap().clone();
+                Mob::new(1, kind, Vec3::ZERO, 0.0)
+            };
+            let ask = |id: &str| {
+                game.spawn_cluster_size(&mut mob(id), mod_api::SpawnReason::Natural, None, 4)
+            };
+            assert_eq!(ask("minecraft:zombie"), Some(9));
+            assert_eq!(ask("minecraft:cow"), Some(2));
+            assert_eq!(ask("minecraft:skeleton"), None);
+        });
+    }
+
     /// The parts of the new mob's type answer the group size limit: a part's answer replaces
     /// vanilla's for its type and reason (the first part to answer wins), a part that does not
     /// answer, and a type with no part, leave it to vanilla.
