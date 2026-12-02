@@ -2634,7 +2634,52 @@ impl Game<'_> {
             .map(hud_overlays::EffectIcon::from)
             .collect();
         let draws = hud_overlays::effects(batch.width as i32, false, &icons);
-        hud_layout::paint(batch, &self.gui.atlas, &draws);
+        if !mod_api::__private::listened(mod_api::HookId::EffectHudIcon) {
+            hud_layout::paint(batch, &self.gui.atlas, &draws);
+            return;
+        }
+        // Each icon is asked in its place, so a mod's drawing sits over its background.
+        let sprites: Vec<(String, String)> = icons
+            .iter()
+            .map(|icon| {
+                let id = if icon.id.contains(':') {
+                    icon.id.clone()
+                } else {
+                    format!("minecraft:{}", icon.id)
+                };
+                (horizon_client_core::potions::sprite(&icon.id), id)
+            })
+            .collect();
+        for draw in &draws {
+            if let hud_layout::GuiDraw::Sprite {
+                sprite,
+                x,
+                y,
+                w,
+                h,
+                color,
+                ..
+            } = draw
+                && let Some((_, id)) = sprites.iter().find(|(name, _)| name == sprite)
+            {
+                let mut canceled = false;
+                let mut draw = crate::game::host::draw::GameDrawContext::new(self, batch);
+                self.native_effect_hud_icon(mod_api::__private::EffectHudIconCall {
+                    draw: &mut draw,
+                    effect: id,
+                    x: *x,
+                    y: *y,
+                    width: *w,
+                    height: *h,
+                    alpha: (color >> 24) as f32 / 255.0,
+                    canceled: &mut canceled,
+                });
+                if canceled {
+                    continue;
+                }
+            }
+            hud_layout::paint(batch, &self.gui.atlas, std::slice::from_ref(draw));
+        }
     }
     /// `EffectsInInventory`: panels to the right of survival/creative inventory.
     /// The caller draws the returned tooltip after every other tooltip.
