@@ -36,6 +36,20 @@ pub trait LevelsBackend {
     #[access(WorldOnly)]
     fn level_structure_resident(&self, level: LevelRef, structure: StructureRef) -> Option<bool>;
     /// Side: server.
+    /// The nearest moving structure block a ray from `from` to `to` meets in this level (the level
+    /// in place): each resident structure's blocks' real collision shapes, where its placement
+    /// puts them, turned or not; gaps between its blocks let the ray through. World blocks are
+    /// not looked at (`level_clip` reads them; compare the distances). None for no hit, on a
+    /// client, for a stale level or one not in place, and for a ray that isn't finite or is
+    /// longer than 1,024 blocks.
+    #[access(WorldOnly)]
+    fn level_clip_structures(
+        &self,
+        level: LevelRef,
+        from: [f64; 3],
+        to: [f64; 3],
+    ) -> Option<StructureHit>;
+    /// Side: server.
     /// The saved compound of the block entity `structure` carries in its local cell `local`
     /// (the cell's offset from the structure's origin), with its `id`: what its
     /// `block_entity_carried_tick` reads and changes, and what lands with it. None on a client,

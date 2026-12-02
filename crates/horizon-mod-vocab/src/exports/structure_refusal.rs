@@ -1,1 +1,1 @@
-pub use world::structure_refusal::{StructureRef, StructureRefusal};
+pub use world::structure_refusal::{StructureHit, StructureRef, StructureRefusal};

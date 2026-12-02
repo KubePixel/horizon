@@ -35,6 +35,7 @@ and the `StructureRefusal` says why.
 | `level.disassemble_structure(host, structure, origin) -> Result<(), _>` | Lands its blocks with its origin at `origin`, unrotated, then runs the usual neighbour updates. The handle is spent. |
 | `level.structures(host) -> Option<Vec<StructureRef>>` | The structures living in this level, across saves. |
 | `level.structure_resident(host, structure) -> Option<bool>` | Whether every chunk column it covers is loaded. |
+| `level.clip_structures(host, from, to) -> Option<StructureHit>` | The nearest structure block a ray meets: the structure, the local cell, the face (in world space) and the point. World blocks are not looked at; compare with `level.clip`. |
 | `level.structure_cell_data(host, structure, local)` | Reads the saved compound of the block entity in its local cell `local`. |
 | `level.set_structure_cell_data(host, structure, local, data)` | Replaces that compound. The next level save writes it. |
 
@@ -98,7 +99,8 @@ moves. Use it for a multiblock's parts, or a block whose data names its own posi
 
 **Not yet.** These don't happen yet:
 
-- Rays, projectiles and explosions don't hit carried blocks.
+- The game's own rays, projectiles and explosions don't hit carried blocks yet (a mod's ray can,
+  through `level.clip_structures`).
 - Players can't use or break carried blocks.
 - Block entity renderers (a chest's lid, a sign's text) don't draw on a carried cell.
 - Riding and pushing are teleports, so a rider is taken off its vehicle.

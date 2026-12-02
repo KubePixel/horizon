@@ -183,7 +183,9 @@ structures (`game/world/structure_drawing.rs`), each cell's block model through 
 structure's placement turned with it (`block_vertices_at`, the piston's moving-block path with a
 matrix), tinted and lit as the world cell its centre is in; a frame draws it between its placement when
 the tick began and its placement now (straight translation, shortest-arc rotation), a transfer
-resetting it (shortcuts: rebuilt each frame, no block-entity renderers). A carried structure does not move, collide, tick or draw yet
+resetting it (shortcuts: rebuilt each frame, no block-entity renderers). Rays: `level.clip_structures(host, from, to)`
+(`Game::level_clip_structures`) answers the nearest carried block a ray meets through
+`CarrierGeometry::clip`; the game's own player picks, projectiles and explosions don't use it yet. A carried structure does not move, collide, tick or draw yet
 (slices 3, 4, 6, 7 and 8).
 
 These names are proposed additions, not available APIs. `LevelRef::assemble` returns

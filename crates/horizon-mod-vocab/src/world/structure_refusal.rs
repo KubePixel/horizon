@@ -17,6 +17,21 @@ pub struct StructureRef {
     pub origin: [i32; 3],
 }
 
+/// Where a ray met a moving structure's blocks (`level.clip_structures`): the structure, the
+/// local cell whose block it hit, the face it entered in world space and the hit point.
+#[derive(Clone, Copy, Debug, PartialEq, horizon_mod_api_macros::Wire)]
+// exhaustive: the game builds it with a literal; mods only read it
+pub struct StructureHit {
+    /// The structure hit.
+    pub structure: StructureRef,
+    /// The hit block's local cell: its offset from the structure's local origin.
+    pub local: [i32; 3],
+    /// The face the ray entered, turned into world space and snapped to the nearest direction.
+    pub face: crate::BlockFace,
+    /// The exact hit point in world space.
+    pub location: [f64; 3],
+}
+
 /// Why `level.assemble_structure` or `level.disassemble_structure` changed nothing: every
 /// refusal is whole, checked before any block moves, and leaves the level and the structure
 /// as they were.

@@ -1446,6 +1446,63 @@ impl Game<'_> {
         )
     }
 
+    /// The nearest block of the level in place's resident live structures a ray from `from` to
+    /// `to` meets: each structure's real cell shapes where its placement puts them.
+    pub(crate) fn level_clip_structures(
+        &self,
+        level: mod_api::LevelRef,
+        from: [f64; 3],
+        to: [f64; 3],
+    ) -> Option<mod_api::StructureHit> {
+        use horizon_core::geometry::{Direction, Vec3};
+        const REACH: f64 = 1024.0;
+        self.structure_level_in_place(level).ok()?;
+        let (start, end) = (Vec3::new(from[0], from[1], from[2]), Vec3::new(to[0], to[1], to[2]));
+        if !start.is_finite() || !end.is_finite() || start.distance_squared(end) > REACH * REACH {
+            return None;
+        }
+        let mut best: Option<(f64, mod_api::StructureHit)> = None;
+        for index in 0..self.live_structures.len() {
+            let live = &self.live_structures[index];
+            let resident = *live.dimension == *self.dim.id()
+                && live.footprint.as_deref().is_some_and(|chunks| {
+                    chunks.iter().all(|[x, z]| self.world.chunks.contains_key(&(*x, *z)))
+                });
+            if !resident {
+                continue;
+            }
+            let Ok(geometry) = self.structure_geometry(index) else {
+                continue;
+            };
+            let Some(hit) = geometry.clip(&live.carrier.transform(), start, end) else {
+                continue;
+            };
+            let distance = start.distance_squared(hit.location);
+            if best.as_ref().is_some_and(|(nearest, _)| *nearest <= distance) {
+                continue;
+            }
+            let face = match hit.direction {
+                Direction::Down => mod_api::BlockFace::Down,
+                Direction::Up => mod_api::BlockFace::Up,
+                Direction::North => mod_api::BlockFace::North,
+                Direction::South => mod_api::BlockFace::South,
+                Direction::West => mod_api::BlockFace::West,
+                Direction::East => mod_api::BlockFace::East,
+            };
+            let cell = hit.local_cell;
+            best = Some((
+                distance,
+                mod_api::StructureHit {
+                    structure: live.handle,
+                    local: [cell.x, cell.y, cell.z],
+                    face,
+                    location: [hit.location.x, hit.location.y, hit.location.z],
+                },
+            ));
+        }
+        best.map(|(_, hit)| hit)
+    }
+
 
     /// `Game::break_block` behind the carrier fence: a cell held
     /// between prepared and committed refuses before the break runs.
