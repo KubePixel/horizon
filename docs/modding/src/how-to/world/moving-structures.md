@@ -116,8 +116,8 @@ block is in front of a world block, the world block can't be dug through it.
 
 **Not yet.** These don't happen yet:
 
-- The game's own rays, projectiles and explosions don't hit carried blocks yet (a mod's ray can,
-  through `level.clip_structures`).
+- Arrows and tridents glance off carried blocks instead of sticking in them; other projectiles and
+  explosions don't meet them yet (a mod's ray can, through `level.clip_structures`).
 - The game doesn't break or use carried blocks itself: a mod answers the click and the swing.
 - Block entity renderers (a chest's lid, a sign's text) don't draw on a carried cell.
 - Riding and pushing are teleports, so a rider is taken off its vehicle.

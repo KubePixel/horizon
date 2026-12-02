@@ -79,6 +79,17 @@ fn run_in(
     rules: Rules,
     setup: impl FnOnce(&mut Projectile),
 ) -> Vec<Projectile> {
+    run_world(cells, &[], ticks, shared_fire, rules, setup)
+}
+/// [`run_in`] in a world whose moving structures' blocks are the boxes `carried`.
+fn run_world(
+    cells: &[([i32; 3], u32)],
+    carried: &[Aabb],
+    ticks: usize,
+    shared_fire: bool,
+    rules: Rules,
+    setup: impl FnOnce(&mut Projectile),
+) -> Vec<Projectile> {
     let mut definitions = vec![("air", None), ("stone", None)];
     for level in 0..16 {
         definitions.push(("water", Some(("level", level.to_string()))));
@@ -158,6 +169,7 @@ fn run_in(
     for &(p, state) in cells {
         world.set(p[0], p[1], p[2], BlockStateId(state)).unwrap();
     }
+    world.carried_collision = carried.to_vec();
     let scene = ArrowScene {
         world: &world,
         registry: &registry,
@@ -196,6 +208,46 @@ fn run_in(
         result.push(p.clone());
     }
     result
+}
+/// An arrow flying at a moving structure's block glances off it: it never passes the block's
+/// face and turns back slowly, instead of flying through the air the block left.
+#[test]
+fn an_arrow_glances_off_a_carried_block() {
+    let server = Rules {
+        mob_griefing: true,
+        owners: &(),
+        server: true,
+    };
+    let carried = Aabb::new(Vec3::new(2.0, 17.0, 0.0), Vec3::new(3.0, 20.0, 1.0));
+    let flight = run_world(&[], &[carried], 4, false, server, |p| {
+        p.velocity = Vec3::new(1.0, 0.0, 0.0);
+    });
+    assert!(
+        flight.iter().all(|p| p.position.x <= 2.0 + 1e-9),
+        "stopped at its face"
+    );
+    let after = &flight[1];
+    assert!(
+        after.velocity.x < 0.0 && after.velocity.x > -0.2,
+        "back off: {:?}",
+        after.velocity
+    );
+    // Without the carried block, it flies on.
+    let free = run_world(
+        &[],
+        &[],
+        4,
+        false,
+        Rules {
+            mob_griefing: true,
+            owners: &(),
+            server: true,
+        },
+        |p| {
+            p.velocity = Vec3::new(1.0, 0.0, 0.0);
+        },
+    );
+    assert!(free[3].position.x > 3.0);
 }
 #[test]
 fn first_water_tick_moves_before_water_inertia_and_keeps_synced_flames() {

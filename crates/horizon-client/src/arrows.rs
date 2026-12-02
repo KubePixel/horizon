@@ -492,6 +492,18 @@ impl ArrowScene<'_, '_> {
         let hit = hit.ok().flatten()?;
         Some((hit.location, hit.block, hit.direction.normal()))
     }
+    /// Where the path from `from` to `to` first meets a moving structure's block (the level's
+    /// `carried_collision` boxes), if it does.
+    pub fn clip_carried(&self, from: Vec3, to: Vec3) -> Option<Vec3> {
+        self.world
+            .carried_collision
+            .iter()
+            .filter_map(|b| b.clip(from, to))
+            .min_by(|a, b| {
+                from.distance_squared(*a)
+                    .total_cmp(&from.distance_squared(*b))
+            })
+    }
     /// `CollisionGetter.noCollision(null, box)` over blocks.
     pub fn no_block_collision(&self, b: Aabb) -> bool {
         let (lo, hi) = (b.min_position(), b.max_position());
@@ -1004,8 +1016,15 @@ impl Ticker<'_, '_, '_, '_> {
             .st
             .canceled_impact_inside
             .then(|| self.block_position());
-        let block = self.scene.clip(from, to, ignored);
-        let end = block.map_or(to, |b| b.0);
+        let mut block = self.scene.clip(from, to, ignored);
+        // A moving structure's block in front of the world's stops the flight there.
+        let carried = self.scene.clip_carried(from, to).filter(|at| {
+            block.is_none_or(|b| from.distance_squared(*at) < from.distance_squared(b.0))
+        });
+        if carried.is_some() {
+            block = None;
+        }
+        let end = carried.or(block.map(|b| b.0)).unwrap_or(to);
         // findHitEntities: ProjectileUtil.computeMargin and the search box.
         let margin = f64::from(((self.p.age as i32 - 2) as f32 / 20.0).clamp(0.0, 0.3));
         let area = bounds(from)
@@ -1056,6 +1075,12 @@ impl Ticker<'_, '_, '_, '_> {
                 self.st.pierced.push(who);
             }
             return Hit::Entity { who, at };
+        }
+        if carried.is_some() && !self.st.removed {
+            // shortcut: a projectile glances off a carried block (vanilla's deflection, a tenth
+            // of its speed back) instead of sticking in it, until carried cells take hits.
+            self.p.velocity = self.p.velocity.scale(-0.1);
+            return Hit::None;
         }
         let Some((at, pos, face)) = block else {
             return Hit::None;
