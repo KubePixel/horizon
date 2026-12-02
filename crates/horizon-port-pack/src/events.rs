@@ -61,7 +61,13 @@ pub const CATALOG: &str = include_str!(concat!(env!("OUT_DIR"), "/hook-counterpa
 /// with render pipelines, and `RegisterRenderPipelinesEvent` registers a
 /// pipeline: its shaders with the vertex format, blend and depth state it
 /// draws with.
-const RENAMED: [(&str, &str); 22] = [
+const RENAMED: [(&str, &str); 23] = [
+    // A mod's own sprite source type: `register_sprite_sources` registers it, `sprite_source`
+    // runs it (both name 26.3's `RegisterSpriteSourcesEvent`).
+    (
+        "RegisterSpriteSourceTypesEvent",
+        "RegisterSpriteSourcesEvent",
+    ),
     ("Capabilities.ItemHandler.", "Capabilities.Item."),
     ("Capabilities.FluidHandler.", "Capabilities.Fluid."),
     ("Capabilities.EnergyStorage.", "Capabilities.Energy."),
@@ -137,7 +143,11 @@ const PARENTS: [(&str, &[&str]); 1] = [("ModConfigEvent", &["Loading", "Reloadin
 /// calls from `Hooks::register`; a NeoForge capability is the capability key
 /// a mod asks or answers by. The rustdoc of each method and key in
 /// `horizon-mod-api` names the NeoForge name it stands under here.
-const API: [(&str, &str); 21] = [
+const API: [(&str, &str); 22] = [
+    (
+        "AddSectionGeometryEvent.SectionRenderingContext",
+        "add_section_geometry's event (the section's rendering context)",
+    ),
     (
         "RegisterKeyMappingsEvent",
         "Registrar::register_key_mapping",
@@ -197,24 +207,49 @@ const API: [(&str, &str); 21] = [
     ("Capabilities.Energy.ITEM", "mod_api::ITEM_ENERGY"),
 ];
 
-/// Registration events whose objects' methods the mod API answers one by one in other places,
-/// none of them one hook for the event: shown as not quite one, with those places. Client
+/// Events the mod API answers in other places, none of them one hook for the event (a
+/// registration event's objects' methods one by one, or a lower-level event by a higher-level
+/// store): shown as not quite one, with those places. Client
 /// extensions (`docs/design/mod-api/client-extensions.md`): a fluid's still sprite and tint are
 /// its `data/<id>/horizon/fluid/` file, its flowing and overlay sprites `register_fluid_models`,
 /// the view in it `compute_fog_color` and `render_fog` (which name the camera's fog type), an
 /// item's arm pose `get_arm_pose`, a block's hit sound `play_hit_sound`; item renderers are the
 /// baked-model path, and armour models vanilla 26.3's equipment assets.
-const PIECEWISE: [(&str, &[&str]); 1] = [(
-    "RegisterClientExtensionsEvent",
-    &[
-        "fluid files (sprite, tint)",
-        "register_fluid_models",
-        "compute_fog_color",
-        "render_fog",
-        "get_arm_pose",
-        "play_hit_sound",
-    ],
-)];
+const PIECEWISE: [(&str, &[&str]); 4] = [
+    (
+        "RegisterClientExtensionsEvent",
+        &[
+            "fluid files (sprite, tint)",
+            "register_fluid_models",
+            "compute_fog_color",
+            "render_fog",
+            "get_arm_pose",
+            "play_hit_sound",
+        ],
+    ),
+    // A chunk's own mod data: an attachment type with a codec on `Holder::Chunk` is saved and
+    // loaded with the chunk (`docs/modding/src/concepts/attachments.md`), and the chunk hooks say
+    // when; the chunk's raw save compound is not handed to mods.
+    (
+        "ChunkDataEvent.Load",
+        &[
+            "chunk attachments (Holder::Chunk, with a codec)",
+            "chunk_load",
+        ],
+    ),
+    (
+        "ChunkDataEvent.Save",
+        &[
+            "chunk attachments (Holder::Chunk, with a codec)",
+            "chunk_unload",
+        ],
+    ),
+    // A material's atlas: a mod's own texture atlas, which Horizon stitches into its GUI atlas.
+    (
+        "RegisterMaterialAtlasesEvent",
+        &["register_texture_atlases"],
+    ),
+];
 
 /// Events NeoForge dropped after 1.21.1 because vanilla made what they built
 /// into data, with what a port writes instead (from a native mod's data, or
@@ -279,7 +314,11 @@ const LOADING: [(&str, &str); 6] = [
 /// `RenderLevelStageEvent.RegisterStageEvent` added stages of a mod's own;
 /// 26.3's stages are the events nested in `RenderLevelStageEvent`
 /// (`AfterSky` to `AfterLevel`).
-const UNHOOKED: [(&str, &str); 4] = [
+const UNHOOKED: [(&str, &str); 5] = [
+    (
+        "Event",
+        "the base of a mod's own events, which a Horizon library declares as mod hooks",
+    ),
     (
         "GatherDataEvent",
         "data generation runs at development time, not in the game",
