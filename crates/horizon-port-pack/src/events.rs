@@ -143,7 +143,11 @@ const PARENTS: [(&str, &[&str]); 1] = [("ModConfigEvent", &["Loading", "Reloadin
 /// calls from `Hooks::register`; a NeoForge capability is the capability key
 /// a mod asks or answers by. The rustdoc of each method and key in
 /// `horizon-mod-api` names the NeoForge name it stands under here.
-const API: [(&str, &str); 22] = [
+const API: [(&str, &str); 23] = [
+    (
+        "RegisterItemDecorationsEvent",
+        "ItemPart::item_decorations (an item's part is its decorator)",
+    ),
     (
         "AddSectionGeometryEvent.SectionRenderingContext",
         "add_section_geometry's event (the section's rendering context)",
@@ -314,7 +318,11 @@ const LOADING: [(&str, &str); 6] = [
 /// `RenderLevelStageEvent.RegisterStageEvent` added stages of a mod's own;
 /// 26.3's stages are the events nested in `RenderLevelStageEvent`
 /// (`AfterSky` to `AfterLevel`).
-const UNHOOKED: [(&str, &str); 5] = [
+const UNHOOKED: [(&str, &str); 6] = [
+    (
+        "RegisterRenderBuffersEvent",
+        "Horizon's draw submission has no shared buffer source to reserve a render type's buffer in; a mod's pipeline is register_render_pipelines'",
+    ),
     (
         "Event",
         "the base of a mod's own events, which a Horizon library declares as mod hooks",

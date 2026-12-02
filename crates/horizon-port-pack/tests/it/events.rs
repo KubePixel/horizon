@@ -184,7 +184,7 @@ fn labels_give_counterparts_phases_notes_and_new_names() {
     assert_eq!(c.status("TwoEvent"), hooked(&["two_events"]));
     for missing in [
         "ModConfigEvent.Unloading",
-        "RegisterRenderBuffersEvent",
+        "RegisterMapDecorationRenderersEvent",
         "IPlayerExtension.openMenu",
     ] {
         assert_eq!(c.status(missing), (Status::Missing, None), "{missing}");
