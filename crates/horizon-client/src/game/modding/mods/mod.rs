@@ -581,8 +581,20 @@ pub(super) fn register_client_presentations(role: ExecutionRole) {
     register_preset_editors(role);
     register_dimension_transition_screens(role);
     register_entity_spectator_shaders(role);
+    register_main_target(role);
     register_render_pipelines(role);
     register_entity_renderers(role);
+}
+
+/// Keep the mods' main render target requests once at startup, before the renderer allocates
+/// the target and before resources load.
+fn register_main_target(role: ExecutionRole) {
+    if !role.is_client() {
+        return;
+    }
+    let mut requests = Vec::new();
+    Game::native_configure_main_render_target(&RegistrationContext::new(), &mut requests);
+    horizon_client_render::main_target::register(&requests);
 }
 
 /// Resolve client dimension-transition registrations once, before the first level opens.
