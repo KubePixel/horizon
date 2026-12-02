@@ -1,7 +1,7 @@
 //! A player's use click meets a moving structure's block (`structure_block_use`).
 use crate::game::native_entity_refs::tests::with_game;
 use horizon_protocol::packets::play::{self, Serverbound as S};
-use mod_api::{Hooks, ModEntry, ServerHost, StructureBlockUseEvent};
+use mod_api::{Hooks, ModEntry, ServerHost, StructureBlockAttackEvent, StructureBlockUseEvent};
 use std::sync::{Arc, Mutex};
 
 type Uses = Arc<Mutex<Vec<([i32; 3], mod_api::BlockFace, String)>>>;
@@ -13,6 +13,16 @@ impl Hooks for Listen {
             .lock()
             .unwrap()
             .push((event.local, event.face, event.hand.to_string()));
+    }
+    fn structure_block_attack(
+        &self,
+        _: &mut dyn ServerHost,
+        event: &mut StructureBlockAttackEvent,
+    ) {
+        self.0
+            .lock()
+            .unwrap()
+            .push((event.local, event.face, "attack".to_string()));
     }
 }
 
@@ -49,6 +59,7 @@ fn a_player_clicking_a_carried_block_reaches_the_hook() {
                 .default_state("minecraft:stone")
                 .unwrap();
             game.world.set(7, 65, 10, stone).unwrap();
+            game.world.set(7, 65, 12, stone).unwrap();
             let level = game.level(game.dim.id()).unwrap();
             game.level_assemble_structure(level, &[[7, 65, 10]])
                 .unwrap();
@@ -59,19 +70,39 @@ fn a_player_clicking_a_carried_block_reaches_the_hook() {
                 g.yaw = 0.0;
                 g.pitch = 0.0;
             });
-            let use_item = |hand| {
+            // A use packet carries the look it was made at; the server casts from it.
+            let use_item = |hand, pitch| {
                 S::UseItem(play::UseItem {
                     hand,
                     sequence: 1,
                     yaw: 0.0,
-                    pitch: 0.0,
+                    pitch,
                 })
             };
-            game.lan_guest_packet(7, use_item(1));
+            game.lan_guest_packet(7, use_item(1, 0.0));
             assert_eq!(
                 *uses.lock().unwrap(),
                 vec![([0, 0, 0], mod_api::BlockFace::North, "offhand".to_string())]
             );
+            // A swing at it is heard as an attack, and the world stone behind it can't be dug.
+            game.lan_guest_packet(7, S::Punch(horizon_protocol::packets::Empty));
+            let dig = S::PlayerAction(play::PlayerAction {
+                action: 0,
+                pos: [7, 65, 12],
+                direction: 2,
+                sequence: 2,
+            });
+            game.lan_guest_packet(7, dig);
+            assert_eq!(
+                game.world.block(7, 65, 12),
+                stone,
+                "the carried block is in the way"
+            );
+            assert_eq!(
+                uses.lock().unwrap()[1],
+                ([0, 0, 0], mod_api::BlockFace::North, "attack".to_string())
+            );
+            uses.lock().unwrap().clear();
             // Looking straight up, the ray misses it: nothing more is heard.
             game.lan
                 .as_mut()
@@ -79,8 +110,9 @@ fn a_player_clicking_a_carried_block_reaches_the_hook() {
                 .hub
                 .guests
                 .update(0, |g| g.pitch = -90.0);
-            game.lan_guest_packet(7, use_item(0));
-            assert_eq!(uses.lock().unwrap().len(), 1);
+            game.lan_guest_packet(7, S::Punch(horizon_protocol::packets::Empty));
+            game.lan_guest_packet(7, use_item(0, -90.0));
+            assert!(uses.lock().unwrap().is_empty());
         });
     });
     let _ = std::fs::remove_dir_all(&root);

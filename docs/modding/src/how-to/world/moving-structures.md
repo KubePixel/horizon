@@ -98,6 +98,11 @@ the hand. No item is used and nothing is placed. A mod opens the carried block's
 its data with `level.set_structure_cell_data`. The server casts the ray itself, so vanilla clients
 can use carried blocks too.
 
+A left-click (a swing) that meets a carried block the same way is heard as
+`structure_block_attack`, with the player's UUID, the structure, the local cell, the face and the
+point. The game doesn't dig the carried block: the mod decides what a hit does. While a carried
+block is in front of a world block, the world block can't be dug through it.
+
 ## Limits
 
 - A structure holds at most 4,096 cells, spans at most 256 blocks on each axis, and covers at
@@ -110,7 +115,6 @@ can use carried blocks too.
 
 - The game's own rays, projectiles and explosions don't hit carried blocks yet (a mod's ray can,
   through `level.clip_structures`).
-- Players can't break carried blocks, and a carried block does nothing of its own when used: a mod
-  answers the click.
+- The game doesn't break or use carried blocks itself: a mod answers the click and the swing.
 - Block entity renderers (a chest's lid, a sign's text) don't draw on a carried cell.
 - Riding and pushing are teleports, so a rider is taken off its vehicle.

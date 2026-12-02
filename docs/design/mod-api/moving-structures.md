@@ -188,7 +188,8 @@ resetting it (shortcuts: rebuilt each frame, no block-entity renderers). Rays: `
 `CarrierGeometry::clip`; projectiles and explosions don't use it yet. A player's use click: the server casts the
 player's view ray against the structures before the click reaches the world
 (`Game::guest_structure_use`); a carried block nearer than the aimed world block spends the click
-and fires `structure_block_use` (shortcut: reach 4.5 / 5 without attribute modifiers; no breaking). A carried structure does not move, collide, tick or draw yet
+and fires `structure_block_use` (shortcut: reach 4.5 / 5 without attribute modifiers). A swing aimed at a carried block fires
+`structure_block_attack`, and a dig start on a world block behind a nearer carried block is refused. A carried structure does not move, collide, tick or draw yet
 (slices 3, 4, 6, 7 and 8).
 
 These names are proposed additions, not available APIs. `LevelRef::assemble` returns

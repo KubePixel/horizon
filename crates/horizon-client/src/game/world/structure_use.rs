@@ -14,39 +14,61 @@ fn view_vector(yaw: f32, pitch: f32) -> [f64; 3] {
 }
 
 impl Game<'_> {
-    /// Whether guest `gi`'s use click goes to a moving structure: its view ray within its block
-    /// reach meets a carried block nearer than `world_point`, the world block it aimed at (none
-    /// for a click in the air). If so the hook hears it and the click is spent.
+    /// The carried block guest `gi` aims at: its view ray within its block reach meets a
+    /// block of the level in place's moving structures nearer than `world_point`, the world
+    /// block it aimed at (none: the ray's own world hit, if any), looking at `look` (yaw and
+    /// pitch; none: where it last looked). With the player's UUID.
     // shortcut: the reach is 4.5, or 5 in creative, without the attribute's modifiers.
+    pub(in crate::game) fn guest_structure_aim(
+        &self,
+        gi: usize,
+        world_point: Option<[f64; 3]>,
+        look: Option<(f32, f32)>,
+    ) -> Option<(u128, mod_api::StructureHit)> {
+        if self.live_structures.is_empty() {
+            return None;
+        }
+        let host = self.lan.as_ref()?;
+        let g = &host.hub.guests[gi];
+        if !host.hub.here(g) || g.spectator() {
+            return None;
+        }
+        let (yaw, pitch) = look.unwrap_or((g.yaw, g.pitch));
+        let (eye, look, player) = (g.eye(), view_vector(yaw, pitch), g.uuid);
+        let reach = if g.creative() { 5.0 } else { 4.5 };
+        let level = self.level(self.dim.id())?;
+        let end = [0, 1, 2].map(|k| eye[k] + look[k] * reach);
+        let hit = self.level_clip_structures(level, eye, end)?;
+        let world_point = world_point.or_else(|| {
+            let block = self.level_clip(
+                level,
+                eye,
+                end,
+                mod_api::ClipBlock::Outline,
+                mod_api::ClipFluid::None,
+            )?;
+            (!block.miss).then_some(block.location)
+        });
+        let distance = |p: [f64; 3]| (0..3).map(|k| (p[k] - eye[k]).powi(2)).sum::<f64>();
+        if world_point.is_some_and(|p| distance(p) < distance(hit.location)) {
+            return None;
+        }
+        Some((player, hit))
+    }
+
+    /// Whether guest `gi`'s use click goes to a moving structure ([`Self::guest_structure_aim`]
+    /// against `world_point`, the block it clicked, looking at `look`): if so
+    /// `structure_block_use` hears it and the click is spent.
     pub(in crate::game) fn guest_structure_use(
         &mut self,
         gi: usize,
         world_point: Option<[f64; 3]>,
+        look: Option<(f32, f32)>,
         offhand: bool,
     ) -> bool {
-        if self.live_structures.is_empty() {
-            return false;
-        }
-        let Some(host) = self.lan.as_ref() else {
+        let Some((player, hit)) = self.guest_structure_aim(gi, world_point, look) else {
             return false;
         };
-        let g = &host.hub.guests[gi];
-        if !host.hub.here(g) || g.spectator() {
-            return false;
-        }
-        let (eye, look, player) = (g.eye(), view_vector(g.yaw, g.pitch), g.uuid);
-        let reach = if g.creative() { 5.0 } else { 4.5 };
-        let Some(level) = self.level(self.dim.id()) else {
-            return false;
-        };
-        let end = [0, 1, 2].map(|k| eye[k] + look[k] * reach);
-        let Some(hit) = self.level_clip_structures(level, eye, end) else {
-            return false;
-        };
-        let distance = |p: [f64; 3]| (0..3).map(|k| (p[k] - eye[k]).powi(2)).sum::<f64>();
-        if world_point.is_some_and(|p| distance(p) < distance(hit.location)) {
-            return false;
-        }
         let hand = if offhand { "offhand" } else { "mainhand" };
         self.native_structure_block_use(
             player,
@@ -57,6 +79,19 @@ impl Game<'_> {
             hand,
         );
         true
+    }
+
+    /// Guest `gi`'s swing: when it aims at a carried block, `structure_block_attack` hears it.
+    pub(in crate::game) fn guest_structure_attack(&mut self, gi: usize) {
+        if let Some((player, hit)) = self.guest_structure_aim(gi, None, None) {
+            self.native_structure_block_attack(
+                player,
+                hit.structure,
+                hit.local,
+                hit.face,
+                hit.location,
+            );
+        }
     }
 }
 
