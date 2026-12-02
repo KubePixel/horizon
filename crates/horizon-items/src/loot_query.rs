@@ -161,3 +161,51 @@ fn is_has_shears(c: &Value) -> bool {
             p.len() == 1 && p.get("items").and_then(Value::as_str) == Some("minecraft:shears")
         })
 }
+
+/// What a global loot modifier's `conditions` can read of a roll.
+#[derive(Clone, Copy, Default)]
+pub struct ModifierConditionParams<'a> {
+    /// The table rolled (`neoforge:loot_table_id`).
+    pub table: &'a str,
+    /// The broken block's id and properties.
+    pub block: Option<(&'a str, &'a horizon_world::chunk::BlockProperties)>,
+    /// `LootContextParams.TOOL`.
+    pub held: Option<&'a ItemStack>,
+    /// The radius of the explosion that broke the block.
+    pub explosion: Option<f32>,
+    /// A player is the roll's `this_entity`/killer.
+    pub player: bool,
+}
+
+impl Items {
+    /// Evaluate a loot condition (an object, a list or a predicate id) over a finished roll's
+    /// facts, for the global loot modifiers. Conditions needing an entity's or a location's
+    /// facts the params lack do not hold.
+    pub fn loot_modifier_condition(
+        &self,
+        condition: &Value,
+        params: ModifierConditionParams<'_>,
+        random: &mut impl RandomSource,
+    ) -> bool {
+        let empty = horizon_world::chunk::BlockProperties::new();
+        let (block, properties) = params.block.unwrap_or(("", &empty));
+        let query = horizon_world::loot::query::current_query();
+        query.set_id(params.table);
+        LootContext {
+            query,
+            items: self,
+            block,
+            properties,
+            held: params.held,
+            killed_by_player: params.player && params.block.is_none(),
+            explosion_radius: params.explosion,
+            this_entity: params.player,
+            entity_levels: None,
+            block_levels: None,
+            target: None,
+            location: None,
+            keep_empty: false,
+        }
+        .condition(condition, random)
+    }
+}

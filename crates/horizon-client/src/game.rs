@@ -706,6 +706,8 @@ struct WorldTables {
     /// registry name, from `data/<ns>/tags/<registry namespace>/<registry path>/` as NeoForge
     /// lays a mod registry's tags out.
     mod_registry_tags: HashMap<&'static str, HashMap<String, HashSet<String>>>,
+    /// The global loot modifiers the packs list, in list order.
+    loot_modifiers: Vec<loot_modifiers::LootModifier>,
 }
 
 struct PreparedParts {

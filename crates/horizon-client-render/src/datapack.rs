@@ -740,7 +740,7 @@ fn content_id(file: &str) -> Option<String> {
         "recipe" | "recipe_filter" | "loot_table" | "advancement" | "trade_set"
         | "villager_trade" | "dialog" | "damage_type" | "dimension_type" | "data_maps"
         | "enchantment" | "jukebox_song" | "instrument" | "predicate" | "item_modifier"
-        | "trim_material" | "trim_pattern" => kind,
+        | "trim_material" | "trim_pattern" | "loot_modifiers" => kind,
         // A tag id is `{ns}:{path-under-tags}` (`tags/worldgen/biome/
         // test:sub/mytag`), the whole path after the namespace, so nested
         // registries keep their directory (`TagLoader`'s id shape).
@@ -878,6 +878,7 @@ impl DataStore {
                 "instrument",
                 "item_modifier",
                 "jukebox_song",
+                "loot_modifiers",
                 "loot_table",
                 "predicate",
                 "recipe",

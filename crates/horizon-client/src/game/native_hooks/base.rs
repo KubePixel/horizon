@@ -4066,6 +4066,7 @@ impl Game<'_> {
         context: &LootDrops<'_>,
         drops: &mut Vec<ItemStack>,
     ) {
+        self.apply_loot_modifiers(context, drops);
         self.fire_loot_drops(context, drops);
     }
     /// A dropped item reaches its lifetime on the server (`ItemEntity.tick`,

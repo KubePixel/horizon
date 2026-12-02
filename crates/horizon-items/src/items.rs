@@ -5,6 +5,7 @@
 mod ingredient_defaults;
 #[path = "loot_query.rs"]
 mod loot_query;
+pub use loot_query::ModifierConditionParams;
 use crate::{Result, blocks::BlockFacts};
 use horizon_core::random::RandomSource;
 use horizon_world::registry::{BlockRegistry, BlockStateId};
