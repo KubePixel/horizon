@@ -474,6 +474,57 @@ pub trait ProjectileWorld {
         None
     }
 }
+/// A block clip's result `hit` with a level's moving structure boxes `carried` added: the nearer
+/// of the two, a carried box's hit reported as a block hit on the face the path entered (the cell
+/// is the one just inside it, where no world block may be).
+pub fn clip_including_carried(
+    hit: Option<(Vec3, [i32; 3], [i32; 3])>,
+    carried: &[Aabb],
+    from: Vec3,
+    to: Vec3,
+) -> Option<(Vec3, [i32; 3], [i32; 3])> {
+    use horizon_core::geometry::Axis;
+    let mut best = hit;
+    for b in carried {
+        let Some(at) = b.clip(from, to) else {
+            continue;
+        };
+        if best.is_some_and(|(near, ..)| from.distance_squared(near) <= from.distance_squared(at)) {
+            continue;
+        }
+        // The face it entered: the side the point lies on that faces the path's start.
+        const EPS: f64 = 1.0e-7;
+        let faces = [
+            (Axis::X, [1, 0, 0]),
+            (Axis::Y, [0, 1, 0]),
+            (Axis::Z, [0, 0, 1]),
+        ];
+        let mut normal = [0, 0, 0];
+        for (axis, unit) in faces {
+            let (value, start) = match axis {
+                Axis::X => (at.x, from.x),
+                Axis::Y => (at.y, from.y),
+                Axis::Z => (at.z, from.z),
+            };
+            if (value - b.min(axis)).abs() < EPS && start <= value {
+                normal = unit.map(|v| -v);
+                break;
+            }
+            if (value - b.max(axis)).abs() < EPS && start >= value {
+                normal = unit;
+                break;
+            }
+        }
+        let inside = [at.x, at.y, at.z]
+            .iter()
+            .zip(normal)
+            .map(|(v, n)| (v - f64::from(n) * EPS).floor() as i32)
+            .collect::<Vec<_>>();
+        best = Some((at, [inside[0], inside[1], inside[2]], normal));
+    }
+    best
+}
+
 /// `CollisionGetter.clipIncludingBorder` over a block clip's result: a ray
 /// from inside the world border whose hit (or end, on a miss) lies outside it
 /// stops on the border instead, at `WorldBorder.clampVec3ToBound` of that
@@ -1982,6 +2033,27 @@ impl Projectile {
 }
 #[cfg(test)]
 mod tests {
+    /// A carried box in front of the world's block takes the hit, on the face the path entered.
+    #[test]
+    fn a_carried_box_nearer_than_the_block_takes_the_hit() {
+        let carried = [Aabb::new(Vec3::new(2.0, 64.0, 0.0), Vec3::new(3.0, 65.0, 1.0))];
+        let (from, to) = (Vec3::new(0.5, 64.5, 0.5), Vec3::new(9.5, 64.5, 0.5));
+        let world = Some((Vec3::new(5.0, 64.5, 0.5), [5, 64, 0], [-1, 0, 0]));
+        let (at, pos, face) = clip_including_carried(world, &carried, from, to).unwrap();
+        assert!((at.x - 2.0).abs() < 1e-9);
+        assert_eq!((pos, face), ([2, 64, 0], [-1, 0, 0]));
+        // A block in front of it wins, and a path that misses it keeps the world's hit.
+        let near = Some((Vec3::new(1.0, 64.5, 0.5), [1, 64, 0], [-1, 0, 0]));
+        assert_eq!(clip_including_carried(near, &carried, from, to), near);
+        let above = (Vec3::new(0.5, 70.5, 0.5), Vec3::new(9.5, 70.5, 0.5));
+        assert_eq!(clip_including_carried(None, &carried, above.0, above.1), None);
+        // From above, through its top.
+        let (_, pos, face) =
+            clip_including_carried(None, &carried, Vec3::new(2.5, 70.0, 0.5), Vec3::new(2.5, 60.0, 0.5))
+                .unwrap();
+        assert_eq!((pos, face), ([2, 64, 0], [0, 1, 0]));
+    }
+
     use super::*;
 
     #[test]

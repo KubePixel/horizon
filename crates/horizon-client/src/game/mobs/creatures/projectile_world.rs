@@ -42,6 +42,13 @@ impl ProjectileWorld for ProjWorld<'_, '_> {
                 hit.direction.normal(),
             )
         });
+        // A moving structure's block in front of the world's takes the hit.
+        let hit = horizon_client::projectiles::clip_including_carried(
+            hit,
+            &self.w.world.carried_collision,
+            from,
+            to,
+        );
         match self.border {
             Some(bounds) => clip_including_border(hit, from, to, bounds),
             None => hit,

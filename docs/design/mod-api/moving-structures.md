@@ -194,8 +194,9 @@ takes one block out of a structure (not its last); clients are resent a structur
 count changed (`lan::structures::sync`; carried block-entity data changes aren't sent). The window outlines the carried block its crosshair is on
 (`Game::structure_outline`: its block's outline edges turned with the structure) when it is
 nearer than the picked world block. Arrows and tridents clip `carried_collision` too
-(`ArrowScene::clip_carried`) and glance off (shortcut: deflected, not stuck); thrown items and
-explosions don't yet. A carried structure does not move, collide, tick or draw yet
+(`ArrowScene::clip_carried`) and glance off (shortcut: deflected, not stuck); thrown items hit
+them as a block on the face they entered (`projectiles::clip_including_carried`); explosions
+don't yet. A carried structure does not move, collide, tick or draw yet
 (slices 3, 4, 6, 7 and 8).
 
 These names are proposed additions, not available APIs. `LevelRef::assemble` returns
