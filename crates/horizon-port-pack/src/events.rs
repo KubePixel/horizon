@@ -223,7 +223,8 @@ const API: [(&str, &str); 25] = [
 /// extensions (`docs/design/mod-api/client-extensions.md`): a fluid's still sprite and tint are
 /// its `data/<id>/horizon/fluid/` file, its flowing and overlay sprites `register_fluid_models`,
 /// the view in it `compute_fog_color` and `render_fog` (which name the camera's fog type), an
-/// item's arm pose `get_arm_pose`, a block's hit sound `play_hit_sound`, an item drawn by code
+/// item's arm pose `get_arm_pose`, a block's hit sound `play_hit_sound` and its hit and break
+/// particles `add_hit_effects` / `add_destroy_effects`, an item drawn by code
 /// `register_special_model_renderer` (26.3's special item models), and armour models vanilla
 /// 26.3's equipment assets.
 const PIECEWISE: [(&str, &[&str]); 5] = [
@@ -236,6 +237,8 @@ const PIECEWISE: [(&str, &[&str]); 5] = [
             "render_fog",
             "get_arm_pose",
             "play_hit_sound",
+            "add_hit_effects",
+            "add_destroy_effects",
             "register_special_model_renderer",
             "equipment assets (data)",
             "mob effect files (hidden_in_hud, hidden_in_inventory)",

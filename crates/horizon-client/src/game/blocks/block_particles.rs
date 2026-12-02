@@ -81,7 +81,9 @@ impl Game<'_> {
 
     /// ClientLevel.addDestroyBlockEffect: a burst per outline box.
     pub(super) fn destroy_particles(&mut self, pos: [i32; 3], state: BlockStateId) {
-        if self.settings.extras.hide_block_particles {
+        if self.settings.extras.hide_block_particles
+            || self.block_destroy_effects_handled(state, pos)
+        {
             return;
         }
         let Some((sprite, tint)) = self.particle_sprite(state, pos) else {
@@ -98,7 +100,9 @@ impl Game<'_> {
 impl Game<'_> {
     /// ClientLevel.addBreakingParticles: one crumb on the face being mined.
     pub(super) fn crack_particle(&mut self, pos: [i32; 3], face: [i32; 3], state: BlockStateId) {
-        if self.settings.extras.hide_block_particles {
+        if self.settings.extras.hide_block_particles
+            || self.block_hit_effects_handled(state, pos, face)
+        {
             return;
         }
         let Some((sprite, tint)) = self.particle_sprite(state, pos) else {
