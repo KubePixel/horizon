@@ -64,7 +64,7 @@ same facts is `StateFacts` in `crates/horizon-items/src/blocks.rs`.
 | `getExplosionResistance(state, level, pos, explosion)` | Covered | `BlockPart::explosion_resistance` (`hooks/explosion_resistance.rs`), over `BlockProperties.explosion_resistance` → `StateFacts.explosion_resistance` | Asked with the position and the `ExplosionStart` as a ray enters the block; the answer replaces the static value before the fluid's 100, and the anchor's water cell, a TNT minecart's rails and a dangerous wither skull's cap keep winning. A negative or non-finite answer is refused. |
 | `getCloneItemStack(level, pos, state, includeData, player)` | Covered | `BlockPart::clone_item_stack` (`hooks/clone_item_stack.rs`) | `include_data` and the player are passed; leaving the stack unset keeps the game's item. |
 | `addLandingEffects(state, level, pos, stateBelow, entity, count)` | Missing | — | `fall_on` edits fall damage, not the landing particle/sound burst. |
-| `addRunningEffects(state, level, pos, entity)` | Missing | — | No hook for the running dust burst. |
+| `addRunningEffects(state, level, pos, entity)` | Partial | `BlockPart::add_running_effects` (`hooks/add_running_effects.rs`) | Asked on the client before each sprint-dust crumb from the block under a runner; `Flow::Cancel` skips vanilla's. The runner is not an argument. |
 | `playFallSound(state, level, pos, entity)` | Partial | `BlockPart::sound_type` (`hooks/sound_type.rs`, `cause` `Fall`) | Picks the event, volume and pitch of the one fall sound the game plays; the part can't play or suppress its own. Asked for mobs; a player's block fall sound is not played yet ([arismoko/horizon#3178](https://github.com/arismoko/horizon/issues/3178)). |
 | `playStepSound(state, level, pos, entity, volume, pitch)` | Partial | `BlockPart::sound_type` (`hooks/sound_type.rs`, `cause` `Step`) | Picks the event, volume and pitch of the one step sound the game plays; the part can't play or suppress its own. |
 | `canSustainPlant(state, level, pos, direction, plantState)` | Covered | `BlockPart::can_sustain_plant` (`hooks/can_sustain_plant.rs`) | The soil's answer for the plant above it (allow, deny or none), asked before the plant's `may_place_on`, which still answers for your plant. The direction is always up. |
@@ -432,6 +432,7 @@ and `--ignored`. These are CPU/model-registry proofs, not GPU rendering or scree
 
 ## Changes
 
+- `addRunningEffects` is Partial through `BlockPart::add_running_effects` (no runner argument).
 - `getRelocability` is Partial through `BlockPart::block_relocatable`, asked by moving-structure assembly.
 - `collisionExtendsVertically` and `getBubbleColumnDirection` are Partial: vanilla 26.3 answers both from block tags a mod's block can join.
 - `onAnimalArmorTick` is Covered by `ItemPart::animal_armor_tick`.

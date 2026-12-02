@@ -236,7 +236,10 @@ impl Game<'_> {
             None => [position.x.floor() as i32, below, position.z.floor() as i32],
         };
         let state = self.world.block(at[0], at[1], at[2]);
-        if self.res.facts().get(state).render_shape == RenderShape::Invisible {
+        // The block's parts may draw their own running effect instead.
+        if self.running_effects_handled(state, at)
+            || self.res.facts().get(state).render_shape == RenderShape::Invisible
+        {
             return;
         }
         let Some((rx, rz)) = offsets(self) else {
