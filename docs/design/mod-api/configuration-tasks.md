@@ -3,8 +3,7 @@
 **Slice 1 is built (native):** `Registrar::register_configuration_task`, the tasks captured with the server's payload table (`raw_payloads::Local::configuration_tasks`, so the connection threads read them) and run after the built-in tasks (`lan/conn.rs`, `run_configuration_tasks`), `ConfigurationTaskContext` (`send`, `client_has`, `finish`, `disconnect`) and `IPayloadContext::finish_configuration_task`; tested end to end in `payload_transport/config_tests.rs`. A main-thread handler's finish is noticed at the next packet the client sends (its keep-alive answer at the latest). Slices 2 (wasm parity tests) and 3 (port tool, done with slice 1) remain as listed.
 
 Proposed contract for NeoForge's `RegisterConfigurationTasksEvent` (`ICustomConfigurationTask`),
-which 6 of the 323 measured ATM10 jars use (`horizon-port-pack events`; among them Mekanism,
-CodeChickenLib and a config library): a mod sends a joining client something during the
+used by mods such as Mekanism, CodeChickenLib and config libraries: a mod sends a joining client something during the
 configuration phase, typically its server config, and holds the client there until the
 client answers. No NeoForge source was read; the counterpart is from its public event names.
 

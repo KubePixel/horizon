@@ -25,8 +25,7 @@
 ## This fork: full NeoForge API parity
 
 This private fork builds what Horizon's mod loader needs to port any full NeoForge mod: every public
-event, extension method and registration API of NeoForge 26.3. All The Mods 10 is the real-world test
-pack.
+event, extension method and registration API of NeoForge 26.3.
 
 - **Live tracker:** [NeoForge parity tracker](https://github.com/KubePixel/horizon/issues/2), what is being built and what has landed.
 - **Full picture:** [`docs/neoforge-parity.md`](docs/neoforge-parity.md), every NeoForge system with its Horizon route.
@@ -35,7 +34,6 @@ pack.
 | Measure | Status |
 | --- | --- |
 | NeoForge events (all 389 of 26.3) | 365 answered, 4 partial, 20 missing |
-| NeoForge events used by ATM10 | 0 of 305 unanswered |
 | Extension methods (all 62 interfaces, 444 methods) | 211 covered, 146 partial, 35 missing, 52 n/a |
 | Permissions, mod registries, configuration tasks | Complete, native and wasm |
 | Moving structures (Create contraptions) | Core done, including explosions, carried block entities and data sync |

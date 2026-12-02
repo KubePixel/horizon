@@ -13,8 +13,7 @@ horizon-port-pack events <mod jar or folder>
 ```
 
 It lists each NeoForge event and capability the mod references, with its hook or the route below. The tables on
-this page are the tool's own (`crates/horizon-port-pack/src/events.rs`), so the two agree. On the 323 All The Mods 10
-jars measured on 2026-12-01, every name the mods use has a route.
+this page are the tool's own (`crates/horizon-port-pack/src/events.rs`), so the two agree. Every NeoForge 26.3 event, one by one, is in the repository's `docs/neoforge-events-coverage.md`.
 
 ## Answered by the mod API, not a hook
 
