@@ -332,6 +332,36 @@ impl Game<'_> {
         let r = cit_armor::worn_layer(cit, asset, kind, texture, |s| sprites.get(s))?;
         Some([r.u0, r.v0, r.u1, r.v1])
     }
+    /// The texture a part of worn `stack`'s item draws layer `layer` with in place of `texture`
+    /// (`IClientItemExtensions.getArmorTexture`), as an atlas sprite name; none when no part
+    /// answers another or its answer is no sprite the atlas has.
+    pub(super) fn armor_layer_texture(
+        &self,
+        stack: &ItemStack,
+        layer: u32,
+        texture: &str,
+    ) -> Option<String> {
+        use super::api_values::TryIntoApi;
+        if !mod_api::__private::item_listens(mod_api::HookId::ArmorLayerTexture, &stack.item) {
+            return None;
+        }
+        let full = if texture.contains(':') {
+            texture.to_owned()
+        } else {
+            format!("minecraft:{texture}")
+        };
+        let mut id = mod_api::Identifier::parse(&full).ok()?;
+        let api_stack = stack.try_into_api().ok()?;
+        self.native_armor_layer_texture(mod_api::__private::ArmorLayerTextureCall {
+            stack: &api_stack,
+            layer,
+            texture: &mut id,
+        });
+        let answer = id.to_string();
+        let sprite = answer.strip_prefix("minecraft:").unwrap_or(&answer);
+        (sprite != texture && self.gui.atlas.sprites.contains_key(sprite))
+            .then(|| sprite.to_owned())
+    }
     /// The colour layer `layer` of worn `stack` is drawn with, in the renderer's byte order:
     /// vanilla's (`layer_color`) unless a part of its item answers another
     /// (`IClientItemExtensions.getArmorLayerTintColor`); none when the part leaves it out.
@@ -461,6 +491,8 @@ impl Game<'_> {
             // trim layer over the armour.
             let cit = stack.and_then(|s| self.cit_worn_rule(Kind::Armor, s));
             for (i, (texture, undyed)) in layers.iter().enumerate() {
+                let replaced = stack.and_then(|s| self.armor_layer_texture(s, i as u32, texture));
+                let texture = replaced.as_deref().unwrap_or(texture);
                 let Some(uv) = self.armor_layer_rect(cit, &asset, kind, texture) else {
                     continue;
                 };
@@ -2148,10 +2180,14 @@ impl Game<'_> {
             // too; the shader glint goes on the first layer only (renderShaderGlint).
             let cit = self.cit_worn_rule(Kind::Armor, stack);
             for (i, (texture, undyed)) in layers.iter().enumerate() {
+                let replaced = self.armor_layer_texture(stack, i as u32, texture);
+                let texture = replaced.as_deref().unwrap_or(texture);
                 let Some(uv) = self.armor_layer_rect(cit, &asset, kind, texture) else {
                     continue;
                 };
-                let color = layer_color(*undyed, Some(stack));
+                let Some(color) = self.armor_layer_color(*undyed, Some(stack), i as u32) else {
+                    continue;
+                };
                 put(
                     &mut skin,
                     part,
