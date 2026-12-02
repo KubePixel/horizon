@@ -118,8 +118,9 @@ block is in front of a world block, the world block can't be dug through it.
 
 - Arrows and tridents glance off carried blocks instead of sticking in them, and thrown items
   (snowballs, eggs, potions) break on them.
-- Explosions don't break carried blocks: they shield the entities and world blocks behind them
-  from the blast.
+- Explosions break carried blocks as they break world blocks (resistance, drops and decay), but
+  a carried TNT doesn't chain, a carried block entity's contents aren't dropped, and a
+  structure's last block survives.
 - The game doesn't break or use carried blocks itself: a mod answers the click and the swing.
 - Block entity renderers (a chest's lid, a sign's text) don't draw on a carried cell.
 - Riding and pushing are teleports, so a rider is taken off its vehicle.

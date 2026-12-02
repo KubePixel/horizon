@@ -1271,14 +1271,26 @@ impl Game<'_> {
     /// The live structure's blocks' collision boxes at its placement, in world space: the
     /// axis-aligned bounds of each box as placed.
     fn structure_world_boxes(&self, index: usize) -> Vec<horizon_core::geometry::Aabb> {
+        self.structure_world_cells(index)
+            .into_iter()
+            .flat_map(|(_, boxes)| boxes)
+            .collect()
+    }
+
+    /// `structure_world_boxes`, kept per cell with the cell's local position.
+    fn structure_world_cells(
+        &self,
+        index: usize,
+    ) -> Vec<(BlockPos, Vec<horizon_core::geometry::Aabb>)> {
         use horizon_core::geometry::{Aabb, Axis, Vec3};
         let placement = self.live_structures[index].carrier.transform();
         let Ok(geometry) = self.structure_geometry(index) else {
             return Vec::new();
         };
-        let mut boxes = Vec::new();
+        let mut cells = Vec::new();
         for cell in geometry.cells() {
             let local = cell.local();
+            let mut boxes = Vec::new();
             for b in cell.shape().boxes() {
                 let mut lo = Vec3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY);
                 let mut hi = Vec3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
@@ -1296,8 +1308,56 @@ impl Game<'_> {
                 }
                 boxes.push(Aabb::new(lo, hi));
             }
+            cells.push((local, boxes));
         }
-        boxes
+        cells
+    }
+
+    /// Every block the resident live structures of the level in place carry, for a blast's
+    /// rays: which block, where it stands now (the world cell holding its centre) and its boxes.
+    pub(in crate::game) fn carried_blast_cells(&self) -> Vec<CarriedBlastCell> {
+        let registry = self.pack.assets.registry;
+        let mut found = Vec::new();
+        for index in 0..self.live_structures.len() {
+            let live = &self.live_structures[index];
+            let resident = *live.dimension == *self.dim.id()
+                && live.footprint.as_deref().is_some_and(|chunks| {
+                    chunks.iter().all(|[x, z]| self.world.chunks.contains_key(&(*x, *z)))
+                });
+            if !resident {
+                continue;
+            }
+            let placement = live.carrier.transform();
+            for (local, boxes) in self.structure_world_cells(index) {
+                let at = [local.x, local.y, local.z];
+                let Some(cell) = live.carrier.cells().iter().find(|c| local_of(c) == at) else {
+                    continue;
+                };
+                let Ok(state) = registry.resolve(&horizon_world::chunk::BlockState {
+                    name: cell.name().to_owned(),
+                    properties: cell
+                        .properties()
+                        .iter()
+                        .map(|(k, v)| (k.to_string(), v.to_string()))
+                        .collect(),
+                }) else {
+                    continue;
+                };
+                let c = placement.to_world(horizon_core::geometry::Vec3::new(
+                    f64::from(at[0]) + 0.5,
+                    f64::from(at[1]) + 0.5,
+                    f64::from(at[2]) + 0.5,
+                ));
+                found.push(CarriedBlastCell {
+                    handle: live.handle,
+                    local: at,
+                    state,
+                    pos: [c.x.floor() as i32, c.y.floor() as i32, c.z.floor() as i32],
+                    boxes,
+                });
+            }
+        }
+        found
     }
 
     /// The entities whose box the live structure's blocks' boxes overlap, each with where its
@@ -2161,6 +2221,16 @@ impl Game<'_> {
         }
         Ok(())
     }
+}
+
+/// One carried block as a blast sees it.
+pub(in crate::game) struct CarriedBlastCell {
+    pub handle: mod_api::StructureRef,
+    pub local: [i32; 3],
+    pub state: horizon_world::registry::BlockStateId,
+    /// The world cell holding the block's centre.
+    pub pos: [i32; 3],
+    pub boxes: Vec<horizon_core::geometry::Aabb>,
 }
 
 /// A live structure as the game holds it while the world is open: its dimension, its handle,

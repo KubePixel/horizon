@@ -196,8 +196,10 @@ count changed (`lan::structures::sync`; carried block-entity data changes aren't
 nearer than the picked world block. Arrows and tridents clip `carried_collision` too
 (`ArrowScene::clip_carried`) and glance off (shortcut: deflected, not stuck); thrown items hit
 them as a block on the face they entered (`projectiles::clip_including_carried`). Explosions: carried boxes block
-`seen_percent`'s exposure rays and end a blast's block rays (shortcut: carried blocks are
-blast-proof, not damaged). A carried structure does not move, collide, tick or draw yet
+`seen_percent`'s exposure rays; a blast's block rays lose each carried block's explosion
+resistance as a world block's, and a block they destroy leaves its structure and drops its loot
+where it stands (shortcuts: no shuffle, no chain-primed TNT, no block-entity contents, and a
+structure's last block is kept, as a structure can't be empty). A carried structure does not move, collide, tick or draw yet
 (slices 3, 4, 6, 7 and 8).
 
 These names are proposed additions, not available APIs. `LevelRef::assemble` returns

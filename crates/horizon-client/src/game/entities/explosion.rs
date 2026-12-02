@@ -47,6 +47,16 @@ struct ExplosionDropPiece {
     count: u32,
 }
 
+/// A carried block a blast ray destroyed: which block of which structure, its state, and the
+/// world cell it stands in.
+struct CarriedHit {
+    cell: usize,
+    handle: mod_api::StructureRef,
+    local: [i32; 3],
+    state: BlockStateId,
+    pos: [i32; 3],
+}
+
 /// The causing entity of an explicit explosion damage source. Minecart ignition
 /// keeps this in memory only, just like `MinecartTNT.ignitionSource`.
 #[derive(Clone, Debug)]
@@ -541,6 +551,18 @@ impl Game<'_> {
         answers: Option<&mut PartAnswers>,
     ) -> (Option<f32>, bool) {
         let state = self.world.block(pos[0], pos[1], pos[2]);
+        self.state_explosion_resistance(pos, state, rules, explosion, answers)
+    }
+    /// `cell_explosion_resistance` for `state` standing at `pos` (a carried block's
+    /// state at its world position, not what the level holds there).
+    fn state_explosion_resistance(
+        &mut self,
+        pos: [i32; 3],
+        state: BlockStateId,
+        rules: &BlastRules,
+        explosion: &ExplosionStart<'_>,
+        answers: Option<&mut PartAnswers>,
+    ) -> (Option<f32>, bool) {
         let f = self.res.facts().get(state);
         if let Some(step) = self.blast_calculator_step(&f.name) {
             return step;
@@ -630,13 +652,20 @@ impl Game<'_> {
         resists: Option<([i32; 3], f32)>,
         portal_proof: bool,
         explosion: &ExplosionStart<'_>,
-    ) -> Vec<[i32; 3]> {
+    ) -> (Vec<[i32; 3]>, Vec<CarriedHit>) {
         let (min_y, max_y) = self.with_level(|_, level, _| {
             use horizon_world::level::LevelAccess;
             (level.min_y(), level.max_y())
         });
         let rules = self.blast_rules(resists, portal_proof);
         let mut set: JavaHashMap<Key, ()> = JavaHashMap::default();
+        // With no live structure this is the one check the blast pays.
+        let cells = if self.world.carried_collision.is_empty() {
+            Vec::new()
+        } else {
+            self.carried_blast_cells()
+        };
+        let mut carried_hits: Vec<CarriedHit> = Vec::new();
         for xx in 0..16 {
             for yy in 0..16 {
                 for zz in 0..16 {
@@ -657,6 +686,7 @@ impl Game<'_> {
                     // one took (the level does not change while rays cast),
                     // and that block is in `set` already if it is to be.
                     let mut last: Option<([i32; 3], f32, bool)> = None;
+                    let mut last_carried: Option<(usize, f32, bool)> = None;
                     while power > 0.0 {
                         let pos = [xp.floor() as i32, yp.floor() as i32, zp.floor() as i32];
                         if pos[1] < min_y
@@ -666,15 +696,26 @@ impl Game<'_> {
                         {
                             break;
                         }
-                        // shortcut: a moving structure's blocks stop the ray whole (they
-                        // are not broken by blasts), until carried cells take explosion damage.
-                        if self
-                            .world
-                            .carried_collision
-                            .iter()
-                            .any(|b| b.contains(Vec3::new(xp, yp, zp)))
-                        {
-                            break;
+                        // A carried block takes what its resistance asks, as a world block.
+                        let mut carried = None;
+                        if !cells.is_empty() {
+                            let at = Vec3::new(xp, yp, zp);
+                            if let Some(i) = cells.iter().position(|c| c.boxes.iter().any(|b| b.contains(at))) {
+                                let (taken, spared, again) = match last_carried {
+                                    Some((j, taken, spared)) if j == i => (taken, spared, true),
+                                    _ => {
+                                        let c = &cells[i];
+                                        let (resistance, spared) = self.state_explosion_resistance(
+                                            c.pos, c.state, &rules, explosion, None,
+                                        );
+                                        let taken = resistance.map_or(0.0, |r| (r + 0.3) * 0.3);
+                                        last_carried = Some((i, taken, spared));
+                                        (taken, spared, false)
+                                    }
+                                };
+                                power -= taken;
+                                carried = Some((i, spared, again));
+                            }
                         }
                         let (taken, spared, again) = match last {
                             Some((at, taken, spared)) if at == pos => (taken, spared, true),
@@ -690,6 +731,14 @@ impl Game<'_> {
                         if power > 0.0 && !spared && !again {
                             set.put(Key(pos), ());
                         }
+                        if let Some((i, spared, again)) = carried
+                            && power > 0.0
+                            && !spared
+                            && !again
+                            && !carried_hits.iter().any(|h| h.cell == i)
+                        {
+                            carried_hits.push(CarriedHit { cell: i, handle: cells[i].handle, local: cells[i].local, state: cells[i].state, pos: cells[i].pos });
+                        }
                         xp += xd * f64::from(0.3f32);
                         yp += yd * f64::from(0.3f32);
                         zp += zd * f64::from(0.3f32);
@@ -698,7 +747,7 @@ impl Game<'_> {
                 }
             }
         }
-        set.entries().map(|(k, _)| k.0).collect()
+        (set.entries().map(|(k, _)| k.0).collect(), carried_hits)
     }
     /// `ServerExplosion.hurtEntities` for the player: damage scaled by
     /// distance and exposure, through a raised shield (`hurtServer` blocks
@@ -1687,11 +1736,12 @@ impl Game<'_> {
         // Explosion.explode: the blast is heard.
         let ctx = horizon_client::sculk::Context::default();
         self.post_game_event("minecraft:explode", center, ctx);
-        let mut targets =
+        let (mut targets, mut carried) =
             self.exploded_positions(center, radius, resists, source.portal_proof, &start);
         // `shouldBlockExplode`: a calculator that explodes no blocks keeps none.
         if !self.blast_explodes_blocks() {
             targets.clear();
+            carried.clear();
         }
         // The walks that hurt entities follow the list a listening
         // `explosion_detonate` leaves: a blast set off inside one of them
@@ -1704,6 +1754,7 @@ impl Game<'_> {
         self.combat.blast_hit_list = outer;
         self.combat.blast_hit_ids = outer_ids;
         self.explosion_block_step(&mut targets, radius, interaction, fire, &start)?;
+        self.explosion_break_carried(&carried, radius, interaction);
         let effects = self.blast_effects();
         if !source.silent {
             let pitch = (1.0 + (client_float() - client_float()) * 0.2) * 0.7;
@@ -1806,6 +1857,97 @@ impl Game<'_> {
         }
         Ok(hit)
     }
+    /// The loot of the block `state` (`name`) blown up at `pos`, merged into `dropped`.
+    /// `world_entity`: the block entity the level holds at `pos` is this block's.
+    fn explosion_collect_drops(
+        &mut self,
+        pos: [i32; 3],
+        state: BlockStateId,
+        name: &str,
+        radius: f32,
+        interaction: BlockInteraction,
+        world_entity: bool,
+        dropped: &mut ExplosionDrops,
+    ) {
+        let dynamic = self.pending.dynamic(pos, &self.items().component_defaults);
+        // LootContextParams.EXPLOSION_RADIUS under DESTROY_WITH_DECAY: the
+        // tables' survives_explosion and explosion_decay draw from their
+        // random sequence.
+        let decay = (interaction == BlockInteraction::DestroyWithDecay).then_some(radius);
+        let place = self.loot_place_with_block(
+            pos.map(|v| f64::from(v) + 0.5),
+            world_entity.then(|| self.loot_block_entity(pos, name)).flatten(),
+            Some(state),
+        );
+        // `Explosion.getDirectSourceEntity`.
+        let entity = self
+            .combat
+            .explosion_direct
+            .or(self.combat.explosion_source);
+        let mut drops = horizon_world::loot::with_native_loot_place(place, || {
+            let roll = horizon_client::items::BlockLootRoll {
+                dynamic: &dynamic,
+                explosion: decay,
+                ..Default::default()
+            };
+            self.roll_block_loot(pos, state, entity, roll)
+        });
+        self.native_block_loot(pos, state, None, None, Some(radius), &mut drops);
+        drops.retain(|stack| &*stack.item != "minecraft:air" && stack.count > 0);
+        let drops = self.pending.attach_and_split(self.res.items(), pos, drops);
+        let mut pieces: Vec<ExplosionDropPiece> = Vec::new();
+        let listened = mod_api::__private::listened(mod_api::HookId::BlockDrops);
+        for stack in drops {
+            let items = self.res.items();
+            add_or_append_stack(
+                &mut dropped.stacks,
+                stack,
+                pos,
+                &|s| drop_max_stack(items, s),
+                |group, count| {
+                    if !listened {
+                        return;
+                    }
+                    if let Some(piece) = pieces.iter_mut().find(|p| p.group == group) {
+                        piece.count += count;
+                    } else {
+                        pieces.push(ExplosionDropPiece { group, count });
+                    }
+                },
+            );
+        }
+        if listened {
+            dropped
+                .blocks
+                .push(ExplosionBlockDrops { pos, state, pieces });
+        }
+    }
+    /// The carried blocks a blast destroyed leave their structure and drop their loot where
+    /// they stand, as world blocks do.
+    // shortcut: no shuffle (carried blocks draw no level random), no chain-primed TNT and no
+    // block-entity contents; a structure's last block is kept, it can't be empty.
+    fn explosion_break_carried(
+        &mut self,
+        hits: &[CarriedHit],
+        radius: f32,
+        interaction: BlockInteraction,
+    ) {
+        if hits.is_empty() || !interaction.affects_blocklike() {
+            return;
+        }
+        let Some(level) = self.level(self.dim.id()) else {
+            return;
+        };
+        let mut dropped = ExplosionDrops::default();
+        for hit in hits {
+            let name = self.res.facts().get(hit.state).name.clone();
+            if self.level_remove_structure_cell(level, hit.handle, hit.local).is_err() {
+                continue;
+            }
+            self.explosion_collect_drops(hit.pos, hit.state, &name, radius, interaction, false, &mut dropped);
+        }
+        self.spawn_explosion_drops(dropped);
+    }
     fn explosion_hit_block(
         &mut self,
         pos: [i32; 3],
@@ -1884,58 +2026,7 @@ impl Game<'_> {
             }
         }
         if drops {
-            let dynamic = self.pending.dynamic(pos, &self.items().component_defaults);
-            // LootContextParams.EXPLOSION_RADIUS under DESTROY_WITH_DECAY: the
-            // tables' survives_explosion and explosion_decay draw from their
-            // random sequence.
-            let decay = (interaction == BlockInteraction::DestroyWithDecay).then_some(radius);
-            let place = self.loot_place_with_block(
-                pos.map(|v| f64::from(v) + 0.5),
-                self.loot_block_entity(pos, &name),
-                Some(state),
-            );
-            // `Explosion.getDirectSourceEntity`.
-            let entity = self
-                .combat
-                .explosion_direct
-                .or(self.combat.explosion_source);
-            let mut drops = horizon_world::loot::with_native_loot_place(place, || {
-                let roll = horizon_client::items::BlockLootRoll {
-                    dynamic: &dynamic,
-                    explosion: decay,
-                    ..Default::default()
-                };
-                self.roll_block_loot(pos, state, entity, roll)
-            });
-            self.native_block_loot(pos, state, None, None, Some(radius), &mut drops);
-            drops.retain(|stack| &*stack.item != "minecraft:air" && stack.count > 0);
-            let drops = self.pending.attach_and_split(self.res.items(), pos, drops);
-            let mut pieces: Vec<ExplosionDropPiece> = Vec::new();
-            let listened = mod_api::__private::listened(mod_api::HookId::BlockDrops);
-            for stack in drops {
-                let items = self.res.items();
-                add_or_append_stack(
-                    &mut dropped.stacks,
-                    stack,
-                    pos,
-                    &|s| drop_max_stack(items, s),
-                    |group, count| {
-                        if !listened {
-                            return;
-                        }
-                        if let Some(piece) = pieces.iter_mut().find(|p| p.group == group) {
-                            piece.count += count;
-                        } else {
-                            pieces.push(ExplosionDropPiece { group, count });
-                        }
-                    },
-                );
-            }
-            if listened {
-                dropped
-                    .blocks
-                    .push(ExplosionBlockDrops { pos, state, pieces });
-            }
+            self.explosion_collect_drops(pos, state, &name, radius, interaction, true, dropped);
         }
         self.pending.clear(pos);
         self.notify_block_exploded(pos, state, explosion);
@@ -2549,7 +2640,7 @@ mod tests {
                 source: None,
                 owner: None,
             });
-            let got = game.exploded_positions(center, radius, resists, false, &start);
+            let got = game.exploded_positions(center, radius, resists, false, &start).0;
             assert!(expected.len() > 20, "{radius}: {}", expected.len());
             assert_eq!(got, expected, "radius {radius}, {resists:?}");
         }
