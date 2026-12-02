@@ -6,21 +6,17 @@ Generated: `python tools/neoforge_api_list.py`, then
 then the script again. The answers come from the port tool's tables (`crates/horizon-port-pack/src/events.rs`)
 and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neoforge-events.md) explains the routes.
 
-**370 answered, 4 not quite, 15 missing.**
+**374 answered, 4 not quite, 11 missing.**
 
 | Event | Status | Horizon |
 | --- | --- | --- |
-| `AddDebugSubscriptionFlagsEvent` | ❌ missing |  |
-| `ClientStartedEvent` | ❌ missing |  |
 | `ConfigureMainRenderTargetEvent` | ❌ missing |  |
 | `ExtractLevelRenderStateEvent` | ❌ missing |  |
 | `FrameGraphSetupEvent` | ❌ missing |  |
-| `InitializeClientRegistriesEvent` | ❌ missing |  |
 | `PrepareRenderBuffersEvent` | ❌ missing |  |
 | `RegisterBlockModelsEvent` | ❌ missing |  |
 | `RegisterCustomEnvironmentEffectRendererEvent` | ❌ missing |  |
 | `RegisterFeatureRenderersEvent` | ❌ missing |  |
-| `RegisterGameRuleEntryFactoryEvent` | ❌ missing |  |
 | `RegisterPictureInPictureRenderersEvent` | ❌ missing |  |
 | `RegisterPipelineModifiersEvent` | ❌ missing |  |
 | `RegisterRenderStateModifiersEvent` | ❌ missing |  |
@@ -83,6 +79,7 @@ and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neo
 | `ClientPlayerNetworkEvent.LoggingIn` | ✅ hook | client_player_logging_in |
 | `ClientPlayerNetworkEvent.LoggingOut` | ✅ hook | client_player_logging_out, client_disconnecting |
 | `ClientResourceLoadFinishedEvent` | ✅ hook | client_resources_reloaded |
+| `ClientStartedEvent` | ✅ hook | client_started |
 | `ClientStoppedEvent` | ✅ hook | client_stopped |
 | `ClientStoppingEvent` | ✅ hook | client_stopping |
 | `ClientTickEvent.Post` | ✅ hook | client_tick_post |
@@ -378,6 +375,7 @@ and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neo
 | `TagsUpdatedEvent` | ✅ another phase's hook | tags_updated |
 | `EntityAttributeCreationEvent` | ✅ mod API | Registrar::declare_entity_attributes |
 | `EntityAttributeModificationEvent` | ✅ mod API | Registrar::modify_entity_attributes |
+| `InitializeClientRegistriesEvent` | ✅ mod API | Registrar::declare_mod_registry (a registry exists on both sides once registration seals; client-only state in client_setup) |
 | `ModifyRegistriesEvent` | ✅ mod API | Registrar::add_registry_alias (callbacks: ModRegistry::entries once registration seals) |
 | `NewDatapackRegistryEvent` | ✅ mod API | Registrar::declare_datapack_registry |
 | `NewRegistryEvent` | ✅ mod API | ModRegistry::declare (Registrar::declare_mod_registry) |
@@ -394,8 +392,10 @@ and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neo
 | `RegisterSpawnPlacementsEvent` | ✅ mod API | Registrar::declare_spawn_placement |
 | `RegisterTicketControllersEvent` | ✅ mod API | Registrar::register_ticket_controller |
 | `RegisterTooltipAppendersEvent` | ✅ mod API | Registrar::register_tooltip_appender (a component's lines and their placement) |
+| `AddDebugSubscriptionFlagsEvent` | — not needed | adds flags for the server-to-client debug data streams of vanilla's debug views; Horizon has no such subscription channel, a mod's debug renderer is client-side (register_debug_renderers) and a mod sends server data with its own payload |
 | `GatherDataEvent.Client` | — not needed | data generation runs at development time, not in the game |
 | `GatherDataEvent.Server` | — not needed | data generation runs at development time, not in the game |
 | `GatherDataRegistryEntriesEvent` | — not needed | data generation runs at development time, not in the game |
+| `RegisterGameRuleEntryFactoryEvent` | — not needed | maps a custom game rule type to an editing widget; Horizon's rules are only the boolean and integer kinds (game_rule_bool, game_rule_int), which its game rules screen already shows as a toggle and a number field, so no custom type or widget exists |
 | `RegisterLootContextParamsEvent` | — not needed | registers the parameter sets a loot table is validated against; Horizon's loot tables run with the parameters the game supplies for each loot type, and a mod changes drops with loot modifiers, not new parameter sets |
 | `RegisterStructureConversionsEvent` | — not needed | adds Java-side fixers for old structure template data; Horizon upgrades structure files with its own datafixers, and a mod ships templates in the current data version |

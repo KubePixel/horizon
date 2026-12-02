@@ -13,7 +13,7 @@ Last updated: 2026-12-02.
 | --- | --- | --- |
 | Mod loading (FML, `neoforge.mods.toml`, dependencies) | `horizon-mod.toml` manifest, dependency order | ✅ |
 | Load phases (construct, common setup, load complete, IMC) | `Hooks::register`, first server reload, direct calls between mods ([load phases](modding/src/concepts/load-phases.md)) | ✅ |
-| Event bus: all 389 NeoForge events | One hook per event, or a route through data, the API or load phases ([every event](neoforge-events-coverage.md), [routes](modding/src/reference/neoforge-events.md)) | 🟡 370 answered, 4 partial, 15 missing |
+| Event bus: all 389 NeoForge events | One hook per event, or a route through data, the API or load phases ([every event](neoforge-events-coverage.md), [routes](modding/src/reference/neoforge-events.md)) | 🟡 374 answered, 4 partial, 11 missing |
 | Built-in registries (`DeferredRegister`: blocks, items, entities, BEs, menus, sounds, particles, effects…) | `Registrar` methods and content files | ✅ |
 | Custom registries (`NewRegistryEvent`) | `declare_mod_registry`, `ModRegistry<T>`, tags | ✅ native and wasm |
 | Datapack registries | `declare_datapack_registry` | ✅ |
