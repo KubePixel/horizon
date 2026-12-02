@@ -4995,6 +4995,7 @@ impl Game<'_> {
         let mut glyph_scratch = std::mem::take(&mut self.hud_glyph_scratch);
         if show_hud {
             self.draw_spyglass(batch);
+            self.draw_first_person_overlays(batch);
             guide_from = batch.vertices.len();
             // Hud.extractCrosshair / extractItemHotbar / extractPlayerHealth /
             // extractVehicleHealth and the experience bar, laid out by hud_layout.
