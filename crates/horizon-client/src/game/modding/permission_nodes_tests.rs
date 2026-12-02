@@ -22,6 +22,7 @@ impl PermissionHandler for Policy {
         Ok(match node.name.as_str() {
             "garden.harvest_rare" if uuid == FAVOURED => PermissionValue::Bool(true),
             "garden.plots" if uuid == FAVOURED => PermissionValue::Bool(true),
+            "garden.title" if uuid == FAVOURED => PermissionValue::String("Head gardener".into()),
             _ => default,
         })
     }
@@ -37,6 +38,11 @@ impl Hooks for Mod {
         r.register_permission_node(PermissionNode::value(
             "garden.plots",
             PermissionValue::Int(3),
+        ))
+        .unwrap();
+        r.register_permission_node(PermissionNode::value(
+            "garden.title",
+            PermissionValue::String("Gardener".into()),
         ))
         .unwrap();
         r.register_permission_handler("policy", Arc::new(Policy))
@@ -112,6 +118,15 @@ fn isolated() {
                 player.permission(&*game, "garden.nothing", PermissionKind::Bool),
                 Err(PermissionError::Unregistered)
             );
+            // A string node answers its string, and is another node than a Boolean of its name.
+            assert_eq!(
+                game.server_permission(stranger, "garden.title", PermissionKind::String),
+                Ok(PermissionValue::String("Gardener".into()))
+            );
+            assert_eq!(
+                game.server_permission(stranger, "garden.title", PermissionKind::Bool),
+                Err(PermissionError::Unregistered)
+            );
             // A registered handler answers nothing until the server selects it.
             assert_eq!(
                 game.server_permission(FAVOURED, "garden.harvest_rare", PermissionKind::Bool),
@@ -137,6 +152,10 @@ fn isolated() {
                 game.server_permission(FAVOURED, "garden.plots", PermissionKind::Int),
                 Err(PermissionError::Handler),
                 "a value of another kind is an error, never a grant"
+            );
+            assert_eq!(
+                game.server_permission(FAVOURED, "garden.title", PermissionKind::String),
+                Ok(PermissionValue::String("Head gardener".into()))
             );
         });
     });

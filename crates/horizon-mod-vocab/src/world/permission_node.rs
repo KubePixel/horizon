@@ -1,8 +1,9 @@
 //! Permission nodes (`docs/design/mod-api/permission-nodes.md`): named, typed questions a
 //! server-side mod asks about a player, NeoForge's `PermissionGatherEvent.Nodes`. A node is
 //! registered once with its default answer; `player.permission(host, name, kind)` asks it.
-//! Slice 1: Boolean and integer nodes, the built-in handler (each node's default) and online
-//! players; selectable handlers, contexts, offline UUIDs and text nodes come later.
+//! Boolean, integer and string nodes; the built-in handler (each node's default) or a selected
+//! mod handler answers them, for online players and offline UUIDs. Contexts and text component
+//! nodes come later.
 
 /// A node's value type: with its name, a node's identity (the same name may name a Boolean and an
 /// integer node, which are different nodes).
@@ -14,10 +15,12 @@ pub enum PermissionKind {
     Bool,
     /// A number (a limit, a count).
     Int,
+    /// A string (a prefix, a home name; NeoForge's `PermissionTypes.STRING`).
+    String,
 }
 
 /// A node's answer, of its kind.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 #[derive(horizon_mod_api_macros::Wire)]
 pub enum PermissionValue {
@@ -25,20 +28,23 @@ pub enum PermissionValue {
     Bool(bool),
     /// An integer node's answer.
     Int(i32),
+    /// A string node's answer.
+    String(String),
 }
 
 impl PermissionValue {
     /// The kind of node this answers.
-    pub fn kind(self) -> PermissionKind {
+    pub fn kind(&self) -> PermissionKind {
         match self {
             Self::Bool(_) => PermissionKind::Bool,
             Self::Int(_) => PermissionKind::Int,
+            Self::String(_) => PermissionKind::String,
         }
     }
 }
 
 /// What a node answers when nothing else decides (the built-in handler's answer).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 #[derive(horizon_mod_api_macros::Wire)]
 pub enum PermissionDefault {
@@ -79,7 +85,7 @@ impl PermissionNode {
     }
     /// The node's kind.
     pub fn kind(&self) -> PermissionKind {
-        match self.default {
+        match &self.default {
             PermissionDefault::Level(_) => PermissionKind::Bool,
             PermissionDefault::Value(value) => value.kind(),
         }

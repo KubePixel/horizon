@@ -164,9 +164,9 @@ fn permission_default(
     level: u8,
 ) -> Result<mod_api::PermissionValue, mod_api::PermissionError> {
     use mod_api::{PermissionDefault, PermissionError, PermissionValue};
-    Ok(match node.default {
-        PermissionDefault::Level(at) => PermissionValue::Bool(level >= at),
-        PermissionDefault::Value(value) => value,
+    Ok(match &node.default {
+        PermissionDefault::Level(at) => PermissionValue::Bool(level >= *at),
+        PermissionDefault::Value(value) => value.clone(),
         _ => return Err(PermissionError::Unregistered),
     })
 }
