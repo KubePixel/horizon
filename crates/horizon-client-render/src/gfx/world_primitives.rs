@@ -12,7 +12,7 @@ use glam::Mat4;
 pub const DEFAULT_CAPACITY: u32 = 4096;
 
 /// The stages a frame draws primitives at, in frame order (`RenderLevelStage`).
-pub const STAGES: usize = 5;
+pub const STAGES: usize = 9;
 /// world_primitives.wgsl after what it shares with the frame's other shaders (`frame_stored`).
 pub(super) fn shader() -> String {
     super::wgsl_prefix::HDR_LIGHT.to_owned() + include_str!("world_primitives.wgsl")
@@ -512,33 +512,38 @@ mod tests {
         // Quads, quads through walls, lines, lines through walls: 6, 2, 4, 3 in all.
         let counts = [6, 2, 4, 3];
         // AfterSky has 1 quad; AfterOpaqueBlocks nothing; AfterTranslucentBlocks 2 quads and
-        // a line; AfterWeather a quad through walls; AfterLevel the rest.
-        let ends = [[1, 0, 0, 0], [1, 0, 0, 0], [3, 0, 1, 0], [3, 1, 1, 0]];
+        // a line; AfterWeather a quad through walls; AfterLevel the rest (the stages between
+        // them, from AfterOpaqueFeatures on, shown as the first four of STAGES).
+        let mut ends = [[3, 1, 1, 0]; STAGES - 1];
+        ends[..3].copy_from_slice(&[[1, 0, 0, 0], [1, 0, 0, 0], [3, 0, 1, 0]]);
         assert_eq!(spans(counts, &ends, 0, 0), [0..1, 6..6, 0..0, 4..4]);
         assert_eq!(spans(counts, &ends, 1, 1), [1..1, 6..6, 0..0, 4..4]);
         assert_eq!(spans(counts, &ends, 2, 2), [1..3, 6..6, 0..1, 4..4]);
         assert_eq!(spans(counts, &ends, 3, 3), [3..3, 6..7, 1..1, 4..4]);
-        assert_eq!(spans(counts, &ends, 4, 4), [3..6, 7..8, 1..4, 4..7]);
+        assert_eq!(
+            spans(counts, &ends, 4, STAGES - 1),
+            [3..6, 7..8, 1..4, 4..7]
+        );
         // A pass that skipped the middle stages draws them with the next one, in order.
         assert_eq!(spans(counts, &ends, 1, 3), [1..3, 6..7, 0..1, 4..4]);
         // Everything, as a batch without stages draws.
-        assert_eq!(spans(counts, &ends, 0, 4), [0..6, 6..8, 0..4, 4..7]);
         assert_eq!(
-            spans(counts, &[[0; 4]; STAGES - 1], 4, 4),
+            spans(counts, &ends, 0, STAGES - 1),
+            [0..6, 6..8, 0..4, 4..7]
+        );
+        assert_eq!(
+            spans(counts, &[[0; 4]; STAGES - 1], 4, STAGES - 1),
             [0..6, 6..8, 0..4, 4..7]
         );
     }
 
     #[test]
     fn stage_ends_past_the_counts_or_going_back_are_clamped() {
-        let ends = clamped_ends(
-            [[9, 0, 2, 0], [1, 0, 1, 0], [9, 9, 9, 9], [0; 4]],
-            [6, 2, 4, 3],
-        );
-        assert_eq!(
-            ends,
-            [[6, 0, 2, 0], [6, 0, 2, 0], [6, 2, 4, 3], [6, 2, 4, 3]]
-        );
+        let mut raw = [[0; 4]; STAGES - 1];
+        raw[..3].copy_from_slice(&[[9, 0, 2, 0], [1, 0, 1, 0], [9, 9, 9, 9]]);
+        let mut want = [[6, 2, 4, 3]; STAGES - 1];
+        want[..2].copy_from_slice(&[[6, 0, 2, 0], [6, 0, 2, 0]]);
+        assert_eq!(clamped_ends(raw, [6, 2, 4, 3]), want);
     }
 
     #[test]

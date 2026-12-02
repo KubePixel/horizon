@@ -175,13 +175,32 @@ pub enum RenderLevelStage {
     /// After the rest of the world, before the first-person hand (`AfterLevel`): where
     /// `submit_custom_geometry` and the debug renderers draw.
     AfterLevel,
+    // Declared after the others so existing variants keep their wire numbers; `ALL` is the
+    // frame order.
+    /// After the opaque entities, block entities and their text, before shadows and
+    /// translucent items (`AfterOpaqueFeatures`).
+    AfterOpaqueFeatures,
+    /// After translucent entity and item geometry, before translucent terrain
+    /// (`AfterTranslucentFeatures`).
+    AfterTranslucentFeatures,
+    /// After the translucent particles (`AfterTranslucentParticles`).
+    AfterTranslucentParticles,
+    /// After the translucent world is complete, including the improved-transparency
+    /// composite when it runs (`OitTranslucent`). Horizon has no separate pass for it, so
+    /// it is asked at the same point as `AfterTranslucentParticles`, whether or not improved
+    /// transparency is on.
+    OitTranslucent,
 }
 impl RenderLevelStage {
     /// Every stage, in the order the frame reaches them.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 9] = [
         Self::AfterSky,
         Self::AfterOpaqueBlocks,
+        Self::AfterOpaqueFeatures,
+        Self::AfterTranslucentFeatures,
         Self::AfterTranslucentBlocks,
+        Self::AfterTranslucentParticles,
+        Self::OitTranslucent,
         Self::AfterWeather,
         Self::AfterLevel,
     ];

@@ -557,7 +557,7 @@ fn existing_fieldless_enum_layouts_match_baseline() {
     );
     assert_eq!(
         <crate::client::world_draw::RenderLevelStage as Wire>::layout(&mut vec![]),
-        0xdc0352afd661a02c,
+        0xf0fc7348cc7a92ba,
         "RenderLevelStage"
     );
     assert_eq!(

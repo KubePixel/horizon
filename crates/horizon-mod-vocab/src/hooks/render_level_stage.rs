@@ -10,10 +10,16 @@ pub trait Hooks {
 `Hooks::render_level_stage` is the client counterpart of NeoForge 26.3's
 `RenderLevelStageEvent` for the stages Horizon draws, as one hook with a `RenderLevelStage`:
 `AfterSky` (behind everything else, for backdrops and atmosphere), `AfterOpaqueBlocks` (after
-solid and cutout terrain, before entities), `AfterTranslucentBlocks` (after water and stained
-glass, before translucent particles), `AfterWeather` (after rain and snow, before the world
+solid and cutout terrain, before entities), `AfterOpaqueFeatures` (after the opaque entities and
+block entities), `AfterTranslucentFeatures` (after translucent entities and items, before
+terrain), `AfterTranslucentBlocks` (after water and stained glass), `AfterTranslucentParticles`
+(after translucent particles), `OitTranslucent` (see below), `AfterWeather` (after rain and snow, before the world
 border) and `AfterLevel` (with `Hooks::submit_custom_geometry`, before the hand). It is asked
 for each stage in that order, every view of a world, and never on title or connect screens.
+
+`OitTranslucent` has no pass of its own: Horizon's improved-transparency composite is part of its
+translucent terrain, so the stage is asked right after `AfterTranslucentParticles`, with the same
+geometry order, whether or not improved transparency is on.
 
 Horizon gathers a view's geometry before rendering it, so every stage is asked as the view is
 extracted, in stage order, with `Hooks::submit_custom_geometry` and the debug renderers asked
@@ -28,7 +34,7 @@ weather stages. Nothing is dropped, and the order between stages is kept."#]
     #[hook(
         side = "client",
         contract = "listen",
-        neoforge = "RenderLevelStageEvent.AfterSky / .AfterOpaqueBlocks / .AfterTranslucentBlocks / .AfterWeather",
+        neoforge = "RenderLevelStageEvent.AfterSky / .AfterOpaqueBlocks / .AfterOpaqueFeatures / .AfterTranslucentFeatures / .AfterTranslucentBlocks / .AfterTranslucentParticles / .OitTranslucent / .AfterWeather",
         cancellable = false
     )]
     fn render_level_stage();

@@ -1245,7 +1245,7 @@ mod tests {
         )
     }
 
-    /// Draws at AfterSky, AfterWeather and AfterLevel, and in `submit_custom_geometry`.
+    /// Draws at every stage but AfterOpaqueBlocks, and in `submit_custom_geometry`.
     struct Staged;
     #[mod_api::__subscriptions]
     impl Hooks for Staged {
@@ -1265,6 +1265,11 @@ mod tests {
         ) {
             let x = match event.stage {
                 RenderLevelStage::AfterSky => 10.0,
+                RenderLevelStage::AfterOpaqueFeatures => 11.0,
+                RenderLevelStage::AfterTranslucentFeatures => 12.0,
+                RenderLevelStage::AfterTranslucentBlocks => 13.0,
+                RenderLevelStage::AfterTranslucentParticles => 14.0,
+                RenderLevelStage::OitTranslucent => 15.0,
                 RenderLevelStage::AfterWeather => 20.0,
                 RenderLevelStage::AfterLevel => 40.0,
                 _ => return,
@@ -1297,14 +1302,13 @@ mod tests {
             let starts: Vec<f32> = batch.lines.iter().map(|line| line[0]).collect();
             assert_eq!(
                 starts,
-                [10.0, 20.0, 30.0, 40.0],
+                [10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 20.0, 30.0, 40.0],
                 "stages in frame order, custom geometry just before AfterLevel"
             );
-            // AfterSky holds the first line, AfterOpaqueBlocks and AfterTranslucentBlocks none,
-            // AfterWeather the second, AfterLevel the rest.
+            // One line per stage in order, AfterOpaqueBlocks none, AfterLevel the last two.
             assert_eq!(
                 batch.stage_ends,
-                [[0, 0, 1, 0], [0, 0, 1, 0], [0, 0, 1, 0], [0, 0, 2, 0]]
+                [1, 1, 2, 3, 4, 5, 6, 7].map(|n| [0, 0, n, 0])
             );
             // A title view draws no world: nothing, and every stage empty.
             game.fill_world_geometry(
@@ -1316,7 +1320,7 @@ mod tests {
                 &mut Vec::new(),
             );
             assert!(draw.batch().is_empty());
-            assert_eq!(draw.batch().stage_ends, [[0; 4]; 4]);
+            assert_eq!(draw.batch().stage_ends, [[0; 4]; 8]);
         });
     }
 
