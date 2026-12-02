@@ -198,3 +198,80 @@ fn a_horizon_client_sees_a_structure_lift_move_and_land() {
     });
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+#[ignore = "daily"]
+fn a_carried_cells_changed_data_reaches_the_client_mirror() {
+    use horizon_core::nbt::{Compound, Tag};
+    let root = std::env::temp_dir().join(format!("horizon-structure-data-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("data")).unwrap();
+    crate::save::write_dat(
+        &root.join("level.dat"),
+        Tag::compound([("Data", Tag::Compound(Default::default()))]),
+    )
+    .unwrap();
+    with_game(|game| {
+        game.world_root = root.join("hosted");
+        std::fs::create_dir_all(&game.world_root).unwrap();
+        let rx = horizon_guest(game);
+        game.world_root = root.clone();
+        game.world.carrier_data_existed_at_open = true;
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let chest = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:chest")
+            .unwrap();
+        game.world.set(4, 64, 4, chest).unwrap();
+        game.send_live_structures();
+        assert!(received(&rx).is_empty(), "nothing to see yet");
+        let level = game.level(game.dim.id()).unwrap();
+        game.level_assemble_structure(level, &[[4, 64, 4]]).unwrap();
+        game.send_live_structures();
+        let lifted = received(&rx);
+        assert!(!lifted.is_empty(), "the structure was sent whole");
+
+        // The server's carried cell takes new data, as a mod's carried tick or a data write
+        // leaves it: the guest is sent that cell's data and nothing else, once.
+        let write = |game: &mut Game<'_>, count: i32| {
+            let data = Compound::from([
+                ("id".into(), Tag::String("minecraft:chest".into())),
+                ("count".into(), Tag::Int(count)),
+            ]);
+            let live = &mut game.live_structures[0];
+            live.carrier =
+                super::carrier_transfers::with_cell_data(&live.carrier, &[(0, data)]).unwrap();
+        };
+        // A cell that had no data gaining some is a change of its block: sent whole again.
+        write(game, 1);
+        game.send_live_structures();
+        let mut lifted = lifted;
+        lifted.extend(received(&rx));
+        write(game, 2);
+        let held = game.live_structures[0].carrier.cells()[0].data().unwrap().to_vec();
+        game.send_live_structures();
+        let changed = received(&rx);
+        assert!(
+            matches!(&changed[..], [structures::Message::CellData { cells, .. }]
+                if cells == &[(0, held.clone())]),
+            "only that cell's data: {changed:?}"
+        );
+        game.send_live_structures();
+        assert!(received(&rx).is_empty(), "told once");
+
+        // A window that was shown the structure then sees the new data.
+        game.options.execution_role = crate::game::execution_role::ExecutionRole::Client;
+        for message in lifted.iter().chain(&changed) {
+            game.remote_structures(&message.encode());
+        }
+        assert_eq!(
+            game.live_structures[0].carrier.cells()[0].data(),
+            Some(&held[..])
+        );
+    });
+    let _ = std::fs::remove_dir_all(&root);
+}
