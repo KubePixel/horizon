@@ -618,11 +618,11 @@ fn pipeline_fragment(input: PipelineInput) -> vec4<f32> {
         let masked = pipeline("example:mask", "example:glow")
             .with_stencil(mod_api::PipelineStencil::test_equal(1));
         let read = |_: &str| Ok(GLOW.to_owned());
-        let set = Pipelines::build_for(&[masked.clone()], 1, STENCIL_DEPTH, read).unwrap();
+        let set = Pipelines::build_for(std::slice::from_ref(&masked), 1, STENCIL_DEPTH, read).unwrap();
         let built = set.built()[0].as_ref().unwrap();
         assert_eq!(built.stencil, masked.stencil);
 
-        let error = Pipelines::build_for(&[masked.clone()], 1, PLAIN_DEPTH, read).unwrap_err();
+        let error = Pipelines::build_for(std::slice::from_ref(&masked), 1, PLAIN_DEPTH, read).unwrap_err();
         assert!(
             error.contains("example:mask") && error.contains("no mod asked"),
             "{error}"
