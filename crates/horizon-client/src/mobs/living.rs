@@ -111,6 +111,16 @@ pub struct ModFluids {
     pub eye_drowns: bool,
     /// The smallest `fall_distance_modifier` of those it is in, when under 1.
     pub fall_factor: Option<f32>,
+    /// One of them lets it swim (`can_swim`): its water movement applies.
+    pub swims: bool,
+    /// The deepest swimmable one's depth over its feet, as `Fluids::water` is for water.
+    pub depth: f64,
+    /// The `motion_scale` of that deepest swimmable one.
+    pub scale: f64,
+    /// The `swim_sound` of a fluid it is in that declares one.
+    pub swim_sound: Option<&'static str>,
+    /// The `splash_sound` of a fluid it is in that declares one.
+    pub splash_sound: Option<&'static str>,
 }
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Fluids {
@@ -670,11 +680,19 @@ impl Mob {
         if self.eye_height() < 0.4 { 0.0 } else { 0.4 }
     }
     pub fn is_in_liquid(&self) -> bool {
-        self.fluids.in_water || self.fluids.in_lava
+        self.fluids.in_water || self.fluids.in_lava || self.fluids.modded.swims
+    }
+    /// Whether it moves as in water (water, or a mod fluid it swims in) and how deep it is in it.
+    fn swimming_depth(&self) -> (bool, f64) {
+        let m = &self.fluids.modded;
+        (
+            self.fluids.in_water || m.swims,
+            if m.swims { self.fluids.water.max(m.depth) } else { self.fluids.water },
+        )
     }
     /// `FloatGoal.canUse` and the brains' `Swim`: water deeper than the jump threshold, or lava.
     pub fn floats(&self) -> bool {
-        self.fluids.water > self.fluid_jump_threshold() || self.fluids.in_lava
+        self.swimming_depth().1 > self.fluid_jump_threshold() || self.fluids.in_lava
     }
     /// `Entity.isPushedByFluid`: water animals, turtles, axolotls, frogs and
     /// nautiluses keep their own course.
@@ -1083,6 +1101,7 @@ impl Mob {
     /// resets the fall and entering it (after the first tick) splashes.
     pub(super) fn update_fluids(&mut self, w: &MobWorld, events: &mut Vec<MobEvent>) {
         let was_touching_water = self.fluids.in_water;
+        let was_in_splash = self.fluids.modded.splash_sound.is_some();
         let boat = self
             .fluids
             .boat
@@ -1104,10 +1123,27 @@ impl Mob {
                 // The splash is the mob's own: Horizon's mobs carry no
                 // controlling passenger here.
                 let _ = horizon_world::water_splash::water_splash(
-                    &mut Splash { mob: self, events },
+                    &mut Splash {
+                        mob: self,
+                        events,
+                        sound: None,
+                    },
                     1_000_000,
                 );
             }
+        } else if let Some(sound) = self.fluids.modded.splash_sound
+            && !was_in_splash
+            && !self.first_tick
+        {
+            // A mod fluid's own `splash_sound`, with water's particles and draws.
+            let _ = horizon_world::water_splash::water_splash(
+                &mut Splash {
+                    mob: self,
+                    events,
+                    sound: Some(sound),
+                },
+                1_000_000,
+            );
         }
     }
     /// Entity.applyMovementEmissionAndPlaySound: walked distance, footsteps
@@ -1175,7 +1211,7 @@ impl Mob {
                     state: if legacy == on { legacy_state } else { state },
                 });
                 self.ai.steps.next_step = self.next_step();
-            } else if self.fluids.in_water {
+            } else if self.fluids.in_water || self.fluids.modded.swim_sound.is_some() {
                 self.ai.steps.next_step = self.next_step();
                 // Entity.waterSwimSound, and SkeletonHorse.playSwimSound's
                 // mapping of the volume it works out.
@@ -1190,7 +1226,10 @@ impl Mob {
                 let pitch = 1.0 + (self.random.next_float() - self.random.next_float()) * 0.4;
                 // Entity.playSwimSound asks getSwimSound for its sound even
                 // when the mob is silent, and a skeleton horse counts there.
-                let sound = super::ai::swim_sound(self);
+                let sound = match self.fluids.modded.swim_sound.filter(|_| !self.fluids.in_water) {
+                    Some(own) => own,
+                    None => super::ai::swim_sound(self),
+                };
                 if !self.silent {
                     let at = [self.position.x, self.position.y, self.position.z];
                     events.push(MobEvent::Sound(sound, at, volume, pitch));
@@ -1918,13 +1957,17 @@ impl Mob {
         let falling = self.velocity.y <= 0.0;
         let old_y = self.position.y;
         let gravity = self.effective_gravity();
-        if self.fluids.in_water {
+        if self.fluids.in_water || self.fluids.modded.swims && !self.fluids.in_lava {
             let mut slow = if self.extra.sprinting {
                 0.9
             } else {
                 self.kind.water_slowdown
             };
             let mut speed = 0.02f32;
+            // A mod fluid's `motion_scale` against water's 0.014 scales the stroke.
+            if !self.fluids.in_water {
+                speed *= (self.fluids.modded.scale / 0.014) as f32;
+            }
             let mut efficiency = self.kind.water_efficiency as f32;
             if !self.on_ground {
                 efficiency *= 0.5;
@@ -1998,7 +2041,7 @@ impl Mob {
         if (self.rider.is_some() || self.extra.rider.is_some())
             && w.data
                 .entity_has("minecraft:can_float_while_ridden", &self.kind.id)
-            && self.fluids.water > self.fluid_jump_threshold()
+            && self.swimming_depth().1 > self.fluid_jump_threshold()
         {
             self.velocity.y += f64::from(0.04_f32);
         }
@@ -2009,10 +2052,10 @@ impl Mob {
             let (fluid_height, in_water_with_height) = if self.fluids.in_lava {
                 (self.fluids.lava, false)
             } else {
-                (
-                    self.fluids.water,
-                    self.fluids.in_water && self.fluids.water > 0.0,
-                )
+                {
+                    let (swims, depth) = self.swimming_depth();
+                    (depth, swims && depth > 0.0)
+                }
             };
             let threshold = self.fluid_jump_threshold();
             if !in_water_with_height || self.on_ground && fluid_height <= threshold {
@@ -2224,6 +2267,8 @@ fn free_position(
 struct Splash<'a> {
     mob: &'a mut Mob,
     events: &'a mut Vec<MobEvent>,
+    /// A mod fluid's `splash_sound`, in place of vanilla's.
+    sound: Option<&'static str>,
 }
 impl horizon_world::water_splash::WaterSplashWorld for Splash<'_> {
     type Error = std::convert::Infallible;
@@ -2238,6 +2283,9 @@ impl horizon_world::water_splash::WaterSplashWorld for Splash<'_> {
     }
     fn splash_sound(&mut self, high_speed: bool) -> Result<&'static str, Self::Error> {
         use super::Species;
+        if let Some(sound) = self.sound {
+            return Ok(sound);
+        }
         // Entity.getSwimSplashSound and getSwimHighSpeedSplashSound: the only
         // high-speed override is Player's, which never reaches here, so every
         // mob splashes generically when it enters fast. The slow overrides are
@@ -2337,6 +2385,7 @@ pub fn client_water_splash(mob: &mut Mob, out: &mut Vec<MobEvent>) {
         &mut Splash {
             mob,
             events: &mut events,
+            sound: None,
         },
         1_000_000,
     );

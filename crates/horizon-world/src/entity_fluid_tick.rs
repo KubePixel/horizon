@@ -21,7 +21,20 @@ pub trait EntityFluidTickWorld:
             Ok(())
         }
     }
+    /// An entity entered a mod fluid that declares a `splash_sound`: the world plays it as it
+    /// plays water's splash. Nothing by default.
+    fn mod_fluid_splash(&mut self, _sound: &'static str) -> Result<(), WorldError<Self>> {
+        Ok(())
+    }
     fn fast_lava(&mut self) -> Result<bool, WorldError<Self>>;
+}
+/// The `splash_sound` of the first mod fluid the entity is in that declares one.
+fn mod_splash_sound(interaction: &EntityFluidInteraction) -> Option<&'static str> {
+    interaction
+        .trackers()
+        .iter()
+        .filter(|t| t.height > 0.0)
+        .find_map(|t| t.fluid.mod_fluid()?.get().splash_sound.as_deref())
 }
 /// The push predicate is queried twice: before resetting immersion state and
 /// after water-entry effects. Water/lava membership is captured before effects.
@@ -35,6 +48,7 @@ pub fn update<W: EntityFluidTickWorld>(
     let ignore = !world
         .is_pushed_by_fluid()
         .map_err(FluidInteractionError::World)?;
+    let splash_before = mod_splash_sound(interaction);
     let changed = interaction.update(world, ignore, budget)?;
     let in_water = interaction.is_in_fluid(world, water);
     let in_lava = interaction.is_in_fluid(world, lava);
@@ -45,6 +59,14 @@ pub fn update<W: EntityFluidTickWorld>(
         if !world.was_touching_water() && !world.first_tick() {
             world.water_splash().map_err(FluidInteractionError::World)?;
         }
+    }
+    if let Some(sound) = mod_splash_sound(interaction)
+        && splash_before.is_none()
+        && !world.first_tick()
+    {
+        world
+            .mod_fluid_splash(sound)
+            .map_err(FluidInteractionError::World)?;
     }
     // A mod fluid's own fall modifier, as `FluidType.getFallDistanceModifier`.
     let modifier = interaction

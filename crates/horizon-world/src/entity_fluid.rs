@@ -190,6 +190,13 @@ impl EntityFluidInteraction {
             .max_by(|a, b| a.0.total_cmp(&b.0))
             .map(|(_, p)| p.motion_scale)
     }
+    /// The `swim_sound` of the first mod fluid the entity is in that declares one.
+    pub fn mod_swim_sound(&self) -> Option<&'static str> {
+        self.trackers
+            .iter()
+            .filter(|t| t.height > 0.0)
+            .find_map(|t| t.fluid.mod_fluid()?.get().swim_sound.as_deref())
+    }
     pub fn trackers(&self) -> &[FluidTracker] {
         &self.trackers
     }
@@ -375,6 +382,8 @@ mod tests {
                     bucket: None,
                     bucket_fill_sound: None,
                     bucket_empty_sound: None,
+                    swim_sound: None,
+                    splash_sound: None,
                     props,
                     rules: ModFluidRules {
                         tick_delay: 5,

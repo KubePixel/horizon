@@ -163,6 +163,8 @@ pub fn register_world_fluids(
             bucket: look.bucket_id(),
             bucket_fill_sound: world.bucket_fill_sound.clone(),
             bucket_empty_sound: world.bucket_empty_sound.clone(),
+            swim_sound: world.swim_sound.clone(),
+            splash_sound: world.splash_sound.clone(),
             props: horizon_world::fluid::ModFluidProps {
                 light_level: world.light_level,
                 density: world.density,
@@ -176,6 +178,10 @@ pub fn register_world_fluids(
                 can_extinguish: world.can_extinguish,
                 can_hydrate: world.can_hydrate,
                 supports_boating: world.supports_boating,
+                path: world
+                    .path_type
+                    .as_deref()
+                    .and_then(horizon_world::fluid::ModFluidPath::from_name),
             },
             rules: horizon_world::fluid::ModFluidRules {
                 tick_delay: world.tick_delay,

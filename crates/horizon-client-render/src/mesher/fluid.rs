@@ -584,6 +584,8 @@ mod tests {
             bucket: None,
             bucket_fill_sound: None,
             bucket_empty_sound: None,
+            swim_sound: None,
+            splash_sound: None,
             props: Default::default(),
             rules: ModFluidRules {
                 tick_delay: 5,

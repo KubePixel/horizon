@@ -891,5 +891,29 @@ impl Game<'_> {
                 pathfindable: pathfindable.as_deref(),
             },
         );
+        // A mod fluid's `path_type` classifies its blocks.
+        let (facts, behaviours) = (self.res.facts(), self.res.behaviours());
+        for i in 0..data.states.len() {
+            let state = horizon_world::registry::BlockStateId(i as u32);
+            if facts.get(state).fluid != horizon_client::blocks::Fluid::Modded {
+                continue;
+            }
+            let path = behaviours.fluid(state).kind().mod_props().and_then(|p| p.path);
+            if let Some(path) = path {
+                use horizon_client::mobs::path::PathType as P;
+                use horizon_world::fluid::ModFluidPath as M;
+                let t = match path {
+                    M::Blocked => P::Blocked,
+                    M::Open => P::Open,
+                    M::Walkable => P::Walkable,
+                    M::Water => P::Water,
+                    M::Lava => P::Lava,
+                    M::Damaging => P::Damaging,
+                    M::Fire => P::Fire,
+                    M::DamageCautious => P::DamageCautious,
+                };
+                data.set_state_path(facts, state, t);
+            }
+        }
     }
 }

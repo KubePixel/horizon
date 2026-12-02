@@ -51,3 +51,5 @@ horizon-client game::stand_break_loot_tests::global_loot_modifiers_apply_when_th
 horizon-client game::client_reload::tests::client_started_reaches_each_listener_once_per_firing lib daily resources
 horizon-client game::native_render_data_tests::data_set_at_extraction_is_read_by_the_same_frames_draw lib daily resources
 horizon-client game::world_fluid_tests::a_mods_fluid_properties_reach_their_consumers lib daily resources
+horizon-client game::world_fluid_tests::a_mods_fluid_properties_change_what_a_mob_does lib daily resources
+horizon-client game::world_fluid_tests::a_mods_fluid_properties_change_what_a_player_does lib daily resources

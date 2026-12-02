@@ -45,6 +45,9 @@ impl Hooks for Oily {
         brine.can_extinguish = true;
         brine.can_hydrate = true;
         brine.supports_boating = true;
+        brine.swim_sound = Some("oily:fluid.brine.swim".into());
+        brine.splash_sound = Some("oily:fluid.brine.splash".into());
+        brine.path_type = Some("lava".into());
         r.declare_world_fluid("brine", brine);
         r.fluid_part("oily:oil", Thick);
     }
@@ -284,4 +287,294 @@ fn a_mods_fluid_properties_reach_their_consumers() {
         assert_eq!(game.boat_fluid_height(20, 64, 20), None);
         assert_eq!(game.boat_fluid_height(22, 64, 20).map(|(_, source)| source), Some(true));
     });
+}
+
+/// A pool of `block` three deep, from `(x, 64, z)` to `(x + 2, 66, z + 2)`.
+fn pool(game: &mut super::Game<'_>, block: BlockStateId, x: i32, z: i32) {
+    for dx in 0..3 {
+        for dy in 0..3 {
+            for dz in 0..3 {
+                game.world.set(x + dx, 64 + dy, z + dz, block).unwrap();
+            }
+        }
+    }
+}
+
+/// A game with the oily mod, a stone floor and the chunks around it, for `body`.
+fn with_oily(name: &str, flag: &str, body: impl FnOnce(&mut super::Game<'_>)) {
+    if run_fresh_cases(name, flag, &["valid"]) {
+        return;
+    }
+    let mods: mod_api::Mods = vec![ModEntry::new("oily", Box::new(Oily))].into();
+    mod_platform::__private::install(mods.clone());
+    crate::game::api_values::install_parts(&mods).unwrap();
+    let base = std::path::PathBuf::from(std::env::var_os("HORIZON_TEST_RESOURCES").unwrap());
+    let root = super::mods::content_root(&base, &Default::default())
+        .unwrap()
+        .prepared()
+        .to_path_buf();
+    with_game_at(root, |game| {
+        game.options.dedicated = Some(Vec::new());
+        for cx in -1..=1 {
+            for cz in -1..=1 {
+                game.world
+                    .chunks
+                    .insert((cx, cz), Arc::new(Chunk::empty(cx, cz)));
+            }
+        }
+        let stone = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:stone")
+            .unwrap();
+        for x in -16..32 {
+            for z in -16..32 {
+                game.world.set(x, 63, z, stone).unwrap();
+            }
+        }
+        body(game)
+    });
+}
+
+/// A brine block `level` deep in its flowing form.
+fn brine_level(game: &super::Game<'_>, level: u8) -> BlockStateId {
+    game.pack
+        .assets
+        .registry
+        .resolve(&BlockState {
+            name: "oily:brine".into(),
+            properties: [("level".to_string(), level.to_string())].into(),
+        })
+        .unwrap()
+}
+
+/// What a player does in brine (which declares the properties) and in oil (which declares none):
+/// fire, fall, air, swimming, current and sounds.
+#[test]
+#[ignore = "daily"]
+fn a_mods_fluid_properties_change_what_a_player_does() {
+    use horizon_client::motion::{MotionEvent, MotionWorld, PlayerMotion};
+    use horizon_core::geometry::Vec3;
+    with_oily(
+        "game::world_fluid_tests::a_mods_fluid_properties_change_what_a_player_does",
+        "HORIZON_WORLD_FLUID_PLAYER_CHILD",
+        |game| {
+            let registry = game.pack.assets.registry;
+            let brine = registry.default_state("oily:brine").unwrap();
+            let oil = registry.default_state("oily:oil").unwrap();
+            pool(game, brine, 4, 4);
+            pool(game, oil, 12, 4);
+            // A current: a source with a lower flowing block beside it.
+            let flowing = brine_level(game, 2);
+            game.world.set(20, 64, 4, brine).unwrap();
+            game.world.set(21, 64, 4, flowing).unwrap();
+            // Each run: a player at `at`, set up, ticked `ticks` times, then looked at.
+            let run = |game: &mut super::Game<'_>,
+                       at: Vec3,
+                       ticks: usize,
+                       setup: &dyn Fn(&mut PlayerMotion),
+                       check: &dyn Fn(&mut MotionWorld<'_, '_, '_>)| {
+                let mut player = PlayerMotion::new(game.motion, at).unwrap();
+                setup(&mut player);
+                let mut world = MotionWorld {
+                    entities: &[],
+                    player: &mut player,
+                    scene: &mut game.world,
+                    assets: &game.pack.assets,
+                    collision_binding: game.collision,
+                    resources: game.motion,
+                    health: &game.health_resources,
+                    tag_items: Some(game.res.items()),
+                    loop_context: &game.loop_context,
+                    damage_hooks: &game.damage_hooks,
+                    block_registries: Some(&game.ui.registries),
+                };
+                for _ in 0..ticks {
+                    world.fluid_base_tick().unwrap();
+                }
+                check(&mut world);
+            };
+            let in_brine = Vec3::new(5.5, 64.0, 5.5);
+            let in_oil = Vec3::new(13.5, 64.0, 5.5);
+
+            // can_extinguish puts out a burning player; oil leaves it burning.
+            run(game, in_brine, 1, &|p| p.fire_ticks = 100, &|w| {
+                assert!(w.player.fire_ticks <= 0, "brine extinguishes");
+            });
+            run(game, in_oil, 1, &|p| p.fire_ticks = 100, &|w| {
+                assert!(w.player.fire_ticks > 0, "oil does not");
+            });
+
+            // fall_distance_modifier 0 resets a fall; oil's 1 leaves it.
+            run(game, in_brine, 2, &|p| p.fall_distance = 8.0, &|w| {
+                assert_eq!(w.player.fall_distance, 0.0);
+            });
+            run(game, in_oil, 2, &|p| p.fall_distance = 8.0, &|w| {
+                assert_eq!(w.player.fall_distance, 8.0);
+            });
+
+            // can_drown: air runs out with the eyes inside.
+            for (at, drowns) in [(in_brine, true), (in_oil, false)] {
+                run(game, at, 1, &|p| p.air = 300, &|w| {
+                    w.tick_environment_damage().unwrap();
+                    assert_eq!(w.player.air < 300, drowns, "{at:?}");
+                });
+            }
+
+            // can_swim: a sprinting player swims in brine, not in oil.
+            for (at, swims) in [(in_brine, true), (in_oil, false)] {
+                run(game, at, 3, &|p| p.sprinting = true, &|w| {
+                    assert_eq!(w.player.swimming, swims, "{at:?}");
+                });
+            }
+
+            // can_push_entity: the flowing block's current moves a player in it.
+            run(game, Vec3::new(21.5, 64.0, 4.5), 1, &|_| {}, &|w| {
+                let v = w.player.velocity;
+                assert!(v.x.abs() + v.z.abs() > 0.0, "brine's current pushes: {v:?}");
+            });
+
+            // swim_sound and splash_sound: a player stepping into brine splashes, and strokes in
+            // it swim with the fluid's sound.
+            run(game, Vec3::new(1.5, 64.0, 5.5), 1, &|_| {}, &|w| {
+                w.player.events.clear();
+                w.player.position = in_brine;
+                w.fluid_base_tick().unwrap();
+                assert!(
+                    w.player.events.iter().any(|e| matches!(
+                        e,
+                        MotionEvent::ModSplash {
+                            sound: "oily:fluid.brine.splash",
+                            ..
+                        }
+                    )),
+                    "{:?}",
+                    w.player.events
+                );
+                w.player.events.clear();
+                horizon_world::movement_emission::MovementEmissionWorld::water_swim_sound(w)
+                    .unwrap();
+                assert!(matches!(
+                    w.player.events[..],
+                    [MotionEvent::ModSwim {
+                        sound: "oily:fluid.brine.swim",
+                        ..
+                    }]
+                ));
+            });
+        },
+    );
+}
+
+/// What a mob does in brine and in oil: fire, fall, air, swimming as in water, sounds, paths.
+#[test]
+#[ignore = "daily"]
+fn a_mods_fluid_properties_change_what_a_mob_does() {
+    use horizon_client::mobs::{Mob, path::PathType};
+    use horizon_core::geometry::Vec3;
+    with_oily(
+        "game::world_fluid_tests::a_mods_fluid_properties_change_what_a_mob_does",
+        "HORIZON_WORLD_FLUID_MOB_CHILD",
+        |game| {
+            let registry = game.pack.assets.registry;
+            let brine = registry.default_state("oily:brine").unwrap();
+            let oil = registry.default_state("oily:oil").unwrap();
+            let water = registry.default_state("minecraft:water").unwrap();
+            pool(game, brine, 4, 4);
+            pool(game, oil, 12, 4);
+            pool(game, water, 20, 4);
+            let flowing = brine_level(game, 2);
+            game.world.set(28, 64, 4, brine).unwrap();
+            game.world.set(29, 64, 4, flowing).unwrap();
+            let kind = game.res.mob_types().get("minecraft:pig").unwrap().clone();
+            let mut next_id = 100;
+            // A pig at `(x, 64, z)`, set up by `setup`, ticked `ticks` times.
+            let mut run = |game: &mut super::Game<'_>,
+                           x: f64,
+                           z: f64,
+                           ticks: usize,
+                           setup: &dyn Fn(&mut Mob)|
+             -> Mob {
+                next_id += 1;
+                let mut pig = Mob::new(next_id, kind.clone(), Vec3::new(x, 64.0, z), 0.0);
+                setup(&mut pig);
+                game.mobs.push(pig);
+                for _ in 0..ticks {
+                    game.tick_creature_entities().unwrap();
+                }
+                let at = game.mobs.iter().position(|m| m.id == next_id).unwrap();
+                let pig = game.mobs[at].clone();
+                game.mobs.retain(|m| m.id != next_id);
+                pig
+            };
+
+            // can_extinguish.
+            assert!(run(game, 5.5, 5.5, 1, &|m| m.fire_ticks = 100).fire_ticks <= 0);
+            assert!(run(game, 13.5, 5.5, 1, &|m| m.fire_ticks = 100).fire_ticks > 0);
+            // fall_distance_modifier 0, mid-pool so that no landing resets it.
+            let falling = |m: &mut Mob| {
+                m.position.y = 65.5;
+                m.fall_distance = 8.0;
+            };
+            assert!(run(game, 5.5, 5.5, 2, &falling).fall_distance < 1.0);
+            assert!(run(game, 13.5, 5.5, 2, &falling).fall_distance >= 8.0);
+            // can_drown, with the eyes inside.
+            assert!(run(game, 5.5, 5.5, 3, &|m| m.air = 300).air < 300);
+            assert_eq!(run(game, 13.5, 5.5, 3, &|m| m.air = 300).air, 300);
+
+            // can_swim: a mob in brine moves as in water and floats where water floats; in oil it
+            // moves as in air.
+            let throw = |m: &mut Mob| m.velocity = Vec3::new(0.5, 0.0, 0.0);
+            let wet = run(game, 21.5, 5.5, 1, &throw);
+            let salty = run(game, 5.5, 5.5, 1, &throw);
+            let oiled = run(game, 13.5, 5.5, 1, &throw);
+            assert!(salty.fluids.modded.swims && salty.floats() && salty.is_in_liquid());
+            assert!(!oiled.fluids.modded.swims && !oiled.is_in_liquid());
+            assert!(
+                (salty.velocity.x - wet.velocity.x).abs() < 1.0e-9,
+                "{:?} {:?}",
+                salty.velocity,
+                wet.velocity
+            );
+            assert!(
+                (oiled.velocity.x - wet.velocity.x).abs() > 0.05,
+                "{:?} {:?}",
+                oiled.velocity,
+                wet.velocity
+            );
+
+            // can_push_entity.
+            let pushed = run(game, 29.5, 4.5, 1, &|_| {});
+            assert!(pushed.velocity.x.abs() + pushed.velocity.z.abs() > 0.0);
+
+            // swim_sound and splash_sound.
+            let salty = run(game, 5.5, 5.5, 1, &|_| {});
+            assert_eq!(
+                salty.fluids.modded.swim_sound,
+                Some("oily:fluid.brine.swim")
+            );
+            game.audio.capture = Some(Vec::new());
+            let dry = Mob::new(500, kind.clone(), Vec3::new(1.5, 64.0, 5.5), 0.0);
+            game.mobs.push(dry);
+            game.tick_creature_entities().unwrap();
+            let at = game.mobs.iter().position(|m| m.id == 500).unwrap();
+            game.mobs[at].position = Vec3::new(5.5, 64.0, 5.5);
+            game.tick_creature_entities().unwrap();
+            game.process_level_events().unwrap();
+            let played = game.audio.capture.take().unwrap();
+            assert!(
+                played
+                    .iter()
+                    .any(|p| &*p.event == "oily:fluid.brine.splash"),
+                "{:?}",
+                played.iter().map(|p| &*p.event).collect::<Vec<_>>()
+            );
+
+            // path_type: brine's blocks are lava to a path finder; oil keeps the block's own.
+            let data = game.res.mob_data();
+            assert_eq!(data.path_type(brine), PathType::Lava);
+            assert_ne!(data.path_type(oil), PathType::Lava);
+        },
+    );
 }
