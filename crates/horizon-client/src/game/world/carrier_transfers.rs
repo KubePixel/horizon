@@ -1103,7 +1103,9 @@ impl Game<'_> {
                         origin: [at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32],
                         ..live.handle
                     };
+                    let drawn_from = live.drawn_from;
                     *live = LiveStructure::new(handle, moved);
+                    live.drawn_from = drawn_from;
                 }
                 Message::Removed { uuid, generation } => {
                     self.live_structures.retain(|live| !live.is(uuid, generation));
@@ -1910,6 +1912,7 @@ impl Game<'_> {
         let uuid = handle.uuid;
         let mut live = LiveStructure::new(handle, moved);
         live.dirty = true;
+        live.drawn_from = self.live_structures[index].drawn_from;
         self.live_structures[index] = live;
         self.release_structure_tickets(uuid);
         self.hold_structure_tickets();
@@ -2057,6 +2060,8 @@ pub(in crate::game) struct LiveStructure {
     pub(in crate::game) carrier: Carrier,
     /// The held record differs from the structure's file: the next level save writes it.
     pub(in crate::game) dirty: bool,
+    /// Its placement when this tick began: a frame draws it between this and its placement.
+    pub(in crate::game) drawn_from: RigidTransform,
 }
 
 impl LiveStructure {
@@ -2065,6 +2070,7 @@ impl LiveStructure {
             dimension: carrier.dimension().into(),
             handle,
             footprint: carrier.chunk_footprint().ok().map(Into::into),
+            drawn_from: carrier.transform(),
             carrier,
             dirty: false,
         }

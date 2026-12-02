@@ -1506,6 +1506,7 @@ impl Game<'_> {
         // Only a server ticks its own world from here: its players are guests, swapped in for
         // their turns (`as_guest`), and the window's player is a client of it.
         self.ticks += 1;
+        self.begin_structure_frames();
         self.repro_tick();
         let window = !self.is_logical_server();
         if window {

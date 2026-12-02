@@ -2,9 +2,10 @@
 //! cell by cell at its placement, as a carried block is drawn (`moving_block_vertices`), turned
 //! with it. A window draws the structures its server shows it the same way (they are its live
 //! structures).
-// shortcut: drawn at the latest placement, rebuilt each frame and without block-entity
-// renderers (a chest's body), until slice 8 adds interpolation, cached meshes and local
-// block-entity contexts.
+// shortcut: rebuilt each frame and without block-entity renderers (a chest's body), until
+// slice 8 adds cached meshes and local block-entity contexts.
+// shortcut: a frame interpolates within the tick a placement arrived in; a server sending
+// placements less often than each tick shows them as steps.
 use super::Game;
 use horizon_client_render::render_geometry::Vertex;
 use horizon_world::carrier::contact::RigidTransform;
@@ -20,16 +21,58 @@ fn cell_matrix(placed: RigidTransform, local: [f64; 3], camera: glam::DVec3) -> 
         * glam::DMat4::from_translation(glam::DVec3::from_array(local) - pivot)
 }
 
+/// The placement `alpha` (0..1) of the way from `from` to `to`: translation and pivot straight,
+/// the rotation along the shortest arc. `to` when the blend is out of bounds.
+fn between(from: RigidTransform, to: RigidTransform, alpha: f64) -> RigidTransform {
+    use horizon_core::geometry::Vec3;
+    use horizon_world::carrier::contact::Rotation;
+    let alpha = alpha.clamp(0.0, 1.0);
+    let lerp = |a: Vec3, b: Vec3| {
+        Vec3::new(
+            a.x + (b.x - a.x) * alpha,
+            a.y + (b.y - a.y) * alpha,
+            a.z + (b.z - a.z) * alpha,
+        )
+    };
+    let quat = |r: Rotation| {
+        let [w, x, y, z] = r.components();
+        glam::DQuat::from_xyzw(x, y, z, w)
+    };
+    let q = quat(from.rotation()).slerp(quat(to.rotation()), alpha);
+    Rotation::from_components(q.w, q.x, q.y, q.z)
+        .and_then(|r| {
+            RigidTransform::new(
+                lerp(from.translation(), to.translation()),
+                lerp(from.pivot(), to.pivot()),
+                r,
+            )
+        })
+        .unwrap_or(to)
+}
+
 impl Game<'_> {
-    /// The level in place's live structures' blocks, camera-relative.
-    pub(super) fn live_structure_geometry(&self, camera: glam::DVec3, out: &mut Vec<Vertex>) {
+    /// A tick begins: each live structure is drawn from where it stands now.
+    pub(super) fn begin_structure_frames(&mut self) {
+        for live in &mut self.live_structures {
+            live.drawn_from = live.carrier.transform();
+        }
+    }
+
+    /// The level in place's live structures' blocks, camera-relative, `alpha` of the way from
+    /// their placement when this tick began to their placement now.
+    pub(super) fn live_structure_geometry(
+        &self,
+        camera: glam::DVec3,
+        alpha: f64,
+        out: &mut Vec<Vertex>,
+    ) {
         let start = out.len();
         let registry = self.pack.assets.registry;
         for live in &self.live_structures {
             if *live.dimension != *self.dim.id() {
                 continue;
             }
-            let placed = live.carrier.transform();
+            let placed = between(live.drawn_from, live.carrier.transform(), alpha);
             for cell in live.carrier.cells() {
                 let Ok(state) = registry.resolve(&horizon_world::chunk::BlockState {
                     name: cell.name().to_owned(),
@@ -67,6 +110,33 @@ mod tests {
     use super::*;
     use horizon_core::geometry::Vec3;
     use horizon_world::carrier::contact::Rotation;
+
+    /// Halfway between two placements is halfway along, turned half as far; the ends are
+    /// the placements themselves.
+    #[test]
+    fn a_frame_draws_between_two_placements() {
+        let at = |x: f64, degrees: f64| {
+            let r = Rotation::from_axis_angle(Vec3::new(0.0, 1.0, 0.0), degrees.to_radians());
+            RigidTransform::new(
+                Vec3::new(x, 64.0, 0.0),
+                Vec3::new(0.5, 0.0, 0.5),
+                r.unwrap(),
+            )
+            .unwrap()
+        };
+        let (from, to) = (at(10.0, 0.0), at(12.0, 4.0));
+        assert_eq!(between(from, to, 0.0), from);
+        assert_eq!(between(from, to, 1.0), to);
+        let half = between(from, to, 0.5);
+        let expected = at(11.0, 2.0);
+        assert!((half.translation().x - 11.0).abs() < 1e-12);
+        let (a, b) = (
+            half.rotation().components(),
+            expected.rotation().components(),
+        );
+        assert!((0..4).all(|i| (a[i] - b[i]).abs() < 1e-9), "{a:?} vs {b:?}");
+        assert_eq!(between(from, to, 7.0), to, "clamped");
+    }
 
     /// A model corner lands where the placement puts that local point, turned or not.
     #[test]
