@@ -139,7 +139,12 @@ const PARENTS: [(&str, &[&str]); 1] = [("ModConfigEvent", &["Loading", "Reloadin
 /// calls from `Hooks::register`; a NeoForge capability is the capability key
 /// a mod asks or answers by. The rustdoc of each method and key in
 /// `horizon-mod-api` names the NeoForge name it stands under here.
-const API: [(&str, &str); 31] = [
+const API: [(&str, &str); 32] = [
+    // Registries are built from declarations on both sides before any hook runs; client-only state goes in `client_setup`.
+    (
+        "InitializeClientRegistriesEvent",
+        "Registrar::declare_mod_registry (a registry exists on both sides once registration seals; client-only state in client_setup)",
+    ),
     ("RegisterGameRuleCategoryEvent", "Registrar::game_rule_category"),
     (
         "RegisterTooltipAppendersEvent",
@@ -354,7 +359,15 @@ const LOADING: [(&str, &str); 6] = [
 /// `RenderLevelStageEvent.RegisterStageEvent` added stages of a mod's own;
 /// 26.3's stages are the events nested in `RenderLevelStageEvent`
 /// (`AfterSky` to `AfterLevel`).
-const UNHOOKED: [(&str, &str); 11] = [
+const UNHOOKED: [(&str, &str); 13] = [
+    (
+        "RegisterGameRuleEntryFactoryEvent",
+        "maps a custom game rule type to an editing widget; Horizon's rules are only the boolean and integer kinds (game_rule_bool, game_rule_int), which its game rules screen already shows as a toggle and a number field, so no custom type or widget exists",
+    ),
+    (
+        "AddDebugSubscriptionFlagsEvent",
+        "adds flags for the server-to-client debug data streams of vanilla's debug views; Horizon has no such subscription channel, a mod's debug renderer is client-side (register_debug_renderers) and a mod sends server data with its own payload",
+    ),
     (
         "RegisterLootContextParamsEvent",
         "registers the parameter sets a loot table is validated against; Horizon's loot tables run with the parameters the game supplies for each loot type, and a mod changes drops with loot modifiers, not new parameter sets",

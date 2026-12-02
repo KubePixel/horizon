@@ -508,6 +508,39 @@ fn client_reload_reads_real_assets_with_pack_overrides() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+/// `client_started` reaches every listener once per firing.
+#[test]
+#[ignore = "daily"]
+fn client_started_reaches_each_listener_once_per_firing() {
+    use crate::game::native_entity_refs::tests::with_game;
+    use mod_api::{ClientHost, Hooks, ModEntry};
+    use mod_platform::testing::with_mods;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct Started(Arc<AtomicUsize>);
+    #[mod_api::__subscriptions]
+    impl Hooks for Started {
+        fn client_started(
+            &self,
+            _host: &mut dyn ClientHost,
+            _event: &mut mod_api::ClientStartedEvent,
+        ) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    let count = Arc::new(AtomicUsize::new(0));
+    let mods = vec![ModEntry::new("started", Box::new(Started(count.clone())))].into();
+    with_mods(mods, || {
+        with_game(|game| {
+            game.options.execution_role = crate::game::execution_role::ExecutionRole::Client;
+            game.options.split_guest = false;
+            game.native_client_started();
+        });
+    });
+    assert_eq!(count.load(Ordering::SeqCst), 1);
+}
+
 /// `client_setup` reaches every listener with the game's client host, one call per
 /// firing; `run` fires it once per process, so a listener sees one start.
 #[test]
