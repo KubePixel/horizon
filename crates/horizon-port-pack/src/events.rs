@@ -242,6 +242,7 @@ const PIECEWISE: [(&str, &[&str]); 5] = [
             "add_destroy_effects",
             "should_bob_as_entity",
             "should_spread_as_entity",
+            "armor_layer_tint",
             "register_special_model_renderer",
             "equipment assets (data)",
             "mob effect files (hidden_in_hud, hidden_in_inventory)",

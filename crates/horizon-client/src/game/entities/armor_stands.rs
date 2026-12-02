@@ -156,6 +156,11 @@ fn layer_color(undyed: Option<u32>, stack: Option<&ItemStack>) -> u32 {
     })
 }
 
+/// A colour between `0xAARRGGBB` and the renderer's byte order (R and B swapped), either way.
+fn swap_red_blue(c: u32) -> u32 {
+    c & 0xFF00_FF00 | (c & 0xFF) << 16 | (c >> 16) & 0xFF
+}
+
 /// Armor stand models and the humanoid layers of every equipment asset.
 pub(super) struct ArmorStandAssets {
     /// Shared (`Arc`) so the GPU path (`mobs::skin`) keeps one stored copy of each.
@@ -327,6 +332,26 @@ impl Game<'_> {
         let r = cit_armor::worn_layer(cit, asset, kind, texture, |s| sprites.get(s))?;
         Some([r.u0, r.v0, r.u1, r.v1])
     }
+    /// The colour layer `layer` of worn `stack` is drawn with, in the renderer's byte order:
+    /// vanilla's (`layer_color`) unless a part of its item answers another
+    /// (`IClientItemExtensions.getArmorLayerTintColor`); none when the part leaves it out.
+    pub(super) fn armor_layer_color(
+        &self,
+        undyed: Option<u32>,
+        stack: Option<&ItemStack>,
+        layer: u32,
+    ) -> Option<u32> {
+        let color = layer_color(undyed, stack);
+        let Some(stack) = stack
+            .filter(|s| mod_api::__private::item_listens(mod_api::HookId::ArmorLayerTint, &s.item))
+        else {
+            return Some(color);
+        };
+        // The hook speaks 0xAARRGGBB; the renderer's order swaps R and B.
+        let mut tint = swap_red_blue(color);
+        self.native_armor_layer_tint(stack, layer, &mut tint);
+        (tint != 0).then(|| swap_red_blue(tint))
+    }
     /// `HumanoidArmorLayer` for the player: (model, texture rect, colour,
     /// overlay) of each worn piece, head to feet.
     pub(super) fn player_armor_layers(&self) -> Vec<(&Part, [f32; 4], u32, u32, bool)> {
@@ -440,11 +465,14 @@ impl Game<'_> {
                     continue;
                 };
                 let first = if i == 0 { overlay } else { 0 };
+                let Some(color) = self.armor_layer_color(*undyed, stack, i as u32) else {
+                    continue;
+                };
                 let shown_layer = horizon_client::mobs::render::shown_draw(
                     &shown,
                     worn_slot,
                     Drawn::Base,
-                    layer_color(*undyed, stack),
+                    color,
                     first,
                 );
                 let Some((color, first)) = shown_layer else {
