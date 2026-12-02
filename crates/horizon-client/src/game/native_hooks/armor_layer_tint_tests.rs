@@ -75,3 +75,37 @@ fn a_part_recolours_and_hides_its_armor_layers() {
         });
     });
 }
+
+/// The compiled guest's part answers as the native one: the fixture attaches it beside its
+/// observer.
+#[test]
+#[ignore = "needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD"]
+fn a_compiled_guests_part_recolours_its_armor_layers() {
+    crate::game::in_own_process(
+        "game::native_hooks::armor_layer_tint_tests::a_compiled_guests_part_recolours_its_armor_layers",
+        || {
+            horizon_guest_stack::run_on_guest_stack(|| {
+                const OBSERVER: &str = "wasm_armor_tint_observer";
+                struct Observer;
+                #[mod_api::__subscriptions]
+                impl Hooks for Observer {}
+                let mut mods =
+                    crate::game::block_entity_tick_reply_tests::wasm_mods_with(&[OBSERVER]);
+                mods.push(mod_api::ModEntry::new(OBSERVER, Box::new(Observer)));
+                let mods: mod_api::Mods = mods.into();
+                mod_platform::testing::with_mods(mods.clone(), || {
+                    crate::game::api_values::install_parts(&mods).unwrap();
+                    crate::game::native_entity_refs::tests::with_game(|game| {
+                        let leather = ItemStack::new("minecraft:leather_chestplate", 1);
+                        let undyed = Some(0xA0_6540);
+                        assert_eq!(
+                            game.armor_layer_color(undyed, Some(&leather), 0),
+                            Some(0xFF33_2211)
+                        );
+                        assert_eq!(game.armor_layer_color(None, Some(&leather), 1), None);
+                    });
+                });
+            })
+        },
+    );
+}

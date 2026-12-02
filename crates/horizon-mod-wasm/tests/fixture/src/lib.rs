@@ -302,6 +302,9 @@ impl Hooks for Mod {
         if cx.mods().get(mod_registry::OBSERVER).is_some() {
             mod_registry::register(registrar);
         }
+        if cx.mods().get(armor_tint::OBSERVER).is_some() {
+            armor_tint::register(registrar);
+        }
         registrar.register_custom_stat("steps").unwrap();
         if cx.mods().get("wasm_storage_attempt_observer").is_some() {
             storage_attempts::register(registrar);
