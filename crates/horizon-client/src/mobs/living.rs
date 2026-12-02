@@ -1985,10 +1985,10 @@ impl Mob {
                         self.ai.no_jump_delay = 10;
                     }
                 } else {
-                    self.jump_in_liquid(true);
+                    self.jump_in_liquid(w, true);
                 }
             } else {
-                self.jump_in_liquid(false);
+                self.jump_in_liquid(w, false);
             }
         } else {
             self.ai.no_jump_delay = 0;
@@ -1997,13 +1997,13 @@ impl Mob {
     /// Mob.jumpInLiquid: floaters rise 0.04 per tick, others 0.3; bees 0.01.
     /// A magma cube in lava rises to `0.22 + size * 0.05` instead
     /// (`MagmaCube.jumpInLiquid`).
-    fn jump_in_liquid(&mut self, lava: bool) {
+    fn jump_in_liquid(&mut self, w: &MobWorld, lava: bool) {
         if lava && self.species() == super::Species::MagmaCube {
             self.velocity.y = f64::from(0.22_f32 + self.extra.size as f32 * 0.05);
             self.needs_sync = true;
             return;
         }
-        self.velocity.y += if self.species() == super::Species::Bee {
+        let mut speed = if self.species() == super::Species::Bee {
             0.01
         } else if self.ai.nav.can_float {
             // LivingEntity.jumpInLiquid adds 0.04F.
@@ -2011,6 +2011,20 @@ impl Mob {
         } else {
             0.3
         };
+        let fluid = if lava {
+            "minecraft:lava"
+        } else {
+            "minecraft:water"
+        };
+        crate::motion::native_living_fluid_vertical(
+            w.loop_context,
+            self.id,
+            &self.kind.id,
+            fluid,
+            false,
+            &mut speed,
+        );
+        self.velocity.y += speed;
     }
     pub fn jump_from_ground(&mut self, w: &MobWorld) {
         // LivingEntity.jumpFromGround (and the rabbit's and cubes' own,

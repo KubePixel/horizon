@@ -328,12 +328,25 @@ impl MotionWorld<'_, '_, '_> {
         let in_water = self.player.fluids.was_touching_water && height > 0.0;
         let threshold = self.player.fluid_jump_threshold();
         let on_ground = self.player.ground.on_ground;
-        if in_water && !(on_ground && height <= threshold) {
-            // jumpInLiquid(WATER)
-            self.player.velocity.y += f64::from(0.04f32);
+        let fluid = if in_water && !(on_ground && height <= threshold) {
+            Some("minecraft:water")
         } else if in_lava && !(on_ground && self.player.fluid_height(LAVA) <= threshold) {
-            // jumpInLiquid(LAVA)
-            self.player.velocity.y += f64::from(0.04f32);
+            Some("minecraft:lava")
+        } else {
+            None
+        };
+        if let Some(fluid) = fluid {
+            // jumpInLiquid(WATER or LAVA)
+            let mut speed = f64::from(0.04f32);
+            super::native_living_fluid_vertical(
+                self.loop_context,
+                self.player.entity_id as u32,
+                "minecraft:player",
+                fluid,
+                false,
+                &mut speed,
+            );
+            self.player.velocity.y += speed;
         } else if (on_ground || in_water && height <= threshold) && self.player.no_jump_delay == 0 {
             self.jump_from_ground()?;
             self.player.no_jump_delay = 10;

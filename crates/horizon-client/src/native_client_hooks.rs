@@ -31,6 +31,7 @@ pub struct NativeClientHooks {
     pub living_jump_power: fn(&LoopContext, u32, &str, &mut f32),
     pub living_speed: fn(&LoopContext, u32, &str, &mut f32),
     pub living_flying_speed: fn(&LoopContext, u32, &str, &mut f32),
+    pub living_fluid_vertical: fn(&LoopContext, u32, &str, &str, bool, &mut f64),
     pub can_swim_in_fluid_listened: fn() -> bool,
     pub can_swim_in_fluid: CanSwimInFluid,
     pub living_fluid_travel_listened: fn() -> bool,
@@ -241,6 +242,19 @@ pub(crate) fn living_jump_power(context: &LoopContext, entity: u32, kind: &str, 
 pub(crate) fn living_speed(context: &LoopContext, entity: u32, kind: &str, speed: &mut f32) {
     if let Some(hooks) = HOOKS.get() {
         (hooks.living_speed)(context, entity, kind, speed);
+    }
+}
+
+pub(crate) fn living_fluid_vertical(
+    context: &LoopContext,
+    entity: u32,
+    kind: &str,
+    fluid: &str,
+    sinking: bool,
+    speed: &mut f64,
+) {
+    if let Some(hooks) = HOOKS.get() {
+        (hooks.living_fluid_vertical)(context, entity, kind, fluid, sinking, speed);
     }
 }
 

@@ -4251,6 +4251,39 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn the_fluid_rise_and_sink_hook_reads_its_loop_context() {
+        crate::native_client_hooks::test_hooks::install();
+        let settings =
+            std::env::temp_dir().join(format!("horizon-fluid-rules-{}", std::process::id()));
+        let file = settings.join("rules_mod/stack");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, "1").unwrap();
+        let inputs = Arc::new(LoadInputs::new(Default::default(), settings.clone()));
+        let load = LoadContext::new(DataLoadOrigin::ServerDataLoad, inputs, []);
+        let fluid = |context: &LoopContext, sinking| {
+            let mut speed = 0.04;
+            crate::motion::native_living_fluid_vertical(
+                context,
+                1,
+                "minecraft:cow",
+                "minecraft:water",
+                sinking,
+                &mut speed,
+            );
+            speed
+        };
+        let without = load.loop_context(LoopSide::Server, []);
+        assert_eq!(
+            (fluid(&without, false), fluid(&without, true)),
+            (0.04, 0.04)
+        );
+        let with = load.loop_context(LoopSide::Server, ["rules_mod"]);
+        assert!(with.setting("rules_mod", "stack").is_some());
+        assert_eq!((fluid(&with, false), fluid(&with, true)), (5.04, -4.96));
+        let _ = std::fs::remove_dir_all(settings);
+    }
+
+    #[test]
     fn installed_slot_rules_change_mod_menu_placement() {
         use crate::native_client_hooks::test_hooks::{JUMPS, STILL_VALID_ASKED};
         crate::native_client_hooks::test_hooks::install();

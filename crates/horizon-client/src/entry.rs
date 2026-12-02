@@ -395,6 +395,14 @@ pub(crate) fn install_client_hooks() {
             let context = reader.context();
             mod_api::dispatch_living_speed(&context, entity, kind, speed);
         },
+        living_fluid_vertical: |context, entity, kind, fluid, sinking, speed| {
+            if !mod_api::__private::listened(mod_api::HookId::LivingFluidVertical) {
+                return;
+            }
+            let reader = horizon_client_render::api_context::LoopReader(context);
+            let context = reader.context();
+            mod_api::dispatch_living_fluid_vertical(&context, entity, kind, fluid, sinking, speed);
+        },
         living_flying_speed: |context, entity, kind, speed| {
             if !mod_api::__private::listened(mod_api::HookId::LivingFlyingSpeed) {
                 return;

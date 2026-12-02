@@ -139,6 +139,10 @@ pub(crate) fn install() {
             living_speed: |context, _, _, speed| {
                 *speed += context.setting("rules_mod", "stack").map_or(0.0, |_| 2.0);
             },
+            living_fluid_vertical: |context, _, _, _, sinking, speed| {
+                let stack = if sinking { -5.0 } else { 5.0 };
+                *speed += context.setting("rules_mod", "stack").map_or(0.0, |_| stack);
+            },
             living_flying_speed: |context, _, _, speed| {
                 *speed += context.setting("rules_mod", "stack").map_or(0.0, |_| 3.0);
             },

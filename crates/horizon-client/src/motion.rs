@@ -81,6 +81,21 @@ pub fn native_living_flying_speed(context: &LoopContext, entity: u32, kind: &str
     crate::native_client_hooks::living_flying_speed(context, entity, kind, speed);
 }
 
+/// A living entity's rise in a fluid (`jumpInFluid`) or the player's sink (`sinkInFluid`) is
+/// about to add `speed` to its vertical velocity. Mods may change it. Fires on replayed ticks too,
+/// so a listener must be a pure function of its inputs.
+#[inline(never)]
+pub fn native_living_fluid_vertical(
+    context: &LoopContext,
+    entity: u32,
+    kind: &str,
+    fluid: &str,
+    sinking: bool,
+    speed: &mut f64,
+) {
+    crate::native_client_hooks::living_fluid_vertical(context, entity, kind, fluid, sinking, speed);
+}
+
 /// The player's swim admission for a fluid being tested by the movement loop.
 #[inline(never)]
 pub fn native_can_swim_in_fluid(
@@ -1192,7 +1207,21 @@ impl MotionWorld<'_, '_, '_> {
         }
         // LocalPlayer.goDownInWater, before LivingEntity.aiStep's velocity cleanup.
         if self.player.shift_key_down && !self.player.flying && self.touching_swimmable_fluid() {
-            self.player.velocity.y += f64::from(-0.04f32);
+            let mut speed = f64::from(-0.04f32);
+            let fluid = if self.player.is_in_lava() {
+                "minecraft:lava"
+            } else {
+                "minecraft:water"
+            };
+            native_living_fluid_vertical(
+                self.loop_context,
+                self.player.entity_id as u32,
+                "minecraft:player",
+                fluid,
+                true,
+                &mut speed,
+            );
+            self.player.velocity.y += speed;
         }
         if self.player.flying {
             // Vertical flight: jump up, shift down, three times the flying speed.

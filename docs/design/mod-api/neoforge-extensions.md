@@ -230,10 +230,10 @@ entity coverage is data, handles and global hooks. On the server a mod can act o
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
 | `canSwimInFluidType(type)` | Partial | `can_swim_in_fluid` (`hooks/can_swim_in_fluid.rs`), `FluidTypeProperties.can_swim` | A player's admission per fluid (source or flowing) through the hook; for mobs, per-fluid data only. |
-| `jumpInFluid(type)` | Missing | — | Fluid jump behaviour is engine-owned. |
-| `sinkInFluid(type)` | Missing | — | Same. |
+| `jumpInFluid(type)` | Partial | `living_fluid_vertical` (`hooks/living_fluid_vertical.rs`) | Global hook keyed by entity kind: edits the speed a jump in water or lava adds (player and mobs); a magma cube's lava hop is not asked. |
+| `sinkInFluid(type)` | Partial | `living_fluid_vertical` (`sinking` true) | The sneaking player's sink only; mobs have no sink step. |
 | `canDrownInFluidType(type)` | Partial | `living_drown` (`hooks/base.rs`), `FluidTypeProperties.can_drown` | The global drown event can cancel or change damage; fluid data decides whether it applies. |
-| `moveInFluid(type, movement, fallDistance)` | Missing | — | Movement in fluid is engine-owned; no per-entity method. |
+| `moveInFluid(type, movement, fallDistance)` | Partial | `living_fluid_travel` (`hooks/living_fluid_travel.rs`) | The player's water and lava travel values (acceleration, drags, gravity, climb); not a replacement travel, and not for mobs or custom fluids. |
 | `onDamageTaken(container)` | Partial | `living_damage_post` (`hooks/living_damage_post.rs`), `living_incoming_damage` (`hooks/base.rs`) | Global server hooks: the incoming container before the hit, and a post-damage notice at the end of every hurt that passed the cooldown (health damage 0 when none was taken), not a per-entity callback. |
 
 ## Player reach and flight
