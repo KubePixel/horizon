@@ -152,7 +152,9 @@ pub trait Commands {
     /// A mod changed the commands it registers (`register_commands`):
     /// at the start of the next server tick every mod is asked again, the
     /// commands players may run are rebuilt, and every player on the server is
-    /// sent their tree again, after `player_commands_sent`. Nothing
+    /// sent their tree again, after `player_commands_sent`. A permission handler whose answers
+    /// changed calls it too: each tree is sent again without the command paths it now refuses
+    /// (`Command::permission_node`). Nothing
     /// happens where no world is open to players, and nothing for a server
     /// whose mods never call it. API @API:refresh_commands@.
     fn refresh_commands(&mut self) {
