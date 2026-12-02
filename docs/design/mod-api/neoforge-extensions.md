@@ -148,8 +148,8 @@ which is the same place NeoForge's item components live. Reads are on `host` (`h
 | `onLeftClickEntity(stack, player, entity)` | Covered | `ItemPart::on_left_click_entity` (`hooks/item_attack.rs`) | Runs where `Player.attack` starts, after `attack_entity` let the blow through; a cancel leaves the target unhurt, with no `hurt_enemy` and no wear. |
 | `getCraftingRemainder(instance)` | Covered | `ItemPart::crafting_remainder`, content `crafting_remainder` | The per-stack Part override replaces the data remainder in crafting, fuel and quick moves. |
 | `getEntityLifespan(stack, level)` | Partial | `item_expire` (`hooks/base.rs`) | Adds extra ticks to a dropped item's life; no absolute lifespan and not per-item. |
-| `hasCustomEntity(stack)` | Missing | — | No custom dropped-entity selection. |
-| `createEntity(level, entity, stack)` | Missing | — | Same. |
+| `hasCustomEntity(stack)` | Partial | `entity_join_level` (`hooks/entity_join_level.rs`) | Global: a listener sees the drop join (`kind` `minecraft:item`), cancels it and spawns its own entity, as NeoForge does inside its join; not an `ItemPart` method. |
+| `createEntity(level, entity, stack)` | Partial | `entity_join_level` | Same: the replacement is the listener's own spawn. |
 | `onEntityItemUpdate(stack, itemEntity)` | Covered | `ItemPart::on_entity_item_update` (`hooks/on_entity_item_update.rs`) | Each server tick of a dropped item before its own tick, with an `ItemEntityRef`; `canceled` skips vanilla's tick as NeoForge's `true` does. |
 | `doesSneakBypassUse(stack, level, pos, player)` | Covered | `ItemPart::does_sneak_bypass_use` (`hooks/does_sneak_bypass_use.rs`) | Asked at the sneak gate of a block click on both sides; the block is used when both hands bypass, an empty hand always does. The player is not passed. |
 | `canEquip(stack, slot, entity)` | Covered | `ItemPart::can_equip` (`hooks/can_equip.rs`) | Starts as the stack's own `equippable` component's answer (slot and `allowed_entities`); the part sets it either way, with a read-only `Host` and the entity as a `LivingRef`. Asked for the player's armour slots (both menus), a dispenser's equip and a mob's pickup. The wasm generator supports a retained stack per guest instance and token-based borrowed asks; missing prepared exports refuse at load/registration. One dispense, menu input scope, or one mob’s pickup attempt shares its preparation across candidates. Scoped source revisions and identity generations invalidate stale asks and apply preconditions; no-listener paths convert nothing and add no entity lookup. Target type, position, living health/status and physical equipment reads reuse prepared values; other Host reads can allocate. |
@@ -203,8 +203,8 @@ entity coverage is data, handles and global hooks. On the server a mod can act o
 | `onAddedToLevel()` | Partial | `entity_join_level` (`hooks/base.rs`) | Fires after the entity is in the level's lists; cancellable, unlike the method. |
 | `onRemovedFromLevel()` | Partial | `entity_leave_level` (`hooks/base.rs`) | Fires after removal and only listens. |
 | `revive()` | Missing | — | No entity revive API. |
-| `isMultipartEntity()` | Missing | — | The dragon's parts are internal to the engine. |
-| `getParts()` | Missing | — | Same; `EntityRef` names dragon parts in some reads but does not expose the array. |
+| `isMultipartEntity()` | Partial | `host.entity_is_multipart(entity)` | Read for any entity (the dragon); a mod entity cannot declare itself multipart. |
+| `getParts()` | Partial | `host.entity_parts(entity)` | The dragon's eight part handles, in `getSubEntities` order; a mod entity cannot declare parts. |
 | `getFluidTypeHeight(type)` | Partial | `host.entity_fluid_heights` | Each fluid the entity touched with its height, from its last fluid update. Both sides: predicted for the local player, the last client fluid update for tracked entities. Mod fluids still need the entity update to track them (arismoko/horizon#3341). |
 | `getMaxHeightFluidType()` | Partial | `host.entity_fluid_heights` | The first entry: the list is highest first. Both sides. |
 | `isInFluidType(state)` | Partial | `host.entity_fluid_heights` | Whether the state's fluid is in the list. Entities track water and lava; mod fluids join once the entity update tracks them. Both sides. |
@@ -276,10 +276,10 @@ not its type properties, so "partial" below means the vanilla answer is readable
 | `canConvertToSource(state, level, pos)` | Partial | `create_fluid_source` (`hooks/create_fluid_source.rs`) | Global `CreateFluidSourceEvent`; not per-fluid and not a Part. |
 | `supportsBoating(state, boat)` | Partial | `FluidTypeProperties.supports_boating` | Static, and only a water-family fluid supports boating; a mod fluid cannot opt in. |
 | `getBlockPathType(state, level, pos, mob, canFloat)` | Partial | `BlockPart::is_pathfindable` (`hooks/is_pathfindable.rs`) | Block-level path computation type only; no fluid `PathType`. |
-| `getAdjacentBlockPathType(state, level, pos, mob, pathType)` | Missing | — | No adjacent fluid path type. |
+| `getAdjacentBlockPathType(state, level, pos, mob, pathType)` | Partial | `BlockPart::adjacent_block_path_type` (`hooks/adjacent_block_path_type.rs`) | Asked of the neighbour's block state; a mod world fluid answers through its block's part. No mob is supplied. |
 | `canHydrate(state, level, pos, farmland)` | Partial | `FluidTypeProperties.can_hydrate` | Static, and only a water-family fluid hydrates; a mod fluid cannot opt in. |
 | `canExtinguish(state, level, pos)` | Partial | `FluidTypeProperties.can_extinguish` | Static, and only a water-family fluid extinguishes; a mod fluid cannot opt in. |
-| `appendHoverText(stack, context, display, lines, flag)` | Missing | — | `FluidStack` has no tooltip hook. |
+| `appendHoverText(stack, context, display, lines, flag)` | Partial | `fluid_tooltip` (`hooks/fluid_tooltip.rs`) | Global `FluidTooltipEvent`: edits a drawn fluid's lines; not a per-fluid method. |
 
 ## `BlockItemExtension`
 
