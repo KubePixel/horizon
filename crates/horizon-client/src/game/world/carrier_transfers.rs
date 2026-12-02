@@ -1052,7 +1052,7 @@ impl Game<'_> {
     /// server's do. A snapshot counts only once whole and valid; a placement older than what
     /// the window holds is ignored; a malformed message is dropped.
     pub(in crate::game) fn remote_structures(&mut self, data: &[u8]) {
-        use horizon_client::lan::structures::Message;
+        use horizon_client::lan::structures::{self, Message};
         if self.is_logical_server() {
             return;
         }
@@ -1113,6 +1113,28 @@ impl Game<'_> {
                     let drawn_from = live.drawn_from;
                     *live = LiveStructure::new(handle, moved);
                     live.drawn_from = drawn_from;
+                }
+                Message::CellData {
+                    uuid,
+                    generation,
+                    revision,
+                    cells,
+                } => {
+                    let Some(live) =
+                        self.live_structures.iter_mut().find(|l| l.is(uuid, generation))
+                    else {
+                        return;
+                    };
+                    if revision < live.carrier.revision() {
+                        return;
+                    }
+                    match structures::with_cell_data(&live.carrier, revision, &cells) {
+                        Ok(carrier) => live.carrier = carrier,
+                        Err(error) => {
+                            log::warn!("Horizon: moving structure {uuid:032x} data refused: {error}");
+                            return;
+                        }
+                    }
                 }
                 Message::Removed { uuid, generation } => {
                     self.live_structures.retain(|live| !live.is(uuid, generation));
@@ -2196,7 +2218,7 @@ impl LiveStructure {
 /// `carrier` with the block-entity compounds of some cells replaced (`changed`: cell index and
 /// its new compound), as the next revision; None when a compound doesn't fit a cell's or the
 /// structure's budget.
-fn with_cell_data(carrier: &Carrier, changed: &[(usize, horizon_core::nbt::Compound)]) -> Option<Carrier> {
+pub(in crate::game) fn with_cell_data(carrier: &Carrier, changed: &[(usize, horizon_core::nbt::Compound)]) -> Option<Carrier> {
     use horizon_core::nbt;
     let cells: Option<Vec<Cell>> = carrier
         .cells()

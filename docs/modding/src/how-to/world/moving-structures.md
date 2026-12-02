@@ -113,6 +113,9 @@ block is in front of a world block, the world block can't be dug through it.
 - A step moves at most one block on each axis, and a turn is at most 5 degrees.
 - Landing and transfers are unrotated: turn the structure back to a whole quarter before landing
   it where its blocks should face the way they were lifted.
+- A carried block entity's data (changed by its carried tick or a data write) reaches players
+  within a tick, but nothing draws or uses it on their side yet: it is only the copy their game
+  holds of the structure.
 
 **Not yet.** These don't happen yet:
 

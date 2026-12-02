@@ -9,7 +9,7 @@
 
 use horizon_world::carrier::codec;
 use horizon_world::carrier::contact::RigidTransform;
-use horizon_world::carrier::model::Carrier;
+use horizon_world::carrier::model::{Carrier, Cell, MAX_CELL_DATA_BYTES, MAX_CELLS};
 
 /// The custom payload channel the messages travel on.
 pub const CHANNEL: &str = "horizon:structures";
@@ -19,6 +19,9 @@ pub const PART_BYTES: usize = 32 * 1024;
 pub const MAX_PARTS: usize = codec::MAX_INPUT_BYTES.div_ceil(PART_BYTES);
 /// The most snapshots a client assembles at once.
 pub const MAX_PENDING: usize = 64;
+/// The most cell data bytes one message carries: a message is filled to [`PART_BYTES`] and may
+/// end on one cell past it.
+const CELL_DATA_MESSAGE_BYTES: usize = PART_BYTES + MAX_CELL_DATA_BYTES;
 /// A dimension id is at most this long.
 const MAX_DIMENSION: usize = 256;
 
@@ -52,6 +55,15 @@ pub enum Message {
         translation: [f64; 3],
         pivot: [f64; 3],
         rotation: [f64; 4],
+    },
+    /// New block-entity data for some of a structure's carried cells at `revision`: each cell's
+    /// index (in the record's cell order) and its saved compound. The cells' blocks are
+    /// unchanged; a change of blocks is a new snapshot.
+    CellData {
+        uuid: u128,
+        generation: u32,
+        revision: u64,
+        cells: Vec<(u32, Vec<u8>)>,
     },
     /// The structure is gone (landed, or out of sight): forget it.
     Removed { uuid: u128, generation: u32 },
@@ -108,6 +120,23 @@ impl Message {
                 out.extend(revision.to_le_bytes());
                 for v in translation.iter().chain(pivot).chain(rotation) {
                     out.extend(v.to_le_bytes());
+                }
+            }
+            Self::CellData {
+                uuid,
+                generation,
+                revision,
+                cells,
+            } => {
+                out.push(4);
+                out.extend(uuid.to_le_bytes());
+                out.extend(generation.to_le_bytes());
+                out.extend(revision.to_le_bytes());
+                out.extend((cells.len() as u32).to_le_bytes());
+                for (index, bytes) in cells {
+                    out.extend(index.to_le_bytes());
+                    out.extend((bytes.len() as u32).to_le_bytes());
+                    out.extend(bytes);
                 }
             }
             Self::Removed { uuid, generation } => {
@@ -184,6 +213,28 @@ impl Message {
                 uuid: r.u128()?,
                 generation: r.u32()?,
             },
+            4 => {
+                let (uuid, generation, revision) = (r.u128()?, r.u32()?, r.u64()?);
+                let count = r.u32()? as usize;
+                if count > MAX_CELLS {
+                    return Err("cell data count out of bounds".into());
+                }
+                let (mut cells, mut total) = (Vec::new(), 0);
+                for _ in 0..count {
+                    let (index, len) = (r.u32()?, r.u32()? as usize);
+                    total += len;
+                    if len > MAX_CELL_DATA_BYTES || total > CELL_DATA_MESSAGE_BYTES {
+                        return Err("cell data out of bounds".into());
+                    }
+                    cells.push((index, r.take(len)?.to_vec()));
+                }
+                Self::CellData {
+                    uuid,
+                    generation,
+                    revision,
+                    cells,
+                }
+            }
             other => return Err(format!("unknown structure message {other}")),
         };
         if !r.0.is_empty() {
@@ -236,15 +287,101 @@ pub fn placement(carrier: &Carrier) -> Message {
     }
 }
 
+/// One cell's checksums: its block (position, name, properties, whether it has data) and its
+/// data. A cell whose block checksum is unchanged and data checksum differs sends its data only.
+fn fingerprint(cell: &Cell) -> (u32, u32) {
+    let mut block = crc32fast::Hasher::new();
+    let p = cell.pos();
+    block.update(&[
+        p.x() as u8,
+        p.y() as u8,
+        p.z() as u8,
+        cell.data().is_some() as u8,
+    ]);
+    block.update(cell.name().as_bytes());
+    for (key, value) in cell.properties() {
+        block.update(key.as_bytes());
+        block.update(&[0]);
+        block.update(value.as_bytes());
+        block.update(&[0]);
+    }
+    (
+        block.finalize(),
+        crc32fast::hash(cell.data().unwrap_or_default()),
+    )
+}
+
+/// The messages that bring a client's copy of `carrier` to its cells' current data: the cells
+/// whose data checksum differs from `seen`, in messages of about [`PART_BYTES`].
+fn cell_data(carrier: &Carrier, seen: &[(u32, u32)], now: &[(u32, u32)]) -> Vec<Message> {
+    let mut batches = Vec::new();
+    let (mut cells, mut bytes) = (Vec::new(), 0);
+    let changed = carrier
+        .cells()
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| seen[*i].1 != now[*i].1);
+    for (i, cell) in changed {
+        let data = cell.data().unwrap_or_default();
+        bytes += data.len();
+        cells.push((i as u32, data.to_vec()));
+        if bytes >= PART_BYTES {
+            batches.push(std::mem::take(&mut cells));
+            bytes = 0;
+        }
+    }
+    batches.extend((!cells.is_empty()).then_some(cells));
+    batches
+        .into_iter()
+        .map(|cells| Message::CellData {
+            uuid: carrier.uuid(),
+            generation: carrier.generation(),
+            revision: carrier.revision(),
+            cells,
+        })
+        .collect()
+}
+
+/// `carrier` as `revision` with the data of some cells replaced (`cells`: index and bytes), as
+/// a client applies a [`Message::CellData`]. Refused when an index is out of range or a payload
+/// or the total is over the carrier's bounds.
+pub fn with_cell_data(
+    carrier: &Carrier,
+    revision: u64,
+    cells: &[(u32, Vec<u8>)],
+) -> Result<Carrier, String> {
+    let mut all = carrier.cells().to_vec();
+    for (index, bytes) in cells {
+        let cell = all
+            .get_mut(*index as usize)
+            .ok_or("cell data index out of range")?;
+        let properties = cell
+            .properties()
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()));
+        *cell = Cell::new(cell.pos(), cell.name(), properties, Some(bytes.clone()))
+            .map_err(|e| e.to_string())?;
+    }
+    Carrier::new(
+        carrier.dimension(),
+        carrier.uuid(),
+        carrier.generation(),
+        revision,
+        carrier.transform(),
+        all,
+    )
+    .map_err(|e| e.to_string())
+}
+
 /// What one connection was sent: each structure it holds, by identity, with the placement and
 /// the number of blocks it last saw. It goes with the connection.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Sent(Vec<(u128, u32, RigidTransform, usize)>);
+pub struct Sent(Vec<(u128, u32, RigidTransform, usize, Vec<(u32, u32)>)>);
 
 /// What brings a connection holding `sent` up to date with the structures it can see,
 /// `visible`: a removal for each it can no longer see (an older generation included), a
-/// snapshot for each it lacks or whose blocks were added or taken away, a placement for each
-/// that moved; and what it then holds. None
+/// snapshot for each it lacks or whose blocks were added, taken away or changed, a placement
+/// for each that moved, the data of the carried cells whose block-entity data changed; and what it then holds. None
 /// when it is up to date. A structure whose snapshot cannot be made is left out, and tried
 /// again next time.
 pub fn sync(sent: &Sent, visible: &[&Carrier]) -> Option<(Vec<Message>, Sent)> {
@@ -261,16 +398,21 @@ pub fn sync(sent: &Sent, visible: &[&Carrier]) -> Option<(Vec<Message>, Sent)> {
         let (uuid, generation, placed) =
             (carrier.uuid(), carrier.generation(), carrier.transform());
         let blocks = carrier.cells().len();
-        // shortcut: a carried block entity's data changes aren't sent (clients draw no block
-        // entity on a carried cell yet); only a change of its blocks resends it whole.
+        let prints: Vec<_> = carrier.cells().iter().map(fingerprint).collect();
         let seen = sent
             .0
             .iter()
             .find(|(u, g, ..)| *u == uuid && *g == generation)
-            .filter(|(.., count)| *count == blocks);
+            .filter(|(.., count, old)| {
+                *count == blocks && old.iter().zip(&prints).all(|(a, b)| a.0 == b.0)
+            });
         match seen {
-            Some((_, _, seen, _)) if *seen != placed => messages.push(placement(carrier)),
-            Some(_) => {}
+            Some((_, _, seen, _, old)) => {
+                if *seen != placed {
+                    messages.push(placement(carrier));
+                }
+                messages.extend(cell_data(carrier, old, &prints));
+            }
             None => match snapshot(carrier) {
                 Ok(snapshot) => messages.extend(snapshot),
                 Err(error) => {
@@ -279,7 +421,7 @@ pub fn sync(sent: &Sent, visible: &[&Carrier]) -> Option<(Vec<Message>, Sent)> {
                 }
             },
         }
-        held.push((uuid, generation, placed, blocks));
+        held.push((uuid, generation, placed, blocks, prints));
     }
     (!messages.is_empty()).then_some((messages, Sent(held)))
 }
@@ -361,7 +503,7 @@ impl Assembler {
                 }
                 Ok(None)
             }
-            Message::Placement { .. } => Ok(None),
+            Message::Placement { .. } | Message::CellData { .. } => Ok(None),
             Message::Removed { uuid, generation } => {
                 self.pending
                     .retain(|p| !(p.uuid == *uuid && p.generation == *generation));
@@ -523,6 +665,12 @@ mod tests {
                 pivot: [0.0; 3],
                 rotation: [1.0, 0.0, 0.0, 0.0],
             },
+            Message::CellData {
+                uuid: 7,
+                generation: 2,
+                revision: 8,
+                cells: vec![(0, vec![1, 2]), (3, Vec::new())],
+            },
             Message::Removed {
                 uuid: 7,
                 generation: 2,
@@ -568,6 +716,53 @@ mod tests {
         }
         .encode();
         assert!(Message::decode(&lying).is_err());
+        // Cell data: every truncation is refused, and so are trailing bytes and a payload or
+        // count over the bounds.
+        let data = Message::CellData {
+            uuid: 1,
+            generation: 1,
+            revision: 1,
+            cells: vec![(0, vec![1, 2, 3]), (1, vec![4])],
+        }
+        .encode();
+        for cut in 1..data.len() {
+            assert!(Message::decode(&data[..cut]).is_err(), "cut at {cut}");
+        }
+        let mut longer = data.clone();
+        longer.push(0);
+        assert!(Message::decode(&longer).is_err(), "trailing bytes");
+        let mut many = data.clone();
+        many[29..33].copy_from_slice(&(MAX_CELLS as u32 + 1).to_le_bytes());
+        assert!(Message::decode(&many).is_err(), "too many cells");
+        let mut huge = data;
+        huge[37..41].copy_from_slice(&(MAX_CELL_DATA_BYTES as u32 + 1).to_le_bytes());
+        assert!(Message::decode(&huge).is_err(), "payload too big");
+    }
+
+    #[test]
+    fn a_changed_cell_data_is_sent_alone() {
+        let here = big();
+        let (_, sent) = sync(&Sent::default(), &[&here]).unwrap();
+        let mut cells = here.cells().to_vec();
+        let c = &cells[2];
+        cells[2] = Cell::new(c.pos(), c.name(), Vec::new(), Some(vec![9; 3])).unwrap();
+        let changed =
+            Carrier::new("minecraft:overworld", 7, 2, 6, here.transform(), cells).unwrap();
+        let (messages, sent) = sync(&sent, &[&changed]).unwrap();
+        let expected = Message::CellData {
+            uuid: 7,
+            generation: 2,
+            revision: 6,
+            cells: vec![(2, vec![9; 3])],
+        };
+        assert_eq!(messages, vec![expected]);
+        assert_eq!(sync(&sent, &[&changed]), None, "told once");
+        // A client's copy takes it and is refused a bad index.
+        let Message::CellData { cells, .. } = &messages[0] else {
+            unreachable!()
+        };
+        assert_eq!(with_cell_data(&here, 6, cells).unwrap(), changed);
+        assert!(with_cell_data(&here, 6, &[(9, Vec::new())]).is_err());
     }
 
     #[test]
