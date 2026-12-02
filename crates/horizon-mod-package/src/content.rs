@@ -645,7 +645,7 @@ struct FluidFile {
 /// What makes a fluid exist in the world: a block holding it, as `minecraft:water`'s does, and
 /// how it flows. Each value defaults to water's, in `data/<id>/horizon/fluid/` as in code
 /// (`Registrar::declare_world_fluid`).
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, horizon_mod_api_macros::Wire)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, horizon_mod_api_macros::Wire)]
 #[wire(crate = ::mod_vocab::wire)]
 #[serde(default, deny_unknown_fields)]
 pub struct WorldFluid {
@@ -660,6 +660,9 @@ pub struct WorldFluid {
     pub source_conversion: bool,
     /// Whether it has a filled bucket, the item `<id>_bucket`.
     pub bucket: bool,
+    /// How much it resists a blast (`IFluidExtension.getExplosionResistance`), 0 or more;
+    /// water's 100 by default. Its block carries it, so a blast reads it as the block's.
+    pub explosion_resistance: f32,
 }
 impl Default for WorldFluid {
     fn default() -> Self {
@@ -669,6 +672,7 @@ impl Default for WorldFluid {
             slope_find_distance: 4,
             source_conversion: false,
             bucket: true,
+            explosion_resistance: 100.0,
         }
     }
 }
@@ -684,6 +688,9 @@ impl WorldFluid {
         if !(1..=4).contains(&self.slope_find_distance) {
             return Err("slope_find_distance is 1 to 4".into());
         }
+        if !self.explosion_resistance.is_finite() || self.explosion_resistance < 0.0 {
+            return Err("explosion_resistance is 0 or more".into());
+        }
         Ok(())
     }
 }
@@ -691,7 +698,7 @@ impl WorldFluid {
 /// How a fluid the mod names looks on the client (`data/<id>/horizon/fluid/`), as
 /// NeoForge's `IClientFluidTypeExtensions`: `getStillTexture` and `getTintColor`.
 /// The fluid needs no block, so it can be a fluid only a tank holds.
-#[derive(Clone, Debug, PartialEq, Eq, horizon_mod_api_macros::Wire)]
+#[derive(Clone, Debug, PartialEq, horizon_mod_api_macros::Wire)]
 #[wire(crate = ::mod_vocab::wire)]
 pub struct FluidLook {
     /// `<mod id>:<path>`.
@@ -722,9 +729,13 @@ impl FluidLook {
     }
     /// The block a world fluid is in the world: water's behaviour and states under its own id.
     pub fn world_block(&self) -> Option<Block> {
-        self.world.map(|_| Block {
+        self.world.map(|world| Block {
             id: self.id.clone(),
             template: "minecraft:water".into(),
+            properties: BlockProperties {
+                explosion_resistance: Some(world.explosion_resistance),
+                ..BlockProperties::default()
+            },
             ..Block::default()
         })
     }
@@ -2696,7 +2707,11 @@ capabilities = ["registries"]
             .iter()
             .map(|e| (e.hidden_in_hud, e.hidden_in_inventory))
             .collect();
-        assert_eq!(hidden, [(true, false), (false, false)], "shown unless hidden");
+        assert_eq!(
+            hidden,
+            [(true, false), (false, false)],
+            "shown unless hidden"
+        );
         let effects: Vec<_> = content
             .effects
             .iter()

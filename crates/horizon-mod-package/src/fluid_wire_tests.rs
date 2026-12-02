@@ -19,6 +19,7 @@ fn fluid_wire_round_trips_and_truncation() {
         slope_find_distance: 3,
         source_conversion: true,
         bucket: false,
+        explosion_resistance: 2.5,
     });
     round(FluidLook {
         id: "a:oil".into(),
@@ -31,6 +32,7 @@ fn fluid_wire_round_trips_and_truncation() {
             slope_find_distance: 2,
             source_conversion: false,
             bucket: true,
+            explosion_resistance: 100.0,
         }),
     });
     round(FluidFile {
@@ -39,6 +41,34 @@ fn fluid_wire_round_trips_and_truncation() {
         fog: None,
         world: None,
     });
+}
+
+#[test]
+fn a_world_fluid_block_carries_its_explosion_resistance() {
+    let world = WorldFluid {
+        explosion_resistance: 4.0,
+        ..WorldFluid::default()
+    };
+    let look = FluidLook {
+        id: "a:oil".into(),
+        sprite: None,
+        tint: None,
+        fog: None,
+        world: Some(world),
+    };
+    let block = look.world_block().unwrap();
+    assert_eq!(block.properties.explosion_resistance, Some(4.0));
+    assert_eq!(WorldFluid::default().explosion_resistance, 100.0);
+    for bad in [-1.0, f32::NAN, f32::INFINITY] {
+        assert!(
+            WorldFluid {
+                explosion_resistance: bad,
+                ..world
+            }
+            .check()
+            .is_err()
+        );
+    }
 }
 
 #[test]

@@ -28,6 +28,7 @@ impl Hooks for Oily {
     fn register(&self, r: &mut dyn Registrar, _: &mod_api::RegistrationContext) {
         let mut fluid = WorldFluid::default();
         fluid.drop_off = 2;
+        fluid.explosion_resistance = 3.0;
         r.declare_world_fluid("oil", fluid);
         r.fluid_part("oily:oil", Thick);
     }
@@ -100,6 +101,10 @@ fn a_mods_fluid_is_placed_flows_is_collected_and_saved() {
             assert_eq!(facts.get(oil).fluid_level, 8);
             assert_eq!(facts.get(flowing).fluid_level, 7);
             assert_eq!(facts.get(water).fluid, horizon_client::blocks::Fluid::Water);
+            // A blast reads the fluid's own resistance off its block, in both forms.
+            assert_eq!(facts.get(oil).explosion_resistance, 3.0);
+            assert_eq!(facts.get(flowing).explosion_resistance, 3.0);
+            assert_eq!(facts.get(water).explosion_resistance, 100.0);
 
             // Its bucket places it.
             let (content, sound, _) =

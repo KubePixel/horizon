@@ -271,7 +271,7 @@ not its type properties, so "partial" below means the vanilla answer is readable
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `getExplosionResistance(state, level, pos, explosion)` | Missing | — | No fluid explosion resistance. |
+| `getExplosionResistance(state, level, pos, explosion)` | Partial | `WorldFluid.explosion_resistance` (fluid file `world.explosion_resistance`) | A mod's world fluid declares one static value, carried by its block; not asked per position or blast. |
 | `getFluidType()` | Partial | `host.fluid_states().type_properties` | Reads water's and lava's type record; a mod's own fluid cannot declare one and reads as inert. |
 | `canConvertToSource(state, level, pos)` | Partial | `create_fluid_source` (`hooks/create_fluid_source.rs`) | Global `CreateFluidSourceEvent`; not per-fluid and not a Part. |
 | `supportsBoating(state, boat)` | Partial | `FluidTypeProperties.supports_boating` | Static, and only a water-family fluid supports boating; a mod fluid cannot opt in. |

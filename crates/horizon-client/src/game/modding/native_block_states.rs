@@ -65,7 +65,12 @@ impl Game<'_> {
             can_extinguish: water,
             can_hydrate: water,
             supports_boating: water,
-            explosion_resistance: kind.map_or(0.0, fluid_explosion_resistance),
+            explosion_resistance: match (kind, &block) {
+                (Some(kind), _) => fluid_explosion_resistance(kind),
+                // A mod's world fluid: its block carries the fluid file's resistance.
+                (None, Some(block)) => block.explosion_resistance,
+                (None, None) => 0.0,
+            },
             randomly_ticks: kind.is_some_and(fluid_randomly_ticks),
             drip_particle: kind.and_then(fluid_drip_particle).map(str::to_owned),
         })

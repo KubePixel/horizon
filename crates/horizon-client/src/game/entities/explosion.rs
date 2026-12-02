@@ -549,7 +549,8 @@ impl Game<'_> {
         if rules.portal_proof && &*f.name == "minecraft:nether_portal" {
             return (None, true);
         }
-        let fluid = if f.fluid != Fluid::None {
+        // A mod fluid's block carries its own resistance (its fluid file's).
+        let fluid = if matches!(f.fluid, Fluid::Water | Fluid::Lava) {
             100.0f32
         } else {
             0.0
@@ -2475,7 +2476,7 @@ mod tests {
                         }
                         let state = game.world.block(pos[0], pos[1], pos[2]);
                         let f = game.res.facts().get(state);
-                        let fluid = if f.fluid != Fluid::None {
+                        let fluid = if matches!(f.fluid, Fluid::Water | Fluid::Lava) {
                             100.0f32
                         } else {
                             0.0

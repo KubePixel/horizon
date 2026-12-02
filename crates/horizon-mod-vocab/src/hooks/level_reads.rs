@@ -98,7 +98,7 @@ with a sturdy underside is 1), and `fluid_can_be_replaced_with(host, pos, fluid,
 of a block high, the empty fluid to anything and a mod's fluid to nothing.
 
 World-independent facts are in the fluid service (`host.fluid_states()`): `type_properties(key)` now
-also carries `explosion_resistance` (100 for a fluid, 0 for the empty one), `randomly_ticks` (lava
+also carries `explosion_resistance` (100 for water and lava, a mod's world fluid's declared value, 0 for the empty one), `randomly_ticks` (lava
 only) and `drip_particle` (`minecraft:dripping_water`, `minecraft:dripping_lava`, else none), and
 `legacy_block(state)` is `FluidState.createLegacyBlock`, the water, lava or mod fluid block that holds
 a fluid state, air for the empty fluid.

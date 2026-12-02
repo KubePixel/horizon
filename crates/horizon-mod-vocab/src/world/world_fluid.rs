@@ -1,6 +1,6 @@
 //! Mod-owned world fluid registration values.
 /// Simulation and bucket settings for a declared world fluid.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 #[derive(horizon_mod_api_macros::Wire)]
 pub struct WorldFluid {
@@ -14,6 +14,9 @@ pub struct WorldFluid {
     pub source_conversion: bool,
     /// Whether a filled bucket is registered.
     pub bucket: bool,
+    /// How much it resists a blast (`IFluidExtension.getExplosionResistance`), 0 or more;
+    /// water's 100 by default.
+    pub explosion_resistance: f32,
 }
 impl Default for WorldFluid {
     fn default() -> Self {
@@ -23,6 +26,7 @@ impl Default for WorldFluid {
             slope_find_distance: 4,
             source_conversion: false,
             bucket: true,
+            explosion_resistance: 100.0,
         }
     }
 }
@@ -38,6 +42,9 @@ impl WorldFluid {
         }
         if !(1..=4).contains(&self.slope_find_distance) {
             return Err("slope_find_distance is 1 to 4".into());
+        }
+        if !self.explosion_resistance.is_finite() || self.explosion_resistance < 0.0 {
+            return Err("explosion_resistance is 0 or more".into());
         }
         Ok(())
     }
