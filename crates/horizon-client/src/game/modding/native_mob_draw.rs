@@ -316,12 +316,14 @@ impl Game<'_> {
         light: u32,
         out: &mut Vec<Vertex>,
     ) {
+        let local = who.as_ref().is_some_and(|who| who.local);
+        let parts = parts.as_ref();
         if let Some(layers) = layers {
-            let local = who.as_ref().is_some_and(|who| who.local);
             let id = render_id(mob.id, local, self.own_entity_id());
-            let parts = parts.as_ref();
             self.registered_layer_geometry(mob, id, &layers, parts, partial, camera, light, out);
         }
+        // Worn armour a mod draws a model for (`armor_model_submit`), after the layers.
+        self.mod_armor_model_geometry(mob, who.as_ref(), parts, partial, camera, light, out);
     }
     /// The mods' post hooks for `mob`, whose pre hooks weren't canceled: `render_living_post`,
     /// then, for a player (`who`), `render_player_post`. Asked whether or not its layers drew (a
@@ -360,7 +362,7 @@ impl Game<'_> {
     /// Gives `hook` the frame of `mob` and a draw posed at its feet, whose geometry is added to
     /// `out`. `local` marks this window's own player, whose frame carries its own entity id.
     #[allow(clippy::too_many_arguments)]
-    fn mod_entity_draw(
+    pub(super) fn mod_entity_draw(
         &self,
         mob: &Mob,
         local: bool,

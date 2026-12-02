@@ -8249,7 +8249,9 @@ impl Game<'_> {
                     Species::Blaze | Species::MagmaCube | Species::GlowSquid | Species::SulfurCube
                 );
             let (mut skinned, mut parts, added) = (None, None, self.mod_layers(mob));
-            let want_parts = hooks.any_post_for(is_player) || added.is_some();
+            let want_parts = hooks.any_post_for(is_player)
+                || added.is_some()
+                || self.armor_models_worn(mob, false);
             if posable {
                 let mut models = self.skin_models.borrow_mut();
                 let mut frame = self.skin_frame.borrow_mut();
