@@ -38,3 +38,4 @@ horizon-client game::structure_use_tests::a_player_clicking_a_carried_block_reac
 horizon-client game::sweep_hit_box_tests::a_weapon_part_widens_the_sweep lib daily resources
 horizon-client game::native_hooks::chunk_data_tests::a_mods_chunk_key_is_saved_and_read_back lib daily resources
 horizon-client game::structure_tracking_tests::a_carried_cells_changed_data_reaches_the_client_mirror lib daily resources
+horizon-client game::maps::tests::a_mod_draws_its_map_decoration_and_keeps_the_sprite_out lib daily resources

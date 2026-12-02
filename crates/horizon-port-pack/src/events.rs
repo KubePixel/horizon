@@ -261,11 +261,10 @@ const PIECEWISE: [(&str, &[&str]); 3] = [
         "RegisterMaterialAtlasesEvent",
         &["register_texture_atlases"],
     ),
-    // A map decoration's own drawing: a client mod's icons on a map are `map_decorations`'
-    // sprites, drawn with vanilla's pose; arbitrary drawing in a decoration is not offered.
+    // A map decoration's own drawing: `map_decoration_draw`; plain icons are `map_decorations`.
     (
         "RegisterMapDecorationRenderersEvent",
-        &["map_decorations (sprites on the map)"],
+        &["map_decoration_draw", "map_decorations"],
     ),
 ];
 

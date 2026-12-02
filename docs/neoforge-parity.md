@@ -85,7 +85,7 @@ Last updated: 2026-12-02.
 | Client extensions: items (arm pose, bob, spread, scope, first-person overlay, hand transform, font) | Item part hooks and existing routes | ✅ / 🟡 |
 | Client extensions: armour (layer tint, texture, dye) | `armor_layer_tint`, `armor_layer_texture` | ✅ custom 3D model ❌ |
 | Client extensions: fluids (textures, tint, fog) | Fluid file and fluid models | ✅ |
-| Map decoration renderers | `map_decorations` (sprites only) | 🟡 |
+| Map decoration renderers | `map_decorations` (sprites), `map_decoration_draw` (own drawing) | ✅ |
 | Hidden neighbour faces (`hidesNeighborFace`) | — | ❌ the mesher's tables can't hold these answers |
 
 ## Beyond NeoForge (needed by Create)
