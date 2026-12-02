@@ -396,6 +396,8 @@ struct GameLevel<'w> {
     recipes: &'w horizon_client::crafting::Recipes,
     /// Container loot tables (`unpackLootTable`).
     loot: Option<std::sync::Arc<horizon_world::loot::LootData>>,
+    /// The global loot modifiers the world's packs list.
+    loot_modifiers: &'w [loot_modifiers::LootModifier],
     registry: &'static horizon_world::registry::BlockRegistry,
     block_registries: &'w horizon_client::command::args::Registries,
     rules: horizon_world::level::GameRules,
@@ -2990,6 +2992,10 @@ impl Game<'_> {
                 self.server_loot.get()
             },
             registry: self.pack.assets.registry,
+            loot_modifiers: self
+                .world_tables
+                .as_ref()
+                .map_or(&[], |t| t.loot_modifiers.as_slice()),
             block_registries: &self.pack.block_registries,
             rules,
             difficulty: i32::from(self.ui.difficulty),

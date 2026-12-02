@@ -2161,7 +2161,8 @@ pub struct BlockLootRoll<'a> {
     /// read, in the roll's order; none keeps the tool's.
     pub levels: Option<&'a BlockLootLevels<'a>>,
 }
-type EntityTarget<'a> = (
+/// An entity's loot facts with the matcher of an entity predicate.
+pub type EntityTarget<'a> = (
     &'a horizon_world::loot::LootEntity,
     &'a dyn Fn(&Value, &horizon_world::loot::LootEntity) -> bool,
 );

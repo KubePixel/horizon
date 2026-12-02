@@ -65,5 +65,5 @@ Register a type with `Registrar::loot_modifier_type("mymod:add_item", handler)`;
 JSON). A datapack lists modifiers in `data/neoforge/loot_modifiers/global_loot_modifiers.json`
 (`entries`, in order) and each is `data/<ns>/loot_modifiers/<path>.json` with `type`, `conditions`
 and the type's own fields. They run after a block's, mob's or use's table is rolled, before the
-`loot_drops` listeners. Unknown types and bad files are logged and skipped. Not yet reached:
-chest, fishing and `/loot` rolls, and conditions that read an entity or a location.
+`loot_drops` listeners; chest and other container first rolls, fishing, brushing and `/loot` run them too, with the table id. Conditions read the table, block, tool, explosion, `this` entity (the mob that died, the player who broke the block or opened the container) and the origin place (`minecraft:location_check`); `killed_by_player` holds for a player's mob kill. Unknown types and bad files are logged and skipped. Not yet reached:
+vault, trial spawner, armor stand and gift rolls, `attacker` entity predicates, and location facts beyond the origin (fishing biome, offsets).

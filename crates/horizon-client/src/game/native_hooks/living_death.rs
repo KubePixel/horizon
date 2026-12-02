@@ -65,7 +65,8 @@ pub(super) fn capture_hit(
     attack: &Attack,
 ) -> Option<horizon_client::health::AcceptedHit> {
     let death = death_listened();
-    let loot = mod_api::__private::listened(mod_api::HookId::LootDrops);
+    let loot = mod_api::__private::listened(mod_api::HookId::LootDrops)
+        || mod_api::__private::game::loot_modifier_types_installed();
     if !death && !loot {
         return None;
     }

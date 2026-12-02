@@ -744,6 +744,8 @@ impl Game<'_> {
                     item
                 })
                 .collect();
+            let (at, acting) = (hook.position, self.native_acting_id());
+            self.apply_table_modifiers(table, [at.x, at.y, at.z], None, Some(acting), None, &mut caught);
             // ItemFishedEvent may change the catch, rod damage, or cancel rewards.
             let mut rod_damage = if hook.on_ground { 2 } else { 1 };
             if let Some(player) = self.lan_acting_uuid

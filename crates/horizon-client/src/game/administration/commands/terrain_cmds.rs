@@ -315,7 +315,10 @@ impl Game<'_> {
     pub(super) fn cmd_loot(&mut self, id: &str, ctx: &Context) -> R<i32> {
         let keep_empty = ctx.literals.iter().any(|literal| literal == "replace");
         // The drops.
-        let (drops, table): (Vec<ItemStack>, Option<String>) = match id {
+        // What the global loot modifiers are told: the table rolled, where, and by whom.
+        let mut rolled: (String, [f64; 3], Option<(u32, String)>, Option<u128>) =
+            (String::new(), self.source_position(), None, None);
+        let (mut drops, table): (Vec<ItemStack>, Option<String>) = match id {
             "loot.loot" | "loot.fish" => {
                 let Some(Arg::Resource(table)) = ctx.get("loot_table") else {
                     return Ok(0);
@@ -355,6 +358,7 @@ impl Game<'_> {
                     if !world_items!(self).has_loot_table(table) {
                         return Err(err("argument.resource_or_id.failed_to_parse", &[table]));
                     }
+                    rolled.0 = table.clone();
                     let held = if id == "loot.fish" {
                         self.tool_stack(ctx)?
                     } else {
@@ -417,6 +421,12 @@ impl Game<'_> {
                         self.slot_get(&super::items::Slot::Inv(self.selected)),
                     ),
                 };
+                rolled.0 = table.clone();
+                rolled.2 = match t {
+                    Target::Mob(id) => Some((id, ty.clone())),
+                    _ => None,
+                };
+                rolled.3 = by_player.then(|| self.native_acting_id());
                 let drops = self.roll_kill_loot(crate::game::loot_rolls::KillRoll {
                     kind: &ty,
                     table: &table,
@@ -496,9 +506,16 @@ impl Game<'_> {
                         pending.attach(p, drop);
                     }
                 }
+                rolled.0 = table.clone();
+                rolled.1 = p.map(|c| f64::from(c) + 0.5);
                 (items.split_stacks(drops), Some(table))
             }
         };
+        if !rolled.0.is_empty() {
+            let (table, origin, entity, player) = rolled;
+            let entity = entity.as_ref().map(|(id, kind)| (*id, kind.as_str()));
+            self.apply_table_modifiers(&table, origin, entity, player, None, &mut drops);
+        }
         let drops: Vec<ItemStack> = drops
             .into_iter()
             .filter(|d| keep_empty || (d.count > 0 && &*d.item != "minecraft:air"))

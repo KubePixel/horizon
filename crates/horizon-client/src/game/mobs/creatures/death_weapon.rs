@@ -45,6 +45,7 @@ impl Game<'_> {
         if mod_api::__private::listened(mod_api::HookId::LivingIncomingDamage)
             || crate::game::native_hooks::death_listened()
             || mod_api::__private::listened(mod_api::HookId::LootDrops)
+            || mod_api::__private::game::loot_modifier_types_installed()
         {
             attack.projectile_weapon = weapon.cloned();
         }
