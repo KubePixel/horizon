@@ -289,6 +289,15 @@ impl Game<'_> {
     /// sent to each player within 32 blocks.
     pub(super) fn landing_dust(&mut self, state: BlockStateId, at: Vec3, count: i32, speed: f64) {
         let at = [at.x, at.y, at.z];
+        // `IBlockExtension.addLandingEffects`: a part that drew its own crumbs ends vanilla's.
+        let block = [
+            at[0].floor() as i32,
+            (at[1] - 0.2).floor() as i32,
+            at[2].floor() as i32,
+        ];
+        if self.landing_effects_handled(state, block, count) {
+            return;
+        }
         if self.serving.is_none() && self.options.dedicated.is_none() {
             let block = [
                 at[0].floor() as i32,

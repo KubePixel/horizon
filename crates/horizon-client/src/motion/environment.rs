@@ -176,7 +176,15 @@ impl MotionWorld<'_, '_, '_> {
             self.player.fire_ticks = 0;
             return Ok(());
         }
-        let damage = fire_contact(self.scene, self.assets.registry, self.player.bounds());
+        let (context, entity) = (self.loop_context, self.player.entity_id as u32);
+        let damage = fire_contact_with(
+            self.scene,
+            self.assets.registry,
+            self.player.bounds(),
+            &mut |pos, state, burning| {
+                native_is_burning(context, entity, pos, state, burning);
+            },
+        );
         if damage > 0.0 {
             self.player.ticks_frozen = 0;
             if !self.player.fluids.was_touching_water {
@@ -201,21 +209,34 @@ pub(crate) fn fire_contact(
     registry: &horizon_world::registry::BlockRegistry,
     bounds: Aabb,
 ) -> f32 {
+    fire_contact_with(world, registry, bounds, &mut |_, _, _| {})
+}
+/// [`fire_contact`], with `ask` told each touched block and vanilla's answer to `isBurning` (a fire
+/// block); a block it makes burning that vanilla's table does not know burns as fire does (1.0).
+pub fn fire_contact_with(
+    world: &World,
+    registry: &horizon_world::registry::BlockRegistry,
+    bounds: Aabb,
+    ask: &mut dyn FnMut(horizon_core::position::BlockPos, horizon_world::registry::BlockStateId, &mut bool),
+) -> f32 {
     let b = bounds.deflate(Vec3::new(1e-5, 1e-5, 1e-5));
     let mut damage = 0.0f32;
     for x in b.min_position().x.floor() as i32..=b.max_position().x.floor() as i32 {
         for y in b.min_position().y.floor() as i32..=b.max_position().y.floor() as i32 {
             for z in b.min_position().z.floor() as i32..=b.max_position().z.floor() as i32 {
-                damage = damage.max(
-                    match registry
-                        .state(world.block(x, y, z))
-                        .map(|s| s.name.as_str())
-                    {
-                        Some("minecraft:fire") => 1.0,
-                        Some("minecraft:soul_fire") => 2.0,
-                        _ => 0.0,
-                    },
-                );
+                let id = world.block(x, y, z);
+                let vanilla = match registry.state(id).map(|s| s.name.as_str()) {
+                    Some("minecraft:fire") => 1.0,
+                    Some("minecraft:soul_fire") => 2.0,
+                    _ => 0.0,
+                };
+                let mut burning = vanilla > 0.0;
+                ask(horizon_core::position::BlockPos::new(x, y, z), id, &mut burning);
+                damage = damage.max(match (burning, vanilla) {
+                    (false, _) => 0.0,
+                    (true, 0.0) => 1.0,
+                    (true, v) => v,
+                });
             }
         }
     }

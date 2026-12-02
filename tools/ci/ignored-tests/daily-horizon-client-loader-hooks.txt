@@ -40,3 +40,7 @@ horizon-client game::native_hooks::chunk_data_tests::a_mods_chunk_key_is_saved_a
 horizon-client game::structure_tracking_tests::a_carried_cells_changed_data_reaches_the_client_mirror lib daily resources
 horizon-client game::natural_spawning::tests::listeners_change_any_types_spawn_cluster_size lib daily resources
 horizon-client game::maps::tests::a_mod_draws_its_map_decoration_and_keeps_the_sprite_out lib daily resources
+horizon-client game::native_hooks::item_destroyed_tests::an_item_part_is_told_its_entity_was_destroyed_by_damage lib daily resources
+horizon-client game::native_hooks::glide_damage_tests::an_item_part_replaces_or_cancels_its_glide_damage lib daily resources
+horizon-client game::native_hooks::add_landing_effects_tests::a_block_part_can_replace_the_landing_crumbs lib daily resources
+horizon-client game::native_hooks::is_burning_tests::block_parts_decide_what_sets_a_toucher_on_fire lib daily resources

@@ -60,7 +60,9 @@ impl Game<'_> {
         if let Some(stack) = stack
             && horizon_client::stations::is_damageable(self.res.items(), &stack)
         {
-            let loss = self.wear(&stack, points);
+            // `IItemExtension.onGlideDamage`: the item's parts may replace or cancel the points.
+            let points = self.glide_damage_points(&stack, slot, points);
+            let loss = if points == 0 { 0 } else { self.wear(&stack, points) };
             let target = match slot {
                 4 => &mut self.inventory[self.selected],
                 5 => &mut self.offhand,

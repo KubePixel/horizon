@@ -61,15 +61,15 @@ Per-method table in
 
 | Interface | Methods | Covered | Partial | Missing |
 | --- | ---: | ---: | ---: | ---: |
-| Block | 60 | 39 | 15 | 5 |
-| Block state | 57 | 37 | 14 | 5 |
-| Item | 47 | 31 | 14 | 2 |
+| Block | 60 | 39 | 17 | 3 |
+| Block state | 57 | 37 | 16 | 3 |
+| Item | 47 | 31 | 16 | 0 |
 | Entity | 33 | 1 | 26 | 6 |
 | Living entity | 6 | 0 | 6 | 0 |
 | Block entity | 9 | 4 | 3 | 2 |
 | Fluid | 9 | 0 | 9 | 0 |
 | Menu and dispensible container | 2 | 1 | 1 | 0 |
-| **Total** | **223** | **113** | **88** | **20** |
+| **Total** | **223** | **113** | **94** | **14** |
 
 ## Client
 

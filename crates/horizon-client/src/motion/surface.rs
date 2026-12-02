@@ -73,6 +73,21 @@ pub fn native_is_ladder(
     crate::native_client_hooks::is_ladder(context, entity, pos, state, ladder);
 }
 
+/// Whether a block sets an entity on fire (`IBlockExtension.isBurning`) is being decided for a
+/// block its box touches. `burning` starts with vanilla's answer (a fire block) and the block's
+/// parts may change it. Fires on replayed ticks too, so a listener must be a pure function of its
+/// inputs.
+#[inline(never)]
+pub fn native_is_burning(
+    context: &LoopContext,
+    entity: u32,
+    pos: BlockPos,
+    state: BlockStateId,
+    burning: &mut bool,
+) {
+    crate::native_client_hooks::is_burning(context, entity, pos, state, burning);
+}
+
 /// The factors the `block_jump_factor` and `block_speed_factor` parts give the blocks an entity
 /// reads, for the loop of the side that ticks it.
 pub(crate) struct ModBlockFactors<'a>(pub &'a LoopContext);

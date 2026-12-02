@@ -2070,7 +2070,14 @@ fn base_tick(
     if m.species() == Species::Drowned {
         super::undead::drowned_update_swimming(m, w);
     }
-    let fire = crate::motion::environment::fire_contact(w.world, w.registry, m.bounds());
+    let fire = crate::motion::environment::fire_contact_with(
+        w.world,
+        w.registry,
+        m.bounds(),
+        &mut |pos, state, burning| {
+            crate::motion::native_is_burning(w.loop_context, m.id, pos, state, burning);
+        },
+    );
     let lava = m.fluids.in_lava;
     let contact_at = m.position;
     if fire > 0.0 {
@@ -2185,7 +2192,14 @@ fn base_tick(
         (fire, lava)
     } else {
         (
-            crate::motion::environment::fire_contact(w.world, w.registry, m.bounds()),
+            crate::motion::environment::fire_contact_with(
+        w.world,
+        w.registry,
+        m.bounds(),
+        &mut |pos, state, burning| {
+            crate::motion::native_is_burning(w.loop_context, m.id, pos, state, burning);
+        },
+    ),
             touches_lava(m, w),
         )
     };
