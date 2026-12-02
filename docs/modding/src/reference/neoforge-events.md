@@ -27,6 +27,10 @@ keys a mod asks or answers by.
 | `EntityAttributeModificationEvent` | `Registrar::modify_entity_attributes` |
 | `RegisterSpawnPlacementsEvent` | `Registrar::declare_spawn_placement` |
 | `RegisterTicketControllersEvent` | `Registrar::register_ticket_controller` |
+| `RegisterFeatureRenderersEvent` | `submit_custom_geometry`, `register_entity_renderers` and a block entity's drawing parts (Horizon has no feature types) |
+| `RegisterPictureInPictureRenderersEvent` | `DrawContext::entity`, `register_special_model_renderer` and `screen_render_post` (screens draw straight into the frame) |
+| `RegisterCustomEnvironmentEffectRendererEvent` | `sky_environment` (weather, clouds, time for a player), a `dimension_type`'s visual attributes, `render_level_stage` and `render_fog` |
+| `RegisterBlockModelsEvent` | `register_model_loaders` with `bake_model_loader`, and `register_block_state_models` |
 | `RegisterGameRuleCategoryEvent` | `Registrar::game_rule_category` |
 | `RegisterTooltipAppendersEvent` | `Registrar::register_tooltip_appender` |
 | `RegisterCauldronInteractionEvent.Dispatcher` | `CauldronInteractions::register`: the block is the dispatcher |
@@ -117,4 +121,5 @@ A 1.21.1 event whose 26.3 name has the Horizon hook. The hook's documentation us
 | `RegisterRenderBuffersEvent` | Horizon's draw submission has no shared buffer source to reserve a render type's buffer in; a mod's pipeline is `register_render_pipelines`'. |
 | `RegisterLootContextParamsEvent` | Loot runs with the parameters the game supplies for each loot type; use loot modifiers. |
 | `RegisterStructureConversionsEvent` | Horizon's datafixers upgrade structure files; ship templates in the current data version. |
+| `RegisterPipelineModifiersEvent` | Horizon's renderer has no vanilla pipeline objects to modify; draw with your own pipeline from `register_render_pipelines`, and let a resource or shader pack change vanilla's look. |
 | `IdMappingEvent`, `RegisterNamedRenderTypesEvent`, `RenderLevelStageEvent.RegisterStageEvent` | Not in NeoForge 26.3. |

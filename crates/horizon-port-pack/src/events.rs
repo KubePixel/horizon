@@ -139,7 +139,30 @@ const PARENTS: [(&str, &[&str]); 1] = [("ModConfigEvent", &["Loading", "Reloadin
 /// calls from `Hooks::register`; a NeoForge capability is the capability key
 /// a mod asks or answers by. The rustdoc of each method and key in
 /// `horizon-mod-api` names the NeoForge name it stands under here.
-const API: [(&str, &str); 31] = [
+const API: [(&str, &str); 35] = [
+    // 26.x's feature renderers draw a feature type that entities and block entities submit;
+    // Horizon has no feature types, and a mod submits its geometry itself.
+    (
+        "RegisterFeatureRenderersEvent",
+        "submit_custom_geometry (a mod's own draw submission), register_entity_renderers and a block entity's drawing parts",
+    ),
+    // Vanilla's GUI picture-in-picture is an element drawn off-screen into a texture;
+    // Horizon's screens draw a model or an entity straight into the frame.
+    (
+        "RegisterPictureInPictureRenderersEvent",
+        "DrawContext::entity (a living entity in a screen), register_special_model_renderer (an item's model by code) and the screen's own drawing (screen_render_post)",
+    ),
+    // Weather and clouds are the dimension's `minecraft:visual/*` attributes; a mod draws
+    // its own in the level stages.
+    (
+        "RegisterCustomEnvironmentEffectRendererEvent",
+        "sky_environment (rain, snow, clouds, time for a player), a dimension_type's visual attributes, render_level_stage (a mod's own sky or weather drawing), render_fog",
+    ),
+    // 26.x block models are `neoforge:*` loaders and definition types, the two hooks Horizon has.
+    (
+        "RegisterBlockModelsEvent",
+        "register_model_loaders (a model's loader, with bake_model_loader) and register_block_state_models (a blockstate's definition type)",
+    ),
     ("RegisterGameRuleCategoryEvent", "Registrar::game_rule_category"),
     (
         "RegisterTooltipAppendersEvent",
@@ -354,7 +377,11 @@ const LOADING: [(&str, &str); 6] = [
 /// `RenderLevelStageEvent.RegisterStageEvent` added stages of a mod's own;
 /// 26.3's stages are the events nested in `RenderLevelStageEvent`
 /// (`AfterSky` to `AfterLevel`).
-const UNHOOKED: [(&str, &str); 11] = [
+const UNHOOKED: [(&str, &str); 12] = [
+    (
+        "RegisterPipelineModifiersEvent",
+        "edits the shader and state of a vanilla render pipeline object; Horizon's renderer has no vanilla pipeline objects to modify, a mod draws with its own pipeline from register_render_pipelines, and a resource pack or shader pack replaces the look of vanilla drawing",
+    ),
     (
         "RegisterLootContextParamsEvent",
         "registers the parameter sets a loot table is validated against; Horizon's loot tables run with the parameters the game supplies for each loot type, and a mod changes drops with loot modifiers, not new parameter sets",
