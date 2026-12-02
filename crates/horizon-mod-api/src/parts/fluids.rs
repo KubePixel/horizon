@@ -26,7 +26,7 @@ pub mod tests {
                 value
             };
             assert_ne!(
-                registrar.declare_world_fluid(first, options),
+                registrar.declare_world_fluid(first, options.clone()),
                 mod_vocab::__private::parts_installation::fluid_key(u32::MAX)
             );
             assert_eq!(
@@ -34,7 +34,7 @@ pub mod tests {
                 mod_vocab::__private::parts_installation::fluid_key(u32::MAX)
             );
             assert_eq!(registrar.world_fluids.len(), 1);
-            let world = registrar.world_fluids[0].1;
+            let world = &registrar.world_fluids[0].1;
             assert_eq!(
                 (
                     world.tick_delay,
