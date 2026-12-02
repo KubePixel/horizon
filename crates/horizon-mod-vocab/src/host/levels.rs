@@ -1772,9 +1772,11 @@ pub trait LevelsBackendMut {
     /// structure's local origin is their minimum corner. One synchronous transfer at the call:
     /// the world's structure journal makes it whole across a crash. Refusals are whole, checked
     /// before any block moves, and named by `StructureRefusal`: `Stale`, `Client`, `NotInPlace`,
-    /// `Empty`, `TooManyCells` (over 4,096), `NotLoaded`, `Unsupported` (air, or a block entity
-    /// that ticks or is only saved), `TooLarge` (over 256 blocks on an axis) and `Failed`.
-    /// The structure does not move, collide or draw yet: those are later slices.
+    /// `Empty`, `TooManyCells` (over 4,096), `NotLoaded`, `Unsupported` (air, a block entity that
+    /// is only saved, or one that ticks unless its type has a `block_entity_carried_tick` Part),
+    /// `TooLarge` (over 256 blocks on an axis or 64 chunk columns) and `Failed`. Entities collide
+    /// with it and ride it as `level_move_structure` and `level_rotate_structure` move it, and
+    /// Horizon clients are sent it and draw it.
     #[access(WorldOnly)]
     fn level_assemble_structure(
         &mut self,

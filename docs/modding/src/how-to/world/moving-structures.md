@@ -1,0 +1,98 @@
+# Moving structures
+
+A moving structure is a group of blocks lifted out of the level that moves as one body, the way
+Create's contraptions move. It is not an entity. Blocks and block entities (a chest's items, a
+sign's text) leave their cells and belong to the structure until it lands again. The world saves
+the structure, and a crash can't lose its blocks or duplicate them.
+
+```rust,ignore
+fn lift_and_drive(host: &mut dyn ServerHost, level: LevelRef) -> Result<(), StructureRefusal> {
+    // Lift a 2x1x1 platform of blocks: each cell becomes air, without drops.
+    let platform = level.assemble_structure(host, &[[10, 64, 10], [11, 64, 10]])?;
+    // A step of at most one block per axis. It stops against the first block in its way and
+    // answers how far it went (1.0 = the whole step).
+    let moved = level.move_structure(host, platform, [0.5, 0.0, 0.0])?;
+    // Turn it at most 5 degrees at a time, about an axis through its local origin.
+    level.rotate_structure(host, platform, [0.0, 1.0, 0.0], 5.0)?;
+    level.rotate_structure(host, platform, [0.0, 1.0, 0.0], -5.0)?;
+    // Land it unrotated, its origin at a block position. Its own origin puts every block back
+    // where it was lifted from.
+    level.disassemble_structure(host, platform, [12, 64, 10])?;
+    let _ = moved;
+    Ok(())
+}
+```
+
+All the calls run on the server, in the level in place. A call that is refused moves nothing,
+and the `StructureRefusal` says why.
+
+| Call | Meaning |
+| --- | --- |
+| `level.assemble_structure(host, cells) -> Result<StructureRef, _>` | Lifts the blocks at `cells` (sparse, any order) into a new structure. Its local origin is the cells' minimum corner. |
+| `level.move_structure(host, structure, delta) -> Result<f64, _>` | Sweeps it by `delta` (at most a block on each axis) until the blocks' real collision shapes meet a world block. Answers the fraction moved. |
+| `level.rotate_structure(host, structure, axis, degrees) -> Result<f64, _>` | Turns it by at most 5 degrees about `axis` through its pivot. A block in the way stops it partway. |
+| `level.transfer_structure(host, structure, to, origin) -> Result<StructureRef, _>` | Moves it to another level, or to another spot, unrotated, without landing it. Every cell it would sit in must hold air or a replaceable block. |
+| `level.disassemble_structure(host, structure, origin) -> Result<(), _>` | Lands its blocks with its origin at `origin`, unrotated, then runs the usual neighbour updates. The handle is spent. |
+| `level.structures(host) -> Option<Vec<StructureRef>>` | The structures living in this level, across saves. |
+| `level.structure_resident(host, structure) -> Option<bool>` | Whether every chunk column it covers is loaded. |
+| `level.structure_cell_data(host, structure, local)` | Reads the saved compound of the block entity in its local cell `local`. |
+| `level.set_structure_cell_data(host, structure, local, data)` | Replaces that compound. The next level save writes it. |
+
+A `StructureRef` is an id plus a generation: a handle from an earlier generation of the same
+structure is refused as `UnknownStructure`. Its `origin` is the block position its local origin
+was lifted from, or moved to by a transfer.
+
+## Block entities that keep working
+
+A block entity that only holds data (a chest, a sign, a barrel) may be carried as it is. One
+that ticks is refused (`Unsupported`) unless its type has a Part implementing
+`block_entity_carried_tick`. That Part runs once each game tick for each carried cell of its
+type, while the structure is resident:
+
+```rust,ignore
+struct Counter;
+#[mod_api::horizon_part]
+impl BlockEntityPart for Counter {
+    fn block_entity_carried_tick(
+        &self,
+        _host: &mut dyn ServerHost,
+        event: &mut BlockEntityCarriedTickEvent<'_>,
+    ) {
+        // `event.structure` and `event.local` say which cell this is. `event.nbt` is the saved
+        // compound: the structure keeps what you write there and lands it with the block.
+        let count = match event.nbt.get(&"count".into()) {
+            Some(Tag::Int(v)) => *v,
+            _ => 0,
+        };
+        event.nbt.insert("count".into(), Tag::Int(count + 1));
+    }
+}
+```
+
+The block entity is not in the world while it is carried, so a world read at `local` reads
+whatever is there now.
+
+## What players see and feel
+
+- **Entities.** Players and mobs collide with the structure's blocks. Whoever stands on it moves
+  and turns with it, and whoever is in the way of a step is pushed along.
+- **Chunks.** A structure keeps the chunk columns it covers loaded. A structure whose chunks are
+  only partly loaded is dormant: its block entities don't tick.
+- **Clients.** Horizon clients that were sent one of its chunks are sent the structure. They
+  collide with it and draw it, gliding between server ticks. Vanilla clients see the lifted cells
+  as air.
+
+## Limits
+
+- A structure holds at most 4,096 cells, spans at most 256 blocks on each axis, and covers at
+  most 64 chunk columns.
+- A step moves at most one block on each axis, and a turn is at most 5 degrees.
+- Landing and transfers are unrotated: turn the structure back to a whole quarter before landing
+  it where its blocks should face the way they were lifted.
+
+**Not yet.** These don't happen yet:
+
+- Rays, projectiles and explosions don't hit carried blocks.
+- Players can't use or break carried blocks.
+- Block entity renderers (a chest's lid, a sign's text) don't draw on a carried cell.
+- Riding and pushing are teleports, so a rider is taken off its vehicle.
