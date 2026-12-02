@@ -247,6 +247,7 @@ const PIECEWISE: [(&str, &[&str]); 5] = [
             "first_person_overlay",
             "scope_overlay_texture",
             "render_hand",
+            "item_tooltip (Text font)",
             "register_special_model_renderer",
             "equipment assets (data)",
             "mob effect files (hidden_in_hud, hidden_in_inventory)",
