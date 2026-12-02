@@ -106,7 +106,14 @@ impl Game<'_> {
         // `isSameItem(getItemInHand(hand), useItem)`: another item stops the use
         // of the stack it began with, without a release. The same item goes on;
         // only the item is compared, so the start's stack is kept as it was.
-        if let Some(item) = self.use_start.item.take_if(|item| item.item != stack.item) {
+        // `canContinueUsing`: the held stack's item parts may keep a use going across another item.
+        if self
+            .use_start
+            .item
+            .as_ref()
+            .is_some_and(|began| !self.can_continue_using(&stack, began))
+            && let Some(item) = self.use_start.item.take()
+        {
             self.stop_using_item(&item);
             return;
         }
@@ -262,7 +269,7 @@ impl Game<'_> {
         if release {
             self.mod_release_using(stack, ticks);
         }
-        self.stop_using_item(stack);
+        self.stop_using_item_after(stack, Some(ticks));
     }
     /// Ends the current use through [`Self::stop_using_item`]. With no stack left in
     /// the use's slot there is nothing to vibrate, but the use still ends.
@@ -304,6 +311,13 @@ impl Game<'_> {
     /// ask for it, `ItemStack.causeUseVibration` sends an `ITEM_INTERACT_FINISH`
     /// game event from the player, at its feet.
     pub(super) fn stop_using_item(&mut self, stack: &ItemStack) {
+        self.stop_using_item_after(stack, self.using.map(|(_, ticks)| ticks));
+    }
+    /// [`Self::stop_using_item`] for a use `ticks` old, told to the item's parts (`onStopUsing`)
+    /// with the ticks it had left; `None` when the counter is already cleared.
+    pub(super) fn stop_using_item_after(&mut self, stack: &ItemStack, ticks: Option<u32>) {
+        let left = ticks.map_or(0, |ticks| item_use::ticks_left(self.use_duration, ticks));
+        self.tell_stop_using(stack, left);
         self.using = None;
         self.use_start = Default::default();
         self.use_vibration(stack, "minecraft:item_interact_finish");

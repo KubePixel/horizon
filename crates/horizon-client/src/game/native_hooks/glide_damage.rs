@@ -26,10 +26,12 @@ impl Game<'_> {
             return points;
         };
         let slot = ["head", "chest", "legs", "feet", "mainhand", "offhand"][slot];
+        let entity = self.effect_living_ref(None);
         let mut damage = points;
         self.native_glide_damage(mod_api::__private::GlideDamageCall {
             stack: &api_stack,
             slot,
+            entity,
             damage: &mut damage,
         });
         damage
