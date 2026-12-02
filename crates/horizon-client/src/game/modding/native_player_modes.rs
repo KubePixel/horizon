@@ -34,7 +34,7 @@ impl Game<'_> {
         node: &str,
         kind: mod_api::PermissionKind,
     ) -> Result<mod_api::PermissionValue, mod_api::PermissionError> {
-        use mod_api::{PermissionDefault, PermissionError, PermissionValue};
+        use mod_api::PermissionError;
         if !self.is_logical_server() {
             return Err(PermissionError::Client);
         }
@@ -43,11 +43,32 @@ impl Game<'_> {
         let level = self
             .player_permission_level(player)
             .ok_or(PermissionError::UnavailablePlayer)?;
-        Ok(match node.default {
-            PermissionDefault::Level(at) => PermissionValue::Bool(level >= at),
-            PermissionDefault::Value(value) => value,
-            _ => return Err(PermissionError::Unregistered),
-        })
+        permission_default(node, level)
+    }
+    /// The answer to permission node `node` of `kind` for the player of `uuid`, online or not
+    /// (`PermissionAPI.getOfflinePermission`): the built-in handler, by the player's level, an
+    /// online guest's own, the window's player's, else the operator list's.
+    pub(super) fn server_permission(
+        &self,
+        uuid: u128,
+        node: &str,
+        kind: mod_api::PermissionKind,
+    ) -> Result<mod_api::PermissionValue, mod_api::PermissionError> {
+        use mod_api::PermissionError;
+        if !self.is_logical_server() {
+            return Err(PermissionError::Client);
+        }
+        let node =
+            mod_api::__private::permission_node(node, kind).ok_or(PermissionError::Unregistered)?;
+        let hub = self.lan.as_ref().map(|host| &host.hub);
+        let level = match hub.and_then(|hub| hub.guests.uuid_index(uuid).map(|i| (hub, i))) {
+            Some((hub, i)) => hub.guests[i].permission,
+            None if uuid == self.own_uuid() && self.lan_acting.is_none() => {
+                if self.allow_commands() { 4 } else { 0 }
+            }
+            None => hub.map_or(0, |hub| hub.default_permission(uuid)),
+        };
+        permission_default(node, level)
     }
     /// `Player.hasInfiniteMaterials`: the `instabuild` ability, which
     /// creative mode gives.
@@ -108,6 +129,19 @@ impl Game<'_> {
         let victim = self.native_target_team(self.native_entity_target(other.entity())?)?;
         Some(self.player_may_harm(victim, attacker))
     }
+}
+
+/// A node's built-in answer for a player of permission level `level`.
+fn permission_default(
+    node: &mod_api::PermissionNode,
+    level: u8,
+) -> Result<mod_api::PermissionValue, mod_api::PermissionError> {
+    use mod_api::{PermissionDefault, PermissionError, PermissionValue};
+    Ok(match node.default {
+        PermissionDefault::Level(at) => PermissionValue::Bool(level >= at),
+        PermissionDefault::Value(value) => value,
+        _ => return Err(PermissionError::Unregistered),
+    })
 }
 
 #[cfg(test)]

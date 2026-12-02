@@ -32,6 +32,19 @@ pub trait PlayersServerHost {
     #[access(WorldOnly)]
     fn server_max_players(&self) -> Option<u32>;
     /// Side: server.
+    /// The answer to permission node `node` of kind `kind` for the player of `uuid`, online or
+    /// not (NeoForge's `PermissionAPI.getOfflinePermission`): the node's default, a `Level`
+    /// node by that player's permission level, an online player's own, else the operator
+    /// list's (0 for a player not on it). Refused, never granted, for a node no mod registered
+    /// of that name and kind, and on a client.
+    #[access(WorldOnly)]
+    fn server_permission(
+        &self,
+        uuid: u128,
+        node: &str,
+        kind: PermissionKind,
+    ) -> Result<PermissionValue, PermissionError>;
+    /// Side: server.
     /// Sets the player limit from the next login and server list ping on
     /// (Paper's `Server.setMaxPlayers`); players already on stay, even when
     /// they are more than the new limit. `server.properties` is not changed,

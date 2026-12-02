@@ -1579,7 +1579,7 @@ impl Hub {
     /// guest the game masters' level when commands are allowed
     /// (IntegratedServer.setGuestCommandAccess); a dedicated server its
     /// operators' level (`ops`).
-    fn default_permission(&self, uuid: u128) -> u8 {
+    pub fn default_permission(&self, uuid: u128) -> u8 {
         if self.config.integrated {
             // IntegratedServer.getProfilePermissions / getCustomPermissionLevel.
             let guests = if self.config.guest_commands { 2 } else { 0 };

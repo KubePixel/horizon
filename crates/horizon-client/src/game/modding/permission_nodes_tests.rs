@@ -58,6 +58,28 @@ fn isolated() {
                 player.permission(&*game, "garden.plots", PermissionKind::Int),
                 Ok(PermissionValue::Int(3))
             );
+            // By UUID: an online player's own level, an operator's from the list, else 0.
+            let online = player.uuid();
+            assert_eq!(
+                game.server_permission(online, "garden.harvest_rare", PermissionKind::Bool),
+                Ok(PermissionValue::Bool(true))
+            );
+            let (op, stranger) = (0x0a, 0x0b);
+            game.lan.as_mut().unwrap().hub.ops.insert(op, 3);
+            assert_eq!(
+                game.server_permission(op, "garden.harvest_rare", PermissionKind::Bool),
+                Ok(PermissionValue::Bool(true)),
+                "an offline operator"
+            );
+            assert_eq!(
+                game.server_permission(stranger, "garden.harvest_rare", PermissionKind::Bool),
+                Ok(PermissionValue::Bool(false)),
+                "an offline player off the list"
+            );
+            assert_eq!(
+                game.server_permission(stranger, "garden.plots", PermissionKind::Int),
+                Ok(PermissionValue::Int(3))
+            );
             // A name of another kind, or no node at all, is an error, never a grant.
             assert_eq!(
                 player.permission(&*game, "garden.plots", PermissionKind::Bool),
