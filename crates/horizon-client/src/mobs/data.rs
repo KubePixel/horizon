@@ -331,6 +331,13 @@ impl MobData {
                 .store(adjacent_flags_for_facts(f), Ordering::Relaxed);
         }
     }
+    /// Gives `state` the path type a mod fluid's file declares (`path_type`), after
+    /// [`Self::resolve_parts`]; a positional mod answer still comes first.
+    pub fn set_state_path(&self, facts: &BlockFacts, state: BlockStateId, path: PathType) {
+        if let Some(slot) = self.resolved_states(facts).get(state.0 as usize) {
+            slot.path.store(path as u8, Ordering::Relaxed);
+        }
+    }
     pub fn entity_has(&self, tag: &str, entity: &str) -> bool {
         self.entity_tags
             .get(tag)

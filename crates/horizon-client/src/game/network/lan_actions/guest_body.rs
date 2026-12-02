@@ -757,6 +757,8 @@ fn inert(event: &MotionEvent) -> bool {
         | MotionEvent::Emission { .. }
         | MotionEvent::Chime { .. }
         | MotionEvent::Swim { .. }
+        | MotionEvent::ModSwim { .. }
+        | MotionEvent::ModSplash { .. }
         | MotionEvent::Waypoint { .. } => true,
         MotionEvent::Health(HealthEvent::Updated { .. }) => true,
         MotionEvent::Health(HealthEvent::Statistic { name, .. }) => {

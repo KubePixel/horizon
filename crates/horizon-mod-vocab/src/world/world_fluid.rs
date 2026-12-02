@@ -45,6 +45,12 @@ pub struct WorldFluid {
     pub can_hydrate: bool,
     /// Whether a boat floats on it (`supportsBoating`). Off by default.
     pub supports_boating: bool,
+    /// The sound event an entity swimming in it plays (`SoundActions.FLUID_SWIM`), a namespaced id; none keeps vanilla swim sound.
+    pub swim_sound: Option<String>,
+    /// The sound event an entity entering it plays (`SoundActions.FLUID_SPLASH`), a namespaced id; none plays none.
+    pub splash_sound: Option<String>,
+    /// How pathfinding sees its blocks (`IFluidExtension.getBlockPathType`): `blocked`, `open`, `walkable`, `water`, `lava`, `damaging`, `fire` or `damage_cautious`; none keeps the block's own.
+    pub path_type: Option<String>,
 }
 impl Default for WorldFluid {
     fn default() -> Self {
@@ -69,6 +75,9 @@ impl Default for WorldFluid {
             can_extinguish: false,
             can_hydrate: false,
             supports_boating: false,
+            swim_sound: None,
+            splash_sound: None,
+            path_type: None,
         }
     }
 }
@@ -100,6 +109,8 @@ impl WorldFluid {
         for (key, sound) in [
             ("bucket_fill_sound", &self.bucket_fill_sound),
             ("bucket_empty_sound", &self.bucket_empty_sound),
+            ("swim_sound", &self.swim_sound),
+            ("splash_sound", &self.splash_sound),
         ] {
             if let Some(id) = sound {
                 let ok = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b);
@@ -113,6 +124,12 @@ impl WorldFluid {
                     return Err(format!("{key} is a namespaced sound event id"));
                 }
             }
+        }
+        const PATH_TYPES: [&str; 8] = [
+            "blocked", "open", "walkable", "water", "lava", "damaging", "fire", "damage_cautious",
+        ];
+        if self.path_type.as_deref().is_some_and(|p| !PATH_TYPES.contains(&p)) {
+            return Err(format!("path_type is one of {}", PATH_TYPES.join(", ")));
         }
         Ok(())
     }

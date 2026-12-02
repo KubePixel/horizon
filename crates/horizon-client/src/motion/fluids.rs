@@ -374,6 +374,11 @@ impl MotionWorld<'_, '_, '_> {
             })
     }
 
+    /// The `swim_sound` of the mod fluid the player is in, if it declares one.
+    pub(super) fn mod_swim_sound(&self) -> Option<&'static str> {
+        self.player.fluids.interaction.mod_swim_sound()
+    }
+
     pub(super) fn touching_swimmable_fluid(&self) -> bool {
         let fluids = &self.player.fluids;
         let trackers = fluids.interaction.trackers();
@@ -625,6 +630,21 @@ impl EntityFluidTickWorld for MotionWorld<'_, '_, '_> {
     }
     fn fast_lava(&mut self) -> Result<bool> {
         Ok(self.player.fluids.fast_lava)
+    }
+    /// `Entity.doWaterSplashEffect`'s sound with the fluid's own `splash_sound`.
+    fn mod_fluid_splash(&mut self, sound: &'static str) -> Result<()> {
+        if self.player.spectator {
+            return Ok(());
+        }
+        let v = self.player.velocity;
+        let energy = v.x * v.x * f64::from(0.2_f32) + v.y * v.y + v.z * v.z * f64::from(0.2_f32);
+        let volume = 1.0_f32.min(energy.sqrt() as f32 * 0.2);
+        let random = &mut self.scene.random;
+        let pitch = 1.0 + (random.next_float() - random.next_float()) * 0.4;
+        self.player
+            .events
+            .push(MotionEvent::ModSplash { sound, volume, pitch });
+        Ok(())
     }
 }
 impl FluidHeightWorld for MotionWorld<'_, '_, '_> {

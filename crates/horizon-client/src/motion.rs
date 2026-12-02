@@ -347,6 +347,18 @@ pub enum MotionEvent {
         volume: f32,
         pitch: f32,
     },
+    /// The same stroke in a mod fluid that declares a `swim_sound`.
+    ModSwim {
+        sound: &'static str,
+        volume: f32,
+        pitch: f32,
+    },
+    /// Entering a mod fluid that declares a `splash_sound`.
+    ModSplash {
+        sound: &'static str,
+        volume: f32,
+        pitch: f32,
+    },
     Bounce {
         position: BlockPos,
         state: BlockStateId,
@@ -2624,7 +2636,7 @@ impl MovementStatisticsWorld for MotionWorld<'_, '_, '_> {
         Ok(self.player.is_eye_in_fluid(WATER))
     }
     fn in_water(&mut self) -> Result<bool> {
-        Ok(self.player.fluids.was_touching_water)
+        Ok(self.player.fluids.was_touching_water || self.mod_swim_sound().is_some())
     }
     fn on_climbable(&mut self) -> Result<bool> {
         self.climbable()
@@ -2985,7 +2997,7 @@ impl MovementEmissionWorld for MotionWorld<'_, '_, '_> {
     /// on land the step of an inside-sound block above the floor, or of a
     /// combination block above it with the floor's step muffled.
     fn walking_step_sound(&mut self, position: BlockPos, state: BlockStateId) -> Result<()> {
-        let muffled = self.player.fluids.was_touching_water;
+        let muffled = self.player.fluids.was_touching_water || self.mod_swim_sound().is_some();
         let mut stepped = false;
         if muffled {
             self.water_swim_sound()?;
@@ -3071,7 +3083,16 @@ impl MovementEmissionWorld for MotionWorld<'_, '_, '_> {
         );
         let random = &mut self.scene.random;
         let pitch = 1.0 + (random.next_float() - random.next_float()) * 0.4;
-        self.player.events.push(MotionEvent::Swim { volume, pitch });
+        match self
+            .mod_swim_sound()
+            .filter(|_| !self.player.fluids.was_touching_water)
+        {
+            Some(sound) => self
+                .player
+                .events
+                .push(MotionEvent::ModSwim { sound, volume, pitch }),
+            None => self.player.events.push(MotionEvent::Swim { volume, pitch }),
+        }
         Ok(())
     }
     fn entity_event(&mut self, _: MovementEvent) -> Result<()> {

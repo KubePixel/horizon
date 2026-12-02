@@ -82,6 +82,20 @@ impl MobWorld<'_> {
                                     let m = &mut out.modded;
                                     m.pushes |= p.can_push_entity;
                                     m.extinguishes |= p.can_extinguish;
+                                    if p.can_swim {
+                                        if !m.swims || depth > m.depth {
+                                            m.depth = depth;
+                                            m.scale = p.motion_scale;
+                                        }
+                                        m.swims = true;
+                                    }
+                                    if let Some(fluid) = kind.mod_fluid() {
+                                        let own = fluid.get();
+                                        m.swim_sound =
+                                            m.swim_sound.or(own.swim_sound.as_deref());
+                                        m.splash_sound =
+                                            m.splash_sound.or(own.splash_sound.as_deref());
+                                    }
                                     if p.fall_distance_modifier < 1.0 {
                                         m.fall_factor = Some(
                                             m.fall_factor

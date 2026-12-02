@@ -419,6 +419,18 @@ impl Game<'_> {
                     };
                     self.play_client_player_sound(&sounds.step, volume, pitch);
                 }
+                horizon_client::motion::MotionEvent::ModSwim {
+                    sound,
+                    volume,
+                    pitch,
+                }
+                | horizon_client::motion::MotionEvent::ModSplash {
+                    sound,
+                    volume,
+                    pitch,
+                } => {
+                    self.play_client_player_sound(sound, volume, pitch);
+                }
                 horizon_client::motion::MotionEvent::Swim { volume, pitch } => {
                     self.play_client_player_sound("minecraft:entity.player.swim", volume, pitch);
                 }

@@ -182,8 +182,12 @@ a fall is multiplied by each tick in it, 0 resets it as water does), `can_swim` 
 it), `can_drown` (default false: air runs out with the eyes in it, players and mobs), `can_extinguish` (default false: it
 puts out a burning player, mob or arrow), `can_hydrate` (default false: farmland within four blocks stays wet) and
 `supports_boating` (default false: a boat floats on it). Where several mod fluids push at once, the deepest one's `motion_scale`
-serves all of them; mobs and items do not swim in a mod fluid (their water buoyancy and drag stay water's), and swim, splash
-and pathfinding sounds and types are not declared. In the world it draws its `sprite`, a block atlas texture such as `mymod:block/oil`, times
+serves all of them. A mob in a fluid with `can_swim` moves as in water (water's drag, floating up where it floats in water,
+its stroke scaled by `motion_scale` over water's 0.014); items and arrows still do not swim in it. `swim_sound` and
+`splash_sound` (sound event ids such as `mymod:fluid.brine.splash`, default none: vanilla's swim sound) are what a player or
+mob entering or swimming in it plays (NeoForge's `SoundActions.FLUID_SWIM` and `FLUID_SPLASH`), and `path_type` (`blocked`,
+`open`, `walkable`, `water`, `lava`, `damaging`, `fire` or `damage_cautious`, default the block's own) is how pathfinding
+sees its blocks (`IFluidExtension.getBlockPathType`). In the world it draws its `sprite`, a block atlas texture such as `mymod:block/oil`, times
 its `tint`; with neither it looks like water, and a `tint` alone colours water's textures. Its optional `fog`
 (`0xRRGGBB`) is the fog colour a camera inside it sees, in place of water's (`modifyFogColor`). A client mod's
 `register_fluid_models` hook collects `mod_api::FluidModel` values with separate flowing and overlay sprites.

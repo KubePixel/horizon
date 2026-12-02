@@ -20,6 +20,36 @@ pub struct ModFluidRules {
     pub converts_to_source: bool,
 }
 
+/// How pathfinding classifies a mod fluid's blocks (`path_type` in the fluid file).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ModFluidPath {
+    Blocked,
+    Open,
+    Walkable,
+    Water,
+    Lava,
+    Damaging,
+    Fire,
+    DamageCautious,
+}
+impl ModFluidPath {
+    /// The file's spelling: `blocked`, `open`, `walkable`, `water`, `lava`, `damaging`, `fire`
+    /// or `damage_cautious`.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "blocked" => Self::Blocked,
+            "open" => Self::Open,
+            "walkable" => Self::Walkable,
+            "water" => Self::Water,
+            "lava" => Self::Lava,
+            "damaging" => Self::Damaging,
+            "fire" => Self::Fire,
+            "damage_cautious" => Self::DamageCautious,
+            _ => return None,
+        })
+    }
+}
+
 /// Per-fluid answers a mod's world fluid declares (`FluidType.Properties`); the fluid file's
 /// `world` values of the same names.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -48,6 +78,8 @@ pub struct ModFluidProps {
     pub can_hydrate: bool,
     /// Whether a boat floats on it (`supportsBoating`). Off by default.
     pub supports_boating: bool,
+    /// How pathfinding sees its blocks; none keeps the block's own type.
+    pub path: Option<ModFluidPath>,
 }
 impl Default for ModFluidProps {
     fn default() -> Self {
@@ -64,6 +96,7 @@ impl Default for ModFluidProps {
             can_extinguish: false,
             can_hydrate: false,
             supports_boating: false,
+            path: None,
         }
     }
 }
@@ -82,6 +115,12 @@ pub struct ModFluidType {
     pub bucket_fill_sound: Option<String>,
     /// `SoundActions.BUCKET_EMPTY`: none keeps water's.
     pub bucket_empty_sound: Option<String>,
+    /// The sound event an entity swimming in it plays (`SoundActions.FLUID_SWIM`); none keeps
+    /// vanilla's swim sound.
+    pub swim_sound: Option<String>,
+    /// The sound event an entity entering it plays (`SoundActions.FLUID_SPLASH`); none plays
+    /// nothing extra.
+    pub splash_sound: Option<String>,
     pub rules: ModFluidRules,
     pub props: ModFluidProps,
 }
@@ -641,6 +680,8 @@ mod mod_fluid_tests {
             bucket: Some(format!("{id}_bucket")),
             bucket_fill_sound: None,
             bucket_empty_sound: None,
+            swim_sound: None,
+            splash_sound: None,
             props: ModFluidProps::default(),
             rules: ModFluidRules {
                 tick_delay: 20,

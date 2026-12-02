@@ -289,6 +289,9 @@ impl TryIntoEngine<()> for (String, mod_api::WorldFluid) {
                 can_extinguish: fluid.can_extinguish,
                 can_hydrate: fluid.can_hydrate,
                 supports_boating: fluid.supports_boating,
+                swim_sound: fluid.swim_sound.clone(),
+                splash_sound: fluid.splash_sound.clone(),
+                path_type: fluid.path_type.clone(),
             }),
         })
     }

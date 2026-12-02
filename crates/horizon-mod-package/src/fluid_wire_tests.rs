@@ -27,6 +27,9 @@ fn fluid_wire_round_trips_and_truncation() {
         motion_scale: 0.02,
         can_swim: true,
         supports_boating: true,
+        swim_sound: Some("a:fluid.oil.swim".into()),
+        splash_sound: Some("a:fluid.oil.splash".into()),
+        path_type: Some("lava".into()),
         ..WorldFluid::default()
     });
     round(FluidLook {
@@ -119,12 +122,18 @@ fn a_world_fluids_type_properties_are_checked_and_default_neutral() {
     assert!(!(base.can_swim || base.can_drown || base.can_extinguish || base.can_hydrate));
     assert!(!(base.can_push_entity || base.supports_boating));
     assert!(base.check().is_ok());
+    for good in ["blocked", "open", "walkable", "water", "lava", "damaging", "fire", "damage_cautious"] {
+        assert!(WorldFluid { path_type: Some(good.into()), ..base.clone() }.check().is_ok());
+    }
     for bad in [
         WorldFluid { light_level: 16, ..base.clone() },
         WorldFluid { motion_scale: -0.1, ..base.clone() },
         WorldFluid { motion_scale: f64::NAN, ..base.clone() },
         WorldFluid { fall_distance_modifier: -1.0, ..base.clone() },
         WorldFluid { fall_distance_modifier: f32::INFINITY, ..base.clone() },
+        WorldFluid { swim_sound: Some("no_namespace".into()), ..base.clone() },
+        WorldFluid { splash_sound: Some("A:Bad".into()), ..base.clone() },
+        WorldFluid { path_type: Some("quicksand".into()), ..base.clone() },
     ] {
         assert!(bad.check().is_err());
     }
