@@ -67,7 +67,41 @@ fn a_mod_draws_its_effects_hud_icon_in_place() {
             // Cancelled, speed's square is the mod's to draw, into the HUD's own batch.
             CANCEL.store(true, Ordering::Relaxed);
             let (_, cancelled) = drawn(game);
-            assert!(cancelled > vanilla, "the mod's fill: {cancelled} > {vanilla}");
+            assert!(
+                cancelled > vanilla,
+                "the mod's fill: {cancelled} > {vanilla}"
+            );
         });
     });
+}
+
+#[test]
+#[ignore = "needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD"]
+fn a_compiled_guest_draws_its_effects_hud_icon_in_place() {
+    crate::game::in_own_process(
+        "game::native_hooks::effect_hud_icon_tests::a_compiled_guest_draws_its_effects_hud_icon_in_place",
+        || {
+            horizon_guest_stack::run_on_guest_stack(|| {
+                let count = std::cell::Cell::new(0);
+                let drawn = || {
+                    with_game(|game| {
+                        game.potions.effects.list = vec![
+                            EffectInstance::new("speed", 1000, 0),
+                            EffectInstance::new("poison", 1000, 0),
+                        ];
+                        let mut batch = HudBatch::new([320, 240], game.settings.gui_scale_inputs());
+                        game.draw_effect_icons(&mut batch);
+                        count.set(batch.vertices.len());
+                    });
+                    count.get()
+                };
+                let vanilla = mod_platform::testing::with_mods(Vec::new().into(), &drawn);
+                let mods: mod_api::Mods =
+                    crate::game::block_entity_tick_reply_tests::wasm_mods_with(&[]).into();
+                // The guest cancels speed's sprite and fills its square instead.
+                let guest = mod_platform::testing::with_mods(mods, &drawn);
+                assert!(guest > vanilla, "the guest's fill: {guest} > {vanilla}");
+            })
+        },
+    );
 }

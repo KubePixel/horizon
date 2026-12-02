@@ -1326,5 +1326,45 @@
     "path": "crates/horizon-client/src/game/native_hooks/armor_layer_tint_tests.rs",
     "reason": "needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD",
     "rationale": "Existing separately supplied input HORIZON_WASM_FIXTURE in tools/ci/ignored-tests/wasm-fixture.txt; its dedicated workflow/harness must supply this input, which ordinary prepared resources do not contain. needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD"
+  },
+  {
+    "package": "horizon-client",
+    "target": "lib",
+    "test": "game::native_hooks::play_break_sound_tests::a_compiled_guests_part_replaces_its_blocks_break_sound",
+    "path": "crates/horizon-client/src/game/native_hooks/play_break_sound_tests.rs",
+    "reason": "needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD",
+    "rationale": "Existing separately supplied input HORIZON_WASM_FIXTURE in tools/ci/ignored-tests/wasm-fixture.txt; its dedicated workflow/harness must supply this input, which ordinary prepared resources do not contain. needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD"
+  },
+  {
+    "package": "horizon-client",
+    "target": "lib",
+    "test": "game::native_hooks::add_hit_effects_tests::a_compiled_guests_part_replaces_its_blocks_hit_and_destroy_particles",
+    "path": "crates/horizon-client/src/game/native_hooks/add_hit_effects_tests.rs",
+    "reason": "needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD",
+    "rationale": "Existing separately supplied input HORIZON_WASM_FIXTURE in tools/ci/ignored-tests/wasm-fixture.txt; its dedicated workflow/harness must supply this input, which ordinary prepared resources do not contain. needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD"
+  },
+  {
+    "package": "horizon-client",
+    "target": "lib",
+    "test": "game::native_hooks::should_bob_as_entity_tests::a_compiled_guests_part_keeps_its_dropped_item_still_and_single",
+    "path": "crates/horizon-client/src/game/native_hooks/should_bob_as_entity_tests.rs",
+    "reason": "needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD",
+    "rationale": "Existing separately supplied input HORIZON_WASM_FIXTURE in tools/ci/ignored-tests/wasm-fixture.txt; its dedicated workflow/harness must supply this input, which ordinary prepared resources do not contain. needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD"
+  },
+  {
+    "package": "horizon-client",
+    "target": "lib",
+    "test": "game::native_hooks::armor_layer_texture_tests::a_compiled_guests_part_draws_its_armor_layer_with_another_texture",
+    "path": "crates/horizon-client/src/game/native_hooks/armor_layer_texture_tests.rs",
+    "reason": "needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD",
+    "rationale": "Existing separately supplied input HORIZON_WASM_FIXTURE in tools/ci/ignored-tests/wasm-fixture.txt; its dedicated workflow/harness must supply this input, which ordinary prepared resources do not contain. needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD"
+  },
+  {
+    "package": "horizon-client",
+    "target": "lib",
+    "test": "game::native_hooks::effect_hud_icon_tests::a_compiled_guest_draws_its_effects_hud_icon_in_place",
+    "path": "crates/horizon-client/src/game/native_hooks/effect_hud_icon_tests.rs",
+    "reason": "needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD",
+    "rationale": "Existing separately supplied input HORIZON_WASM_FIXTURE in tools/ci/ignored-tests/wasm-fixture.txt; its dedicated workflow/harness must supply this input, which ordinary prepared resources do not contain. needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD"
   }
 ]
