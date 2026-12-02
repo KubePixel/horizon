@@ -201,7 +201,7 @@ impl PackPost {
                 sides.map(|t| level(&t, 0))
             })
         });
-        let depth32 = wgpu::TextureFormat::Depth32Float;
+        let depth32 = crate::main_target::format();
         let depth_texture = texture(
             "depthtex0",
             depth32,
@@ -209,12 +209,12 @@ impl PackPost {
         );
         let depth1 = self.depth1.then(|| {
             let t = texture("depthtex1", depth32, wgpu::TextureUsages::COPY_DST);
-            let view = t.create_view(&Default::default());
+            let view = crate::main_target::sampled_view(&t);
             (t, view)
         });
         let depth2 = self.depth2.then(|| {
             let t = texture("depthtex2", depth32, wgpu::TextureUsages::COPY_DST);
-            let view = t.create_view(&Default::default());
+            let view = crate::main_target::sampled_view(&t);
             (t, view)
         });
         let water_mask = self.water_mask.then(|| {
@@ -224,7 +224,8 @@ impl PackPost {
                 wgpu::TextureUsages::RENDER_ATTACHMENT,
             );
             let view = t.create_view(&Default::default());
-            (t, view)
+            let sampled = crate::main_target::sampled_view(&t);
+            (t, view, sampled)
         });
         let scratch = std::array::from_fn(|i| {
             (self.copied & 1 << i != 0).then(|| {
@@ -257,6 +258,7 @@ impl PackPost {
             scratch,
             color,
             depth: depth_texture.create_view(&Default::default()),
+            depth_sampled: crate::main_target::sampled_view(&depth_texture),
             depth_texture,
             depth1,
             depth2,

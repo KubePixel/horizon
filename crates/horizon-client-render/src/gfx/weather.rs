@@ -178,7 +178,7 @@ impl Weather {
 /// and glass drawn behind the rain still show through it.
 fn depth_stencil() -> wgpu::DepthStencilState {
     wgpu::DepthStencilState {
-        format: wgpu::TextureFormat::Depth32Float,
+        format: crate::main_target::format(),
         depth_write_enabled: Some(false),
         depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
         stencil: Default::default(),

@@ -33,7 +33,7 @@ stencil."#]
         contract = "collect",
         out = "requests",
         context = "registration",
-        neoforge = "none (ConfigureMainRenderTargetEvent: the stencil request is taken, but the main depth target does not switch to a stencil format yet)"
+        neoforge = "ConfigureMainRenderTargetEvent"
     )]
     fn configure_main_render_target();
 }

@@ -419,7 +419,7 @@ fn depth_copy(device: &wgpu::Device, size: [u32; 2]) -> wgpu::Texture {
         device,
         "Native shader pack opaque depth",
         size,
-        wgpu::TextureFormat::Depth32Float,
+        crate::main_target::format(),
     )
 }
 
@@ -681,7 +681,7 @@ impl NativeFrame {
         pbr: &[wgpu::TextureView; 2],
         scene: &[wgpu::BindGroupEntry<'_>],
     ) -> wgpu::BindGroup {
-        let opaque_depth = opaque_depth.create_view(&Default::default());
+        let opaque_depth = crate::main_target::sampled_view(opaque_depth);
         let opaque_color = opaque_color.create_view(&Default::default());
         let mut entries = vec![
             wgpu::BindGroupEntry {
@@ -780,7 +780,7 @@ impl NativeFrame {
 
     fn opaque_views(&self) -> (wgpu::TextureView, wgpu::TextureView) {
         (
-            self.opaque_depth.create_view(&Default::default()),
+            crate::main_target::sampled_view(&self.opaque_depth),
             self.opaque_color.create_view(&Default::default()),
         )
     }

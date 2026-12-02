@@ -559,7 +559,7 @@ impl Hiz {
                         make_downsample_group(
                             device,
                             &self.downsample_layout,
-                            depth,
+                            &crate::main_target::sampled(depth),
                             &p.level_views[0],
                         )
                     })
@@ -623,9 +623,10 @@ impl Hiz {
                         })
                     })
                     .collect();
+                let first = crate::main_target::sampled(depth);
                 let downsample_groups: Vec<wgpu::BindGroup> = (0..level_views.len())
                     .map(|i| {
-                        let src = if i == 0 { depth } else { &level_views[i - 1] };
+                        let src = if i == 0 { &*first } else { &level_views[i - 1] };
                         make_downsample_group(device, downsample_layout, src, &level_views[i])
                     })
                     .collect();
@@ -809,7 +810,7 @@ pub(super) fn compute_hiz_supported(adapter: &wgpu::Adapter, device: &wgpu::Devi
         return false;
     }
     let r32f = adapter.get_texture_format_features(wgpu::TextureFormat::R32Float);
-    let depth32f = adapter.get_texture_format_features(wgpu::TextureFormat::Depth32Float);
+    let depth32f = adapter.get_texture_format_features(crate::main_target::format());
     r32f.allowed_usages
         .contains(wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING)
         && r32f
@@ -1093,7 +1094,7 @@ impl Cull {
                 },
                 // The world pass's reversed depth test, without writes.
                 depth_stencil: Some(wgpu::DepthStencilState {
-                    format: wgpu::TextureFormat::Depth32Float,
+                    format: crate::main_target::format(),
                     depth_write_enabled: Some(false),
                     depth_compare: Some(depth_compare),
                     stencil: Default::default(),
@@ -1389,7 +1390,9 @@ impl Cull {
                     layout,
                     entries: &[wgpu::BindGroupEntry {
                         binding: 0,
-                        resource: wgpu::BindingResource::TextureView(depth),
+                        resource: wgpu::BindingResource::TextureView(&crate::main_target::sampled(
+                            depth,
+                        )),
                     }],
                 }),
             });
@@ -2041,7 +2044,7 @@ struct Rect {
             },
             primitive: Default::default(),
             depth_stencil: Some(wgpu::DepthStencilState {
-                format: wgpu::TextureFormat::Depth32Float,
+                format: crate::main_target::format(),
                 depth_write_enabled: Some(true),
                 depth_compare: Some(wgpu::CompareFunction::Always),
                 stencil: Default::default(),

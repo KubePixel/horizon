@@ -167,7 +167,7 @@ impl WorldPrimitives {
                 // Blended over what is drawn, writing no depth: a translucent box doesn't hide
                 // the primitives behind it. Reversed depth: nearer is greater.
                 depth_stencil: Some(wgpu::DepthStencilState {
-                    format: wgpu::TextureFormat::Depth32Float,
+                    format: crate::main_target::format(),
                     depth_write_enabled: Some(false),
                     depth_compare: Some(if through {
                         wgpu::CompareFunction::Always

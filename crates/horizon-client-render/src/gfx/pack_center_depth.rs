@@ -150,7 +150,7 @@ impl CenterDepth {
             return;
         };
         if self.group.as_ref().is_none_or(|(t, _)| t != depth) {
-            let view = depth.create_view(&Default::default());
+            let view = crate::main_target::sampled_view(depth);
             let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("Shader pack centre depth"),
                 layout: &self.layout,

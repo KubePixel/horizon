@@ -5,14 +5,12 @@
 //! anything. [`depth_format`] is the decision: the stencil format when a mod asked and the device
 //! has it, vanilla's `Depth32Float` otherwise, so with no request nothing changes.
 //!
-//! Status: the decision, the request route and mod pipelines' stencil state are built and tested;
-//! the renderer's own consumers of the main depth (about 55 passes attaching it, 80 pipelines,
-//! sampled views needing the depth-only aspect, depth copies, shader-pack and post targets) still
-//! assume `Depth32Float`, so [`format`] reports it until they follow. `docs/design/mod-api/
-//! main-target-config.md` lists what remains; making [`format`] return [`depth_format`] of the
-//! device is the last step once they do.
+//! Status: [`format`] follows the device: [`device_opened`] records what the device was opened
+//! with, and every consumer of the main depth (textures, passes, pipelines, sampled views) asks
+//! this module for the format, the stencil operations and the sampling aspect.
 use mod_api::MainTargetRequest;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The depth format of a main target with no stencil: vanilla's.
 pub const PLAIN_DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
@@ -47,11 +45,105 @@ pub fn depth_format(stencil_requested: bool, features: wgpu::Features) -> wgpu::
     }
 }
 
+/// The features a device opened on an adapter with `adapter` features should add for the main
+/// depth: the stencil format when a mod asked and the adapter has it, nothing otherwise. Never
+/// required, only added.
+pub fn wanted_features(adapter: wgpu::Features) -> wgpu::Features {
+    if stencil_requested() {
+        adapter & wgpu::Features::DEPTH32FLOAT_STENCIL8
+    } else {
+        wgpu::Features::empty()
+    }
+}
+
+static STENCIL_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+/// Record the device the renderer will draw with; [`format`] follows it from here on. Called
+/// once a device has opened, before anything is allocated on it.
+pub fn device_opened(features: wgpu::Features) {
+    let stencil = depth_format(stencil_requested(), features).has_stencil_aspect();
+    STENCIL_ACTIVE.store(stencil, Ordering::Relaxed);
+}
+
 /// The depth format the renderer's main target has now.
-// shortcut: the renderer's consumers still assume Depth32Float, upgrade to `depth_format` of the
-// device once they follow the format.
 pub fn format() -> wgpu::TextureFormat {
-    PLAIN_DEPTH
+    if STENCIL_ACTIVE.load(Ordering::Relaxed) {
+        STENCIL_DEPTH
+    } else {
+        PLAIN_DEPTH
+    }
+}
+
+/// Whether the main depth has a stencil aspect.
+pub fn has_stencil() -> bool {
+    format().has_stencil_aspect()
+}
+
+/// The aspect a view of the main depth that is sampled or copied uses: the depth plane alone
+/// when there is a stencil plane too.
+pub fn aspect() -> wgpu::TextureAspect {
+    if has_stencil() {
+        wgpu::TextureAspect::DepthOnly
+    } else {
+        wgpu::TextureAspect::All
+    }
+}
+
+/// A view of the main depth texture `texture` for sampling or copying.
+pub fn sampled_view(texture: &wgpu::Texture) -> wgpu::TextureView {
+    texture.create_view(&wgpu::TextureViewDescriptor {
+        aspect: aspect(),
+        ..Default::default()
+    })
+}
+
+/// The stencil operations that go with `depth` ones over the main depth: none without a stencil
+/// aspect; with one, cleared to 0 with a cleared depth, kept with a loaded one, stored as the
+/// depth is.
+pub fn stencil_for(depth: wgpu::Operations<f32>) -> Option<wgpu::Operations<u32>> {
+    has_stencil().then_some(wgpu::Operations {
+        load: match depth.load {
+            wgpu::LoadOp::Clear(_) => wgpu::LoadOp::Clear(0),
+            _ => wgpu::LoadOp::Load,
+        },
+        store: depth.store,
+    })
+}
+
+/// The attachment of a pass drawing over the main depth `view` (the full view, not
+/// [`sampled_view`]): `load` and `store` for the depth, and with a stencil aspect the stencil
+/// follows them (cleared to 0 with a cleared depth, kept with a loaded one).
+pub fn attachment(
+    view: &wgpu::TextureView,
+    load: wgpu::LoadOp<f32>,
+    store: wgpu::StoreOp,
+) -> wgpu::RenderPassDepthStencilAttachment<'_> {
+    let depth = wgpu::Operations { load, store };
+    wgpu::RenderPassDepthStencilAttachment {
+        view,
+        depth_ops: Some(depth),
+        stencil_ops: stencil_for(depth),
+    }
+}
+
+/// A read-only attachment of the main depth: the depth is tested and the stencil left alone.
+pub fn read_only(view: &wgpu::TextureView) -> wgpu::RenderPassDepthStencilAttachment<'_> {
+    wgpu::RenderPassDepthStencilAttachment {
+        view,
+        depth_ops: None,
+        stencil_ops: None,
+    }
+}
+
+/// A view of the main depth that a bind group samples: `view` itself without a stencil, its
+/// texture's depth plane with one (a view that attaches covers both planes and cannot be
+/// sampled).
+pub fn sampled(view: &wgpu::TextureView) -> std::borrow::Cow<'_, wgpu::TextureView> {
+    if has_stencil() {
+        std::borrow::Cow::Owned(sampled_view(view.texture()))
+    } else {
+        std::borrow::Cow::Borrowed(view)
+    }
 }
 
 /// Whether a pipeline declaring stencil state can draw over a main depth of `main_depth`, or

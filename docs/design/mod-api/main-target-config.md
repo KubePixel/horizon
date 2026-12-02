@@ -10,7 +10,7 @@ claim of full NeoForge parity.
 
 ## Status
 
-Built (partial; the main target itself does not switch yet):
+Built (the main target switches to a stencil format when a mod asks and the device has one):
 
 - Route: client hook `configure_main_render_target` (collect, asked once at startup, before the
   renderer exists), request `MainTargetRequest::Stencil`; NeoForge label
@@ -27,17 +27,23 @@ Built (partial; the main target itself does not switch yet):
 - Tests: format switches only when requested and supported; stencil pipeline validates over a
   stencil format and is refused otherwise; pipeline state follows the format.
 
-Remaining, why `main_target::format()` still returns `Depth32Float`: every consumer must follow
-the format at once or wgpu rejects the pass. About 80 pipeline `depth_stencil` states and 55
-render passes attach the main depth (`grep Depth32Float`/`depth_stencil_attachment` in
-`crates/horizon-client-render/src`: `gfx.rs` `Renderer::depth`, world, terrain, entity, sky,
-particles, OIT, MSAA, mesh shader, visbuffer, shader-pack and native-pack post, frame
-generation, hi-Z culling, `pack_center_depth`, post chains). Each pass needs `stencil_ops`
-(clear 0 / load, store) when the format has a stencil aspect, every sampled or copied view of
-the depth needs `aspect: DepthOnly`, and `DEPTH32FLOAT_STENCIL8` must be requested at device
-creation when a mod asks. Shadow maps, hi-Z pyramids and pack shadow targets are not the main
-depth and stay `Depth32Float`. That work needs GPU verification of every pass and was left for a
-focused follow-up; then `format()` returns `depth_format` of the device.
+The switch: the device is opened with `DEPTH32FLOAT_STENCIL8` added (never required) when a mod
+asked and the adapter has it, `main_target::device_opened` records what it opened with, and
+`main_target::format()` follows (fixed once the device is open). Consumers follow it through
+`main_target`: every main-depth texture and its copies (window depth, scaled world, mirror, OIT
+terrain and cloud depth, MSAA depth, shader-pack depthtex0/1/2 and water patches, native pack
+opaque depth, native world views), every pass that attaches it (`main_target::attachment`: the
+stencil is cleared to 0 with a cleared depth, loaded with a loaded one, stored as the depth is),
+every pipeline over it (`main_target::format()` with default stencil state; a shader-pack
+shadow pass keeps `Depth32Float`), and every sampled view (`main_target::sampled` and
+`sampled_view`, the depth plane alone). Left on `Depth32Float` because they are not the main
+depth: shadow maps (native and pack), hi-Z pyramids (`R32Float`), the post-effect chains' own
+depth targets, and test-only textures. MSAA terrain resolves depth only, so the stencil is
+cleared by the resolve pass. Tested on a device: a stencil request yields a stencil main target
+and mod `with_stencil` pipelines mask over it without validation errors
+(`mod_pipelines::tests::a_stencil_request_gives_a_stencil_main_target_that_mod_pipelines_mask_over`,
+own process). Not verified on a GPU: the other passes (shader packs, OIT, MSAA, frame generation,
+world views, post chains) were converted by reading and compile-checked only.
 
 ## Evidence and limits
 

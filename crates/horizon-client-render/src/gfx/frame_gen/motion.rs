@@ -265,7 +265,9 @@ impl ObjectMotion {
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: wgpu::BindingResource::TextureView(depth),
+                    resource: wgpu::BindingResource::TextureView(&crate::main_target::sampled(
+                        depth,
+                    )),
                 },
                 wgpu::BindGroupEntry {
                     binding: 2,

@@ -699,7 +699,7 @@ mod tests {
         );
         let depth = texture(
             SIZE,
-            wgpu::TextureFormat::Depth32Float,
+            crate::main_target::format(),
             wgpu::TextureUsages::RENDER_ATTACHMENT,
         );
         let atlas = texture(
@@ -742,14 +742,11 @@ mod tests {
                         store: wgpu::StoreOp::Store,
                     },
                 })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &depth_view,
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wall),
-                        store: wgpu::StoreOp::Store,
-                    }),
-                    stencil_ops: None,
-                }),
+                depth_stencil_attachment: Some(crate::main_target::attachment(
+                    &depth_view,
+                    wgpu::LoadOp::Clear(wall),
+                    wgpu::StoreOp::Store,
+                )),
                 ..Default::default()
             });
             if drawn {
@@ -791,6 +788,113 @@ mod tests {
                 }
             })
         }
+    }
+
+    /// A stencil request makes the main depth a stencil format and mod pipelines draw over it:
+    /// one writes the stencil over the left half, one passes only where it is set. Runs in a
+    /// process of its own, as the main target's format is the process's.
+    #[test]
+    fn a_stencil_request_gives_a_stencil_main_target_that_mod_pipelines_mask_over() {
+        const CHILD: &str = "HORIZON_STENCIL_MAIN_TARGET_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "gfx::mod_pipelines::tests::a_stencil_request_gives_a_stencil_main_target_that_mod_pipelines_mask_over",
+                    "--nocapture",
+                ])
+                .env(CHILD, "1")
+                .status()
+                .unwrap();
+            assert!(status.success());
+            return;
+        }
+        use crate::main_target;
+        assert_eq!(main_target::format(), main_target::PLAIN_DEPTH);
+        main_target::register(&[mod_api::MainTargetRequest::Stencil]);
+        let instance = crate::gfx::test_gpu::instance();
+        let Some(adapter) = pollster::block_on(instance.request_adapter(&Default::default()))
+            .ok()
+            .filter(|a| a.features().contains(wgpu::Features::DEPTH32FLOAT_STENCIL8))
+        else {
+            eprintln!("no adapter with depth32float-stencil8: skipped");
+            return;
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            required_features: main_target::wanted_features(adapter.features()),
+            ..Default::default()
+        }))
+        .unwrap();
+        main_target::device_opened(device.features());
+        assert_eq!(main_target::format(), main_target::STENCIL_DEPTH);
+        let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
+
+        let registered: Vec<_> = [
+            mod_api::PipelineStencil::write(7),
+            mod_api::PipelineStencil::test_equal(7),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(slot, stencil)| {
+            let id = Identifier::parse(&format!("test:p{slot}")).unwrap();
+            RenderPipeline::new(
+                id.clone(),
+                id,
+                PipelineBlend::Translucent,
+                WorldDepth::Tested,
+            )
+            .with_stencil(stencil)
+        })
+        .collect();
+        let set = Pipelines::build(&registered, 1, |_| Ok(PASS.to_owned())).unwrap();
+        assert!(
+            set.built().iter().all(Option::is_some),
+            "stencil pipelines refused"
+        );
+        let grey = [128, 128, 128, 255];
+        let white = [255; 4];
+        let vertices = [
+            quad([0.0, 0.0, 32.0, 64.0], 2.0, grey),
+            quad([0.0, 0.0, 64.0, 64.0], 2.0, white),
+        ]
+        .concat();
+        let run = |slot, quads| PipelineRun {
+            slot,
+            stage: 0,
+            quads,
+        };
+        let runs = [run(0, 1), run(1, 1)];
+        let batch = Batch {
+            set: Some(&set),
+            vertices: &vertices,
+            runs: &runs,
+            time: 0.0,
+        };
+        let format = wgpu::TextureFormat::Rgba8Unorm;
+        let mut primitives = WorldPrimitives::new(&device, (format, false));
+        let at = render(
+            &(device.clone(), queue),
+            &mut primitives,
+            format,
+            batch,
+            STAGES - 1,
+        );
+        assert_near(
+            at(16, 32),
+            [255.0; 4],
+            1.0,
+            "where the stencil is set the masked quad draws",
+        );
+        assert_near(
+            at(48, 32),
+            [64.0, 64.0, 64.0, 255.0],
+            0.0,
+            "elsewhere it is masked out",
+        );
+        assert!(
+            pollster::block_on(validation.pop()).is_none(),
+            "validation error"
+        );
     }
 
     fn assert_near(got: [f32; 4], expected: [f32; 4], tolerance: f32, what: &str) {

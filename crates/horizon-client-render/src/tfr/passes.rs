@@ -558,7 +558,9 @@ impl TfrPipelines {
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: wgpu::BindingResource::TextureView(depth_view),
+                    resource: wgpu::BindingResource::TextureView(&crate::main_target::sampled(
+                        depth_view,
+                    )),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
@@ -592,7 +594,9 @@ impl TfrPipelines {
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: wgpu::BindingResource::TextureView(scene_depth),
+                    resource: wgpu::BindingResource::TextureView(&crate::main_target::sampled(
+                        scene_depth,
+                    )),
                 },
                 wgpu::BindGroupEntry {
                     binding: 2,
@@ -705,7 +709,9 @@ impl TfrPipelines {
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: wgpu::BindingResource::TextureView(src_depth),
+                    resource: wgpu::BindingResource::TextureView(&crate::main_target::sampled(
+                        src_depth,
+                    )),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,

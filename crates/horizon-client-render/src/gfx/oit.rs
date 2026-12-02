@@ -148,7 +148,7 @@ impl Depth {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Depth32Float,
+            format: crate::main_target::format(),
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
@@ -368,7 +368,7 @@ impl Oit {
         let add = wgpu::BlendOperation::Add;
         let depth = |write| {
             Some(wgpu::DepthStencilState {
-                format: wgpu::TextureFormat::Depth32Float,
+                format: crate::main_target::format(),
                 depth_write_enabled: Some(write),
                 depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
                 stencil: Default::default(),
@@ -520,7 +520,7 @@ impl Oit {
                 write_mask: wgpu::ColorWrites::ALL,
             })],
             Some(wgpu::DepthStencilState {
-                format: wgpu::TextureFormat::Depth32Float,
+                format: crate::main_target::format(),
                 depth_write_enabled: Some(true),
                 depth_compare: Some(wgpu::CompareFunction::Always),
                 stencil: Default::default(),
@@ -909,14 +909,11 @@ impl Oit {
             label: Some("OIT composite"),
             timestamp_writes: timing.and_then(|t| t.writes("OIT composite")),
             color_attachments: &[attachment(color, wgpu::LoadOp::Load)],
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: depth,
-                depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Load,
-                    store: wgpu::StoreOp::Store,
-                }),
-                stencil_ops: None,
-            }),
+            depth_stencil_attachment: Some(crate::main_target::attachment(
+                depth,
+                wgpu::LoadOp::Load,
+                wgpu::StoreOp::Store,
+            )),
             ..Default::default()
         });
         pass.set_pipeline(&self.composite);
@@ -952,17 +949,18 @@ impl Oit {
                 extent(t.size),
             );
         }
+        let depth_ops = (stage == Stage::DepthBounds).then_some(wgpu::Operations {
+            load: wgpu::LoadOp::Load,
+            store: wgpu::StoreOp::Store,
+        });
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some(label),
             timestamp_writes: timing.and_then(|t| t.writes("OIT clouds")),
             color_attachments: targets,
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: &cloud_depth.view,
-                depth_ops: (stage == Stage::DepthBounds).then_some(wgpu::Operations {
-                    load: wgpu::LoadOp::Load,
-                    store: wgpu::StoreOp::Store,
-                }),
-                stencil_ops: None,
+                depth_ops,
+                stencil_ops: depth_ops.and_then(crate::main_target::stencil_for),
             }),
             ..Default::default()
         });
@@ -1002,14 +1000,11 @@ impl Oit {
                     store: wgpu::StoreOp::Store,
                 },
             })],
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: &terrain.view,
-                depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Load,
-                    store: wgpu::StoreOp::Store,
-                }),
-                stencil_ops: None,
-            }),
+            depth_stencil_attachment: Some(crate::main_target::attachment(
+                &terrain.view,
+                wgpu::LoadOp::Load,
+                wgpu::StoreOp::Store,
+            )),
             ..Default::default()
         });
         mask(&mut pass);
@@ -1046,14 +1041,11 @@ impl Oit {
                     store: wgpu::StoreOp::Store,
                 },
             })],
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: depth,
-                depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Load,
-                    store: wgpu::StoreOp::Store,
-                }),
-                stencil_ops: None,
-            }),
+            depth_stencil_attachment: Some(crate::main_target::attachment(
+                depth,
+                wgpu::LoadOp::Load,
+                wgpu::StoreOp::Store,
+            )),
             ..Default::default()
         });
         pass.set_pipeline(&self.cull);

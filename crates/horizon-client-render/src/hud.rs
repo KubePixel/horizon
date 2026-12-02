@@ -3858,7 +3858,7 @@ impl HudRenderer {
                 },
                 primitive: Default::default(),
                 depth_stencil: depth.map(|(compare, write)| wgpu::DepthStencilState {
-                    format: wgpu::TextureFormat::Depth32Float,
+                    format: crate::main_target::format(),
                     depth_write_enabled: Some(write),
                     depth_compare: Some(compare),
                     stencil: Default::default(),
@@ -4274,13 +4274,12 @@ impl HudRenderer {
                 label: Some("HUD"),
                 timestamp_writes: timing.as_deref_mut().and_then(|t| t.writes("HUD")),
                 color_attachments: &attachments[..attachment_count],
-                depth_stencil_attachment: clip.map(|_| wgpu::RenderPassDepthStencilAttachment {
-                    view: depth,
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.0),
-                        store: wgpu::StoreOp::Discard,
-                    }),
-                    stencil_ops: None,
+                depth_stencil_attachment: clip.map(|_| {
+                    crate::main_target::attachment(
+                        depth,
+                        wgpu::LoadOp::Clear(1.0),
+                        wgpu::StoreOp::Discard,
+                    )
                 }),
                 ..Default::default()
             });

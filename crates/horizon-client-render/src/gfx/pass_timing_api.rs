@@ -43,19 +43,16 @@ pub(super) fn after_culling_pass<'e>(
                 store: wgpu::StoreOp::Store,
             },
         })],
-        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-            view: depth,
-            depth_ops: Some(wgpu::Operations {
-                load: wgpu::LoadOp::Load,
-                // A shader pack reads it as depthtex0.
-                store: if keep_depth {
-                    wgpu::StoreOp::Store
-                } else {
-                    wgpu::StoreOp::Discard
-                },
-            }),
-            stencil_ops: None,
-        }),
+        depth_stencil_attachment: Some(crate::main_target::attachment(
+            depth,
+            wgpu::LoadOp::Load,
+            // A shader pack reads it as depthtex0.
+            if keep_depth {
+                wgpu::StoreOp::Store
+            } else {
+                wgpu::StoreOp::Discard
+            },
+        )),
         ..Default::default()
     })
 }
