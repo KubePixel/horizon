@@ -219,7 +219,7 @@ const API: [(&str, &str); 23] = [
 /// the view in it `compute_fog_color` and `render_fog` (which name the camera's fog type), an
 /// item's arm pose `get_arm_pose`, a block's hit sound `play_hit_sound`; item renderers are the
 /// baked-model path, and armour models vanilla 26.3's equipment assets.
-const PIECEWISE: [(&str, &[&str]); 4] = [
+const PIECEWISE: [(&str, &[&str]); 5] = [
     (
         "RegisterClientExtensionsEvent",
         &[
@@ -252,6 +252,12 @@ const PIECEWISE: [(&str, &[&str]); 4] = [
     (
         "RegisterMaterialAtlasesEvent",
         &["register_texture_atlases"],
+    ),
+    // A map decoration's own drawing: a client mod's icons on a map are `map_decorations`'
+    // sprites, drawn with vanilla's pose; arbitrary drawing in a decoration is not offered.
+    (
+        "RegisterMapDecorationRenderersEvent",
+        &["map_decorations (sprites on the map)"],
     ),
 ];
 
