@@ -6,13 +6,14 @@ pub trait Hooks {
     /// ticks, never in creative). `damage` starts at the durability points vanilla takes, 1; set it
     /// to another number to replace the damage, or 0 to cancel it. Unbreaking and the item's own
     /// rules still apply to what is left. Only the `ItemPart`s attached to `stack`'s item are asked,
-    /// on the server, for the window's player and the LAN guests. The wearer is not an argument.
+    /// on the server, for the window's player and the LAN guests. `entity` is the wearer.
     #[hook(
         side = "server",
         contract = "listen",
+        version = 2,
         scope = "item",
         key = "stack",
         neoforge = "IItemExtension.onGlideDamage"
     )]
-    fn glide_damage(stack: &ItemStack, slot: &str, damage: &mut u32);
+    fn glide_damage(stack: &ItemStack, slot: &str, entity: Option<LivingRef>, damage: &mut u32);
 }

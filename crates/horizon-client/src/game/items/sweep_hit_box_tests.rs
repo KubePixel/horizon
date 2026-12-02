@@ -1,6 +1,7 @@
 #![cfg(test)]
 //! `ItemPart::sweep_hit_box` (NeoForge's `IItemExtension.getSweepHitBox`).
 use super::Game;
+use super::mace::Spared;
 use horizon_client::items::ItemStack;
 use horizon_core::geometry::{Aabb, Axis, Vec3};
 use mod_api::{Host, ItemPart, Registrar, RegistrationContext, SweepHitBoxEvent};
@@ -12,6 +13,8 @@ struct Reach(f64);
 #[mod_api::horizon_part]
 impl ItemPart for Reach {
     fn sweep_hit_box(&self, _: &dyn Host, event: &mut SweepHitBoxEvent<'_>) {
+        // The attacker and the struck entity are told.
+        assert!(event.player.is_some() && event.target.is_some());
         for axis in [0, 2] {
             event.hit_min[axis] -= self.0;
             event.hit_max[axis] += self.0;
@@ -45,7 +48,7 @@ fn isolated() {
     let target = Aabb::new(Vec3::new(0.0, 64.0, 0.0), Vec3::new(1.0, 66.0, 1.0));
     let width = |game: &Game<'_>, item: Option<&str>| {
         let weapon = item.map(|item| ItemStack::new(item, 1));
-        let area = game.sweep_area(weapon.as_ref(), target);
+        let area = game.sweep_area(weapon.as_ref(), target, Spared::Mob(77));
         (
             area.max(Axis::X) - area.min(Axis::X),
             area.max(Axis::Y) - area.min(Axis::Y),

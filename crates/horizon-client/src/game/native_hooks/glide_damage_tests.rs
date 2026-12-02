@@ -5,7 +5,7 @@ use horizon_client::items::ItemStack;
 use mod_api::{GlideDamageEvent, Hooks, ItemPart, ModEntry, Registrar, RegistrationContext};
 use std::sync::{Arc, Mutex};
 
-type Heard = Arc<Mutex<Vec<(String, u32)>>>;
+type Heard = Arc<Mutex<Vec<(String, u32, bool)>>>;
 /// Replaces the glide damage with `to`.
 struct Replace(u32, Heard);
 #[mod_api::horizon_part]
@@ -14,7 +14,7 @@ impl ItemPart for Replace {
         self.1
             .lock()
             .unwrap()
-            .push((event.slot.to_string(), event.damage));
+            .push((event.slot.to_string(), event.damage, event.entity.is_some()));
         event.damage = self.0;
     }
 }
@@ -29,7 +29,7 @@ impl Hooks for Register {
 
 /// The damage of one glide wear to an elytra in the chest slot, with a part replacing the points
 /// with `to` (`None`: no part).
-fn worn(to: Option<u32>) -> (u32, Vec<(String, u32)>) {
+fn worn(to: Option<u32>) -> (u32, Vec<(String, u32, bool)>) {
     let heard = Heard::default();
     let mods: mod_api::Mods = match to {
         Some(to) => vec![ModEntry::new(
@@ -59,8 +59,8 @@ fn an_item_part_replaces_or_cancels_its_glide_damage() {
         "game::native_hooks::glide_damage_tests::an_item_part_replaces_or_cancels_its_glide_damage",
         || {
             assert_eq!(worn(None), (1, vec![]));
-            assert_eq!(worn(Some(0)), (0, vec![("chest".to_string(), 1)]));
-            assert_eq!(worn(Some(3)), (3, vec![("chest".to_string(), 1)]));
+            assert_eq!(worn(Some(0)), (0, vec![("chest".to_string(), 1, true)]));
+            assert_eq!(worn(Some(3)), (3, vec![("chest".to_string(), 1, true)]));
         },
     );
 }

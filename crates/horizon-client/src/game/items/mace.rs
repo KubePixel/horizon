@@ -628,7 +628,12 @@ impl Game<'_> {
     /// The box a sweep of `weapon` hits around the struck `target` (`Player.doSweepAttack`):
     /// vanilla's target box grown by 1 across and 0.25 up and down, as the weapon's item parts
     /// answer `sweep_hit_box`. A box the parts turn inside out or not finite keeps vanilla's.
-    pub(crate) fn sweep_area(&self, weapon: Option<&ItemStack>, target: Aabb) -> Aabb {
+    pub(super) fn sweep_area(
+        &self,
+        weapon: Option<&ItemStack>,
+        target: Aabb,
+        spared: Spared,
+    ) -> Aabb {
         use horizon_core::geometry::Axis;
         let area = target.inflate(Vec3::new(1.0, 0.25, 1.0));
         let Some(weapon) = weapon.filter(|s| s.count > 0) else {
@@ -642,7 +647,17 @@ impl Game<'_> {
         };
         let (target_min, target_max) = corners(target);
         let (mut lo, mut hi) = corners(area);
-        self.native_sweep_hit_box(weapon, target_min, target_max, &mut lo, &mut hi);
+        let target_id = match spared {
+            Spared::Nothing => None,
+            Spared::Mob(id) | Spared::Stand(id) => Some(id),
+            Spared::Player(id) => Some(id as u32),
+        };
+        self.sweep_hit_box_asked(
+            weapon,
+            (target_min, target_max),
+            (&mut lo, &mut hi),
+            target_id,
+        );
         let valid = (0..3).all(|i| lo[i].is_finite() && hi[i].is_finite() && lo[i] <= hi[i]);
         if !valid {
             return area;
@@ -656,7 +671,7 @@ impl Game<'_> {
         };
         let attack = self.attack_of(player.entity_id);
         let from = [player.position.x, player.position.y, player.position.z];
-        let area = self.sweep_area(self.inventory[self.selected].as_ref(), target);
+        let area = self.sweep_area(self.inventory[self.selected].as_ref(), target, spared);
         let near = |at: Vec3| {
             (0..3)
                 .map(|a| [at.x, at.y, at.z][a] - from[a])
