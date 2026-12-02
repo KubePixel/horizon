@@ -32,6 +32,26 @@ pub const MISMATCH: &str =
 pub(crate) fn requires_horizon() -> bool {
     horizon_protocol::item::custom::entries().next().is_some()
         || !mod_api::__private::custom_stat_declarations().is_empty()
+        || !mod_api::__private::mod_registries().is_empty()
+}
+
+/// `previous` with the registries mods declare in code joined in: each registry's entries by
+/// slot and name, so a client whose mods register different entries (or none) is refused at join
+/// rather than reading another entry under a slot.
+fn hash_mod_registries(previous: [u8; 32], tables: &[mod_api::ModRegistryTable]) -> [u8; 32] {
+    tables.iter().fold(previous, |hash, table| {
+        let entries: Vec<_> = table
+            .entries
+            .iter()
+            .enumerate()
+            .map(|(slot, (_, name))| (slot as u64, name.clone()))
+            .collect();
+        hash_entries(
+            hash,
+            &format!("horizon:mod_registry/v1/{}", table.name),
+            &entries,
+        )
+    })
 }
 
 #[derive(Debug)]
@@ -140,6 +160,7 @@ pub fn identity(
     if let Some(types) = crate::block_entity_types::current() {
         hash = hash_block_entity_validity(hash, types);
     }
+    hash = hash_mod_registries(hash, mod_api::__private::mod_registries());
     let components: Vec<_> = horizon_protocol::item::custom::entries()
         .map(|(id, name)| (id as u64, name.to_owned()))
         .collect();
@@ -455,6 +476,39 @@ mod validity_tests {
 }
 
 #[cfg(test)]
+#[test]
+fn mod_registries_join_identity() {
+    let table = |entries: &[&str]| mod_api::ModRegistryTable {
+        name: "chemlib:chemical".into(),
+        owner: "chemlib",
+        entries: entries
+            .iter()
+            .map(|e| ("chemlib", (*e).to_owned()))
+            .collect(),
+    };
+    let base = [7; 32];
+    assert_eq!(
+        hash_mod_registries(base, &[]),
+        base,
+        "no mod registry, no change"
+    );
+    let water = hash_mod_registries(base, &[table(&["chemlib:water"])]);
+    assert_ne!(water, base);
+    assert_eq!(
+        water,
+        hash_mod_registries(base, &[table(&["chemlib:water"])])
+    );
+    assert_ne!(
+        water,
+        hash_mod_registries(base, &[table(&["chemlib:water", "chemlib:steam"])])
+    );
+    assert_ne!(
+        hash_mod_registries(base, &[table(&["chemlib:steam", "chemlib:water"])]),
+        hash_mod_registries(base, &[table(&["chemlib:water", "chemlib:steam"])]),
+        "slots matter"
+    );
+}
+
 #[test]
 fn custom_statistic_network_ids_join_identity() {
     let hash = |label: &str, entries: &str| {
