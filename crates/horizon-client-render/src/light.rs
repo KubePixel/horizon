@@ -669,6 +669,30 @@ fn light_chunk_with_scratch(
         }
     }
 
+    // Aux light (`Chunk::aux_emission`): a cell emits at least its level, whatever its state.
+    for (dz, row) in region.iter().enumerate() {
+        for (dx, chunk) in row.iter().enumerate() {
+            let Some(chunk) = chunk else { continue };
+            for (&cell, &level) in &chunk.aux_emission {
+                let (si, i) = ((cell >> 12) as usize, (cell & 4095) as usize);
+                if si >= top_section {
+                    continue;
+                }
+                let at = At {
+                    x: dx * 16,
+                    y: si * 16,
+                    z: dz * 16,
+                    dynamic: &chunk.dynamic_emission,
+                };
+                let p = at.row(i >> 4) + (i & 15);
+                if block[p] < level {
+                    block[p] = level;
+                    queue.push(p as u32);
+                }
+            }
+        }
+    }
+
     // Columns of missing neighbour chunks neither hold nor pass light.
     scratch.present.resize(W * W, false);
     for z in 0..W {
@@ -1026,6 +1050,10 @@ pub trait LightWorld {
     /// What a part answered for the `dynamic_light` cell at (x, y, z), if its chunk holds an
     /// answer (`Chunk::dynamic_emission`).
     fn dynamic_emission(&self, x: i32, y: i32, z: i32) -> Option<u8>;
+    /// The aux light of the cell (`Chunk::aux_emission`), which emits at least this much.
+    fn aux_emission(&self, _x: i32, _y: i32, _z: i32) -> Option<u8> {
+        None
+    }
 }
 impl<S: std::hash::BuildHasher> LightWorld for HashMap<(i32, i32), Arc<Chunk>, S> {
     fn layout(&self) -> ColumnLayout {
@@ -1039,6 +1067,10 @@ impl<S: std::hash::BuildHasher> LightWorld for HashMap<(i32, i32), Arc<Chunk>, S
             .dynamic_emission
             .get(&chunk.dynamic_cell(x, y, z)?)
             .copied()
+    }
+    fn aux_emission(&self, x: i32, y: i32, z: i32) -> Option<u8> {
+        let chunk = self.get(&(x >> 4, z >> 4))?;
+        chunk.aux_emission.get(&chunk.dynamic_cell(x, y, z)?).copied()
     }
     fn section(&self, cx: i32, s: usize, cz: i32) -> Option<&Arc<Section>> {
         self.get(&(cx, cz))
@@ -1117,12 +1149,14 @@ impl<'w> Region<'w> {
             return 0;
         };
         let cell = &tables.cells[state as usize];
-        if !cell.dynamic {
-            return cell.emission;
-        }
-        self.world
-            .dynamic_emission(x, y, z)
-            .unwrap_or(cell.emission)
+        let own = if cell.dynamic {
+            self.world
+                .dynamic_emission(x, y, z)
+                .unwrap_or(cell.emission)
+        } else {
+            cell.emission
+        };
+        own.max(self.world.aux_emission(x, y, z).unwrap_or(0))
     }
     /// The one state of the section holding `y`, when it has a single one.
     fn uniform_state(&mut self, x: i32, y: i32, z: i32) -> Option<u32> {
@@ -1708,6 +1742,26 @@ pub(crate) mod tests {
         let w = lamp_world(&tables, None);
         assert_eq!(block(&w, 8, 0, 8), 4);
         assert_eq!(block(&w, 11, 0, 8), 1);
+    }
+
+    /// A chunk's aux light (`Chunk::aux_emission`) is an emitter of the light engine: the full job
+    /// seeds it, walls stop it, and a relight beside it keeps it.
+    #[test]
+    fn aux_emission_is_an_emitter_of_the_light_engine() {
+        let tables = lamp_tables();
+        let mut w = lit_world(crate::chunk::ColumnLayout::VANILLA, &tables, |c| {
+            c.set(8, 0, 8, LAMP);
+            let cell = c.dynamic_cell(8, 0, 8).unwrap();
+            c.aux_emission.insert(cell, 12);
+        });
+        assert_eq!(block(&w, 8, 0, 8), 12);
+        assert_eq!(block(&w, 11, 0, 8), 9);
+        // A relight of a neighbouring edit (stone put in the air beside it, then removed) keeps it.
+        edit(&mut w, &tables, (9, 0, 8), STONE);
+        assert_eq!(block(&w, 9, 0, 8), 0);
+        edit(&mut w, &tables, (9, 0, 8), 0);
+        assert_eq!(block(&w, 8, 0, 8), 12);
+        assert_eq!(block(&w, 9, 0, 8), 11);
     }
 
     /// The relight of an edit takes a `dynamic_light` cell's stored answer, as the cell is

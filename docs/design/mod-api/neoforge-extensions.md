@@ -109,7 +109,7 @@ same facts is `StateFacts` in `crates/horizon-items/src/blocks.rs`.
 | `getBounceRestitution(level, pos, state, entity)` | Covered | `BlockPart::bounce_restitution` (`hooks/bounce_restitution.rs`) | Asked for the player and the mobs on both sides, with the entity's level as a read-only `LevelSide` host, the entity, its type and the block's position. The answer must be pure because replayed ticks ask again: the same host and event inputs must give the same factor. Dropped items keep their own slime rule. `BlockPart::bounce_on` still edits the movement after the bounce. |
 | `getRelocability(level, pos, state)` | Covered | `BlockPart::block_relocatable_in_level` (`hooks/block_relocatable_in_level.rs`) and `BlockPart::block_relocatable` (`hooks/block_relocatable.rs`, unchanged, `Host`) | The level form is asked first per cell of a moving structure's assembly and, on the server, for each block a piston's structure takes in (after the push reaction); the `Host` form is then asked at the assembly too, as before (a piston step has no `Host`). `false` from either keeps the block in place. |
 | `canBeConnectedTo(state, direction, neighborBlock)` | Covered | `BlockPart::can_be_connected_to` (`hooks/can_be_connected_to.rs`) | The block being connected to answers, with its position, the connector's state, its rule (`ConnectionKind`), the direction toward it and its face's sturdiness, after the connector's vanilla rule (fences, walls, bars and panes ask). The connector's own `BlockPart::connects_to` (`hooks/connects_to.rs`) is asked after and has the last word; that order is Horizon's. |
-| `getModelData(state, level, pos)` | Partial | `BlockEntityPart::block_model_data` (`hooks/block_model_data.rs`) | Asked of the mod block entity at the position, not of the block, so a block with no entity has no data and a block cannot supplement its entity's answer. The answer is a typed `ModelData` over properties registered with `register_model_properties`; a model reads it through `register_data_models` or `register_model_selectors`. |
+| `getModelData(state, level, pos)` | Covered | `BlockPart::block_state_model_data` (`hooks/block_state_model_data.rs`), `BlockEntityPart::block_model_data` (`hooks/block_model_data.rs`) | Asked of the parts of the block's state at a position that asked with `request_model_data_update`, in the tick-end pass after the mod block entity there (if any) answered: the block supplements or overrides its entity's entries, and a block with no entity holds data. The position is not asked on placement; a mod requests it. The answer is a typed `ModelData` over properties registered with `register_model_properties`; a model reads it through `register_data_models` or `register_model_selectors`. |
 
 ## `IBlockStateExtension`
 
@@ -490,8 +490,8 @@ Attributes are declared with `declare_entity_attributes`; tooltip lines for modi
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `getAuxLightManager(BlockPos)` | Partial | `BlockEntityPart::block_aux_light` (`hooks/block_aux_light.rs`) | Not a manager object: a mod block entity answers its extra block light (0 to 15) at the tick's end, the mesher reads it from the captured snapshot and floods it through open cells over the section and a two-block rim (a source farther away enters the rim by distance, unblocked). Client rendering light only; the light engine, spawning and the server do not see it. |
-| `getAuxLightManager(ChunkPos)` | Partial | `BlockEntityPart::block_aux_light` | Same: a chunk's aux lights are those of its block entities; no per-chunk manager. |
+| `getAuxLightManager(BlockPos)` | Covered | `BlockEntityPart::block_aux_light` (`hooks/block_aux_light.rs`) | Not a manager object: a mod block entity answers its extra block light (0 to 15) at the tick's end, and the client's light engine emits the larger of it and the state's own light at the cell (`Chunk::aux_emission`, seeded by the full light job and kept by relights), so walls stop it as for any block light, and the mesher, client brightness reads and `LevelRef::brightness` on this client see it. Client side only: not saved, not sent, so a server's spawn checks do not see it (the hook is client-side by declaration). |
+| `getAuxLightManager(ChunkPos)` | Covered | `BlockEntityPart::block_aux_light` | Same: a chunk's aux lights are those of its block entities, held in the chunk (`Chunk::aux_emission`). |
 | `getModelData(BlockPos)` | Partial | `BlockAndTintGetter::model_data` (`block/block_tint.rs`) | Read on the mesh worker, by a tint source or section geometry, from the snapshot the job captured at dispatch, as entries by property id. A block getter anywhere else (a server level, a `LevelHost`) has no model data; the client's own read is `Host::level_model_data`. |
 
 ## `IBucketPickupExtension`
@@ -642,7 +642,7 @@ Receiver is the stack. Most methods are the `IItemExtension` rows; the verdicts 
 | --- | --- | --- | --- |
 | `getMaxEntityRadius()` | n/a | — | The padding vanilla's entity lookup adds around a query box. Horizon mods do not see the lookup's internals; a mod entity's box is declared as data or answered by `entity_size`. Not verified against Horizon's entity index. |
 | `increaseMaxEntityRadius(double)` | n/a | — | Same. |
-| `getModelDataManager()` | Partial | `Host::level_model_data` and `Host::request_model_data_update` (`host/client_render.rs`) | The manager's `getAt(pos)` and `requestRefresh(pos)` as two client host calls; there is no manager object, and a position with no mod block entity has no data. |
+| `getModelDataManager()` | Partial | `Host::level_model_data` and `Host::request_model_data_update` (`host/client_render.rs`) | The manager's `getAt(pos)` and `requestRefresh(pos)` as two client host calls; there is no manager object. A position with no mod block entity has data when a block part answers `block_state_model_data` there. |
 | `getSessionData()` | Partial | `AttachmentType` with no codec on `Holder::Level` | Server side: a codec-less level attachment is never saved or synced and lives with the open world, so it serves a server level's session data. The client's connection data is `client_session_set` and its siblings. |
 | `getCapability(BlockCapability<T, C>, BlockPos, C)` | Covered | `LevelRef::capability(host, &KEY, pos, side)` | Registered with `block_capability` / `block_entity_capability`. |
 | `getCapability(BlockCapability<T, C>, BlockPos, BlockState, BlockEntity, C)` | Covered | `LevelRef::capability` | The overload with a known state and block entity is a lookup by position. |
@@ -947,27 +947,29 @@ and `--ignored`. These are CPU/model-registry proofs, not GPU rendering or scree
 
 ## Remaining partials
 
-Classified after the extension rows above were re-read against the code. Classes: (a) cheap, a missing argument, a per-type, per-item or per-block route through an existing part family, a host query, or a stale note; (b) deep, needs new engine plumbing; (c) inherent, Horizon's design makes an exact match impossible. Rows another lane owns (model data, face hiding, aux light, dynamic tints, the environment effect renderer) are listed as "other lane". Rows flipped to Covered in this pass are not repeated.
+Classified after the extension rows above were re-read against the code. Classes: (a) cheap, a missing argument, a per-type, per-item or per-block route through an existing part family, a host query, or a stale note; (b) deep, needs new engine plumbing; (c) inherent, Horizon's design makes an exact match impossible. Rows flipped to Covered in this pass are not repeated.
 
 | Interface | Method | Stated gap | Class |
 | --- | --- | --- | --- |
 | `IBlockExtension` | `onDestroyedByPushReaction` | The removal always happens; the part's writes are overwritten | (c) a replacement of the removal would fight the piston's own move |
 | `IBlockExtension` | `playFallSound`, `playStepSound` | The part picks the sound, it cannot play or suppress its own | (c) one engine-played sound; a part that plays its own would double it |
 | `IBlockExtension` | `collisionExtendsVertically` | Answered by the `fences` and `walls` tags | (c) vanilla 26.3 itself reads tags, a per-state answer has nothing to replace |
-| `IBlockExtension` | `shouldDisplayFluidOverlay`, `shouldHideAdjacentFluidFace` | Level and position dropped, fluid asked as a form | other lane |
+| `IBlockExtension` | `shouldDisplayFluidOverlay`, `shouldHideAdjacentFluidFace` | Level and position dropped, fluid asked as a form | (c) the meshing workers run no mod code, so the answer is a per-(state, fluid) table resolved on the client thread |
 | `IBlockExtension` | `getBubbleColumnDirection` | Tag membership, per block | (c) vanilla 26.3 reads tags |
-| `IBlockExtension` | `getModelData` | Asked of the block entity, not the block | other lane |
 | `IItemExtension` | `setDamage` | The game checks the maximum when it accepts the write | (c) the stack stores the requested value by design |
 | `IEntityExtension` | `isMultipartEntity`, `getParts` | A mod entity cannot declare parts | (b) part entities, tracking and attack routing |
+| `IItemExtension`, `ItemInstanceExtension` | `canPerformAction` (both) | Only abilities with a Horizon call site are asked | (b) `sword_sweep`, `brush_brush`, `fishing_rod_cast`, `trident_throw`, `firestarter_light`, `spyglass_scope` and the `shears_*` rest each need the engine's own action wired to ask the part first; not done as one hook |
+| `IClientBlockExtensions` | `collectDynamicTintValues` | Native only, baked into vertices | (c) a worker callback per block and tint index cannot run in wasm, and a value change is a remesh by design |
+| `ILevelExtension` | `getSessionData` | Server attachment, client host calls | (c) one object on both sides in NeoForge; Horizon's server and client levels share no object, so the two halves are different calls |
 | `IBlockEntityExtension` | `onDataPacket`, `handleUpdateTag` | The mod is told after the engine merges the tag | (c) the merge is the engine's one decoder; replacing it would fork the save format |
 | `IMenuTypeExtension` | `create` (both) | No client factory from server-sent data | (c) the engine builds the menu from the declaration; running mod code in a constructor is not part of the design |
 | `IRenderStateExtension` | the four render-data accessors | String keys, vanilla render states carry no mod data | (c) there is no `ContextKey` object; block entities' render states are not extractable |
-| `IClientFluidTypeExtensions` | `extractOverlay` | Global `Water` hooks | other lane (environment) |
+| `IClientFluidTypeExtensions` | `extractOverlay` | Global `Water` hooks | (c) NeoForge hands the method `Minecraft`, `LocalPlayer` and a render state Horizon does not have as objects |
 | `IClientItemExtensions` | `getHumanoidArmorModel`, `getGenericArmorModel`, `setupModelAnimations` | No vanilla `Model` object | (c) Horizon has no `Model` objects to expose |
 | `IAttributeExtension` | `toValueComponent`, `toComponent`, `getDebugInfo`, `toBaseComponent`, `getMergedStyle` | No arbitrary formatter or style | (c) NeoForge's formatters return any `Component`; a declared set (percent, multiplier, raw, suffix) would be a fourth `display` kind, not the method, and Horizon has no component-returning mod callback at a tooltip build; left Partial |
-| `IBlockGetterExtension` | `getModelData` | Mesh-worker snapshot only | other lane |
+| `IBlockGetterExtension` | `getModelData` | Mesh-worker snapshot only | (c) model data is client rendering state read on mesh workers; a server level has none by design, the client's own read is `Host::level_model_data` |
 | `IDataComponentHolderExtension` | `addToTooltip` (both) | Appender registry, no direct provider call | (c) component tooltip providers are engine-side closures |
-| `ILevelExtension` | `getModelDataManager` | Two host calls, no manager object | other lane |
+| `ILevelExtension` | `getModelDataManager` | Two host calls, no manager object | (c) there is no manager object; `getAt` and `requestRefresh` are the two host calls |
 | `IServerCommonPacketListenerExtension` | `send` with a listener | Queued, no delivery callback | (c) the transport gives no per-packet delivery signal |
 | `IServerGamePacketListenerExtension` | `sendBundled` (both) | Sequential, not one bundle packet | (c) the protocol bundle is the engine's own framing |
 | `IRegistryExtension` | `getMaxId`, `containsValue`, `resolve` (both) | A count, by name | (c) registries are not Rust values with ids a mod compares |
@@ -976,6 +978,8 @@ Classified after the extension rows above were re-read against the code. Classes
 | `IFallableExtension` | `fallingTick` | Server writes only; the client copy is read-only | (c) the server owns the falling block, a write to the client copy is overwritten by the next update |
 
 Rows flipped in the deep-plumbing pass: `shouldRiderSit` and `canRiderInteract` (`horizon:rider_poses`, host-side enforcement), `moveInFluid` (`entity_fluid_travel`), `addAlias` (the shared `registry_alias` lookup in the data loaders) and `addInvalidationListener` (`tags_changed`); `fallingTick` now also reaches the client (`client_falling_tick`, read-only) and stays Partial as class (c).
+
+Rows flipped in the model-data and aux-light pass: block `getModelData` (`block_state_model_data`) and both `getAuxLightManager` (the light engine's own emitter, `Chunk::aux_emission`; the mesher-side flood is gone).
 
 Rows flipped in this pass: `getAdjacentBlockPathType` (`IFluidExtension` and `IFluidStateExtension`, the hook gained `mob` and went to contract 2) and `invalidateCapabilities(ChunkPos)`.
 

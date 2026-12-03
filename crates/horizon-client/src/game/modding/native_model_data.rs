@@ -81,6 +81,8 @@ impl Game<'_> {
         let data_hooked = registry.is_some()
             && mod_api::__private::has_part_hook(mod_api::HookId::BlockModelData);
         let aux_hooked = mod_api::__private::has_part_hook(mod_api::HookId::BlockAuxLight);
+        let block_hooked = registry.is_some()
+            && mod_api::__private::has_scoped_hook(mod_api::HookId::BlockStateModelData);
         if !data_hooked && !aux_hooked && registry.is_none() {
             return;
         }
@@ -112,6 +114,23 @@ impl Game<'_> {
                         "Horizon: the copy at {x} {y} {z} has no snapshot for its model data: {error:?}"
                     ),
                 }
+            }
+            // `IBlockExtension.getModelData`: the block supplements its entity's answer.
+            let state = self.world.block(x, y, z);
+            if block_hooked
+                && crate::game::api_values::block_state::block_listens(
+                    mod_api::HookId::BlockStateModelData,
+                    state,
+                )
+            {
+                let mut added = Vec::new();
+                self.native_block_state_model_data(
+                    state,
+                    horizon_core::position::BlockPos::new(x, y, z),
+                    &mut added,
+                );
+                entries.retain(|e| added.iter().all(|a| a.property != e.property));
+                entries.extend(added);
             }
             if aux_hooked || self.world.model_data.aux(x, y, z, self.world.layout().min_y()).is_some() {
                 self.world.set_aux_light(pos, aux);

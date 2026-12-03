@@ -12,6 +12,7 @@ horizon-client game::loot_modifier_tests::a_chests_first_roll_runs_the_modifiers
 horizon-client game::loot_modifier_tests::a_mob_kill_runs_the_modifiers_without_a_loot_drops_listener lib daily resources
 horizon-client game::maps::tests::a_mod_draws_its_map_decoration_and_keeps_the_sprite_out lib daily resources
 horizon-client game::mod_registry_entries_tests::a_mod_registry_reads_like_the_games lib daily resources
+horizon-client game::model_data_tests::a_block_part_holds_model_data_for_a_position_with_no_block_entity lib daily resources
 horizon-client game::model_data_tests::a_request_remeshes_the_sections_that_can_show_the_data_and_a_job_captures_it lib daily resources
 horizon-client game::mounts::off_level_tests::the_underwater_dismount_reads_the_loaded_entity_type_tag lib daily resources
 horizon-client game::native_armor_models_tests::a_part_draws_its_own_armor_model_in_place_of_the_equipment_layer lib daily resources

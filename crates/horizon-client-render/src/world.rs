@@ -657,6 +657,31 @@ impl World {
         let min_y = layout.min_y();
         let changed = self.model_data.set_aux(x, y, z, min_y, level);
         if changed {
+            // The light engine emits it too (`Chunk::aux_emission`): relight the column and the
+            // ones beside it, which its light reaches.
+            let level = level.map(|l| l.min(15)).filter(|l| *l > 0);
+            let key = (x >> 4, z >> 4);
+            let wrote = self.chunks.mutate_chunk(key, |chunk| {
+                let Some(cell) = chunk.dynamic_cell(x & 15, y, z & 15) else {
+                    return false;
+                };
+                if chunk.aux_emission.get(&cell).copied() == level {
+                    return false;
+                }
+                let aux = &mut Arc::make_mut(chunk).aux_emission;
+                match level {
+                    Some(l) => aux.insert(cell, l),
+                    None => aux.remove(&cell),
+                };
+                true
+            });
+            if wrote == Some(true) {
+                for dz in -1..=1 {
+                    for dx in -1..=1 {
+                        self.dirty_light.insert((key.0 + dx, key.1 + dz));
+                    }
+                }
+            }
             let sections = layout.height() / 16;
             let sy = (y - min_y) >> 4;
             for dz in -1..=1 {

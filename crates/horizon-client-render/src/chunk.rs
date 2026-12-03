@@ -902,6 +902,11 @@ pub struct Chunk {
     /// from here, and a cell without an entry emits its state's own light. Asked on the thread that
     /// owns the level, dropped with the chunk, never saved.
     pub dynamic_emission: crate::fast_hash::FxHashMap<u32, u8>,
+    /// The aux light of the cells a mod block entity lights without changing its state
+    /// (`block_aux_light`, `IBlockGetterExtension.getAuxLightManager`), by [`Self::dynamic_cell`]:
+    /// the light engine emits the larger of this and the state's own light. Client side, dropped
+    /// with the chunk, never saved; the owner of the level writes it with `World::set_aux_light`.
+    pub aux_emission: crate::fast_hash::FxHashMap<u32, u8>,
     /// The chunk came in holding a `dynamic_light` state and its cells are not asked yet: no light
     /// job reads it until they are (`streaming::light_region_ready`).
     pub dynamic_pending: bool,
@@ -1026,6 +1031,7 @@ impl Chunk {
             container_stack_limits: Default::default(),
             entities: Vec::new(),
             dynamic_emission: Default::default(),
+            aux_emission: Default::default(),
             dynamic_pending: false,
         }
     }

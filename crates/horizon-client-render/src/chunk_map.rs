@@ -642,6 +642,13 @@ impl crate::light::LightWorld for ChunkMap {
             .get(&chunk.dynamic_cell(x, y, z)?)
             .copied()
     }
+    fn aux_emission(&self, x: i32, y: i32, z: i32) -> Option<u8> {
+        let chunk = self.get_chunk(x >> 4, z >> 4)?;
+        if chunk.aux_emission.is_empty() {
+            return None;
+        }
+        chunk.aux_emission.get(&chunk.dynamic_cell(x, y, z)?).copied()
+    }
 }
 
 #[cfg(test)]

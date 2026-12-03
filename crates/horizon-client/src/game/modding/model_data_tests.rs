@@ -7,7 +7,7 @@ use crate::game::native_entity_refs::tests::{run_fresh_cases, with_game_role};
 use horizon_client::containers::{BlockEntity, ModBlockEntity, ModBlockEntityFields};
 use horizon_client::model_data::{self, cell};
 use mod_api::{
-    BlockEntityPart, BlockModelDataEvent, BlockPart, BlocksEvent, ClientHost, DataCondition,
+    BlockEntityPart, BlockModelDataEvent, BlockPart, BlockStateModelDataEvent, BlocksEvent, ClientHost, DataCondition,
     DataModel, DataPart, Hooks, ModelEntry, ModelProperty, ModelPropertyType, ModelValue,
     RegisterDataModelsEvent, RegisterModelPropertiesEvent, Registrar, RegistrationContext,
 };
@@ -33,17 +33,36 @@ impl BlockEntityPart for Pipe {
     }
 }
 
+const PLAIN: &str = "model_data_probe:plain";
+
+/// A block with no block entity that holds data.
+struct Plain;
+#[mod_api::horizon_part]
+impl BlockPart for Plain {
+    fn block_state_model_data(&self, _: &dyn ClientHost, event: &mut BlockStateModelDataEvent<'_>) {
+        event.data.push(ModelEntry {
+            property: "model_data_probe:sides".into(),
+            value: ModelValue::Bits(0b1000),
+        });
+    }
+}
+
 struct Probe;
 #[mod_api::__subscriptions]
 impl Hooks for Probe {
     fn register(&self, r: &mut dyn Registrar, _: &RegistrationContext) {
         let kind = r.block_entity_type("pipe").blocks(&[PIPE]).build();
         r.block_entity_part(&kind, Pipe).unwrap();
+        let plain = r.block_key(PLAIN);
+        r.block_part(plain, Plain);
     }
     fn blocks(&self, _: &RegistrationContext, event: &mut BlocksEvent<'_>) {
         event
             .blocks
             .push(mod_api::Block::new(PIPE, "minecraft:stone"));
+        event
+            .blocks
+            .push(mod_api::Block::new(PLAIN, "minecraft:stone"));
     }
     fn register_model_properties(
         &self,
@@ -251,6 +270,47 @@ fn a_request_remeshes_the_sections_that_can_show_the_data_and_a_job_captures_it(
             read(game, border).is_some(),
             "the other pipe keeps its data"
         );
+        assert_eq!(game.world.dirty_sections.len(), 1);
+    });
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_block_part_holds_model_data_for_a_position_with_no_block_entity() {
+    use crate::game::execution_role::ExecutionRole;
+    use horizon_client::chunk::Chunk;
+    if run_fresh_cases(
+        "game::model_data_tests::a_block_part_holds_model_data_for_a_position_with_no_block_entity",
+        "HORIZON_MODEL_DATA_CHILD",
+        &["game"],
+    ) {
+        return;
+    }
+    let mods: mod_api::Mods =
+        vec![mod_api::ModEntry::new("model_data_probe", Box::new(Probe))].into();
+    let _standalone = horizon_client::models::standalone_fixture(vec![STONE.into(), DIRT.into()]);
+    mod_platform::__private::install(mods.clone());
+    crate::game::api_values::install_parts(&mods).unwrap();
+    crate::game::mods::register_model_properties(ExecutionRole::Client);
+    with_game_role(prepared_root(), ExecutionRole::Client, |game| {
+        game.options.execution_role = ExecutionRole::Client;
+        game.streaming
+            .insert_remote(&mut game.world, Chunk::empty(0, 0));
+        let plain = game.pack.assets.registry.default_state(PLAIN).unwrap();
+        let min_y = game.world.layout().min_y();
+        game.world.set(5, 70, 5, plain).unwrap();
+        game.world.dirty_sections.clear();
+        game.request_model_data_update([5, 70, 5]);
+        game.flush_model_data_requests();
+        assert_eq!(
+            game.level_model_data([5, 70, 5])
+                .iter()
+                .map(|e| e.value.clone())
+                .collect::<Vec<_>>(),
+            [ModelValue::Bits(0b1000)],
+            "the block answered with no block entity"
+        );
+        assert!(game.world.model_data.get(5, 70, 5, min_y).is_some());
         assert_eq!(game.world.dirty_sections.len(), 1);
     });
 }

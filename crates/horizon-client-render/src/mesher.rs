@@ -3,7 +3,6 @@
 //! `ModelBlockRenderer`/`BlockModelLighter` (smooth light, ambient occlusion,
 //! cardinal shading, tint sources, block offsets; see `lighting`). Fluids
 //! follow `FluidRenderer` (see `fluid`).
-mod aux_light;
 mod block_layers;
 pub mod face_hiding;
 pub use crate::render_geometry::Vertex;
@@ -925,7 +924,6 @@ fn visibility_rows(open: &[u16; 256]) -> u64 {
     result
 }
 #[cfg(test)]
-mod aux_light_tests;
 #[cfg(test)]
 mod data_models_tests;
 #[cfg(test)]
@@ -2637,14 +2635,6 @@ impl Mesher<'_> {
                     *id = 0;
                 }
             }
-        }
-        // Aux light (`block_aux_light`): only where the job captured some.
-        if !scratch.tints.model_data.is_empty() {
-            aux_light::apply(
-                &mut scratch.padded,
-                &scratch.tints.model_data,
-                &self.tables.solid,
-            );
         }
         let pad = &scratch.padded;
         solid_rows(pad, &self.tables.solid, &mut scratch.solid_rows);
