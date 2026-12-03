@@ -6,13 +6,12 @@ Generated: `python tools/neoforge_api_list.py`, then
 then the script again. The answers come from the port tool's tables (`crates/horizon-port-pack/src/events.rs`)
 and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neoforge-events.md) explains the routes.
 
-**386 answered, 3 not quite, 0 missing.**
+**387 answered, 2 not quite, 0 missing.**
 
 | Event | Status | Horizon |
 | --- | --- | --- |
 | `RegisterClientExtensionsEvent` | 🟡 not quite | fluid files (sprite, tint), register_fluid_models, compute_fog_color, render_fog, get_arm_pose, play_hit_sound, play_break_sound, add_hit_effects, add_destroy_effects, should_bob_as_entity, should_spread_as_entity, armor_layer_tint, armor_layer_texture, first_person_overlay, scope_overlay_texture, render_hand, item_tooltip (Text font), register_special_model_renderer, equipment assets (data), mob effect files (hidden_in_hud, hidden_in_inventory), effect_hud_icon, effect_inventory_icon, effect_inventory_text |
 | `RegisterFeatureRenderersEvent` | 🟡 not quite | submit_custom_geometry, register_entity_renderers, block entity drawing parts |
-| `RegisterPictureInPictureRenderersEvent` | 🟡 not quite | register_picture_in_picture_renderers, render_picture_in_picture |
 | `AddAttributeTooltipsEvent` | ✅ hook | add_attribute_tooltips |
 | `AddClientReloadListenersEvent` | ✅ hook | add_client_reload_listeners |
 | `AddPackFindersEvent` | ✅ hook | data_pack_files, add_pack_finders |
@@ -275,6 +274,7 @@ and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neo
 | `RegisterMenuScreensEvent` | ✅ hook | menu_screen |
 | `RegisterParticleGroupsEvent` | ✅ hook | register_particle_groups |
 | `RegisterParticleProvidersEvent` | ✅ hook | register_particle_providers |
+| `RegisterPictureInPictureRenderersEvent` | ✅ hook | register_picture_in_picture_renderers, render_picture_in_picture |
 | `RegisterPresetEditorsEvent` | ✅ hook | register_preset_editors |
 | `RegisterRangeSelectItemModelPropertyEvent` | ✅ hook | item_model_range_property, register_range_select_item_model_property |
 | `RegisterRecipeBookSearchCategoriesEvent` | ✅ hook | recipe_book_categories |
