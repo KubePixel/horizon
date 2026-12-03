@@ -99,7 +99,13 @@ impl Game<'_> {
                             // Drawn in this window when it has one, and sent to
                             // the players within 32 blocks (the server thread's
                             // window is one of them).
-                            self.landing_dust(below, Vec3::new(dust[0], dust[1], dust[2]), 30, 0.0);
+                            self.landing_dust(
+                                below,
+                                Vec3::new(dust[0], dust[1], dust[2]),
+                                30,
+                                0.0,
+                                Some(id),
+                            );
                         }
                         // The hit sound is playLocalSound too: silence does not mute it.
                         if age.is_multiple_of(10) {

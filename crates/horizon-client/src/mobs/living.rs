@@ -1080,6 +1080,7 @@ impl Mob {
             count,
             // `sendParticles(..., 0.15)`: the crumbs fly up a little.
             speed: f64::from(0.15_f32),
+            entity: self.id,
         });
     }
     /// `Entity.getFluidInteractionBox` and the fluids in it: the box less 0.001,

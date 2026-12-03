@@ -7,7 +7,7 @@ use mod_api::{
 };
 use std::sync::{Arc, Mutex};
 
-type Asked = Arc<Mutex<Vec<(BlockPos, i32)>>>;
+type Asked = Arc<Mutex<Vec<(BlockPos, i32, bool)>>>;
 struct OwnCrumbs(Asked);
 #[mod_api::horizon_part]
 impl BlockPart for OwnCrumbs {
@@ -16,7 +16,7 @@ impl BlockPart for OwnCrumbs {
         _: &mut dyn ServerHost,
         event: &mut AddLandingEffectsEvent,
     ) -> Flow {
-        self.0.lock().unwrap().push((event.pos, event.count));
+        self.0.lock().unwrap().push((event.pos, event.count, event.entity.is_some()));
         Flow::Cancel
     }
 }
@@ -43,9 +43,9 @@ fn a_block_part_can_replace_the_landing_crumbs() {
             let registry = game.pack.assets.registry;
             let sand = registry.default_state("minecraft:sand").unwrap();
             let stone = registry.default_state("minecraft:stone").unwrap();
-            assert!(game.landing_effects_handled(sand, [2, 63, 2], 7));
-            assert!(!game.landing_effects_handled(stone, [5, 63, 2], 7));
-            assert_eq!(*asked.lock().unwrap(), vec![(BlockPos::new(2, 63, 2), 7)]);
+            assert!(game.landing_effects_handled(sand, [2, 63, 2], 7, Some(1)));
+            assert!(!game.landing_effects_handled(stone, [5, 63, 2], 7, Some(1)));
+            assert_eq!(*asked.lock().unwrap(), vec![(BlockPos::new(2, 63, 2), 7, true)]);
         });
     });
 }

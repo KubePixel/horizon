@@ -8,14 +8,17 @@ impl Game<'_> {
         state: BlockStateId,
         pos: [i32; 3],
         count: i32,
+        entity: Option<u32>,
     ) -> bool {
         let mut cancel = false;
         if crate::game::api_values::block_state::block_listens(
             mod_api::HookId::AddLandingEffects,
             state,
         ) {
+            let entity = self.effect_living_ref(entity.map(|id| id as i32));
             self.native_add_landing_effects(super::fire::AddLandingEffectsCall {
                 state,
+                entity,
                 pos: horizon_core::position::BlockPos::new(pos[0], pos[1], pos[2]),
                 count,
                 cancel: &mut cancel,

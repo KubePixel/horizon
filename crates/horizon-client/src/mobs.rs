@@ -1846,6 +1846,8 @@ pub enum MobEvent {
         at: [f64; 3],
         count: i32,
         speed: f64,
+        /// The mob that landed (or, for a breeze, left the puffs).
+        entity: u32,
     },
     /// `UseBonemeal`: villager `mob`'s bone meal on the crop at `pos`
     /// (`BoneMealItem.growCrop`, then level event 1505 when it grew).

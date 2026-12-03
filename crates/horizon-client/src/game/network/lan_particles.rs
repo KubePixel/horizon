@@ -287,7 +287,14 @@ impl Game<'_> {
     /// `LivingEntity.checkFallDamage`'s `ServerLevel.sendParticles` of the
     /// landing block's crumbs: drawn in this window, when it has one, and
     /// sent to each player within 32 blocks.
-    pub(super) fn landing_dust(&mut self, state: BlockStateId, at: Vec3, count: i32, speed: f64) {
+    pub(super) fn landing_dust(
+        &mut self,
+        state: BlockStateId,
+        at: Vec3,
+        count: i32,
+        speed: f64,
+        entity: Option<u32>,
+    ) {
         let at = [at.x, at.y, at.z];
         // `IBlockExtension.addLandingEffects`: a part that drew its own crumbs ends vanilla's.
         let block = [
@@ -295,7 +302,7 @@ impl Game<'_> {
             (at[1] - 0.2).floor() as i32,
             at[2].floor() as i32,
         ];
-        if self.landing_effects_handled(state, block, count) {
+        if self.landing_effects_handled(state, block, count, entity) {
             return;
         }
         if self.serving.is_none() && self.options.dedicated.is_none() {
