@@ -9,6 +9,8 @@ use mod_api::{FluidPart, FluidRulesEvent, Hooks, LevelHost, ModEntry, Registrar}
 use std::sync::Arc;
 
 const THICK_ROW: i32 = 8;
+/// One row of the world where its part lets the fluid make a source whatever the file says.
+const SOURCE_ROW: i32 = 14;
 
 /// Loses twice as much in one row of the world, whatever the fluid declares.
 struct Thick;
@@ -18,6 +20,9 @@ impl FluidPart for Thick {
         assert_eq!(event.fluid, "oily:oil");
         if event.pos.z == THICK_ROW {
             event.drop_off *= 2;
+        }
+        if event.pos.z == SOURCE_ROW {
+            event.converts_to_source = true;
         }
     }
 }
@@ -169,6 +174,14 @@ fn a_mods_fluid_is_placed_flows_is_collected_and_saved() {
             let between = BlockPos::new(10, 64, 2);
             game.with_level(|b, level, ticks| b.scheduled_fluid_tick(level, ticks, between));
             assert!(!fluid_at(game, 10, 2).is_source());
+
+            // Its part answers `canConvertToSource` for one row: there two sources make a third.
+            game.world.set(9, 64, SOURCE_ROW, oil).unwrap();
+            game.world.set(11, 64, SOURCE_ROW, oil).unwrap();
+            game.world.set(10, 64, SOURCE_ROW, flowing).unwrap();
+            let row = BlockPos::new(10, 64, SOURCE_ROW);
+            game.with_level(|b, level, ticks| b.scheduled_fluid_tick(level, ticks, row));
+            assert!(fluid_at(game, 10, SOURCE_ROW).is_source());
 
             // A bucket collects a source, not what flows from it.
             let beside_pos = BlockPos::new(5, 64, 4);
