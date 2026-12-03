@@ -265,6 +265,9 @@ impl Game<'_> {
         hand: Hand,
     ) -> Result<bool, ActionRefused> {
         let mut consumed = false;
+        if !self.guest_rider_may_interact(gi) {
+            return Ok(false);
+        }
         let Some(host) = self.lan.as_mut() else {
             return Err(ActionRefused::Stale);
         };
@@ -396,6 +399,9 @@ impl Game<'_> {
         if host.hub.guests[gi].spectator() {
             return Ok(false);
         }
+        if !self.guest_rider_may_interact(gi) {
+            return Ok(false);
+        }
         // handleUseItem: the client's rotation (absSnapRotationTo, which
         // sends nothing back), then the item alone. What it looked at a
         // moment ago (a block, a mob) is UseItemOn's or Interact's.
@@ -460,6 +466,9 @@ impl Game<'_> {
         hand: Hand,
         location: [f64; 3],
     ) -> Result<bool, ActionRefused> {
+        if !self.guest_rider_may_interact(gi) {
+            return Ok(false);
+        }
         if let Some(target) = self.guest_target_box(gi, id) {
             if !self.inside_border(&target) {
                 return Err(ActionRefused::Protected);
@@ -527,6 +536,9 @@ impl Game<'_> {
             return Err(ActionRefused::Stale);
         };
         if host.hub.guests[gi].spectator() {
+            return Ok(false);
+        }
+        if !self.guest_rider_may_interact(gi) {
             return Ok(false);
         }
         // handleAttack: a target inside the world border, then

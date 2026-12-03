@@ -1962,6 +1962,26 @@ impl Mob {
         input: Vec3,
         events: &mut Vec<MobEvent>,
     ) {
+        let fluid = if self.fluids.in_lava && !self.fluids.in_water {
+            "minecraft:lava"
+        } else {
+            "minecraft:water"
+        };
+        let (i, v) = (input, self.velocity);
+        if let Some((velocity, after_drag)) = crate::motion::replaced_fluid_travel(
+            w.loop_context,
+            self.id,
+            &self.kind.id,
+            fluid,
+            [i.x, i.y, i.z],
+            [v.x, v.y, v.z],
+        ) {
+            self.velocity = Vec3::new(velocity[0], velocity[1], velocity[2]);
+            self.do_move(w, level, events, &mut MoveGate::new());
+            let a = after_drag;
+            self.velocity = self.velocity.multiply(Vec3::new(a[0], a[1], a[2]));
+            return;
+        }
         let falling = self.velocity.y <= 0.0;
         let old_y = self.position.y;
         let gravity = self.effective_gravity();

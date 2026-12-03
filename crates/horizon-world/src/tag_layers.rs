@@ -102,6 +102,17 @@ impl TagLayers {
         self.0.extend(next);
     }
 
+    /// Renames the entries (not `#tags`) `rename` gives a new id for: a registry's aliases.
+    pub fn alias(&mut self, rename: impl Fn(&str) -> Option<String>) {
+        for entry in &mut self.0 {
+            if !entry.id.starts_with('#')
+                && let Some(new) = rename(&entry.id)
+            {
+                entry.id = new;
+            }
+        }
+    }
+
     /// The `#tags` the entries name, adding or removing: what building
     /// the tag needs built first.
     pub fn tags(&self) -> impl Iterator<Item = &str> {
@@ -202,5 +213,19 @@ mod tests {
         );
         things.push(&json!({"replace": true, "values": ["minecraft:dirt"]}));
         assert_eq!(things.build(members), ["minecraft:dirt"]);
+    }
+}
+
+#[cfg(test)]
+mod alias_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn alias_renames_entries_but_not_tags() {
+        let mut layers = TagLayers::from_file(&json!({"values": ["m:old", "#m:old", "m:keep"]}));
+        layers.alias(|id| (id == "m:old").then(|| "m:new".to_owned()));
+        assert_eq!(layers.build(|_| Vec::new()), ["m:new", "m:keep"]);
+        assert_eq!(layers.tags().collect::<Vec<_>>(), ["m:old"]);
     }
 }

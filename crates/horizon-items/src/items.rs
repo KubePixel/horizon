@@ -743,6 +743,12 @@ pub(crate) fn load_tag_lists(
             raw.entry(id.to_owned()).or_default().push(&v);
         }
     }
+    if horizon_core::registry_alias::any() {
+        let registry = format!("minecraft:{kind}");
+        for layers in raw.values_mut() {
+            layers.alias(|id| horizon_core::registry_alias::resolve(&registry, id));
+        }
+    }
     let known = frozen_registry_ids(root, kind);
     Ok(TagLayers::resolve_all(raw, |id| {
         known.as_ref().is_none_or(|ids| ids.contains(id))

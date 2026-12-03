@@ -5,6 +5,7 @@
 #![deny(unsafe_code)]
 pub mod adapter;
 pub mod anvil_cost;
+pub mod rider_poses;
 pub mod attachment_sync;
 pub mod buf;
 pub mod chunk;

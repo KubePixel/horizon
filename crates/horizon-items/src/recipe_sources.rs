@@ -122,6 +122,7 @@ pub fn sources(root: &Path, overlay: &PackOverlay) -> Result<Vec<(String, Value)
                 continue;
             }
         };
+        horizon_core::registry_alias::rewrite_json(&mut v, &["minecraft:item", "minecraft:block"]);
         // A type without a namespace, or with an empty one, is vanilla's:
         // `Identifier.parse` reads `crafting_shaped` and `:crafting_shaped` as
         // `minecraft:crafting_shaped`.

@@ -104,6 +104,8 @@ pub(super) struct LanHost {
     pub(super) states_next_entity: Option<u32>,
     /// Last tick's states of the idle mobs and items (game/network/lan_idle.rs).
     pub(super) idle_states: super::lan_idle::IdleStates,
+    /// The standing riders and guest count last sent as `horizon:rider_poses`.
+    pub(in crate::game) rider_poses_told: (Vec<i32>, usize),
 }
 
 impl Game<'_> {
@@ -1349,6 +1351,7 @@ impl Game<'_> {
             states: Default::default(),
             states_next_entity: None,
             idle_states: Default::default(),
+            rider_poses_told: Default::default(),
         });
         self.audio.capture = Some(Vec::new());
         Ok(())
@@ -2801,6 +2804,7 @@ impl Game<'_> {
                 };
                 host.idle_states = idle_states;
                 host.states_next_entity = Some(self.next_entity);
+                self.tell_rider_poses();
             } else {
                 let Some(host) = self.lan.as_mut() else {
                     return;
@@ -3915,6 +3919,7 @@ mod tests {
             states: Default::default(),
             states_next_entity: None,
             idle_states: Default::default(),
+            rider_poses_told: Default::default(),
         });
         for (block, expected) in [
             ("minecraft:ladder", false),
@@ -6368,6 +6373,7 @@ mod merchant_packet_tests {
                 states: Default::default(),
                 states_next_entity: None,
                 idle_states: Default::default(),
+            rider_poses_told: Default::default(),
             });
 
             use crate::game::trading::MerchantState;

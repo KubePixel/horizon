@@ -846,6 +846,7 @@ pub fn shared_tables(root: &Path, overlay: &PackOverlay) -> io::Result<Arc<LootT
         overlay
             .kind("loot_table")
             .for_each(|file| file.hash(&mut hasher));
+        horizon_core::registry_alias::fingerprint().hash(&mut hasher);
         hasher.finish()
     };
     let held = |loaded: &mut Vec<(u64, Weak<LootTables>)>| {
@@ -861,6 +862,14 @@ pub fn shared_tables(root: &Path, overlay: &PackOverlay) -> io::Result<Arc<LootT
     let mut tables = HashMap::new();
     load_kind(&root.join("data"), "loot_table", &mut tables)?;
     overlay_map(overlay, "loot_table", &mut tables);
+    if horizon_core::registry_alias::any() {
+        for table in tables.values_mut() {
+            horizon_core::registry_alias::rewrite_json(
+                table,
+                &["minecraft:item", "minecraft:block", "minecraft:entity_type"],
+            );
+        }
+    }
     let tables: LootTables = tables.into_iter().collect();
     let mut loaded = LOADED.lock().unwrap_or_else(|e| e.into_inner());
     // Another thread may have loaded the same tables meanwhile: keep one.

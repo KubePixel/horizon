@@ -1742,6 +1742,8 @@ struct Game<'a> {
     /// Native mods' config files this game loaded (game/modding/native_configs.rs).
     native_configs: native_configs::NativeConfigs,
     mod_phase: mod_api::__private::PhaseOwner,
+    /// The tag tables last announced to `tags_changed` listeners, per side.
+    tag_snapshots: tag_diff::Snapshots,
     /// Private custom-book connection and placement state.
     native_net: native_net::NativeNet,
     /// The mod whose own screen is open (`Screen::Mod`).
@@ -11622,6 +11624,7 @@ impl<'a> Game<'a> {
             held_out: Vec::with_capacity(4),
             native_configs: Default::default(),
             mod_phase,
+            tag_snapshots: Default::default(),
             native_net: Default::default(),
             native_mod_screen: None,
             sky_darken_memo: Default::default(),
