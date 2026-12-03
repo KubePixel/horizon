@@ -577,7 +577,8 @@ pub trait LevelsBackend {
         kind: BlockShapeKind,
     ) -> Option<Vec<[f64; 6]>>;
     /// Side: both.
-    /// Clip an empty-context ray against collider or outline shapes, without fluids.
+    /// Clip an empty-context ray against collider or outline shapes; `fluids` picks which fluid
+    /// blocks also stop it (`ClipContext.Fluid`).
     /// None on failed reads, dynamic shapes, invalid rays or traversal limits, and for a ray
     /// that enters a column the level doesn't hold. On a client, the level it shows or a
     /// viewed one (`host.level`), each through its own world.
@@ -1437,6 +1438,29 @@ pub trait LevelsBackendMut {
         volume: f32,
         pitch: f32,
     ) -> bool;
+    /// Side: server.
+    /// `level_play_sound` leaving out the player `except` (`Level.playSound(except, ...)`), by
+    /// UUID. The queue reaches LAN guests only, so a guest is skipped; the host's own player is
+    /// not (nothing is sent to it either way). A UUID that is no connected guest excludes no one.
+    #[access(WorldOnly)]
+    fn level_play_sound_except(
+        &mut self,
+        level: LevelRef,
+        except: u128,
+        sound: &str,
+        at: [f64; 3],
+        source: SoundSource,
+        volume: f32,
+        pitch: f32,
+    ) -> bool;
+    /// Side: server.
+    /// Arms the level's village siege the way `VillageSiege` does when a night is chosen for one
+    /// (`siegeState = SIEGE_TONIGHT`, `hasSetupSiege = false`): the next siege tick looks for a
+    /// player in a village and a spot, fires `village_siege`, then spawns the zombies. It still
+    /// needs what a natural siege needs (the overworld, night, `spawn_mobs`). True when armed;
+    /// false on a client, for a stale handle, and for a level that is not the open overworld.
+    #[access(WorldOnly)]
+    fn level_arm_village_siege(&mut self, level: LevelRef) -> bool;
     /// Side: server.
     /// Sends `count` particles around `at` to the players in this level
     /// within 32 blocks, as `ServerLevel.sendParticles` does: each offset is

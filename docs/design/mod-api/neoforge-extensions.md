@@ -968,3 +968,17 @@ Rows flipped in the plumbing pass: `isBurning` (projectiles and vehicles), `onCa
 Rows flipped in the cheap-partials pass: `isScaffolding` (`is_scaffolding`), `hasCustomEntity` and `createEntity` (`create_item_entity`), `canPerformAction` (both, the tool abilities), `captureDrops` (both, boats, minecarts and item frames), `getPickupSound` (`bucket_pickup_sound`), `getSortOrder` (`effect_sort_order`) and `sendToTrackingPlayersAndSelf` (`send_tracking_entity_and_self`). The attribute formatter rows and `addInvalidationListener` were looked at and stay Partial, reclassified above.
 
 Rows flipped in the second review of the (c) rows: `collisionExtendsVertically` (`collision_extends_vertically`) and `getBubbleColumnDirection` (`bubble_column_direction`) gained per-state parts that are asked after the tags, as NeoForge asks the block; `playFallSound` and `playStepSound` (a part chooses the sound, or silence with volume 0), `onDestroyedByPushReaction` (the destroyed cell is always overwritten by the moving block, so nothing more is observable), `onDataPacket` and `handleUpdateTag`, `extractOverlay`, the block getter's `getModelData`, `getModelDataManager`, the level's `getSessionData`, `getMaxId`, `resolve` (both), `containsValue` and `fallingTick` were judged Covered because a mod answers the same question at the same moment for its own object. The rows that stay Partial carry a sharper reason above; five that were called inherent are reclassified (b) because the obstacle is plumbing, not impossibility.
+
+## Additions for ports of vanilla-block mods
+
+Block and level behaviours that are vanilla `Block`/`Level` methods rather than extension methods, added so a port does not need a workaround. Each has a game test. None of them changes a table row above.
+
+- `Block.onRemove` / `affectNeighborsAfterRemoval` with a writing host: `BlockPart::on_remove` (`hooks/on_remove.rs`). Heard when a `Level.setBlock` with the neighbour or piston flag replaces the block with another one, after the block entity is gone and before the neighbours hear of it; the level host writes and schedules ticks. Use it instead of queueing cleanup for the next tick.
+- `Block.animateTick`: `BlockPart::animate_tick` (`hooks/animate_tick.rs`), client. Heard for each of the client's random display-tick picks (667 within 15 and 667 within 31 blocks of the player) that lands on a block with a part, with a `ClientHost` to draw through. A mod no longer needs to sample the world itself.
+- `EntityType.getCategory` by key: `Host::entity_type_category(id)`.
+- Arming `VillageSiege`: `LevelRef::arm_village_siege` (`level_arm_village_siege`), the equivalent of setting `siegeState` and clearing `hasSetupSiege`.
+- `Level.playSound(except, ...)`: `LevelRef::play_sound_except` (`level_play_sound_except`), by player UUID; only LAN guests can be excluded, since the host's own player is not sent this queue.
+- `ClipContext.Fluid`: `ClipFluid::SourceOnly`, `Any` and `Water` on `LevelRef::clip`.
+- `PlayerSpawnPhantomsEvent.getPlayer().position()`: `player_spawn_phantoms` version 2 adds `position: [f64; 3]` beside the block `pos`.
+
+Already answered, which a port may have missed: dimension ids of custom levels (`LevelDimension::key().id()`), a mod logger (`Messages::console_log`, server side), textured world quads (`RenderPipeline::textured` with `WorldDrawContext::pipeline_quads`), unsaved per-block-entity fields (`BlockEntityPartState` over an `AttachmentType` with no codec, native mods), and typed client settings with a page in Options > Mods (`register_setting`).

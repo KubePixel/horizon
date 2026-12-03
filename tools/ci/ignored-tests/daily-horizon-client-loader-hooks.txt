@@ -112,3 +112,8 @@ horizon-client game::attribute_modifier_format_tests::a_mod_formats_an_attribute
 horizon-client game::component_tooltip_tests::a_components_own_tooltip_lines_are_asked_for_one_stack lib daily resources
 horizon-client game::perspective::preview_tests::the_inventory_preview_runs_a_worn_armor_model_of_a_mod lib daily resources
 horizon-client game::positional_render_tests::a_part_answers_per_position_at_the_ticks_end_and_the_job_captures_it lib daily resources
+horizon-client game::native_hooks::on_remove_tests::a_block_part_hears_its_block_replaced_and_may_write_the_level lib daily resources
+horizon-client game::native_hooks::animate_tick_tests::a_block_part_hears_each_display_tick_pick_on_its_block lib daily resources
+horizon-client game::level_host_gap_tests::a_ray_stops_at_water_only_when_the_fluid_mode_says_so lib daily resources
+horizon-client game::level_host_gap_tests::entity_types_answer_their_category_by_key lib daily resources
+horizon-client game::level_host_gap_tests::the_village_siege_arms_in_the_open_overworld_only lib daily resources

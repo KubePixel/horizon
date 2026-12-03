@@ -436,6 +436,9 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                 .is(super::classes::Class::BaseRail))
             && (update_flags & flags::UPDATE_NEIGHBORS != 0 || moved)
         {
+            if block_changed {
+                self.level.on_block_removed(self.ticks, pos, old, state, moved);
+            }
             self.affect_neighbors_after_removal(old, pos, moved);
         }
         if self.block_of(self.state(pos)) != new_block {

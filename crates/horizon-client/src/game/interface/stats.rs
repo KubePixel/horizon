@@ -385,7 +385,14 @@ impl Game<'_> {
         let mut phantoms = None;
         if let Some((player, name)) = identity {
             phantoms = Some(phantom_group_size(&mut self.world.random, difficulty_id));
-            self.native_player_spawn_phantoms(player, &name, pos, &mut result, &mut phantoms);
+            self.native_player_spawn_phantoms(
+                player,
+                &name,
+                pos,
+                [position.x, position.y, position.z],
+                &mut result,
+                &mut phantoms,
+            );
         }
         let attempt = match result.unwrap_or(PhantomSpawnResult::Default) {
             PhantomSpawnResult::Allow => true,

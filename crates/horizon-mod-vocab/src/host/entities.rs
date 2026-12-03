@@ -69,6 +69,16 @@ pub trait EntitiesHost {
     /// and an unknown id.
     #[access(WorldOnly)]
     fn entity_type_is_animal(&self, id: &str) -> bool;
+    /// Side: both.
+    /// The spawning category of entity type `id` (`EntityType.getCategory`), by registry key, with
+    /// no entity needed: the category natural spawning and `MobSpawnEvent`s use, which a type's
+    /// class does not decide (the zombie horse is `Monster` though it is no `Enemy`). `Monster` for
+    /// the ender dragon, `Misc` for every other registered type that is not a mob (items,
+    /// projectiles, players), a mod mob type's declared category otherwise. None for an id that
+    /// names no type, and while no world has loaded the entity-type registry. `id` is compared as
+    /// written.
+    #[access(WorldOnly)]
+    fn entity_type_category(&self, id: &str) -> Option<MobCategory>;
 }
 /// The server host's methods of the `entities` area, implemented by the game and reached through [`ServerHost`].
 #[horizon_mod_api_macros::host_area]
