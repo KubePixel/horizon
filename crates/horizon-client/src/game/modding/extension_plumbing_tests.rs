@@ -36,7 +36,11 @@ impl BlockPart for Refuses {
     fn can_entity_destroy(&self, _: &dyn Host, _: &mut CanEntityDestroyEvent) -> Option<bool> {
         Some(false)
     }
-    fn block_relocatable(&self, _: &dyn LevelHost, event: &mut mod_api::BlockRelocatableEvent) {
+    fn block_relocatable_in_level(
+        &self,
+        _: &dyn LevelHost,
+        event: &mut mod_api::BlockRelocatableInLevelEvent,
+    ) {
         event.relocatable = false;
     }
 }

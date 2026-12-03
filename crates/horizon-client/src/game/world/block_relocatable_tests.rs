@@ -2,14 +2,14 @@
 //! `BlockPart::block_relocatable` (NeoForge's `IBlockExtension.getRelocability`): a block whose
 //! part keeps it in place refuses a moving structure's assembly, with nothing moved.
 use super::Game;
-use mod_api::{BlockPart, BlockRelocatableEvent, LevelHost, Registrar, RegistrationContext};
+use mod_api::{BlockPart, BlockRelocatableEvent, Host, Registrar, RegistrationContext};
 
 /// Keeps every block it is attached to in place.
 struct Anchored;
 
 #[mod_api::horizon_part]
 impl BlockPart for Anchored {
-    fn block_relocatable(&self, _: &dyn LevelHost, event: &mut BlockRelocatableEvent) {
+    fn block_relocatable(&self, _: &dyn Host, event: &mut BlockRelocatableEvent) {
         event.relocatable = false;
     }
 }

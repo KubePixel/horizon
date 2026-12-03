@@ -5,18 +5,14 @@ pub trait Hooks {
     /// block entity: lifted into a moving structure (`level.assemble_structure`)? `relocatable`
     /// starts true; set it false to keep the block where it is (a multiblock's part, a block whose
     /// data names its position), and the whole assembly is refused as `Unsupported` at that
-    /// cell, before any block moves. Asked once per cell of an assembly, on the server, and for
-    /// each block a piston's structure takes in (`PistonBaseBlock.isPushable`, after the push
-    /// reaction): `false` keeps that block in place and refuses the push. The level is
-    /// read-only. Contract 2: the part's level argument is the owning level (it was a `Host`),
-    /// so pistons can ask in their own level's step.
+    /// cell, before any block moves. Asked once per cell of an assembly, on the server. The host
+    /// is read-only. Pistons cannot ask it (it takes a `Host`, a piston's step has only its level): they ask `block_relocatable_in_level`, which the assembly asks first.
     #[hook(
         side = "server",
         contract = "listen",
-        version = 2,
         scope = "block",
         key = "state",
-        target = "horizon_client::game::native_hooks::block_relocatable::GameLevel<'_>::native_block_relocatable",
+        host = "read",
         neoforge = "IBlockExtension.getRelocability"
     )]
     fn block_relocatable();
