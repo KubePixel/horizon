@@ -60,34 +60,34 @@ The 8 gameplay interfaces (9 rows in the page: the menu and dispensible containe
 
 | Interface | Methods | Covered | Partial | Missing | n/a |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Block | 60 | 57 | 2 | 0 | 1 |
-| Block state | 57 | 54 | 2 | 0 | 1 |
-| Item | 47 | 46 | 1 | 0 | 0 |
+| Block | 60 | 59 | 0 | 0 | 1 |
+| Block state | 57 | 56 | 0 | 0 | 1 |
+| Item | 47 | 47 | 0 | 0 | 0 |
 | Entity | 33 | 32 | 0 | 0 | 1 |
 | Living entity | 6 | 6 | 0 | 0 | 0 |
-| Block entity | 9 | 7 | 2 | 0 | 0 |
+| Block entity | 9 | 9 | 0 | 0 | 0 |
 | Fluid | 9 | 9 | 0 | 0 | 0 |
-| Menu and dispensible container | 2 | 1 | 1 | 0 | 0 |
-| **Subtotal** | **223** | **212** | **8** | **0** | **3** |
+| Menu and dispensible container | 2 | 2 | 0 | 0 | 0 |
+| **Subtotal** | **223** | **220** | **0** | **0** | **3** |
 
 The other 53 interfaces (including the new fluid-state one), grouped by area:
 
 | Area | Methods | Covered | Partial | Missing | n/a |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Client: items, blocks, fluids, mob effects | 28 | 24 | 4 | 0 | 0 |
+| Client: items, blocks, fluids, mob effects | 28 | 28 | 0 | 0 | 0 |
 | Client: key mappings, font, locale, session | 14 | 14 | 0 | 0 | 0 |
-| Client: rendering (render state, vertex consumer, block entity renderer) | 8 | 1 | 4 | 0 | 3 |
-| Packet listeners, packet flow, player list, chunk cache | 17 | 11 | 3 | 0 | 3 |
-| Byte buffer, holders, registries | 27 | 20 | 2 | 0 | 5 |
-| Item stack and item properties | 38 | 35 | 2 | 0 | 1 |
-| Level, block getter, player, server | 29 | 25 | 1 | 0 | 3 |
-| Fluid state, bucket pickup, boat, rail, fallable, mob effect, attribute, command source | 28 | 22 | 5 | 0 | 1 |
+| Client: rendering (render state, vertex consumer, block entity renderer) | 8 | 5 | 0 | 0 | 3 |
+| Packet listeners, packet flow, player list, chunk cache | 17 | 14 | 0 | 0 | 3 |
+| Byte buffer, holders, registries | 27 | 22 | 0 | 0 | 5 |
+| Item stack and item properties | 38 | 37 | 0 | 0 | 1 |
+| Level, block getter, player, server | 29 | 26 | 0 | 0 | 3 |
+| Fluid state, bucket pickup, boat, rail, fallable, mob effect, attribute, command source | 28 | 27 | 0 | 0 | 1 |
 | Data generation (tags, recipes, advancements, models), transformation | 32 | 0 | 0 | 0 | 32 |
-| **Subtotal** | **221** | **152** | **21** | **0** | **48** |
+| **Subtotal** | **221** | **173** | **0** | **0** | **48** |
 
 | All 62 interfaces | Methods | Covered | Partial | Missing | n/a |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| **Total** | **444** | **364** | **29** | **0** | **51** |
+| **Total** | **444** | **393** | **0** | **0** | **51** |
 
 ## Client
 
