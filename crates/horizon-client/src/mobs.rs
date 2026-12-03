@@ -1074,6 +1074,9 @@ pub struct Extra {
     pub swim_ask: Option<bool>,
     /// A mod's `fluid_motion_scale` part changed the fluid's scale; runtime-only.
     pub fluid_scale_ask: Option<f64>,
+    /// The hittable hitbox parts a mod's `hit_parts` declared this tick, as world boxes (name, box);
+    /// runtime-only, empty for a type with no part.
+    pub hit_parts: Vec<(String, horizon_core::geometry::Aabb)>,
     /// AgeableMob.age: negative while a baby (a tadpole counts up to 24000).
     pub age: i32,
     /// `AgeLocked` (tadpoles fed a slime ball... and ageable mobs).

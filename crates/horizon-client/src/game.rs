@@ -6384,7 +6384,9 @@ impl Game<'_> {
             if m.removed || m.extra.spectator || skipped.contains(&Some(m.id)) {
                 continue;
             }
-            if let Some(t) = ray_box(eye, dir, reach, m.bounds())
+            // A mod entity's hit part takes the ray before the parent's own box does.
+            let part = Self::mob_part_ray(m, eye, dir, reach).map(|p| p.0);
+            if let Some(t) = part.or_else(|| ray_box(eye, dir, reach, m.bounds()))
                 && best.is_none_or(|b| t < b.1)
             {
                 let point = Vec3::new(

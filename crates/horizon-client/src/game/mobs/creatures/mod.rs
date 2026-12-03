@@ -1476,6 +1476,7 @@ impl Game<'_> {
         }
         laps.lap("creature_retain");
         self.sync_riders();
+        self.sync_hit_parts();
         self.tick_skeleton_traps();
         self.guardian_bubbles();
         self.villager_reputation_tick();

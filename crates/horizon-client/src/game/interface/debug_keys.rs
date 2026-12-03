@@ -1281,6 +1281,15 @@ impl Game<'_> {
                 );
             }
         }
+        // A mod entity's hit parts.
+        for (_, b) in self.mobs.iter().flat_map(|m| &m.extra.hit_parts) {
+            g.cuboid(
+                [b.min(Axis::X), b.min(Axis::Y), b.min(Axis::Z)],
+                [b.max(Axis::X), b.max(Axis::Y), b.max(Axis::Z)],
+                horizon_client::gizmos::DRAGON_PART,
+                horizon_client::gizmos::STROKE_WIDTH,
+            );
+        }
         // The player's own, unless the camera is in its head.
         if !self.camera_type.is_first_person()
             && let Some(p) = &self.player

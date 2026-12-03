@@ -185,12 +185,17 @@ impl Game<'_> {
         }
     }
     /// Whether the entity is made of parts that are entities of their own
-    /// (`Entity.isMultipartEntity`): the dragon, not one of its parts.
+    /// (`Entity.isMultipartEntity`): the dragon, or a mod entity with hitbox parts; not one of its parts.
     pub(super) fn entity_is_multipart(&self, entity: EntityRef) -> Option<bool> {
-        Some(matches!(
-            self.native_entity_read_target(entity)?,
-            Target::Dragon(_)
-        ))
+        Some(match self.native_entity_read_target(entity)? {
+            Target::Dragon(_) => true,
+            // A mod entity whose `EntityPart::hit_parts` declared a hittable part this tick.
+            Target::Mob(id) => self
+                .mobs
+                .iter()
+                .any(|m| m.id == id && !m.extra.hit_parts.is_empty()),
+            _ => false,
+        })
     }
     /// The entities a multipart entity is made of (`Entity.getParts`), in
     /// `getSubEntities` order, each resolved as any handle is (`entity`): the dragon's
