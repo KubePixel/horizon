@@ -275,8 +275,9 @@ pub use fluids::{
 };
 pub(crate) use surface::ModBlockFactors;
 pub use surface::{
-    block_friction, native_block_jump_factor, native_block_speed_factor, native_friction,
-    native_is_burning, native_is_ladder, native_is_scaffolding,
+    block_friction, native_block_jump_factor, native_block_speed_factor,
+    native_collision_extends_vertically, native_friction, native_is_burning, native_is_ladder,
+    native_is_scaffolding,
 };
 
 pub struct MotionResources {
@@ -1199,11 +1200,12 @@ impl MotionWorld<'_, '_, '_> {
     fn support(&mut self, offset: f32) -> Result<BlockPos> {
         let position = self.player.position;
         let support = self.player.ground.supporting_block;
+        let context = self.loop_context;
         Ok(movement_support::support_position(
             &mut RegistryMovementWorld {
                 properties: &self.resources.blocks,
                 world: self,
-                edits: &NoFactorEdits,
+                edits: &ModBlockFactors(context),
             },
             position,
             support,

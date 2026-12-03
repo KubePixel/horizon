@@ -18,6 +18,16 @@ pub trait MovementBlockWorld {
     fn is_bubble_column(&mut self, state: Self::State) -> Result<bool, Self::Error>;
     fn jump_factor(&mut self, state: Self::State) -> Result<f32, Self::Error>;
     fn speed_factor(&mut self, state: Self::State) -> Result<f32, Self::Error>;
+    /// `IBlockExtension.collisionExtendsVertically` of the block `state` at `position` once the
+    /// tags (and fence gates) gave `vanilla`: the answer to use. The default keeps it.
+    fn extends_vertically(
+        &mut self,
+        _state: Self::State,
+        _position: BlockPos,
+        vanilla: bool,
+    ) -> Result<bool, Self::Error> {
+        Ok(vanilla)
+    }
 }
 #[derive(Clone, Copy, Debug)]
 pub struct MovementLocation {
@@ -36,10 +46,10 @@ pub fn support_position<W: MovementBlockWorld>(
     if let Some(support) = supporting_block {
         if offset > ON_SUPPORT_OFFSET {
             let block = world.block_state(support)?;
-            if (f64::from(offset) <= 0.5 && world.is_fence(block)?)
+            let vanilla = (f64::from(offset) <= 0.5 && world.is_fence(block)?)
                 || world.is_wall(block)?
-                || world.is_fence_gate(block)?
-            {
+                || world.is_fence_gate(block)?;
+            if world.extends_vertically(block, support, vanilla)? {
                 return Ok(support);
             }
             Ok(BlockPos::new(

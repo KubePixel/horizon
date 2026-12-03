@@ -52,6 +52,25 @@ pub(crate) fn block_speed_factor(
         factor,
     );
 }
+pub(crate) fn collision_extends_vertically(
+    context: &horizon_world::native_load_context::LoopContext,
+    pos: horizon_core::position::BlockPos,
+    state: horizon_world::registry::BlockStateId,
+    extends: &mut bool,
+) {
+    if !block_state::block_listens(mod_api::HookId::CollisionExtendsVertically, state) {
+        return;
+    }
+    let Ok(state) = state.try_into_api() else {
+        return;
+    };
+    mod_api::dispatch_collision_extends_vertically(
+        &horizon_client_render::api_context::LoopReader(context).context(),
+        pos,
+        state,
+        extends,
+    );
+}
 pub(crate) fn is_ladder(
     context: &horizon_world::native_load_context::LoopContext,
     entity: u32,

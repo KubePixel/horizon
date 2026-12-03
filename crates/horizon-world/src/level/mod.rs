@@ -472,6 +472,17 @@ mod block_entity_neighbors;
 pub use block_entity_neighbors::BlockEntityNeighbors;
 
 /// The world as seen by block behaviour. Implemented by the game and tests.
+/// Which way a block under a bubble column pushes it (`BubbleColumnDirection`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BubbleColumnDirection {
+    /// The block starts no column.
+    None,
+    /// Soul sand's push up (`enables_bubble_column_push_up`).
+    Up,
+    /// Magma's drag down (`enables_bubble_column_drag_down`).
+    Down,
+}
+
 pub trait LevelAccess: BlockEntityNeighbors {
     /// `Player.canEat(false)` at the cake bite, after item-specific interactions
     /// have passed. Defaults to the interacting player's vanilla hunger answer.
@@ -1098,6 +1109,16 @@ pub trait LevelAccess: BlockEntityNeighbors {
         _direction: Direction,
         vanilla: bool,
     ) -> bool {
+        vanilla
+    }
+    /// `IBlockExtension.getBubbleColumnDirection` of `state` once the tags
+    /// `enables_bubble_column_push_up` and `enables_bubble_column_drag_down` gave `vanilla`: the
+    /// answer to use. The default keeps it.
+    fn adjust_bubble_column_direction(
+        &self,
+        _state: BlockStateId,
+        vanilla: BubbleColumnDirection,
+    ) -> BubbleColumnDirection {
         vanilla
     }
     /// `PistonStructureResolver`'s slime test (`IBlockExtension.isSlimeBlock`) of `state`

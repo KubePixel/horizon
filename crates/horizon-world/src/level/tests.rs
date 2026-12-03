@@ -62,6 +62,8 @@ pub(crate) struct TestLevel {
     /// What `adjust_signal` answers at a position: the weak and direct signal,
     /// and the only direction they go in, if any.
     pub signals: HashMap<BlockPos, (i32, i32, Option<Direction>)>,
+    /// What `adjust_bubble_column_direction` answers for a state, in place of the tags'.
+    pub bubble_directions: HashMap<BlockStateId, crate::level::BubbleColumnDirection>,
     /// Overrides the conductor check for individual signal queries.
     pub weak_power: HashMap<BlockPos, bool>,
     pub weak_power_directions: std::cell::RefCell<Vec<Direction>>,
@@ -121,6 +123,7 @@ impl TestLevel {
             air: b.air(),
             random: LegacyRandom::new(42),
             signals: HashMap::new(),
+            bubble_directions: HashMap::new(),
             weak_power: HashMap::new(),
             weak_power_directions: std::cell::RefCell::new(Vec::new()),
             connection_asks: std::cell::RefCell::new(Vec::new()),
@@ -272,6 +275,16 @@ impl LevelAccess for TestLevel {
             }
             None => vanilla,
         }
+    }
+    fn adjust_bubble_column_direction(
+        &self,
+        state: BlockStateId,
+        vanilla: crate::level::BubbleColumnDirection,
+    ) -> crate::level::BubbleColumnDirection {
+        self.bubble_directions
+            .get(&state)
+            .copied()
+            .unwrap_or(vanilla)
     }
     fn is_client_side(&self) -> bool {
         self.client_side
@@ -5000,6 +5013,7 @@ mod barrel;
 mod removal {
     include!("tests/removal.rs");
 }
+mod bubble_columns;
 mod fluid_tick;
 mod interact;
 mod pistons;

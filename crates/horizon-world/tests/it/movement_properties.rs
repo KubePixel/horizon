@@ -197,3 +197,58 @@ fn edited_block_factors_combine_as_the_blocks_own() {
     );
     assert_eq!(read(&Double), (2.0, 0.5));
 }
+
+/// What a block's parts answer to `collisionExtendsVertically` replaces the tags' answer where the
+/// entity's block position is taken from the block that supports it.
+#[test]
+fn an_edit_decides_whether_a_block_reaches_above_its_cell() {
+    struct Stone;
+    impl MovementBlockProvider for Stone {
+        type Error = ();
+        fn movement_block_state(&mut self, _: BlockPos) -> Result<BlockStateId, ()> {
+            Ok(BlockStateId(0))
+        }
+    }
+    struct Extends(bool);
+    impl BlockFactorEdits for Extends {
+        fn jump(&self, _: BlockStateId, factor: f32) -> f32 {
+            factor
+        }
+        fn speed(&self, _: BlockStateId, factor: f32) -> f32 {
+            factor
+        }
+        fn extends_vertically(&self, state: BlockStateId, pos: BlockPos, _: bool) -> bool {
+            assert_eq!((state, pos), (BlockStateId(0), BlockPos::new(0, 64, 0)));
+            self.0
+        }
+    }
+    let (r, data) = fixture();
+    let registry = BlockRegistry::from_nbt(&r).unwrap();
+    let properties = MovementProperties::from_nbt(&data, &registry).unwrap();
+    let mut tags = MovementTags::default();
+    let support = BlockPos::new(0, 64, 0);
+    let on_pos =
+        |properties: &MovementProperties, tags: &MovementTags, edits: &dyn BlockFactorEdits| {
+            let bound = properties.bind(tags).unwrap();
+            movement_support::support_position(
+                &mut RegistryMovementWorld {
+                    properties: &bound,
+                    world: &mut Stone,
+                    edits,
+                },
+                horizon_core::geometry::Vec3::new(0.5, 66.0, 0.5),
+                Some(support),
+                movement_support::LEGACY_SUPPORT_OFFSET,
+            )
+            .unwrap()
+        };
+    // Below the support's own cell: the entity's position under its feet.
+    let below = BlockPos::new(0, 65, 0);
+    assert_eq!(on_pos(&properties, &tags, &NoFactorEdits), below);
+    // An edit makes the block reach above its cell, as a fence does.
+    assert_eq!(on_pos(&properties, &tags, &Extends(true)), support);
+    // The tag says so, and the edit refuses it.
+    tags.fences.insert("minecraft:stone".into());
+    assert_eq!(on_pos(&properties, &tags, &NoFactorEdits), support);
+    assert_eq!(on_pos(&properties, &tags, &Extends(false)), below);
+}

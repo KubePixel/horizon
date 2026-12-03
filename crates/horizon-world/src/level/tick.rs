@@ -1,7 +1,7 @@
 //! Scheduled block ticks (`BlockBehaviour.tick`), random ticks
 //! (`BlockBehaviour.randomTick`) and the per-tick drivers.
 use super::{
-    Behaviours, LevelAccess, LevelEvent, Sim, Spread, Ticks,
+    Behaviours, BubbleColumnDirection, LevelAccess, LevelEvent, Sim, Spread, Ticks,
     classes::Class,
     data::state_flags,
     update::{HORIZONTAL, above, below, rel},
@@ -615,6 +615,19 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
         let column = self.b.block(state);
         self.bubble_column_update_for(column, pos, state, below_state);
     }
+    /// `IBlockExtension.getBubbleColumnDirection` of `state`: the tags `enables_bubble_column_push_up`
+    /// and `enables_bubble_column_drag_down` give the vanilla answer and the level's parts may change it.
+    pub(crate) fn bubble_column_direction(&self, state: BlockStateId) -> BubbleColumnDirection {
+        let b = self.b;
+        let vanilla = if b.in_set(state, &b.tags.enables_bubble_column_push_up) {
+            BubbleColumnDirection::Up
+        } else if b.in_set(state, &b.tags.enables_bubble_column_drag_down) {
+            BubbleColumnDirection::Down
+        } else {
+            BubbleColumnDirection::None
+        };
+        self.level.adjust_bubble_column_direction(state, vanilla)
+    }
     /// `BubbleColumnBlock.updateColumn(column, level, pos, occupyState, belowState)`.
     pub(crate) fn bubble_column_update_for(
         &mut self,
@@ -627,11 +640,12 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
         if !self.bubble_column_can_occupy(occupy) {
             return;
         }
+        let direction = self.bubble_column_direction(below_state);
         let column_state = if b.is_block(below_state, column) {
             below_state
-        } else if b.in_set(below_state, &b.tags.enables_bubble_column_push_up) {
+        } else if direction == BubbleColumnDirection::Up {
             b.table.set_bool(b.default_of(column), b.props.drag, false)
-        } else if b.in_set(below_state, &b.tags.enables_bubble_column_drag_down) {
+        } else if direction == BubbleColumnDirection::Down {
             b.table.set_bool(b.default_of(column), b.props.drag, true)
         } else if b.is_block(occupy, column) {
             b.default_of(b.named.water)

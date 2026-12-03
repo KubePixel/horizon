@@ -39,6 +39,7 @@ pub struct NativeClientHooks {
     pub block_jump_factor: fn(&LoopContext, BlockStateId, &mut f32),
     pub block_speed_factor: fn(&LoopContext, BlockStateId, &mut f32),
     pub is_ladder: fn(&LoopContext, u32, BlockPos, BlockStateId, &mut bool),
+    pub collision_extends_vertically: fn(&LoopContext, BlockPos, BlockStateId, &mut bool),
     pub is_scaffolding: fn(&LoopContext, u32, BlockPos, BlockStateId, &mut bool),
     pub is_burning: fn(&LoopContext, u32, BlockPos, BlockStateId, &mut bool),
     pub makes_open_trapdoor_above_climbable:
@@ -302,6 +303,17 @@ pub(crate) fn block_jump_factor(context: &LoopContext, state: BlockStateId, fact
 pub(crate) fn block_speed_factor(context: &LoopContext, state: BlockStateId, factor: &mut f32) {
     if let Some(hooks) = HOOKS.get() {
         (hooks.block_speed_factor)(context, state, factor);
+    }
+}
+
+pub(crate) fn collision_extends_vertically(
+    context: &LoopContext,
+    pos: BlockPos,
+    state: BlockStateId,
+    extends: &mut bool,
+) {
+    if let Some(hooks) = HOOKS.get() {
+        (hooks.collision_extends_vertically)(context, pos, state, extends);
     }
 }
 

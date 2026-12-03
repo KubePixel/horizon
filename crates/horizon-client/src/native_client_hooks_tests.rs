@@ -156,6 +156,7 @@ pub(crate) fn install() {
             block_speed_factor: |context, _, factor| {
                 *factor += context.setting("rules_mod", "stack").map_or(0.0, |_| 5.0);
             },
+            collision_extends_vertically: |_, _, _, _| {},
             is_ladder: |context, _, _, _, ladder| {
                 *ladder |= context.setting("rules_mod", "stack").is_some();
             },

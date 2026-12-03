@@ -177,6 +177,11 @@ impl<E: std::error::Error + 'static> std::error::Error for MovementBlockError<E>
 pub trait BlockFactorEdits {
     fn jump(&self, state: BlockStateId, factor: f32) -> f32;
     fn speed(&self, state: BlockStateId, factor: f32) -> f32;
+    /// Whether the block `state` at `pos` reaches above its cell to an entity it supports
+    /// (`collisionExtendsVertically`), once the tags gave `vanilla`. The default keeps it.
+    fn extends_vertically(&self, _state: BlockStateId, _pos: BlockPos, vanilla: bool) -> bool {
+        vanilla
+    }
 }
 /// No edits: every block gives its own factor.
 pub struct NoFactorEdits;
@@ -223,5 +228,13 @@ impl<W: MovementBlockProvider> MovementBlockWorld for RegistryMovementWorld<'_, 
     }
     fn speed_factor(&mut self, s: MovementBlock) -> Result<f32, Self::Error> {
         Ok(self.edits.speed(s.state, s.coefficients.speed_factor))
+    }
+    fn extends_vertically(
+        &mut self,
+        s: MovementBlock,
+        position: BlockPos,
+        vanilla: bool,
+    ) -> Result<bool, Self::Error> {
+        Ok(self.edits.extends_vertically(s.state, position, vanilla))
     }
 }

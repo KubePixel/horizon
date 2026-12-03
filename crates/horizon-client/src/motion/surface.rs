@@ -50,6 +50,20 @@ pub fn native_block_jump_factor(context: &LoopContext, state: BlockStateId, fact
     crate::native_client_hooks::block_jump_factor(context, state, factor);
 }
 
+/// Whether the block `state` at `pos` reaches above its cell to the entity it supports
+/// (`IBlockExtension.collisionExtendsVertically`, which `Entity.getOnPos` asks) is being decided.
+/// `extends` starts with the fence, wall and fence gate answer and the block's parts may change
+/// it. Fires on replayed ticks too, so a listener must be a pure function of its inputs.
+#[inline(never)]
+pub fn native_collision_extends_vertically(
+    context: &LoopContext,
+    pos: BlockPos,
+    state: BlockStateId,
+    extends: &mut bool,
+) {
+    crate::native_client_hooks::collision_extends_vertically(context, pos, state, extends);
+}
+
 /// A block state's speed factor (`Block.getSpeedFactor`) is being read (beyond NeoForge: no
 /// event). Its parts may change it. Fires on replayed ticks too, so a listener must be a pure
 /// function of its inputs.
@@ -114,5 +128,9 @@ impl BlockFactorEdits for ModBlockFactors<'_> {
     fn speed(&self, state: BlockStateId, mut factor: f32) -> f32 {
         native_block_speed_factor(self.0, state, &mut factor);
         factor
+    }
+    fn extends_vertically(&self, state: BlockStateId, pos: BlockPos, mut extends: bool) -> bool {
+        native_collision_extends_vertically(self.0, pos, state, &mut extends);
+        extends
     }
 }

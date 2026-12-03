@@ -101,3 +101,5 @@ horizon-client game::remote_rider_poses_tests::a_servers_rider_poses_stand_a_rem
 horizon-client game::hit_parts_tests::a_hit_part_takes_the_ray_and_the_blow_for_its_parent lib daily resources
 horizon-client game::hit_parts_tests::a_non_arrow_projectile_hurts_the_part_it_struck lib daily resources
 horizon-client game::native_feature_renderers::tests::a_feature_type_is_drawn_once_with_every_feature_submitted_for_it lib daily resources
+horizon-client game::native_hooks::bubble_column_direction_tests::a_block_part_decides_the_direction_of_the_bubble_column_over_it lib daily resources
+horizon-client game::native_hooks::collision_extends_vertically_tests::a_block_part_decides_whether_a_block_reaches_above_its_cell lib daily resources
