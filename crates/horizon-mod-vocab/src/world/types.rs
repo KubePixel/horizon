@@ -1339,6 +1339,20 @@ pub struct BlockSoundType {
     pub fall: std::sync::Arc<str>,
 }
 
+/// Which way a block under water starts a bubble column (`BubbleColumnDirection`,
+/// `BlockPart::bubble_column_direction`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub enum BubbleColumnDirection {
+    /// The block starts no column.
+    None,
+    /// The column pushes entities up, as soul sand's does.
+    Up,
+    /// The column drags entities down, as magma's does.
+    Down,
+}
+
 /// Why a block's sound type is read (`BlockPart::sound_type`): which of its sounds the game is
 /// about to play.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

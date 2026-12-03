@@ -2,7 +2,7 @@
 //! Rules mirror the natively-validated `block_survival` port; dispatch follows
 //! the Java class chain so `super.canSurvive` reaches the next override.
 use super::{
-    LevelAccess, Signals, Sim,
+    BubbleColumnDirection, LevelAccess, Signals, Sim,
     classes::Class,
     query::is_horizontal,
     update::{HORIZONTAL, above, below, rel},
@@ -79,8 +79,7 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
             Class::BubbleColumn => {
                 let below = self.below_state(pos);
                 b.is_block(below, block)
-                    || b.in_set(below, &t.enables_bubble_column_push_up)
-                    || b.in_set(below, &t.enables_bubble_column_drag_down)
+                    || self.bubble_column_direction(below) != BubbleColumnDirection::None
             }
             Class::Cactus => {
                 for direction in HORIZONTAL {

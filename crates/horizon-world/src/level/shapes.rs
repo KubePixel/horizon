@@ -11,7 +11,7 @@ use horizon_core::{
 };
 use {
     super::{
-        LevelAccess, Sim,
+        BubbleColumnDirection, LevelAccess, Sim,
         classes::Class,
         query::{axis_of, clockwise, counter_clockwise, is_horizontal},
         states::BlockId,
@@ -1228,12 +1228,7 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
         below_state: BlockStateId,
         block: BlockId,
     ) {
-        let t = &self.b.tags;
-        if self
-            .b
-            .in_set(below_state, &t.enables_bubble_column_drag_down)
-            || self.b.in_set(below_state, &t.enables_bubble_column_push_up)
-        {
+        if self.bubble_column_direction(below_state) != BubbleColumnDirection::None {
             self.schedule_tick(pos, block, 20);
         }
     }

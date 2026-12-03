@@ -396,6 +396,13 @@ impl LevelAccess for GameLevel<'_> {
         }
         source
     }
+    fn adjust_bubble_column_direction(
+        &self,
+        state: BlockStateId,
+        vanilla: horizon_world::level::BubbleColumnDirection,
+    ) -> horizon_world::level::BubbleColumnDirection {
+        self.part_bubble_column_direction(state, vanilla)
+    }
     fn adjust_is_slime_block(&self, state: BlockStateId, vanilla: bool) -> bool {
         self.part_is_slime_block(state, vanilla)
     }

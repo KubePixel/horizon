@@ -2511,9 +2511,16 @@ impl RestitutionWorld for MobRestitution<'_, '_, '_> {
             ));
         };
         let state = self.world.world.block(support[0], support[1], support[2]);
-        let keeps_column = self
-            .movement(state)
-            .is_ok_and(|b| b.wall || b.coefficients.fence_gate);
+        let keeps_column = self.movement(state).is_ok_and(|b| {
+            let mut extends = b.wall || b.coefficients.fence_gate;
+            crate::motion::native_collision_extends_vertically(
+                self.world.loop_context,
+                BlockPos::new(support[0], support[1], support[2]),
+                state,
+                &mut extends,
+            );
+            extends
+        });
         Ok(if keeps_column {
             BlockPos::new(support[0], support[1], support[2])
         } else {

@@ -53,6 +53,7 @@ const MOB_TURN: &[&str] = &[
     "block_speed_factor",
     "block_jump_factor",
     "is_ladder",
+    "collision_extends_vertically",
     "makes_open_trapdoor_above_climbable",
     "living_speed",
     "living_jump_power",

@@ -438,6 +438,9 @@ pub(crate) fn install_client_hooks() {
         block_speed_factor: |context, state, factor| {
             crate::game::block_speed_factor(context, state, factor);
         },
+        collision_extends_vertically: |context, pos, state, extends| {
+            crate::game::collision_extends_vertically(context, pos, state, extends);
+        },
         is_ladder: |context, entity, pos, state, ladder| {
             crate::game::is_ladder(context, entity, pos, state, ladder);
         },
