@@ -64,6 +64,7 @@ pub(super) const IMPORTS: &[&str] = &[
     "PackFinders",
     "ColorResolvers",
     "BlockTintSources",
+    "ModelSelectors",
     "CauldronInteractions",
     "SectionGeometryRenderers",
     "SectionGeometryContext",
@@ -152,6 +153,7 @@ const EXPORTS: &[&str] = &[
     "ClientReloadListener",
     "BiomeColorResolver",
     "BlockTintSource",
+    "ModelSelector",
     "Interaction",
     "SectionGeometry",
     "ParticleProvider",
@@ -201,6 +203,7 @@ const WORKERS: &[&str] = &[
     "StructureType",
     "StructurePiece",
     "BlockTintSource",
+    "ModelSelector",
     "BiomeColorResolver",
     "SectionGeometry",
 ];

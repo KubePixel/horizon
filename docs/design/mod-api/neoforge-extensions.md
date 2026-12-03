@@ -109,7 +109,7 @@ same facts is `StateFacts` in `crates/horizon-items/src/blocks.rs`.
 | `getBounceRestitution(level, pos, state, entity)` | Covered | `BlockPart::bounce_restitution` (`hooks/bounce_restitution.rs`) | Asked for the player and the mobs on both sides, with the entity's level as a read-only `LevelSide` host, the entity, its type and the block's position. The answer must be pure because replayed ticks ask again: the same host and event inputs must give the same factor. Dropped items keep their own slime rule. `BlockPart::bounce_on` still edits the movement after the bounce. |
 | `getRelocability(level, pos, state)` | Partial | `BlockPart::block_relocatable` (`hooks/block_relocatable.rs`) | A yes/no asked per cell of a moving structure's assembly; pistons keep reading the block's push reaction. |
 | `canBeConnectedTo(state, direction, neighborBlock)` | Covered | `BlockPart::can_be_connected_to` (`hooks/can_be_connected_to.rs`) | The block being connected to answers, with its position, the connector's state, its rule (`ConnectionKind`), the direction toward it and its face's sturdiness, after the connector's vanilla rule (fences, walls, bars and panes ask). The connector's own `BlockPart::connects_to` (`hooks/connects_to.rs`) is asked after and has the last word; that order is Horizon's. |
-| `getModelData(state, level, pos)` | Missing | — | No `ModelData`; block-entity drawing takes a `block_entity_submit` part with its own model path. |
+| `getModelData(state, level, pos)` | Partial | `BlockEntityPart::block_model_data` (`hooks/block_model_data.rs`) | Asked of the mod block entity at the position, not of the block, so a block with no entity has no data and a block cannot supplement its entity's answer. The answer is a typed `ModelData` over properties registered with `register_model_properties`; a model reads it through `register_data_models` or `register_model_selectors`. |
 
 ## `IBlockStateExtension`
 
@@ -256,8 +256,8 @@ are reachable through `BlockEntityRef`.
 | `getPersistentData()` | Covered | `AttachmentStore`, `AttachmentHolder::BlockEntity` | Typed saved/synced attachments replace the writable compound. |
 | `onChunkUnloaded()` | Covered | `BlockEntityPart::on_chunk_unloaded` (`hooks/on_chunk_unloaded.rs`) | Once per mod block entity of an unloading chunk, on each side holding it, before it is dropped; not when the world closes. |
 | `onLoad()` | Covered | `BlockEntityPart::block_entity_on_load` (`hooks/block_entity_on_load.rs`) | Told per instance after its saved data is applied and before it ticks, for fresh placement and client chunk instances too. |
-| `requestModelDataUpdate()` | Missing | — | No model-data invalidation API. |
-| `getModelData()` | Missing | — | No `ModelData`; drawing uses `block_entity_submit` and the model path. |
+| `requestModelDataUpdate()` | Covered | `Host::request_model_data_update` (`host/client_render.rs`) | Queues the position; at the end of the client tick the entity is asked once and, if its data changed, the section (and the neighbours across a border) remeshes. Equal data remeshes nothing. |
+| `getModelData()` | Covered | `BlockEntityPart::block_model_data` (`hooks/block_model_data.rs`) | The entity's answer, pushed as `ModelEntry` values of typed properties (`Bool`, `Int`, `Float`, `Enum`, `Bits`, `Str`, `Ref`) rather than arbitrary objects; at most 16 properties and 256 bytes a position. The mesh worker picks models from it: declaratively with `register_data_models` (native and wasm), or with a native `ModelSelector` from `register_model_selectors`. |
 | `invalidateCapabilities()` | Covered | `LevelRef::invalidate_capabilities` (`crates/horizon-mod-vocab/src/host/levels.rs`) | `level.invalidate_capabilities(host, pos)` with the block entity's position, as NeoForge's calls `Level.invalidateCapabilities(worldPosition)`: it moves the capability generation there on; every `BlockCapabilityCache` there compares it and looks up again at its next `get`. At the root commit inside a transaction; nothing when it aborts. |
 | `applyStructureRotation(mirror, rotation)` | Covered | `r.block_entity_type(..).transform(..)` (`block/block_entity_type.rs`) | The type's transform rewrites its saved data for a structure's `StructureTransform` (mirror and rotation) as templates place it. |
 
@@ -492,7 +492,7 @@ Attributes are declared with `declare_entity_attributes`; tooltip lines for modi
 | --- | --- | --- | --- |
 | `getAuxLightManager(BlockPos)` | Missing | — | No auxiliary light layer for blocks; `BlockPart::light_emission` with `dynamic_light` is the nearest and feeds the main light engine. |
 | `getAuxLightManager(ChunkPos)` | Missing | — | Same, by chunk. |
-| `getModelData(BlockPos)` | Missing | — | Block `ModelData` is a design only (`docs/design/mod-api/baked-models.md`), not implemented. |
+| `getModelData(BlockPos)` | Partial | `BlockAndTintGetter::model_data` (`block/block_tint.rs`) | Read on the mesh worker, by a tint source or section geometry, from the snapshot the job captured at dispatch, as entries by property id. A block getter anywhere else (a server level, a `LevelHost`) has no model data; the client's own read is `Host::level_model_data`. |
 
 ## `IBucketPickupExtension`
 
@@ -642,7 +642,7 @@ Receiver is the stack. Most methods are the `IItemExtension` rows; the verdicts 
 | --- | --- | --- | --- |
 | `getMaxEntityRadius()` | n/a | — | The padding vanilla's entity lookup adds around a query box. Horizon mods do not see the lookup's internals; a mod entity's box is declared as data or answered by `entity_size`. Not verified against Horizon's entity index. |
 | `increaseMaxEntityRadius(double)` | n/a | — | Same. |
-| `getModelDataManager()` | Missing | — | Block `ModelData` manager: design only (`docs/design/mod-api/baked-models.md`). |
+| `getModelDataManager()` | Partial | `Host::level_model_data` and `Host::request_model_data_update` (`host/client_render.rs`) | The manager's `getAt(pos)` and `requestRefresh(pos)` as two client host calls; there is no manager object, and a position with no mod block entity has no data. |
 | `getSessionData()` | Partial | `AttachmentType` with no codec on `Holder::Level` | Server side: a codec-less level attachment is never saved or synced and lives with the open world, so it serves a server level's session data. A client cannot write attachments, so a client level has none. |
 | `getCapability(BlockCapability<T, C>, BlockPos, C)` | Covered | `LevelRef::capability(host, &KEY, pos, side)` | Registered with `block_capability` / `block_entity_capability`. |
 | `getCapability(BlockCapability<T, C>, BlockPos, BlockState, BlockEntity, C)` | Covered | `LevelRef::capability` | The overload with a known state and block entity is a lookup by position. |

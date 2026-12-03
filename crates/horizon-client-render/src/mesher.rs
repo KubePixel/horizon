@@ -923,6 +923,8 @@ fn visibility_rows(open: &[u16; 256]) -> u64 {
     result
 }
 #[cfg(test)]
+mod data_models_tests;
+#[cfg(test)]
 mod mod_geometry_tests;
 #[cfg(test)]
 mod mod_tint_tests;
@@ -1819,6 +1821,8 @@ pub struct MeshScratch {
     /// is `isSolidRender` (`MeshTables::solid`).
     solid_rows: Vec<u32>,
     tints: TintScratch,
+    /// The answers of data-driven model selection for the section being meshed.
+    data_memo: crate::models::catalog::data_models::DataMemo,
     pub(crate) better_grass_mode: horizon_optifine::better_grass::Mode,
 }
 impl MeshScratch {
@@ -2647,6 +2651,10 @@ impl Mesher<'_> {
         });
         let cull_flags = catalog.cull_flags();
         let mut model_slots: smallvec::SmallVec<[u32; 8]> = smallvec::SmallVec::new();
+        // Model data is read only where a block picks its models from it and the job captured
+        // some: a level without any pays this one test per section.
+        let by_data = catalog.has_data_selectors() && !tints.model_data.is_empty();
+        scratch.data_memo.clear();
         for y in 0..16 {
             for z in 0..16 {
                 // The padded index of the row's x = 0 cell: `pi(x, y, z)` is
@@ -2711,9 +2719,22 @@ impl Mesher<'_> {
                         continue;
                     }
                     let world = BlockPos::new(center.x * 16 + x, base_y + y, center.z * 16 + z);
-                    if catalog
-                        .model_slots_at_small(BlockStateId(id), world, &mut model_slots)
-                        .is_err()
+                    let selected = by_data
+                        && tints
+                            .model_data
+                            .get(world.x, world.y, world.z)
+                            .is_some_and(|data| {
+                                catalog.select_by_data(
+                                    BlockStateId(id),
+                                    data,
+                                    &mut scratch.data_memo,
+                                    &mut model_slots,
+                                )
+                            });
+                    if !selected
+                        && catalog
+                            .model_slots_at_small(BlockStateId(id), world, &mut model_slots)
+                            .is_err()
                     {
                         continue;
                     }

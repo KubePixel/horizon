@@ -3,13 +3,13 @@
 //! `request_model_data_update` is answered once at the tick's end, changed data dirties exactly the
 //! sections that can show it (a border position's neighbours too), equal data dirties none, the
 //! entry goes with the block entity, and the section a job then meshes captures the data.
-use crate::game::native_entity_refs::tests::{run_fresh_cases, with_game_at};
+use crate::game::native_entity_refs::tests::{run_fresh_cases, with_game_role};
 use horizon_client::containers::{BlockEntity, ModBlockEntity, ModBlockEntityFields};
 use horizon_client::model_data::{self, cell};
 use mod_api::{
-    BlockEntityPart, BlockModelDataEvent, BlockPart, BlocksEvent, ClientHost, Hooks, ModelEntry,
-    ModelProperty, ModelPropertyType, ModelValue, RegisterModelPropertiesEvent, Registrar,
-    RegistrationContext,
+    BlockEntityPart, BlockModelDataEvent, BlockPart, BlocksEvent, ClientHost, DataCondition,
+    DataModel, DataPart, Hooks, ModelEntry, ModelProperty, ModelPropertyType, ModelValue,
+    RegisterDataModelsEvent, RegisterModelPropertiesEvent, Registrar, RegistrationContext,
 };
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
@@ -56,7 +56,27 @@ impl Hooks for Probe {
             neighbour_visible: true,
         });
     }
+    fn register_data_models(
+        &self,
+        _: &RegistrationContext,
+        event: &mut RegisterDataModelsEvent<'_>,
+    ) {
+        let side = |model: &str, bit| DataPart {
+            model: model.into(),
+            when: DataCondition::BitSet {
+                property: "model_data_probe:sides".into(),
+                bit,
+            },
+        };
+        event.models.push(DataModel {
+            block: PIPE.into(),
+            parts: vec![side(STONE, 0), side(DIRT, 1)],
+        });
+    }
 }
+
+const STONE: &str = "minecraft:block/stone";
+const DIRT: &str = "minecraft:block/dirt";
 
 fn prepared_root() -> PathBuf {
     let base = PathBuf::from(std::env::var_os("HORIZON_TEST_RESOURCES").unwrap());
@@ -80,6 +100,7 @@ fn a_request_remeshes_the_sections_that_can_show_the_data_and_a_job_captures_it(
     }
     let mods: mod_api::Mods =
         vec![mod_api::ModEntry::new("model_data_probe", Box::new(Probe))].into();
+    let _standalone = horizon_client::models::standalone_fixture(vec![STONE.into(), DIRT.into()]);
     mod_platform::__private::install(mods.clone());
     crate::game::api_values::install_parts(&mods).unwrap();
     crate::game::mods::register_model_properties(ExecutionRole::Client);
@@ -88,7 +109,7 @@ fn a_request_remeshes_the_sections_that_can_show_the_data_and_a_job_captures_it(
         "the mod's property was kept"
     );
 
-    with_game_at(prepared_root(), |game| {
+    with_game_role(prepared_root(), ExecutionRole::Client, |game| {
         game.options.execution_role = ExecutionRole::Client;
         for (x, z) in [(0, 0), (1, 0)] {
             game.streaming
@@ -142,6 +163,29 @@ fn a_request_remeshes_the_sections_that_can_show_the_data_and_a_job_captures_it(
         assert!(game.level_model_data(border).is_empty());
         assert_eq!(game.world.dirty_sections.len(), 1, "exactly its section");
 
+        // The catalog selects the models the stored data names: bit 0 and 2 are set, so the
+        // stone part only; after the update below bits 0, 1 and 2, so stone then dirt.
+        assert!(
+            game.pack.render.model_catalog.has_data_selectors(),
+            "the data model was bound at load"
+        );
+        let pick = |game: &crate::game::Game<'_>| {
+            let data = game.world.model_data.get(5, 70, 5, min_y).unwrap();
+            game.pack
+                .render
+                .model_catalog
+                .data_slots(pipe, data)
+                .unwrap()
+        };
+        let slot_of = |game: &crate::game::Game<'_>, name: &str| {
+            game.pack
+                .render
+                .model_catalog
+                .standalone_slot(name)
+                .unwrap()
+        };
+        assert_eq!(pick(game), [slot_of(game, STONE)]);
+
         // The job meshing that section captures the data it was asked for.
         let section = (0, (70 - min_y) >> 4, 0);
         let region = game.world.model_data.capture(section, min_y);
@@ -176,6 +220,11 @@ fn a_request_remeshes_the_sections_that_can_show_the_data_and_a_job_captures_it(
         game.flush_model_data_requests();
         assert_eq!(bits(game, inside), Some(0b111));
         assert_eq!(game.world.dirty_sections.len(), 1);
+        assert_eq!(
+            pick(game),
+            [slot_of(game, STONE), slot_of(game, DIRT)],
+            "a new update selects the parts of the new data"
+        );
         game.world.dirty_sections.clear();
         game.request_model_data_update(border);
         game.flush_model_data_requests();
