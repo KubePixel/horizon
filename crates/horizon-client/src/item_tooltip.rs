@@ -2364,9 +2364,12 @@ mod tests {
         };
         let lines = |player: Option<[f64; 2]>, advanced: bool| -> Vec<(String, u32)> {
             let filter = AttributeFilter::default();
-            attribute_lines_filtered(&rows, player, &filter, advanced, &lang, &style)
+            attribute_lines_filtered(&rows, player, &filter, advanced, &lang, &style, &|_| {
+                AttributeFormat::default()
+            })
                 .into_iter()
                 .skip(2)
+                .map(|(text, color)| (text.plain(), color))
                 .collect()
         };
         let (blue, green, debug) = (
@@ -2538,9 +2541,11 @@ mod tests {
         let rows = sword_rows();
         let lang = |key: &str| Some(key.to_owned());
         let text = |filter: &AttributeFilter| -> Vec<String> {
-            attribute_lines_filtered(&rows, None, filter, false, &lang, &|_| None)
+            attribute_lines_filtered(&rows, None, filter, false, &lang, &|_| None, &|_| {
+                AttributeFormat::default()
+            })
                 .into_iter()
-                .map(|(line, _)| line)
+                .map(|(line, _)| line.plain())
                 .collect()
         };
         let all = text(&AttributeFilter::default());

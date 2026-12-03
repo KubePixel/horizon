@@ -197,6 +197,7 @@ mod tests {
             rotation: [0.0, 0.0],
             join: Default::default(),
             health: 5,
+            lifespan: 6000,
             fire_ticks: 0,
             id: 1,
             stack: horizon_client::items::ItemStack::new("minecraft:egg", 1),

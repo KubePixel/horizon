@@ -68,9 +68,9 @@ mod native_hooks;
 use editor_overlay::EditorOverlay;
 use event_loop::EventLoopCtl;
 use hand::interact_location;
-use item_abilities::ability;
 pub(crate) use hit::Hit;
 use horizon_client::random_source;
+use item_abilities::ability;
 use loading_window::{
     build_renderer, loading_frame, loading_renderer, prepare_renderer_textures, start_game,
 };
