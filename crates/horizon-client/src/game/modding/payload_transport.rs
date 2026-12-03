@@ -5,8 +5,9 @@ use horizon_protocol::payload_negotiation::Phase;
 use mod_api::{
     HandlerThread, IPayloadContext, PayloadAccepted, PayloadBytes, PayloadContextError,
     PayloadDirection, PayloadId, PayloadProtocol, PayloadSendError, PayloadWork, PayloadWorkStatus,
-    PlayerRef, Text,
+    PayloadSendHandle, PayloadSendStatus, PlayerRef, Text,
 };
+use horizon_client::lan::conn::{SendNotice, SendStatus};
 use std::sync::Arc;
 
 /// Fits the journal-growth allowance already charged by each prepared operation.
@@ -62,6 +63,111 @@ impl Game<'_> {
             .sender
             .clone();
         self.queue_current_payload(Endpoint::server(sender), id, bytes)
+    }
+    /// [`Self::player_send_payload`] whose write the mod follows by the returned handle.
+    pub(super) fn player_send_payload_tracked(
+        &mut self,
+        player: PlayerRef,
+        id: &PayloadId,
+        bytes: PayloadBytes,
+    ) -> Result<PayloadSendHandle, PayloadSendError> {
+        let sender = self
+            .online_player_record(player)
+            .ok_or(PayloadSendError::StaleEpoch)?
+            .sender
+            .clone();
+        let endpoint = Endpoint::server(sender);
+        let epoch = endpoint
+            .transport()
+            .epoch()
+            .ok_or(PayloadSendError::NotNegotiated)?;
+        let status = SendStatus::default();
+        let prepared = match endpoint.prepare(&epoch, id, bytes)? {
+            Prepared::Server(send) => {
+                Prepared::Server(send.with_notice(SendNotice::new(status.clone())))
+            }
+            other => other,
+        };
+        self.after_commit(super::transactions::After::Payload(Deferred::new(
+            endpoint.side(),
+            id,
+            epoch,
+            prepared,
+        )));
+        let net = &mut self.native_net;
+        net.next_tracked += 1;
+        net.tracked.insert(net.next_tracked, status);
+        // shortcut: a mod that never reads its handles loses the oldest, which then read None.
+        while net.tracked.len() > 4096 {
+            net.tracked.pop_first();
+        }
+        Ok(PayloadSendHandle(net.next_tracked))
+    }
+    pub(super) fn player_payload_send_status(
+        &mut self,
+        _player: PlayerRef,
+        handle: PayloadSendHandle,
+    ) -> Option<PayloadSendStatus> {
+        let tracked = &mut self.native_net.tracked;
+        let status = tracked.get(&handle.0)?;
+        let read = match status.load(std::sync::atomic::Ordering::Acquire) {
+            SendNotice::PENDING => return Some(PayloadSendStatus::Pending),
+            SendNotice::WRITTEN => PayloadSendStatus::Written,
+            _ => PayloadSendStatus::Failed,
+        };
+        tracked.remove(&handle.0);
+        Some(read)
+    }
+    /// The payloads between two bundle delimiters, in order, as one root commit publishes them.
+    pub(super) fn player_send_payloads_bundled(
+        &mut self,
+        player: PlayerRef,
+        payloads: Vec<(PayloadId, PayloadBytes)>,
+    ) -> Result<PayloadAccepted, PayloadSendError> {
+        // The vanilla client holds at most 4096 packets in a bundle.
+        if payloads.len() > 4096 {
+            return Err(PayloadSendError::Backpressure);
+        }
+        let sender = self
+            .online_player_record(player)
+            .ok_or(PayloadSendError::StaleEpoch)?
+            .sender
+            .clone();
+        if payloads.is_empty() {
+            return Ok(PayloadAccepted::Queued);
+        }
+        let endpoint = Endpoint::server(sender.clone());
+        let epoch = endpoint
+            .transport()
+            .epoch()
+            .ok_or(PayloadSendError::NotNegotiated)?;
+        // Everything is prepared before anything is staged: one refusal sends none.
+        let delimiter = horizon_protocol::packets::play::Clientbound::BundleDelimiter(
+            horizon_protocol::packets::Empty,
+        )
+        .encode();
+        let delimiter_id = PayloadId("minecraft:bundle_delimiter".into());
+        let mut staged = Vec::with_capacity(payloads.len() + 2);
+        staged.push((
+            delimiter_id.clone(),
+            Prepared::Server(sender.prepare_payload(delimiter.clone(), &delimiter_id)?),
+        ));
+        for (id, bytes) in payloads {
+            staged.push((id.clone(), endpoint.prepare(&epoch, &id, bytes)?));
+        }
+        staged.push((
+            delimiter_id.clone(),
+            Prepared::Server(sender.prepare_payload(delimiter, &delimiter_id)?),
+        ));
+        for (id, prepared) in staged {
+            self.after_commit(super::transactions::After::Payload(Deferred::new(
+                endpoint.side(),
+                &id,
+                epoch.clone(),
+                prepared,
+            )));
+        }
+        Ok(PayloadAccepted::Queued)
     }
     pub(super) fn send_payload_to_players(
         &mut self,
@@ -367,6 +473,9 @@ impl IPayloadContext for MainContext<'_, '_> {
 #[cfg(test)]
 #[path = "payload_transport/config_tests.rs"]
 mod config_tests;
+#[cfg(test)]
+#[path = "payload_transport/extension_send_tests.rs"]
+mod extension_send_tests;
 #[cfg(test)]
 #[path = "payload_transport/disconnect_tests.rs"]
 mod disconnect_tests;

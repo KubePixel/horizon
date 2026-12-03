@@ -105,6 +105,24 @@ pub enum PayloadAccepted {
     Queued,
 }
 
+/// Names one payload send whose write the mod follows ([`PayloadSendStatus`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, horizon_mod_api_macros::Wire)]
+pub struct PayloadSendHandle(pub u64);
+
+/// How far a tracked payload send has got (NeoForge's `ChannelFutureListener` on
+/// `send(CustomPayload, ...)`): written is the moment the frame went to the connection, not an
+/// acknowledgement from the client.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, horizon_mod_api_macros::Wire)]
+// exhaustive: a write is waiting, done, or will never happen.
+pub enum PayloadSendStatus {
+    /// Queued, not written yet.
+    Pending,
+    /// Every byte of the frame was written to the connection.
+    Written,
+    /// Never written: the transaction rolled back or the connection closed first.
+    Failed,
+}
+
 /// Which whole-packet framing bound refused a send.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, horizon_mod_api_macros::Wire)]
 // exhaustive: physical framing has exactly encoded and pre-compression bounds.

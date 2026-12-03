@@ -731,7 +731,7 @@ Mod menus are content data opened by `player_open_mod_menu` (see `IMenuTypeExten
 | --- | --- | --- | --- |
 | `send(CustomPacketPayload)` | Covered | `PlayerRef::send_payload`, typed `Payload::send` | Queued at root commit. |
 | `send(Packet<?>, ChannelFutureListener)` | Covered | `Host::player_send_packet(player, ClientboundPlayPacket)` (`host/network.rs`) | Sends a named vanilla clientbound play packet as is; no listener. |
-| `send(CustomPacketPayload, ChannelFutureListener)` | Partial | `PlayerRef::send_payload` | Returns `PayloadAccepted` (queued), not a delivery acknowledgement; no completion callback. |
+| `send(CustomPacketPayload, ChannelFutureListener)` | Covered | `PlayerRef::send_payload_tracked`, `PlayerRef::payload_send_status` | Returns a `PayloadSendHandle`; its status reads `Pending`, then `Written` once the connection's writer has put every byte of the frame on the connection (NeoForge's listener moment, not a client acknowledgement) or `Failed` when the transaction rolled back or the connection closed first. A poll on the game thread rather than a callback, so native and wasm mods read it alike; a finished status is forgotten once read. |
 
 ## `IServerConfigurationPacketListenerExtension`
 
@@ -743,8 +743,8 @@ Mod menus are content data opened by `player_open_mod_menu` (see `IMenuTypeExten
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `sendBundled(CustomPacketPayload...)` | Partial | `PlayerRef::send_payload` in sequence | Each payload is queued in order in the same commit; they are not one bundle packet. |
-| `sendBundled(Iterable<CustomPacketPayload>)` | Partial | `PlayerRef::send_payload` in sequence | Same. |
+| `sendBundled(CustomPacketPayload...)` | Covered | `PlayerRef::send_payloads_bundled` | The payloads go between two bundle delimiters in one root commit: a Horizon client applies them in the same tick, a vanilla client gets vanilla's delimiters. All are checked first, so one refusal sends none; more than 4096 is `Backpressure`. |
+| `sendBundled(Iterable<CustomPacketPayload>)` | Covered | `PlayerRef::send_payloads_bundled` | Same. |
 
 ## `ITagAppenderExtension`
 
@@ -811,7 +811,7 @@ Registries are read through `Host::registry_entry`, `registry_entries`, `registr
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `server()` | Partial | `Registrar::rpc_method` | The handle is not exposed: a mod registers methods on the management JSON-RPC API (`mymod:get_power`, in its namespace, with a schema and an `RpcMethodHandler`), which the dedicated server dispatches to and lists in `rpc.discover`. Server-pushed notifications are not covered. |
+| `server()` | Covered | `Registrar::rpc_method`, `RpcMethodHandler::call_with_server` | A mod registers methods on the management JSON-RPC API (`mymod:get_power`, in its namespace, with a schema and an `RpcMethodHandler`), which the dedicated server dispatches to and lists in `rpc.discover`. The server calls `call_with_server(host, params)` with a `&mut dyn ServerHost` on the server thread; its default answers the old `call`, so existing handlers keep working. Server-pushed notifications are not covered. |
 | `registryAccess()` | n/a | — | Handlers read registries through `Host`. |
 
 ## What the follow-up issues cover
@@ -955,10 +955,7 @@ Classified after the extension rows above were re-read against the code, and the
 | `IClientBlockExtensions` | `collectDynamicTintValues` | Native only, baked into vertices | (c) the list is read on mesh workers once per block and tint index and baked into the vertices, so wasm cannot answer it (no mod code on the workers) and a value change is a remesh by design; a wasm mod picks coloured models through `register_data_models` and requests a remesh with `request_model_data_update` |
 | `IMenuTypeExtension` | `create` (both) | No client factory from server-sent data | (c) a menu is built by the engine from the content declaration, so mod code cannot be the constructor; what the factory is for, the client menu learning data the server chose at opening (a position, an entity), is answered by a payload the part sends when it opens the menu |
 | `IRenderStateExtension` | the four render-data accessors | String keys, four value types | (c) a `ContextKey<T>` holds any Java object, which cannot cross to wasm; typed slots keyed by a mod-namespaced string carry the data a renderer reads, and vanilla render states of things no mod hook, renderer or layer draws carry none |
-| `IServerCommonPacketListenerExtension` | `send` with a listener | Queued, no delivery callback | (b) the connection's writer thread knows when a payload was written to the socket, but nothing reports that back to the mod on a later tick; NeoForge's listener means the same written-to-channel moment, not an acknowledgement from the client |
-| `IServerGamePacketListenerExtension` | `sendBundled` (both) | Sequential, not one bundle packet | (b) the protocol's bundle delimiter exists and the server already wraps vanilla packets in it, but the payload transport sends each mod payload as its own frame; wrapping the payloads of one call needs the transport to open and close a bundle around them, and clients without the bundle to fall back to sequence |
 | `IRegistryExtension` | `addCallback` (both) | No per-add callbacks | (c) registration seals once, so a callback for each add can only run during that one registration pass, in order with other mods' entries; a mod reads the sealed registry (`ModRegistry::entries`) at its first hook instead, which sees the same entries but not the registration order, and a vanilla registry never takes later additions |
-| `IMinecraftApiExtension` | `server()` | Handle not exposed | (b) a management method's handler receives only the request's parameters (`RpcMethodHandler::call`), with no host to read or change the server; the missing piece is a server host in that call, which changes a trait compiled guests implement |
 
 Rows flipped in the second deep-plumbing pass: `setDamage` (`set_damage`, one funnel for the engine's damage writes), the three armour model methods (the inventory's player box and the mount menu preview run `armor_model_submit` too), the five `IAttributeExtension` formatters (`attribute_modifier_format`) and both `addToTooltip` (`item_resource_component_tooltip`).
 

@@ -17,6 +17,9 @@ pub(super) struct NativeNet {
     /// by `Game::flush_shared_payloads`.
     pub(super) shared_payloads:
         super::payload_transport::SharedQueue<super::payload_transport::Deferred>,
+    /// Tracked payload sends (`player_send_payload_tracked`) by handle, oldest first.
+    pub(super) tracked: std::collections::BTreeMap<u64, horizon_client::lan::conn::SendStatus>,
+    pub(super) next_tracked: u64,
 }
 
 impl Game<'_> {
