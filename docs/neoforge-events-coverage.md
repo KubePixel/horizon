@@ -6,12 +6,11 @@ Generated: `python tools/neoforge_api_list.py`, then
 then the script again. The answers come from the port tool's tables (`crates/horizon-port-pack/src/events.rs`)
 and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neoforge-events.md) explains the routes.
 
-**387 answered, 2 not quite, 0 missing.**
+**388 answered, 1 not quite, 0 missing.**
 
 | Event | Status | Horizon |
 | --- | --- | --- |
 | `RegisterClientExtensionsEvent` | 🟡 not quite | fluid files (sprite, tint), register_fluid_models, compute_fog_color, render_fog, get_arm_pose, play_hit_sound, play_break_sound, add_hit_effects, add_destroy_effects, should_bob_as_entity, should_spread_as_entity, armor_layer_tint, armor_layer_texture, first_person_overlay, scope_overlay_texture, render_hand, item_tooltip (Text font), register_special_model_renderer, equipment assets (data), mob effect files (hidden_in_hud, hidden_in_inventory), effect_hud_icon, effect_inventory_icon, effect_inventory_text |
-| `RegisterFeatureRenderersEvent` | 🟡 not quite | submit_custom_geometry, register_entity_renderers, block entity drawing parts |
 | `AddAttributeTooltipsEvent` | ✅ hook | add_attribute_tooltips |
 | `AddClientReloadListenersEvent` | ✅ hook | add_client_reload_listeners |
 | `AddPackFindersEvent` | ✅ hook | data_pack_files, add_pack_finders |
@@ -265,6 +264,7 @@ and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neo
 | `RegisterDimensionTransitionScreenEvent` | ✅ hook | dimension_transition_screen_draw, register_dimension_transition_screen |
 | `RegisterEntitySpectatorShadersEvent` | ✅ hook | register_entity_spectator_shaders |
 | `RegisterEvent` | ✅ hook | component_types, enchant_effect, loot_function, loot_condition, blocks, items, map_decoration_types, register_enchantment_damage_effects, register_load_conditions, register_villager_professions |
+| `RegisterFeatureRenderersEvent` | ✅ hook | register_feature_renderers, render_features |
 | `RegisterFluidModelsEvent` | ✅ hook | register_fluid_models |
 | `RegisterGameTestsEvent` | ✅ hook | register_game_tests |
 | `RegisterGuiLayersEvent` | ✅ hook | register_gui_layers |
