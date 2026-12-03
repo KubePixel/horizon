@@ -927,6 +927,8 @@ mod mod_geometry_tests;
 #[cfg(test)]
 mod mod_tint_tests;
 #[cfg(test)]
+mod model_data_tests;
+#[cfg(test)]
 mod particle_tests;
 #[cfg(test)]
 mod visibility_tests;
@@ -1819,6 +1821,14 @@ pub struct MeshScratch {
     tints: TintScratch,
     pub(crate) better_grass_mode: horizon_optifine::better_grass::Mode,
 }
+impl MeshScratch {
+    /// The model data the next `mesh_reusing` reads through `BlockAndTintGetter::model_data`: the
+    /// job's capture from dispatch. Set it before each section (the empty region for none), so a
+    /// finished job never keeps another's data alive.
+    pub fn set_model_data(&mut self, region: crate::model_data::ModelDataRegion) {
+        self.tints.model_data = region;
+    }
+}
 /// Fills `rows` with the padded section's `isSolidRender` blocks, one bit each (`MeshScratch::solid_rows`).
 fn solid_rows(pad: &Padded, solid: &[bool], rows: &mut Vec<u32>) {
     rows.clear();
@@ -2071,6 +2081,8 @@ impl Layer {
 /// does not allocate or reinitialize per-layer tint caches on every section.
 #[derive(Default)]
 struct TintScratch {
+    /// The model data the section being meshed reads (`MeshScratch::set_model_data`).
+    model_data: crate::model_data::ModelDataRegion,
     layers: [Option<Box<Layer>>; 16],
     asked_colors: Vec<(i32, u32)>,
     sampled: crate::fast_hash::FxHashMap<(u16, [i32; 3]), Option<u32>>,
@@ -2088,6 +2100,8 @@ struct Tints<'a> {
     plains: u16,
     /// Chunk x, chunk z and the section's lowest block y.
     origin: [i32; 3],
+    /// The model data captured when the job was dispatched (empty without any).
+    model_data: crate::model_data::ModelDataRegion,
     layers: [Option<Box<Layer>>; 16],
     /// Bit `y` (0..16) is set once `layers[y]` has been reset for the current section.
     layer_ready: u16,
@@ -2121,6 +2135,7 @@ impl<'a> Tints<'a> {
             radius: radius.clamp(0, 7),
             plains: biomes.id("minecraft:plains"),
             origin,
+            model_data: Default::default(),
             layers: Default::default(),
             layer_ready: 0,
             uniform: None,
@@ -2159,6 +2174,7 @@ impl<'a> Tints<'a> {
             radius: radius.clamp(0, 7),
             plains: biomes.id("minecraft:plains"),
             origin,
+            model_data: std::mem::take(&mut scratch.model_data),
             layers: std::mem::take(&mut scratch.layers),
             layer_ready: 0,
             uniform: None,
@@ -2172,6 +2188,7 @@ impl<'a> Tints<'a> {
     }
     /// Moves this [`Tints`]'s heap buffers back into `scratch` for the next section.
     fn return_to(self, scratch: &mut TintScratch) {
+        scratch.model_data = self.model_data;
         scratch.layers = self.layers;
         scratch.asked_colors = self.asked_colors;
         scratch.sampled = self.sampled;

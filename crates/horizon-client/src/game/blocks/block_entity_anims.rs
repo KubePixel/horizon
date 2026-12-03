@@ -386,6 +386,7 @@ impl Game<'_> {
     pub(super) fn tick_block_entity_anims(&mut self) {
         // A client's mod block entities with a client ticker (none off a server's client).
         self.client_tick_mod_block_entities();
+        self.flush_model_data_requests();
         // A client of a server only animates what it is sent.
         if self.remote.is_none() {
             self.tick_block_entity_servers();

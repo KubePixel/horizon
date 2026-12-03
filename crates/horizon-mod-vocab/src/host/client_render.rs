@@ -42,6 +42,21 @@ pub trait ClientRenderClientHost {
     #[access(WorldOnly)]
     fn refresh_biome_colors(&mut self);
     /// Side: client.
+    /// NeoForge's `IBlockEntityExtension.requestModelDataUpdate`: the model data of the mod block
+    /// entity at `pos` changed, ask `block_model_data` again and remesh the sections that can show
+    /// it. Batched: the answer is asked once at the end of the tick however many requests came,
+    /// and nothing is remeshed when it equals the last one. Nothing happens at a position with no
+    /// mod block entity, or when no mod registered a model property.
+    #[access(WorldOnly)]
+    fn request_model_data_update(&mut self, pos: [i32; 3]);
+    /// Side: client.
+    /// NeoForge's `ILevelExtension.getModelDataManager().getAt(pos)`: the model data stored for
+    /// the block at `pos`, by property id, as `block_model_data` last answered; empty where none
+    /// is set. For code outside meshing: a mesh job reads the data it captured at dispatch through
+    /// `BlockAndTintGetter::model_data`.
+    #[access(WorldOnly)]
+    fn level_model_data(&self, pos: [i32; 3]) -> Vec<ModelEntry>;
+    /// Side: client.
     /// A mod's own RGBA image, uploaded into the HUD atlas slot
     /// `MOD_IMAGE_SPRITE` and drawn with
     /// `native_sprite`: its own source rectangle crops and stretches it. `rgba`

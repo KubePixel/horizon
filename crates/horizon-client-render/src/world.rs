@@ -139,6 +139,9 @@ pub struct World {
     pub modified: ModifiedChunks,
     /// Block entities, and the order they tick in.
     pub block_entities: crate::block_entities::BlockEntities,
+    /// The model data mod block entities hand the mesher, and who asked for a new answer
+    /// (`docs/design/mod-api/model-data.md`).
+    pub model_data: crate::model_data::ModelDataStore,
     /// Carrier transfer fences: the world cells and carriers locked
     /// while a carrier operation runs between prepared and committed
     /// (the game's carrier transfers). Empty, one load, when no
@@ -380,6 +383,7 @@ impl World {
             attachment_landings: FxHashSet::default(),
             capability_generations: Default::default(),
             block_entities: Default::default(),
+            model_data: Default::default(),
             carrier_fences: Default::default(),
             carried_collision: Vec::new(),
             carrier_data_existed_at_open: false,
@@ -587,6 +591,14 @@ impl World {
         if previous != state.0 {
             self.block_entities
                 .state_changed((x, y, z), previous, state.0);
+            // The write already marks the sections; the data goes with its block entity, so the
+            // tick's end asks again whether there still is one (and what it says).
+            if self.model_data.has_model_data() {
+                let min_y = self.layout().min_y();
+                if self.model_data.get(x, y, z, min_y).is_some() {
+                    self.model_data.request((x, y, z));
+                }
+            }
             let watches = |id: u32| self.watched.get(id as usize).copied().unwrap_or(false);
             if watches(previous) || watches(state.0) {
                 self.watched_writes.push(((x, y, z), previous, state.0));
@@ -606,65 +618,7 @@ impl World {
             // the sections it can reach: this section, the one above/below
             // only on a section face, and a neighbour column only on a chunk
             // border (the diagonal only where both borders meet).
-            let sy = (y - min_y) >> 4;
-            let local_y = y & 15;
-            let record_immediate = self.player_edit_depth > 0;
-            let mark =
-                |dirty: &mut DirtySections, immediate: &mut DirtySections, bx: i32, bz: i32| {
-                    let mut insert = |section: (i32, i32, i32)| {
-                        dirty.insert(section);
-                        if record_immediate {
-                            immediate.insert(section);
-                        }
-                    };
-                    insert((bx >> 4, sy, bz >> 4));
-                    if local_y == 0 && sy > 0 {
-                        insert((bx >> 4, sy - 1, bz >> 4));
-                    }
-                    if local_y == 15 && sy + 1 < sections {
-                        insert((bx >> 4, sy + 1, bz >> 4));
-                    }
-                };
-            let (bx, bz) = (x & 15, z & 15);
-            mark(&mut self.dirty_sections, &mut self.immediate_sections, x, z);
-            if bx == 0 {
-                mark(
-                    &mut self.dirty_sections,
-                    &mut self.immediate_sections,
-                    x - 1,
-                    z,
-                );
-            } else if bx == 15 {
-                mark(
-                    &mut self.dirty_sections,
-                    &mut self.immediate_sections,
-                    x + 1,
-                    z,
-                );
-            }
-            if bz == 0 {
-                mark(
-                    &mut self.dirty_sections,
-                    &mut self.immediate_sections,
-                    x,
-                    z - 1,
-                );
-            } else if bz == 15 {
-                mark(
-                    &mut self.dirty_sections,
-                    &mut self.immediate_sections,
-                    x,
-                    z + 1,
-                );
-            }
-            if (bx == 0 || bx == 15) && (bz == 0 || bz == 15) {
-                mark(
-                    &mut self.dirty_sections,
-                    &mut self.immediate_sections,
-                    if bx == 0 { x - 1 } else { x + 1 },
-                    if bz == 0 { z - 1 } else { z + 1 },
-                );
-            }
+            self.mark_sections(x, y, z, min_y, sections, true);
             if lit {
                 self.light_edits.push(((x, y, z), previous, state.0));
             } else {
@@ -676,6 +630,82 @@ impl World {
             }
         }
         Ok(())
+    }
+    /// Stores the model data of the block at `(x, y, z)` (None clears it) and, when it changed,
+    /// marks the sections that can show it dirty: its own, and with `neighbours` the ones across a
+    /// border it sits on, as a block write does. Returns whether it changed.
+    pub fn set_model_data(
+        &mut self,
+        (x, y, z): (i32, i32, i32),
+        data: Option<mod_api::ModelData>,
+        neighbours: bool,
+    ) -> bool {
+        let min_y = self.layout().min_y();
+        let changed = self.model_data.set(x, y, z, min_y, data);
+        if changed {
+            self.mark_sections_around(x, y, z, neighbours);
+        }
+        changed
+    }
+    /// Marks the sections a change at `(x, y, z)` can show in dirty, as a block write does: its own,
+    /// the one above or below only on a section face, a neighbour column only on a chunk border (the
+    /// diagonal only where both borders meet). With `neighbours` false only the section itself.
+    pub fn mark_sections_around(&mut self, x: i32, y: i32, z: i32, neighbours: bool) {
+        let layout = self.layout();
+        let sections = layout.height() / 16;
+        self.mark_sections(x, y, z, layout.min_y(), sections, neighbours);
+    }
+    fn mark_sections(
+        &mut self,
+        x: i32,
+        y: i32,
+        z: i32,
+        min_y: i32,
+        sections: i32,
+        neighbours: bool,
+    ) {
+        let sy = (y - min_y) >> 4;
+        let local_y = y & 15;
+        let record_immediate = self.player_edit_depth > 0;
+        let mark = |dirty: &mut DirtySections, immediate: &mut DirtySections, bx: i32, bz: i32| {
+            let mut insert = |section: (i32, i32, i32)| {
+                dirty.insert(section);
+                if record_immediate {
+                    immediate.insert(section);
+                }
+            };
+            insert((bx >> 4, sy, bz >> 4));
+            if neighbours && local_y == 0 && sy > 0 {
+                insert((bx >> 4, sy - 1, bz >> 4));
+            }
+            if neighbours && local_y == 15 && sy + 1 < sections {
+                insert((bx >> 4, sy + 1, bz >> 4));
+            }
+        };
+        let (bx, bz) = (x & 15, z & 15);
+        let (d, i) = (&mut self.dirty_sections, &mut self.immediate_sections);
+        mark(d, i, x, z);
+        if !neighbours {
+            return;
+        }
+        if bx == 0 {
+            mark(d, i, x - 1, z);
+        } else if bx == 15 {
+            mark(d, i, x + 1, z);
+        }
+        if bz == 0 {
+            mark(d, i, x, z - 1);
+        } else if bz == 15 {
+            mark(d, i, x, z + 1);
+        }
+        if (bx == 0 || bx == 15) && (bz == 0 || bz == 15) {
+            mark(
+                d,
+                i,
+                if bx == 0 { x - 1 } else { x + 1 },
+                if bz == 0 { z - 1 } else { z + 1 },
+            );
+        }
     }
     /// `getHeight(Heightmap.Types.WORLD_SURFACE, x, z)`: one above the highest
     /// block that isn't `air`, or the column's minimum Y (also where the chunk
@@ -812,6 +842,7 @@ impl World {
     /// positions held.
     pub fn unload_chunk(&mut self, key: (i32, i32)) -> Option<Arc<Chunk>> {
         self.capability_generations.unload_chunk(key);
+        self.model_data.remove_column(key.0, key.1);
         self.chunks.remove(&key)
     }
     /// `Level.isLoaded`: `y` is inside the build height and the chunk of `(x, z)` is loaded.

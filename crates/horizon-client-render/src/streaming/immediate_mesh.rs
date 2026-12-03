@@ -247,6 +247,8 @@ impl Streaming {
         let context = self.shared.context.read().unwrap().clone();
         let settings = self.mesh_settings();
         let mut uploads = Vec::new();
+        let min_y = world.layout().min_y();
+        let model_data = &world.model_data;
         mesh_within_budget(
             &player,
             &nearby,
@@ -267,6 +269,7 @@ impl Streaming {
                     &regions[&(x, z)],
                     sy,
                     recycled,
+                    model_data.capture((x, sy, z), min_y),
                 );
                 self.sequence += 1;
                 self.compile_started.insert((x, sy, z), self.sequence);

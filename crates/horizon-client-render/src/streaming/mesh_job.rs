@@ -1,6 +1,7 @@
 //! One section meshed on a pool worker: the `Job::Mesh` of the player's level and a viewed
 //! level's mesh job (`viewed_meshing`) run the same mesher with the same settings.
 use super::{MeshSettings, Streaming, WorkerContext};
+use crate::model_data::ModelDataRegion;
 use crate::mesher::{MeshScratch, MeshTables, Mesher, Region, SectionMesh, borrow};
 use horizon_world::block_render::FaceVisibility;
 use std::sync::Arc;
@@ -10,7 +11,8 @@ use std::sync::Arc;
 /// the tables it was made from.
 pub(super) type Faces = Option<(Arc<MeshTables>, FaceVisibility)>;
 
-/// Section `sy` of `region`'s centre column, into `recycled`'s buffers.
+/// Section `sy` of `region`'s centre column, into `recycled`'s buffers. `model_data` is what the
+/// job captured at dispatch (empty for a level with none).
 pub(super) fn mesh_section(
     context: &WorkerContext,
     settings: &MeshSettings,
@@ -19,6 +21,7 @@ pub(super) fn mesh_section(
     region: &Region,
     sy: i32,
     recycled: SectionMesh,
+    model_data: ModelDataRegion,
 ) -> SectionMesh {
     let visibility = match faces.take() {
         Some((tables, visibility)) if Arc::ptr_eq(&tables, &context.tables) => visibility,
@@ -46,7 +49,9 @@ pub(super) fn mesh_section(
         visibility,
     };
     scratch.better_grass_mode = settings.better_grass_mode;
+    scratch.set_model_data(model_data);
     let mut mesh = mesher.mesh_reusing(&borrow(region), sy, recycled, scratch);
+    scratch.set_model_data(ModelDataRegion::default());
     if settings.shader_pack {
         mesh.apply_block_layers(&settings.block_layers, &context.tables);
     }
