@@ -202,6 +202,13 @@ impl Game<'_> {
             }
             self.tick_saved_invulnerable_time(items[i].id);
             let item = &mut items[i];
+            // `getEntityLifespan`: the despawn age, asked when the item first ticks.
+            if merging
+                && item.ticks == 0
+                && mod_api::__private::item_listens(mod_api::HookId::ItemLifespan, &item.stack.item)
+            {
+                self.native_item_lifespan(&item.stack, &mut item.lifespan);
+            }
             // `Entity.baseTick` reads the fluid the item starts the tick in,
             // before `ItemEntity.tick` moves it.
             let (start, start_in_lava) =
@@ -275,7 +282,7 @@ impl Game<'_> {
                     } else {
                         "minecraft:on_fire"
                     };
-                    self.item_destroyed_by(&item.stack, source);
+                    self.item_destroyed_by(&item.stack, source, item.id);
                 }
                 removed[i] = true;
                 cells.remove(i, item.previous);
@@ -388,7 +395,7 @@ impl Game<'_> {
                         } else {
                             "minecraft:cactus"
                         };
-                        self.item_destroyed_by(&item.stack, source);
+                        self.item_destroyed_by(&item.stack, source, item.id);
                     }
                     removed[i] = true;
                     cells.remove(i, at);
@@ -406,7 +413,7 @@ impl Game<'_> {
                 2
             };
             if merging
-                && (alive || item.age == 6000 && item.position.y >= void)
+                && (alive || item.age == item.lifespan && item.position.y >= void)
                 && item.ticks.is_multiple_of(rate)
             {
                 let max_stack = |stack: &ItemStack| self.stack_max_size(stack).max(1);
@@ -420,12 +427,12 @@ impl Game<'_> {
                 );
             }
             let item = &mut items[i];
-            let mut alive = alive || (item.age < 6000 && item.position.y >= void);
-            if merging && !removed[i] && item.age >= 6000 && item.position.y >= void {
+            let mut alive = alive || (item.age < item.lifespan && item.position.y >= void);
+            if merging && !removed[i] && item.age >= item.lifespan && item.position.y >= void {
                 let mut extra_life = 0;
                 self.native_item_expire(item.id, &item.stack, &mut extra_life);
                 if extra_life > 0 {
-                    item.age = 6000 - extra_life.min(32766);
+                    item.age = item.lifespan - extra_life.min(32766);
                     alive = true;
                 } else if self.serving.is_some() || self.options.dedicated.is_some() {
                     self.native_item_despawn(

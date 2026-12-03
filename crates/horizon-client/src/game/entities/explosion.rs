@@ -1299,7 +1299,8 @@ impl Game<'_> {
                             self.item_damage_event(at, self.explosion_kill_credit());
                             if destroyed {
                                 let stack = self.dropped[i].stack.clone();
-                                self.item_destroyed_by(&stack, damage_type);
+                                let id = self.dropped[i].id;
+                                self.item_destroyed_by(&stack, damage_type, id);
                                 // Health was already reduced above. Run the shared
                                 // onDestroyed path without applying damage twice.
                                 destroyed_contents.extend(

@@ -246,6 +246,9 @@ pub struct ItemEntity {
     /// `fallOn` on landing ([`ItemStep::landed`]), then reset.
     pub fall_distance: f64,
     pub age: i32,
+    /// `ItemEntity.lifespan` (`getEntityLifespan`): the age at which it despawns; vanilla's 6000
+    /// until the server asks the item's parts on its first tick. A client keeps 6000.
+    pub lifespan: i32,
     /// Signed NBT counter; widened to retain the legacy internal u32::MAX sentinel.
     pub pickup_delay: i64,
     pub bob_offset: f32,
@@ -679,7 +682,7 @@ impl ItemEntity {
         if self.age != i16::MIN as i32 {
             self.age = self.age.wrapping_add(1);
         }
-        self.age < 6000 && self.position.y >= f64::from(world.shape.min_y - 64)
+        self.age < self.lifespan && self.position.y >= f64::from(world.shape.min_y - 64)
     }
     /// `Entity.makeStuckInBlock` as `WebBlock.entityInside` and
     /// `PowderSnowBlock.entityInside` call it for an item (which, unlike a
@@ -789,7 +792,7 @@ impl ItemEntity {
     fn mergeable(&self, age: i32, max_stack: u32) -> bool {
         !self.has_infinite_pickup_delay()
             && age != i16::MIN as i32
-            && age < 6000
+            && age < self.lifespan
             && self.stack.count < max_stack
     }
 }
@@ -2364,11 +2367,12 @@ impl ArmorStand {
         let s = if self.small { 0.5 } else { 1.0 } * self.scale;
         (0.5 * s, 1.975 * s)
     }
-    /// Leather boots on its feet: it walks on powder snow (`PowderSnowBlock.canEntityWalkOnPowderSnow`).
+    /// Boots on its feet that let it walk on powder snow (`PowderSnowBlock.canEntityWalkOnPowderSnow`):
+    /// leather boots, or what an item's parts say (`crate::item_flags`).
     fn feet_are_leather_boots(&self) -> bool {
         self.equipment[2]
             .as_ref()
-            .is_some_and(|s| &*s.item == "minecraft:leather_boots")
+            .is_some_and(|s| crate::item_flags::walks_on_powder_snow(&s.item))
     }
     /// LivingEntity.travel (armor stands have no other movement): clamp tiny
     /// velocity components (`LivingEntity.aiStep`), move by the velocity (a
@@ -2775,6 +2779,7 @@ mod fire_environment_tests {
             vertical_collision: false,
             horizontal_collision: false,
             age: 0,
+            lifespan: 6000,
             pickup_delay: 0,
             bob_offset: 0.0,
             ticks: 0,
@@ -2970,6 +2975,7 @@ mod destroyed_bundle_environment_tests {
             vertical_collision: false,
             horizontal_collision: false,
             age: 0,
+            lifespan: 6000,
             pickup_delay: 0,
             bob_offset: 0.0,
             ticks: 0,
@@ -3079,6 +3085,7 @@ mod merge_tests {
             vertical_collision: false,
             horizontal_collision: false,
             age,
+            lifespan: 6000,
             pickup_delay: 0,
             bob_offset: 0.0,
             ticks: age.max(0) as u32,
@@ -3611,6 +3618,7 @@ mod honey_slide_tests {
             vertical_collision: false,
             horizontal_collision: false,
             age: 10,
+            lifespan: 6000,
             pickup_delay: 0,
             bob_offset: 0.0,
             ticks: 10,
@@ -3765,6 +3773,7 @@ mod slime_bounce_tests {
             vertical_collision: false,
             horizontal_collision: false,
             age: 10,
+            lifespan: 6000,
             pickup_delay: 0,
             bob_offset: 0.0,
             ticks: 10,
@@ -4634,6 +4643,7 @@ mod item_destroyed_tests {
             vertical_collision: false,
             horizontal_collision: false,
             age: 0,
+            lifespan: 6000,
             pickup_delay: 0,
             bob_offset: 0.0,
             ticks: 0,
@@ -4840,6 +4850,7 @@ mod dropped_item_light_tests {
             vertical_collision: false,
             horizontal_collision: false,
             age: 0,
+            lifespan: 6000,
             pickup_delay: 0,
             bob_offset: 0.0,
             ticks: 0,

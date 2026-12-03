@@ -5,6 +5,20 @@ impl Game<'_> {
     pub(in crate::game) fn fluid_tooltip_lines(&self, stack: &FluidStack) -> Vec<(Text, u32)> {
         let mut lines =
             horizon_client::fluid_tooltip::lines(stack, self.options_advanced_tooltips());
+        // `IFluidExtension.appendHoverText`: the fluid's parts add their lines after the game's.
+        if mod_api::__private::has_scoped_hook(mod_api::HookId::FluidHoverText) {
+            use crate::game::api_values::TryIntoEngine;
+            let fluid = mod_api::__private::fluid_identity_name(stack.fluid);
+            let mut own = Vec::new();
+            self.native_fluid_hover_text(mod_api::__private::FluidHoverTextCall {
+                fluid: &fluid,
+                stack,
+                lines: &mut own,
+            });
+            if let Ok(own) = own.try_into_engine(&()) {
+                lines.extend(own);
+            }
+        }
         if mod_api::__private::listened(mod_api::HookId::FluidTooltip) {
             use crate::game::api_values::{TryIntoApi, TryIntoEngine};
             if let Ok(mut snapshot) = lines.try_into_api() {
@@ -79,7 +93,9 @@ impl Game<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mod_api::{ClientHost, FluidTooltipEvent, Hooks, ModEntry, Mods};
+    use mod_api::{
+        ClientHost, FluidHoverTextEvent, FluidPart, FluidTooltipEvent, Hooks, ModEntry, Mods,
+    };
 
     struct Relabel;
     #[mod_api::__subscriptions]
@@ -90,6 +106,58 @@ mod tests {
                 .lines
                 .push((mod_api::Text::literal("Tank 3"), 0xff55ffff));
         }
+    }
+
+    struct Gloomy;
+    #[mod_api::horizon_part]
+    impl FluidPart for Gloomy {
+        fn fluid_hover_text(&self, _: &dyn ClientHost, event: &mut FluidHoverTextEvent<'_>) {
+            event.lines.push((
+                mod_api::Text::literal(format!("{} is wet", event.fluid)),
+                0xff55ffff,
+            ));
+        }
+    }
+    struct AttachGloomy;
+    #[mod_api::__subscriptions]
+    impl Hooks for AttachGloomy {
+        fn register(&self, r: &mut dyn mod_api::Registrar, _: &mod_api::RegistrationContext) {
+            r.fluid_part("minecraft:water", Gloomy);
+        }
+    }
+
+    /// A fluid part adds its own lines after the game's, for its fluid only
+    /// (`IFluidExtension.appendHoverText`).
+    #[test]
+    #[ignore = "daily"]
+    fn a_fluid_part_appends_hover_text() {
+        crate::game::in_own_process(
+            "game::native_hooks::fluid_draw::tests::a_fluid_part_appends_hover_text",
+            fluid_part_hover_text,
+        );
+    }
+    fn fluid_part_hover_text() {
+        let plain = |lines: Vec<(Text, u32)>| -> Vec<String> {
+            lines.into_iter().map(|(t, _)| t.plain()).collect()
+        };
+        let mods: Mods = vec![ModEntry::new("gloomy", Box::new(AttachGloomy))].into();
+        mod_platform::testing::with_mods(mods.clone(), || {
+            crate::game::api_values::install_parts(&mods).unwrap();
+            crate::game::native_entity_refs::tests::with_game(|game| {
+                game.options.dedicated = Some(Vec::new());
+                game.resolve_parts().unwrap();
+                let stack =
+                    |id: &str| FluidStack::new(mod_api::__private::fluid_key(id).unwrap(), 750);
+                let water = plain(game.fluid_tooltip_lines(&stack("minecraft:water")));
+                assert_eq!(water.len(), 3);
+                assert_eq!(water[1..], ["750 mB", "minecraft:water is wet"]);
+                // Lava has no part: the game's two lines only.
+                assert_eq!(
+                    plain(game.fluid_tooltip_lines(&stack("minecraft:lava"))).len(),
+                    2
+                );
+            });
+        });
     }
 
     /// A mod rewrites a fluid's tooltip, with no item and no item tooltip hook: the lines the

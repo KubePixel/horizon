@@ -208,3 +208,22 @@ the part may set either way, and an item with no such part costs one table looku
 
 Global events cover the rest of these menus: `grindstone_place` and `grindstone_take` change a grindstone's result
 after it is made, and `MenuPart::menu_slot_rules` answers per menu type and slot.
+
+## Answers the engine reads per item
+
+Some questions are asked where the engine has no game at hand, so the game asks each item's parts once when parts
+install (world open and `/reload`), with the item's default stack, and the engine reads the stored answer until
+the next install or the world closing. Answer from the item alone.
+
+- `ItemPart::supports_enchantment` is `IItemExtension.supportsEnchantment`: `event.supported` arrives as
+  `Enchantment.isSupportedItem` for `event.enchantment`; `/enchant`, the anvil and a merchant's book trades read the
+  answer. An enchanted book keeps taking every enchantment.
+- `ItemPart::is_gaze_disguise` is `IItemExtension.isGazeDisguise`: `event.disguise` arrives as membership of
+  `#minecraft:gaze_disguise_equipment`; a head item that answers `true` hides its wearer from endermen and creakings.
+- `ItemPart::can_walk_on_powdered_snow` also answers for the boots on a mob's or armor stand's feet this way (a player's
+  boots are still asked per stack, each movement tick).
+- `ItemPart::default_attribute_modifiers` is `IItemExtension.getDefaultAttributeModifiers`: edit `event.modifiers`
+  (the stack's own list or its item's) before `item_attribute_modifier` sees them. It takes no host, is read wherever
+  the engine reads a stack's modifiers, and a worn stack is asked again only when it changes.
+- `ItemPart::item_lifespan` is `IItemExtension.getEntityLifespan`: `event.lifespan` (6000 ticks) becomes the dropped
+  item entity's own despawn age, asked once when it first ticks on the server. `item_expire` still extends from it.

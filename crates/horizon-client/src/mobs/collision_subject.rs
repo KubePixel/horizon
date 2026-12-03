@@ -8,7 +8,7 @@ impl super::Mob {
                 .extra
                 .slot_stack(horizon_items::equipment::FEET)
                 .is_some_and(|stack| {
-                    stack.count > 0 && stack.item.as_ref() == "minecraft:leather_boots"
+                    stack.count > 0 && crate::item_flags::walks_on_powder_snow(&stack.item)
                 }),
             main_hand: Some(
                 self.extra

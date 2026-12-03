@@ -869,6 +869,8 @@ impl Game<'_> {
         self.resolve_block_paths();
         self.resolve_piston_reactions();
         self.resolve_primary_items();
+        self.resolve_supported_enchantments();
+        self.resolve_item_flags();
     }
     pub(super) fn resolve_block_paths(&self) {
         use horizon_client::mobs::data::PartAnswers;

@@ -15,7 +15,7 @@ impl ItemPart for Told {
         self.0
             .lock()
             .unwrap()
-            .push((String::new(), event.source.to_string()));
+            .push((event.entity.to_string(), event.source.to_string()));
     }
 }
 struct Register(Heard);
@@ -27,7 +27,7 @@ impl Hooks for Register {
     }
 }
 
-/// A stick destroyed by fire is told with the damage type; a stone, a stick that only loses
+/// A stick destroyed by fire is told with the damage type and its item entity's id; a stone, a stick that only loses
 /// health, and a despawn are not.
 #[test]
 #[ignore = "daily"]
@@ -59,7 +59,7 @@ fn an_item_part_is_told_its_entity_was_destroyed_by_damage() {
             game.hurt_item_entity(7, 1.0, "minecraft:on_fire", None, None, None);
             assert_eq!(
                 *heard.lock().unwrap(),
-                vec![(String::new(), "minecraft:on_fire".to_string())]
+                vec![("7".to_string(), "minecraft:on_fire".to_string())]
             );
         });
     });

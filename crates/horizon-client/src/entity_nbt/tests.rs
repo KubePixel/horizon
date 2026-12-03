@@ -1553,6 +1553,7 @@ fn item_entities_round_trip() {
         previous: Vec3::ZERO,
         on_ground: true,
         age: 120,
+        lifespan: 6000,
         pickup_delay: 10,
         ..ItemEntity::new(
             7,
