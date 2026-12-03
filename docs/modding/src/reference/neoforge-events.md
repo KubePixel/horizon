@@ -162,6 +162,10 @@ GUI scale; pooled and reused between frames, with a depth buffer of its own), as
 with a `WorldDrawContext`, draws what it took into the texture, and then draws the texture at the rectangle, cut by
 the screen's clips like any other GUI drawing. The draw context's coordinates are GUI pixels around the rectangle's
 centre (x right, y down, z toward the viewer, orthographic); `event.size` is the rectangle's size in GUI pixels.
-Lines and quads in plain colours draw. With no element drawn nothing is created or drawn. A type nobody registered
+Lines and quads in plain colours draw, and so do items (`draw_item`, an `ItemStack` under a row-major 3x4 transform,
+as a block entity draws one), living entities (`draw_entity`, a type with a pose and look as `DrawContext::entity` does,
+a mod entity renderer and layers included), block states (`draw_block`), styled text (`draw_text`, in the transform's
+x-y plane) and quads textured from an atlas sprite (`draw_sprite`); the picture composites premultiplied, so soft
+edges blend exactly. With no element drawn nothing is created or drawn. A type nobody registered
 refuses with `PictureInPictureError::UnknownElement`, a rectangle over 2048 pixels a side with `TooLarge`.
 `DrawContext::entity` and `draw_scene` stay the direct route for an entity or a block scene.

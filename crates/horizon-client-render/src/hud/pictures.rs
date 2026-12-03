@@ -215,10 +215,13 @@ impl HudRenderer {
         range: std::ops::Range<u32>,
         coverage: bool,
     ) {
-        let group = self.pictures.get(&id).map(|(_, g)| g).or_else(|| self.pip_group(id));
-        if let Some(group) = group {
+        let group = self.pictures.get(&id).map(|(_, g)| g);
+        let pip = group.is_none().then(|| self.pip_group(id)).flatten();
+        if let Some(group) = group.or(pip) {
             pass.set_bind_group(0, group, &[]);
-            pass.set_pipeline(self.pipeline.get(coverage));
+            // An element's texture holds premultiplied colour (its pass blends into a cleared target).
+            let pipeline = if pip.is_some() { &self.premultiplied_pipeline } else { &self.pipeline };
+            pass.set_pipeline(pipeline.get(coverage));
             pass.draw(range, 0..1);
             pass.set_bind_group(0, &self.group, &[]);
         }

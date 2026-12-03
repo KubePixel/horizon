@@ -10,7 +10,7 @@ pub trait Hooks {
     #[hook(
         side = "client",
         contract = "listen",
-        neoforge = "none (RegisterPictureInPictureRenderersEvent: elements render off-screen and composite into the GUI, but draw only plain lines and quads; models, text and atlas textures are not yet submittable)",
+        neoforge = "RegisterPictureInPictureRenderersEvent",
         cancellable = false
     )]
     fn render_picture_in_picture();

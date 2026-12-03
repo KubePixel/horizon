@@ -120,6 +120,10 @@ impl WorldGeometry {
     pub fn camera(&self) -> [f64; 3] {
         self.camera
     }
+    /// How far toward the viewer camera-relative `point` is in this view: greater is nearer.
+    pub fn view_depth(&self, point: [f32; 3]) -> f32 {
+        self.view.transform_point3(Vec3::from_array(point)).z
+    }
     /// The current counts and setup-time limits across both depth modes.
     pub fn usage(&self) -> WorldDrawUsage {
         WorldDrawUsage::new(

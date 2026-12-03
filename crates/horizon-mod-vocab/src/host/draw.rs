@@ -672,4 +672,66 @@ pub trait WorldDrawContext {
         let _ = (model, instances);
         unimplemented!("WorldDrawContext::draw_model_instances")
     }
+    /// Draw `stack` as an item is drawn in the world (`BlockEntityDrawContext::item`) under
+    /// `transform` (row-major 3x4, in this context's coordinates; in a
+    /// `render_picture_in_picture` call, GUI pixels around the rectangle's centre, so scale it
+    /// to pixels per block). Unlit, with the model's `display` transform. False for an empty
+    /// stack or one with no model.
+    fn draw_item(
+        &mut self,
+        stack: &ItemStack,
+        display: ItemDisplayContext,
+        transform: [f32; 12],
+    ) -> bool {
+        unimplemented!("WorldDrawContext::draw_item")
+    }
+    /// Draw block `block`'s model in the state with `properties` under `transform`
+    /// (`BlockEntityDrawContext::block`). False for an unknown block or property.
+    fn draw_block(
+        &mut self,
+        block: BlockKey,
+        properties: &[(&str, &str)],
+        transform: [f32; 12],
+    ) -> bool {
+        unimplemented!("WorldDrawContext::draw_block")
+    }
+    /// Draw a quad textured with the `uv` rectangle (u0, v0, u1, v1, texels of 16 per side) of
+    /// the atlas sprite `sprite` (`block/stone`, `item/diamond`, `mymod:block/casing`) times the
+    /// 0xRRGGBB `tint`, its `corners` under `transform` in a model face's order
+    /// (`BlockEntityDrawContext::quad`). False for an unknown sprite.
+    fn draw_sprite(
+        &mut self,
+        sprite: &str,
+        corners: [[f32; 3]; 4],
+        uv: [f32; 4],
+        tint: u32,
+        transform: [f32; 12],
+    ) -> bool {
+        unimplemented!("WorldDrawContext::draw_sprite")
+    }
+    /// Draw `text` in the game's font with its styles in the transform's x-y plane, one unit a
+    /// font pixel, y down, its left end at the origin (`BlockEntityDrawContext::text`); the
+    /// 0xRRGGBB `color` colours unstyled spans, and `outline` rings each glyph. Returns the width
+    /// in font pixels.
+    fn draw_text(
+        &mut self,
+        text: &Text,
+        transform: [f32; 12],
+        color: u32,
+        outline: Option<u32>,
+    ) -> Result<f32, TextFormError> {
+        unimplemented!("WorldDrawContext::draw_text")
+    }
+    /// Draw a living entity as `DrawContext::entity` does (its type's renderer or a mod's, with
+    /// layers), standing in `view.rect` in this context's x-y coordinates, `view.size` units a
+    /// block, turned as `view.look` says, lit by the GUI's two lights; meant for
+    /// `render_picture_in_picture`, where the units are GUI pixels around the rectangle's
+    /// centre.
+    fn draw_entity(
+        &mut self,
+        entity: &GuiEntity,
+        view: GuiEntityView,
+    ) -> Result<(), GuiEntityError> {
+        Err(GuiEntityError::Unavailable)
+    }
 }

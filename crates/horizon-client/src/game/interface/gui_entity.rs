@@ -108,6 +108,23 @@ impl Game<'_> {
         view: GuiEntityView,
         scratch: &mut Scratch,
     ) -> Result<(), GuiEntityError> {
+        self.seen_entity(entity, view, scratch)?;
+        let start = batch.vertices.len();
+        for &(_, p, uv, color, _) in &scratch.quads {
+            batch.quad_3d(p, uv, color);
+        }
+        let end = batch.vertices.len();
+        batch.depth_glint_since(start, end, view.rect);
+        Ok(())
+    }
+
+    /// `entity` posed and seen as `view` says, into `scratch.quads` far to near.
+    fn seen_entity(
+        &self,
+        entity: &GuiEntity,
+        view: GuiEntityView,
+        scratch: &mut Scratch,
+    ) -> Result<(), GuiEntityError> {
         let rect = view.rect;
         let centre = [(rect[0] + rect[2]) / 2.0, (rect[1] + rect[3]) / 2.0];
         // Finite view values can still overflow once combined: refused before any vertex.
@@ -147,13 +164,41 @@ impl Game<'_> {
         if !scratch.quads.iter().all(placed) {
             return Err(GuiEntityError::BadView);
         }
-        let start = batch.vertices.len();
-        for &(_, p, uv, color, _) in &scratch.quads {
-            batch.quad_3d(p, uv, color);
-        }
-        let end = batch.vertices.len();
-        batch.depth_glint_since(start, end, rect);
         Ok(())
+    }
+
+    /// `DrawContext::entity` for a picture-in-picture element: the entity as seen in `view`
+    /// (x-y units of the element, z toward the viewer), far to near, as quads of the shared
+    /// atlas appended to `out`.
+    pub(in crate::game) fn native_pip_entity(
+        &self,
+        entity: &GuiEntity,
+        view: GuiEntityView,
+        out: &mut Vec<Vertex>,
+    ) -> Result<(), GuiEntityError> {
+        if self.is_logical_server() {
+            return Err(GuiEntityError::Unavailable);
+        }
+        if !view.is_drawable() {
+            return Err(GuiEntityError::BadView);
+        }
+        let mut scratch = SCRATCH.with_borrow_mut(std::mem::take);
+        let result = self.seen_entity(entity, view, &mut scratch);
+        if result.is_ok() {
+            for &(_, p, uv, color, _) in &scratch.quads {
+                out.extend(p.iter().zip(uv).map(|(&pos, uv)| Vertex {
+                    pos,
+                    uv,
+                    layer: 0,
+                    color,
+                    light: 0,
+                    normal: [0; 4],
+                    glint_uv: [0.0; 2],
+                }));
+            }
+        }
+        SCRATCH.with_borrow_mut(|kept| *kept = scratch);
+        result
     }
 
     /// The index in `made` of the entity of `kind` loaded from `data`, made

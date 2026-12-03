@@ -94,9 +94,7 @@ impl Game<'_> {
             .sprites
             .get("horizon/white")
             .map_or([0.0; 2], |r| [(r.u0 + r.u1) / 2.0, (r.v0 + r.v1) / 2.0]);
-        let mut draw = SCRATCH
-            .with_borrow_mut(Option::take)
-            .unwrap_or_default();
+        let mut draw = SCRATCH.with_borrow_mut(Option::take).unwrap_or_default();
         // The view only keeps lines in front of the camera: every depth of the element is.
         draw.reset(
             [0.0; 3],
@@ -104,6 +102,8 @@ impl Game<'_> {
             white,
         );
         self.native_render_picture_in_picture(element, size, &mut draw);
+        // Its text's new glyphs upload with this screen's batch.
+        batch.patches.append(&mut self.text_patches.borrow_mut());
         let geometry = draw.batch();
         let pip = PipDraw {
             size: pixels.map(|p| p as u32),
@@ -124,6 +124,7 @@ mod tests {
     use super::*;
     use crate::game::{host::draw::GameDrawContext, native_entity_refs::tests::with_client_game};
     use horizon_client::hud::Blend;
+    use horizon_client::world_geometry::WorldGeometry;
     use mod_api::__private::game::RegistrationContextNew as _;
     use mod_api::{
         ClientHost, Compound, DrawContext, Hooks, ModEntry, RegisterPictureInPictureRenderersEvent,
@@ -291,6 +292,158 @@ mod tests {
                         (44..48).any(|y| at(32, y) == [255, 255, 255, 255]),
                         "the line, nearer than the quad"
                     );
+                });
+            },
+        );
+    }
+
+    struct Content;
+    #[mod_api::__subscriptions]
+    impl Hooks for Content {
+        fn register_picture_in_picture_renderers(
+            &self,
+            _: &mod_api::RegistrationContext,
+            event: &mut RegisterPictureInPictureRenderersEvent<'_>,
+        ) {
+            for kind in ["gear:item", "gear:entity", "gear:text"] {
+                event.elements.push(kind.to_string());
+            }
+        }
+        fn render_picture_in_picture(
+            &self,
+            _: &dyn ClientHost,
+            event: &mut RenderPictureInPictureEvent<'_>,
+        ) {
+            use crate::game::api_values::TryIntoApi as _;
+            // Sixteen pixels a block, row-major 3x4, moved to (x, y).
+            let at = |x: f32, y: f32| [16.0, 0.0, 0.0, x, 0.0, 16.0, 0.0, y, 0.0, 0.0, 16.0, 0.0];
+            match event.element.kind.as_str() {
+                "gear:item" => {
+                    let stack = horizon_client::items::ItemStack::new("minecraft:diamond_sword", 1)
+                        .try_into_api()
+                        .unwrap();
+                    assert!(event.draw.draw_item(
+                        &stack,
+                        mod_api::ItemDisplayContext::Gui,
+                        at(0.0, 0.0)
+                    ));
+                }
+                "gear:entity" => {
+                    let look = mod_api::GuiEntityLook::Turned {
+                        yaw: 30.0,
+                        pitch: 0.0,
+                    };
+                    let view =
+                        mod_api::GuiEntityView::new([-16.0, -24.0, 16.0, 24.0], 20.0, 0.0, look);
+                    event
+                        .draw
+                        .draw_entity(&mod_api::GuiEntity::kind("minecraft:zombie"), view)
+                        .unwrap();
+                }
+                "gear:text" => {
+                    let text = mod_api::Text::literal("Hi");
+                    let width = event
+                        .draw
+                        .draw_text(&text, at(-8.0, -4.0), 0xFF_FFFF, None)
+                        .unwrap();
+                    assert!(width > 0.0);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    // An element draws what vanilla's picture-in-picture elements do: an item, a living entity
+    // and text reach the off-screen batch as textured quads (here with the real passes when a
+    // GPU adapter exists), and a block and an atlas sprite draw through the same route.
+    #[test]
+    #[ignore = "daily"]
+    fn an_element_draws_items_entities_blocks_text_and_sprites_off_screen() {
+        crate::game::in_own_process(
+            "game::native_picture_in_picture::tests::an_element_draws_items_entities_blocks_text_and_sprites_off_screen",
+            || {
+                with_client_game(|game| {
+                    mod_platform::__private::install(
+                        vec![ModEntry::new("gear", Box::new(Content))].into(),
+                    );
+                    let mut elements = Vec::new();
+                    Game::native_register_picture_in_picture_renderers(
+                        &mod_api::RegistrationContext::new(),
+                        &mut elements,
+                    );
+                    register(elements);
+                    let size = [64, 64];
+                    let mut counts = Vec::new();
+                    for kind in ["gear:item", "gear:entity", "gear:text"] {
+                        let element = PictureInPictureElement::new(kind, Compound::new());
+                        let mut batch = HudBatch::scratch(size);
+                        GameDrawContext::new(game, &mut batch)
+                            .picture_in_picture(&element, [0.0, 0.0, 64.0, 64.0])
+                            .unwrap();
+                        let pip = &batch.pips[0];
+                        assert!(
+                            pip.quads.len() >= 4 && pip.quads.len().is_multiple_of(4),
+                            "{kind}"
+                        );
+                        assert!(pip.lines.is_empty() && pip.quads_through.is_empty());
+                        counts.push(pip.quads.len());
+                        let pixels = match horizon_client::gfx::entity_pixel_test::render_hud(
+                            &batch,
+                            &game.gui.atlas,
+                            size,
+                        ) {
+                            Ok(pixels) => pixels,
+                            Err(e) if e.contains("no software Vulkan adapter") => continue,
+                            Err(e) => panic!("software Vulkan draw: {e}"),
+                        };
+                        let lit = pixels
+                            .as_chunks::<4>()
+                            .0
+                            .iter()
+                            .filter(|p| p[..3] != [0, 0, 0])
+                            .count();
+                        assert!(lit > 8, "{kind} reaches the screen ({lit} pixels)");
+                    }
+                    assert!(
+                        counts[1] >= 4 * 6 * 6,
+                        "a mob is several boxes ({})",
+                        counts[1]
+                    );
+                    assert_eq!(counts[2] % 8, 0, "two glyphs or more");
+
+                    // A block and an atlas sprite, straight on a view.
+                    let mut geometry = WorldGeometry::default();
+                    geometry.reset([0.0; 3], Mat4::IDENTITY, [0.0; 2]);
+                    let at = [
+                        16.0, 0.0, 0.0, 0.0, 0.0, 16.0, 0.0, 0.0, 0.0, 0.0, 16.0, 0.0,
+                    ];
+                    assert!(game.native_pip_block(&mut geometry, "minecraft:stone", &[], at));
+                    assert!(!game.native_pip_block(&mut geometry, "minecraft:no_such", &[], at));
+                    let blocks = geometry.batch().quads.len();
+                    assert!(blocks >= 24, "a stone block has six faces ({blocks})");
+                    let corners = [
+                        [0.0, 0.0, 0.0],
+                        [0.0, 1.0, 0.0],
+                        [1.0, 1.0, 0.0],
+                        [1.0, 0.0, 0.0],
+                    ];
+                    assert!(game.native_pip_sprite(
+                        &mut geometry,
+                        "block/stone",
+                        corners,
+                        [0.0, 0.0, 16.0, 16.0],
+                        0xFF_FFFF,
+                        at
+                    ));
+                    assert_eq!(geometry.batch().quads.len(), blocks + 4);
+                    assert!(!game.native_pip_sprite(
+                        &mut geometry,
+                        "block/no_such",
+                        corners,
+                        [0.0; 4],
+                        0,
+                        at
+                    ));
                 });
             },
         );

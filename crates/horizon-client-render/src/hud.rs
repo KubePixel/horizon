@@ -3677,6 +3677,8 @@ pub struct HudRenderer {
     /// `RenderPipelines.CROSSHAIR`.
     invert_pipeline: Pipeline,
     additive_pipeline: Pipeline,
+    /// Picture-in-picture textures, which hold premultiplied colour.
+    premultiplied_pipeline: Pipeline,
     alpha_add_pipeline: Pipeline,
     alpha_subtract_pipeline: Pipeline,
     depth_pipeline: Pipeline,
@@ -3909,6 +3911,12 @@ impl HudRenderer {
         );
         let invert_pipeline = create("HUD crosshair", GUI_INVERT, "fs_crosshair", None);
         let additive_pipeline = create("HUD text highlight", GUI_ADDITIVE, "fs_main", None);
+        let premultiplied_pipeline = create(
+            "HUD premultiplied picture",
+            wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING,
+            "fs_main",
+            None,
+        );
         let add = GUI_ADD;
         let channel_delta = |label, operation| {
             create(
@@ -3985,6 +3993,7 @@ impl HudRenderer {
             pipeline,
             invert_pipeline,
             additive_pipeline,
+            premultiplied_pipeline,
             alpha_add_pipeline,
             alpha_subtract_pipeline,
             depth_pipeline,
