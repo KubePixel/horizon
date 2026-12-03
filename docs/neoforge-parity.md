@@ -62,13 +62,13 @@ The 8 gameplay interfaces (9 rows in the page: the menu and dispensible containe
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Block | 60 | 52 | 7 | 0 | 1 |
 | Block state | 57 | 49 | 7 | 0 | 1 |
-| Item | 47 | 45 | 2 | 0 | 0 |
+| Item | 47 | 46 | 1 | 0 | 0 |
 | Entity | 33 | 32 | 0 | 0 | 1 |
 | Living entity | 6 | 6 | 0 | 0 | 0 |
 | Block entity | 9 | 7 | 2 | 0 | 0 |
 | Fluid | 9 | 9 | 0 | 0 | 0 |
 | Menu and dispensible container | 2 | 1 | 1 | 0 | 0 |
-| **Subtotal** | **223** | **201** | **19** | **0** | **3** |
+| **Subtotal** | **223** | **202** | **18** | **0** | **3** |
 
 The other 53 interfaces (including the new fluid-state one), grouped by area:
 
@@ -79,15 +79,15 @@ The other 53 interfaces (including the new fluid-state one), grouped by area:
 | Client: rendering (render state, vertex consumer, block entity renderer) | 8 | 1 | 4 | 0 | 3 |
 | Packet listeners, packet flow, player list, chunk cache | 17 | 11 | 3 | 0 | 3 |
 | Byte buffer, holders, registries | 27 | 16 | 6 | 0 | 5 |
-| Item stack and item properties | 38 | 34 | 3 | 0 | 1 |
+| Item stack and item properties | 38 | 35 | 2 | 0 | 1 |
 | Level, block getter, player, server | 29 | 22 | 4 | 0 | 3 |
 | Fluid state, bucket pickup, boat, rail, fallable, mob effect, attribute, command source | 28 | 21 | 6 | 0 | 1 |
 | Data generation (tags, recipes, advancements, models), transformation | 32 | 0 | 0 | 0 | 32 |
-| **Subtotal** | **221** | **142** | **31** | **0** | **48** |
+| **Subtotal** | **221** | **143** | **30** | **0** | **48** |
 
 | All 62 interfaces | Methods | Covered | Partial | Missing | n/a |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| **Total** | **444** | **343** | **50** | **0** | **51** |
+| **Total** | **444** | **345** | **48** | **0** | **51** |
 
 ## Client
 
