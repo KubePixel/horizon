@@ -583,6 +583,7 @@ pub(super) fn register_client_presentations(role: ExecutionRole) {
     register_entity_spectator_shaders(role);
     register_main_target(role);
     register_render_pipelines(role);
+    register_environment_effect_renderers(role);
     register_entity_renderers(role);
 }
 
@@ -635,6 +636,16 @@ pub(super) fn register_render_pipelines(role: ExecutionRole) {
     let mut pipelines = Vec::new();
     Game::native_register_render_pipelines(&RegistrationContext::new(), &mut pipelines);
     horizon_client_render::mod_pipelines::register(pipelines);
+}
+
+/// Keep the mods' environment effect claims once at startup.
+fn register_environment_effect_renderers(role: ExecutionRole) {
+    if !role.is_client() {
+        return;
+    }
+    let mut claims = Vec::new();
+    Game::native_register_environment_effect_renderers(&RegistrationContext::new(), &mut claims);
+    super::native_environment_effects::register(claims);
 }
 
 /// The native mods' meshing registrations, kept once at start, before resources load: colour

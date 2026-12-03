@@ -64,7 +64,6 @@ higher-level store does. None of them is one hook; the port tool reports them as
 | `RegisterClientExtensionsEvent` | A fluid's still sprite, tint and underwater fog: its fluid file. Its flowing and overlay sprites: `register_fluid_models`. The view in a fluid: `compute_fog_color` and `render_fog`. An item's arm pose: `get_arm_pose`. An item drawn by code: `register_special_model_renderer` (26.3's special item models). Whether a dropped item bobs or spreads its copies: `should_bob_as_entity` and `should_spread_as_entity`. Armour models: vanilla's equipment assets; their layer colours and default dye: `armor_layer_tint`; their layer textures: `armor_layer_texture`. What a worn or held item shows over the first-person view: `first_person_overlay`. A scope's texture: `scope_overlay_texture` (an item scopes when its use animation is the spyglass's). The first-person transform of a held item: `render_hand`, which adjusts the hand's pose or draws in place of vanilla's (global, not asked of the item). An item's font: its tooltip lines set a `Text` font through `item_tooltip`, and an `ItemPart::item_decorations` draws its count text itself. A block's hit and break sounds: `play_hit_sound` and `play_break_sound`; its mining and break particles: `add_hit_effects` and `add_destroy_effects`. An effect hidden from the HUD or inventory: its mob effect file (`hidden_in_hud`, `hidden_in_inventory`); its HUD icon and inventory panel drawn by code: `effect_hud_icon`, `effect_inventory_icon` and `effect_inventory_text`. |
 | `RegisterFeatureRenderersEvent` | `submit_custom_geometry`, `register_entity_renderers` and a block entity's drawing parts (Horizon has no feature types) |
 | `RegisterPictureInPictureRenderersEvent` | `DrawContext::entity`, `register_special_model_renderer` and `screen_render_post` (screens draw straight into the frame) |
-| `RegisterCustomEnvironmentEffectRendererEvent` | `sky_environment` (weather, clouds, time for a player), a `dimension_type`'s visual attributes, `render_level_stage` and `render_fog` |
 | `RegisterMaterialAtlasesEvent` | A mod's own texture atlas: `register_texture_atlases`. |
 | `RegisterMapDecorationRenderersEvent` | `map_decoration_draw`: asked for each decoration of a mod type on a held or framed map, with a draw context at the decoration (map pixels, turned by its rotation); cancel keeps vanilla's sprite out. The cartography screen keeps the sprite. Plain icons: `map_decorations`. |
 
@@ -143,3 +142,13 @@ pipeline, when stencil was not requested. Status: the request, the decision and 
 built and tested, but the renderer's other passes still draw into a `Depth32Float` target, so for now the main
 target does not yet gain its stencil and a stencil pipeline is refused with that reason. See
 `docs/design/mod-api/main-target-config.md`.
+
+## `RegisterCustomEnvironmentEffectRendererEvent`
+
+Its hooks are `register_environment_effect_renderers`, asked once at startup, and `render_environment_effect`.
+A mod pushes an `EnvironmentEffectClaim` for each effect of a dimension type (by id, such as `minecraft:overworld`)
+it draws itself: `EnvironmentEffect::Precipitation` (rain and snow) or `EnvironmentEffect::Clouds`. Vanilla then
+skips that effect in dimensions of that type, and each frame `render_environment_effect` is asked for it with the
+view's `WorldDrawContext`; what it draws appears with the weather (`RenderLevelStage::AfterWeather`). Other
+dimensions are unaffected, and with no claim nothing changes. The sky, sun, moon and stars stay vanilla's:
+change their values with `sky_environment` or draw over them at `RenderLevelStage::AfterSky`.

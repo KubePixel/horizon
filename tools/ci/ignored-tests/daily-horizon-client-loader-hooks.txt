@@ -73,3 +73,4 @@ horizon-client game::loop_lane_parts_tests::a_part_edits_its_types_rise_and_sink
 horizon-client game::loop_lane_parts_tests::a_part_answers_whether_its_type_swims_in_a_fluid lib daily resources
 horizon-client game::loop_lane_parts_tests::a_part_answers_whether_its_type_drowns_in_a_fluid lib daily resources
 horizon-client game::loop_lane_parts_tests::a_part_answers_whether_its_type_tramples_farmland lib daily resources
+horizon-client game::native_environment_effects::tests::a_claimed_effect_replaces_vanillas_rain_for_that_dimension_type_only lib daily resources

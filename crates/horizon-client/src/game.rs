@@ -9160,6 +9160,7 @@ impl Game<'_> {
             glint_ticks: self.glint_frame.scroll_ticks(),
             clouds: (!title
                 && self.overworld_skybox()
+                && !self.environment_effect_claimed(mod_api::EnvironmentEffect::Clouds)
                 && horizon_client::clouds::visible(&self.settings.clouds, sky.cloud_color[3]))
             .then(|| self.gui.atlas.sprites.get("horizon/white"))
             .flatten()
