@@ -106,4 +106,4 @@ horizon-client game::native_hooks::collision_extends_vertically_tests::a_block_p
 horizon-client game::set_damage_tests::an_item_part_replaces_the_damage_the_engine_stores lib daily resources
 horizon-client game::attribute_modifier_format_tests::a_mod_formats_an_attribute_line_in_the_tooltip lib daily resources
 horizon-client game::component_tooltip_tests::a_components_own_tooltip_lines_are_asked_for_one_stack lib daily resources
-horizon-client game::perspective::tests::the_inventory_preview_runs_a_worn_armor_model_of_a_mod lib daily resources
+horizon-client game::perspective::preview_tests::the_inventory_preview_runs_a_worn_armor_model_of_a_mod lib daily resources
