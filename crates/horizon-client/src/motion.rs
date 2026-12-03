@@ -1432,7 +1432,7 @@ impl MotionWorld<'_, '_, '_> {
                 if props.coefficients.friction != 0.6
                     || props.coefficients.speed_factor != 1.0
                     || props.coefficients.bounce_restitution != 0.0
-                    || crate::block_contact::restitution_listens(floor_state)
+                    || crate::block_contact::restitution_listens(floor_state, "minecraft:player")
                     || props.fence
                     || props.wall
                     || props.coefficients.fence_gate

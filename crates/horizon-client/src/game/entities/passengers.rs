@@ -184,6 +184,7 @@ impl Game<'_> {
             m.extra.rider = riding.get(&m.id).map(|&(_, id)| id);
         }
         self.sync_rider_poses();
+        self.sync_fluid_parts();
         self.position_riders();
         if self.remote.is_none() {
             self.position_saved_passengers();

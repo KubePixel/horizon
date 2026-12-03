@@ -160,6 +160,7 @@ impl Game<'_> {
                         e.tracked.uuid,
                         kind,
                     );
+                    self.part_send_pairing_data(kind, batch.player, &batch.name, id, e.tracked.uuid);
                 } else {
                     self.native_player_stop_tracking(
                         batch.player,
