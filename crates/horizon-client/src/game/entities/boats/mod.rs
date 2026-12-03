@@ -1049,7 +1049,7 @@ impl Game<'_> {
             _ => None,
         };
         let mut burning = vanilla.is_some();
-        crate::motion::native_is_burning(
+        crate::game::is_burning(
             &self.loop_context,
             entity,
             BlockPos::new(p[0], p[1], p[2]),

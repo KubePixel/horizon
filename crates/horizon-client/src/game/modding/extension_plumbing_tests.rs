@@ -102,10 +102,9 @@ fn block_parts_reach_vehicles_fire_mobs_maps_pistons_and_fluids() {
                 crate::game::api_values::install_parts(&mods).unwrap();
                 with_game(|game| {
                     game.options.dedicated = Some(Vec::new());
-                    game.world.chunks.insert(
-                        (0, 0),
-                        Arc::new(horizon_client::chunk::Chunk::empty(0, 0)),
-                    );
+                    game.world
+                        .chunks
+                        .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
                     game.block_ticks
                         .add_empty_chunk(horizon_core::position::ChunkPos::new(0, 0))
                         .unwrap();
@@ -114,15 +113,21 @@ fn block_parts_reach_vehicles_fire_mobs_maps_pistons_and_fluids() {
                     let at = |x, y, z| BlockPos::new(x, y, z);
 
                     // Vehicles ask the block part for their fire contact.
-                    game.world.set(5, 64, 5, state("minecraft:netherrack")).unwrap();
+                    game.world
+                        .set(5, 64, 5, state("minecraft:netherrack"))
+                        .unwrap();
                     game.world.set(6, 64, 5, state("minecraft:fire")).unwrap();
-                    game.world.set(7, 64, 5, state("minecraft:soul_fire")).unwrap();
+                    game.world
+                        .set(7, 64, 5, state("minecraft:soul_fire"))
+                        .unwrap();
                     assert_eq!(game.fire_damage_at(1, [5, 64, 5]), Some(1.0));
                     assert_eq!(game.fire_damage_at(1, [6, 64, 5]), None);
                     assert_eq!(game.fire_damage_at(1, [7, 64, 5]), Some(2.0));
 
                     // Fire placed at a cell lights the flammable neighbours; lit TNT tells its parts.
-                    game.world.set(9, 64, 9, state("minecraft:oak_planks")).unwrap();
+                    game.world
+                        .set(9, 64, 9, state("minecraft:oak_planks"))
+                        .unwrap();
                     game.native_fire_placed(at(9, 65, 9));
                     assert_eq!(
                         std::mem::take(&mut *CAUGHT.lock().unwrap()),
@@ -144,8 +149,14 @@ fn block_parts_reach_vehicles_fire_mobs_maps_pistons_and_fluids() {
                     let mut per_state = std::collections::HashMap::new();
                     let grass = state("minecraft:grass_block");
                     let dirt = state("minecraft:dirt");
-                    assert_eq!(game.part_map_color(at(1, 64, 0), grass, 1, &mut per_state), 20);
-                    assert_eq!(game.part_map_color(at(2, 64, 0), grass, 1, &mut per_state), 1);
+                    assert_eq!(
+                        game.part_map_color(at(1, 64, 0), grass, 1, &mut per_state),
+                        20
+                    );
+                    assert_eq!(
+                        game.part_map_color(at(2, 64, 0), grass, 1, &mut per_state),
+                        1
+                    );
                     for x in 0..5 {
                         assert_eq!(
                             game.part_map_color(at(x, 64, 0), dirt, 10, &mut per_state),
@@ -154,11 +165,14 @@ fn block_parts_reach_vehicles_fire_mobs_maps_pistons_and_fluids() {
                     }
                     assert_eq!(PURE_ASKS.load(Ordering::Relaxed), 1);
                     let stone = state("minecraft:stone");
-                    assert_eq!(game.part_map_color(at(0, 64, 0), stone, 11, &mut per_state), 11);
+                    assert_eq!(
+                        game.part_map_color(at(0, 64, 0), stone, 11, &mut per_state),
+                        11
+                    );
 
                     // A fluid block's part answers its explosion resistance.
-                    let start = mod_api::ExplosionStart::from(
-                        mod_api::__private::built::ExplosionStart {
+                    let start =
+                        mod_api::ExplosionStart::from(mod_api::__private::built::ExplosionStart {
                             dimension: "minecraft:overworld",
                             center: [0.5, 65.5, 0.5],
                             radius: 4.0,
@@ -167,8 +181,7 @@ fn block_parts_reach_vehicles_fire_mobs_maps_pistons_and_fluids() {
                             damage_type: "minecraft:explosion",
                             source: None,
                             owner: None,
-                        },
-                    );
+                        });
                     assert_eq!(
                         game.part_explosion_resistance([2, 65, 3], state("minecraft:lava"), &start),
                         Some(500.0)
@@ -177,22 +190,35 @@ fn block_parts_reach_vehicles_fire_mobs_maps_pistons_and_fluids() {
                     // A piston refuses to push a block whose part keeps it in place.
                     let piston = registry
                         .resolve(&{
-                            let mut s = registry.state(state("minecraft:piston")).cloned().unwrap();
+                            let mut s = registry
+                                .state(state("minecraft:sticky_piston"))
+                                .cloned()
+                                .unwrap();
                             s.properties.insert("facing".into(), "east".into());
                             s
                         })
                         .unwrap();
                     let push = |game: &mut super::Game<'_>, block: &str| {
-                        game.world.set(20, 64, 20, piston).unwrap();
-                        game.world.set(21, 64, 20, state(block)).unwrap();
-                        game.world.set(22, 64, 20, state("minecraft:air")).unwrap();
+                        game.world.set(10, 64, 12, piston).unwrap();
+                        game.world
+                            .set(9, 64, 12, state("minecraft:redstone_block"))
+                            .unwrap();
+                        game.world.set(11, 64, 12, state(block)).unwrap();
+                        game.world.set(12, 64, 12, state("minecraft:air")).unwrap();
                         game.with_level(|b, level, ticks| {
-                            b.client_block_event(level, ticks, at(10, 64, 12), 0, Direction::East as i32)
+                            b.client_block_event(
+                                level,
+                                ticks,
+                                at(10, 64, 12),
+                                0,
+                                Direction::East as i32,
+                            )
                         });
                         game.block_ticks.moving_pistons.is_empty()
                     };
-                    assert!(push(game, "minecraft:stone"), "stone stays");
                     assert!(!push(game, "minecraft:dirt"), "dirt moves");
+                    game.block_ticks.moving_pistons.clear();
+                    assert!(push(game, "minecraft:stone"), "stone stays");
                 });
             });
         },

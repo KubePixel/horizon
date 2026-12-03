@@ -74,7 +74,7 @@ impl ProjectileWorld for ProjWorld<'_, '_> {
             "minecraft:fire" | "minecraft:soul_fire"
         );
         // `IBlockExtension.isBurning`.
-        crate::motion::native_is_burning(
+        crate::game::is_burning(
             self.w.loop_context,
             entity,
             BlockPos::new(p[0], p[1], p[2]),
