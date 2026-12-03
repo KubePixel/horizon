@@ -1150,7 +1150,7 @@ impl Game<'_> {
                     };
                     if let Some((position, movement, width, support)) = hop {
                         let id = p.id as u32;
-                        self.sprint_particle(position, movement, support, width, |game| {
+                        self.sprint_particle(position, movement, support, width, Some(id), |game| {
                             // this.random: the rabbit's own, x then z.
                             game.mob_index
                                 .get_mut(&mut game.mobs, id)

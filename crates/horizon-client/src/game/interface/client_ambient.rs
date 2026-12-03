@@ -140,7 +140,8 @@ impl Game<'_> {
             }
         }
         for (position, movement, support, width, mob) in runners {
-            self.sprint_particle(position, movement, support, width, |game| {
+            let entity = mob.and_then(|i| self.mobs.get(i)).map(|m| m.id);
+            self.sprint_particle(position, movement, support, width, entity, |game| {
                 // this.random: the runner's own, so one walking out of sight
                 // leaves the level's and the particles' random alone. The
                 // window's player has its own body's random too.
@@ -195,6 +196,7 @@ impl Game<'_> {
             Vec3::new(vx, vy, vz),
             support,
             max[0] - min[0],
+            mob,
             |game| {
                 let random = match mob {
                     Some(id) => &mut game.mob_index.get_mut(&mut game.mobs, id)?.random,
@@ -209,13 +211,15 @@ impl Game<'_> {
     /// `Entity.spawnSprintParticle`: one dust crumb of the block under the
     /// feet at `position` (`getOnPosLegacy`), thrown back against `movement`,
     /// unless that block is invisible. `offsets` draws the two random
-    /// `nextDouble`s for x and z (the entity's random in vanilla).
+    /// `nextDouble`s for x and z (the entity's random in vanilla). `entity` is the runner's mob
+    /// id, none for the window's player.
     pub(super) fn sprint_particle(
         &mut self,
         position: Vec3,
         movement: Vec3,
         support: Option<[i32; 3]>,
         width: f64,
+        entity: Option<u32>,
         offsets: impl FnOnce(&mut Self) -> Option<(f64, f64)>,
     ) {
         // Entity.getOnPosLegacy: getOnPos(0.2).
@@ -237,7 +241,7 @@ impl Game<'_> {
         };
         let state = self.world.block(at[0], at[1], at[2]);
         // The block's parts may draw their own running effect instead.
-        if self.running_effects_handled(state, at)
+        if self.running_effects_handled(state, at, entity)
             || self.res.facts().get(state).render_shape == RenderShape::Invisible
         {
             return;

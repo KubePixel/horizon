@@ -2,7 +2,7 @@
 #![allow(clippy::all)]
 use super::*;
 use mod_api::{
-    BlockFace, ContainerMouseInput, ItemEnchantments, LoadingOverlayPhase, LoadingOverlayStyle,
+    BlockFace, ContainerMouseInput, FluidState, ItemEnchantments, LoadingOverlayPhase, LoadingOverlayStyle,
     MenuRef, SpawnReason,
 };
 

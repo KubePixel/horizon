@@ -54,3 +54,4 @@ horizon-client game::native_armor_models_tests::a_part_draws_its_own_armor_model
 horizon-client game::world_fluid_tests::a_mods_fluid_properties_change_what_a_mob_does lib daily resources
 horizon-client game::world_fluid_tests::a_mods_fluid_properties_change_what_a_player_does lib daily resources
 horizon-client game::use_item_parts_tests::an_item_part_hears_the_use_end_and_can_keep_it_across_items lib daily resources
+horizon-client game::player_destroy_fluid_tests::a_destroy_part_is_told_the_cells_fluid lib daily resources

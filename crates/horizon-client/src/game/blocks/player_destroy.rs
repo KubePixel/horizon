@@ -37,14 +37,21 @@ impl Game<'_> {
             state,
         ) {
             let player = self.native_acting_id();
-            self.native_on_destroyed_by_player(
-                player,
-                pos,
-                state,
-                held,
-                !creative && correct_tool,
-                &mut destroyed,
-            );
+            let fluid =
+                crate::game::native_world_read::api_fluid_state(self.res.behaviours().fluid(state));
+            if let Some(fluid) = fluid {
+                self.native_on_destroyed_by_player(
+                    crate::game::native_hooks::OnDestroyedByPlayerCall {
+                        player,
+                        pos,
+                        state,
+                        tool: held,
+                        will_harvest: !creative && correct_tool,
+                        fluid,
+                        destroyed: &mut destroyed,
+                    },
+                );
+            }
         }
         if let Some(removed) = destroyed {
             if removed {
