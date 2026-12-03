@@ -12,7 +12,7 @@ and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neo
 | --- | --- | --- |
 | `RegisterClientExtensionsEvent` | 🟡 not quite | fluid files (sprite, tint), register_fluid_models, compute_fog_color, render_fog, get_arm_pose, play_hit_sound, play_break_sound, add_hit_effects, add_destroy_effects, should_bob_as_entity, should_spread_as_entity, armor_layer_tint, armor_layer_texture, first_person_overlay, scope_overlay_texture, render_hand, item_tooltip (Text font), register_special_model_renderer, equipment assets (data), mob effect files (hidden_in_hud, hidden_in_inventory), effect_hud_icon, effect_inventory_icon, effect_inventory_text |
 | `RegisterFeatureRenderersEvent` | 🟡 not quite | submit_custom_geometry, register_entity_renderers, block entity drawing parts |
-| `RegisterPictureInPictureRenderersEvent` | 🟡 not quite | DrawContext::entity, register_special_model_renderer, screen_render_post |
+| `RegisterPictureInPictureRenderersEvent` | 🟡 not quite | register_picture_in_picture_renderers, render_picture_in_picture |
 | `AddAttributeTooltipsEvent` | ✅ hook | add_attribute_tooltips |
 | `AddClientReloadListenersEvent` | ✅ hook | add_client_reload_listeners |
 | `AddPackFindersEvent` | ✅ hook | data_pack_files, add_pack_finders |
