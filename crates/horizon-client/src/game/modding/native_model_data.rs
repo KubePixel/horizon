@@ -31,6 +31,11 @@ pub(super) fn register_model_properties(role: super::execution_role::ExecutionRo
     let mut selectors = mod_api::ModelSelectorRegistry::default();
     Game::native_register_model_selectors(&mod_api::RegistrationContext::new(), &mut selectors);
     model_data::install_selectors(selectors.into_selectors());
+    let mut rules = Vec::new();
+    Game::native_register_face_hiding(&mod_api::RegistrationContext::new(), &mut rules);
+    let mut hiders = mod_api::FaceHiderRegistry::default();
+    Game::native_register_face_hiders(&mod_api::RegistrationContext::new(), &mut hiders);
+    horizon_client::mesher::face_hiding::install(rules, hiders.into_hiders());
 }
 
 impl Game<'_> {
@@ -52,41 +57,68 @@ impl Game<'_> {
         }
     }
 
-    /// Queues `pos` for the tick-end pass; a no-op when no mod registered a model property.
+    /// Queues `pos` for the tick-end pass; a no-op when no mod registered a model property or
+    /// answers `block_aux_light`.
     pub(in crate::game) fn request_model_data(&mut self, pos: (i32, i32, i32)) {
-        if model_data::properties().is_some() {
+        if model_data::properties().is_some()
+            || mod_api::__private::has_part_hook(mod_api::HookId::BlockAuxLight)
+        {
             self.world.model_data.request(pos);
         }
     }
 
     /// The tick-end pass: for each position that asked, one `native_block_model_data` answer,
-    /// canonicalised by the registry and stored. Changed data dirties the sections that can show it
-    /// (the neighbours too on a border, unless no property set is `neighbour_visible`); equal data
-    /// dirties none; a position that has no mod block entity any more loses its data.
+    /// canonicalised by the registry and stored, and one `native_block_aux_light` answer. Changed
+    /// data dirties the sections that can show it (the neighbours too on a border, unless no
+    /// property set is `neighbour_visible`), changed aux light the 26 sections around; equal
+    /// answers dirty none; a position that has no mod block entity any more loses both.
     pub(in crate::game) fn flush_model_data_requests(&mut self) {
         if !self.world.model_data.has_requests() {
             return;
         }
         let requests = self.world.model_data.take_requests();
-        let Some(registry) = model_data::properties() else {
+        let registry = model_data::properties();
+        let data_hooked = registry.is_some()
+            && mod_api::__private::has_part_hook(mod_api::HookId::BlockModelData);
+        let aux_hooked = mod_api::__private::has_part_hook(mod_api::HookId::BlockAuxLight);
+        if !data_hooked && !aux_hooked && registry.is_none() {
             return;
-        };
-        let hooked = mod_api::__private::has_part_hook(mod_api::HookId::BlockModelData);
+        }
         for pos in requests {
             let [x, y, z] = [pos.0, pos.1, pos.2];
             let mut entries: Vec<ModelEntry> = Vec::new();
-            if hooked && let Some(BlockEntity::Mod(entity)) = self.world.block_entities.get(&pos) {
+            let mut aux: Option<u8> = None;
+            if (data_hooked || aux_hooked)
+                && let Some(BlockEntity::Mod(entity)) = self.world.block_entities.get(&pos)
+            {
                 match entity.try_into_api() {
                     Ok(api) => {
                         let state = self.world.block(x, y, z);
                         let block = &self.res.facts().get(state).name;
-                        self.native_block_model_data([x, y, z], block, state, &api, &mut entries);
+                        if data_hooked {
+                            self.native_block_model_data(
+                                [x, y, z],
+                                block,
+                                state,
+                                &api,
+                                &mut entries,
+                            );
+                        }
+                        if aux_hooked {
+                            self.native_block_aux_light([x, y, z], block, state, &api, &mut aux);
+                        }
                     }
                     Err(error) => log::warn!(
                         "Horizon: the copy at {x} {y} {z} has no snapshot for its model data: {error:?}"
                     ),
                 }
             }
+            if aux_hooked || self.world.model_data.aux(x, y, z, self.world.layout().min_y()).is_some() {
+                self.world.set_aux_light(pos, aux);
+            }
+            let Some(registry) = registry else {
+                continue;
+            };
             let data = match registry.build(entries) {
                 Ok(data) => Some(data),
                 Err(error) => {

@@ -1,0 +1,319 @@
+//! Per-face neighbour hiding (`docs/design/mod-api/model-data.md`, slice 6): NeoForge's
+//! `hidesNeighborFace` and `supportsExternalFaceHiding`. A block that hides the faces its
+//! neighbours draw toward it is a *hider*. Two forms: a declarative rule (`register_face_hiding`),
+//! kept as a sparse table the mesher reads (wasm mods have it too), and a native
+//! [`FaceHider`] (`register_face_hiders`) asked on the mesh worker. Hiding only removes a face
+//! after the mesher's own tests, so it composes with them and never shows what they hide.
+//!
+//! With nothing registered the table is empty and the mesher pays one bool test per section.
+use super::{MeshTables, Tints, mod_tint::Region};
+use crate::fast_hash::FxHashMap;
+use horizon_core::geometry::Direction;
+use horizon_world::registry::{BlockRegistry, BlockStateId};
+use mod_api::{FaceHider, FaceHidingRule};
+use std::{
+    cell::RefCell,
+    collections::BTreeMap,
+    sync::{
+        Arc, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+
+/// Most asks of native hiders one section makes; past it the faces show.
+pub const MAX_ASKS_PER_SECTION: u32 = 20_000;
+
+/// A native hider with the flag that disables it after it panics.
+pub struct NativeHider {
+    hider: Arc<dyn FaceHider>,
+    failed: AtomicBool,
+}
+
+impl NativeHider {
+    /// Holds `hider`, enabled.
+    pub fn new(hider: Arc<dyn FaceHider>) -> Self {
+        Self {
+            hider,
+            failed: AtomicBool::new(false),
+        }
+    }
+}
+
+type Registered = (Vec<FaceHidingRule>, BTreeMap<String, Arc<NativeHider>>);
+static REGISTERED: OnceLock<Registered> = OnceLock::new();
+
+/// Keeps the mods' face hiding for the process (`register_face_hiding`, `register_face_hiders`);
+/// the first call wins. Every mesh table build binds it to its states.
+pub fn install(rules: Vec<FaceHidingRule>, hiders: BTreeMap<String, Arc<dyn FaceHider>>) {
+    let hiders = hiders
+        .into_iter()
+        .map(|(block, hider)| (block, Arc::new(NativeHider::new(hider))))
+        .collect();
+    let _ = REGISTERED.set((rules, hiders));
+}
+
+pub(super) fn registered() -> Option<&'static Registered> {
+    REGISTERED
+        .get()
+        .filter(|(rules, hiders)| !rules.is_empty() || !hiders.is_empty())
+}
+
+/// Whether a native hider is registered: the tables then need the game-prepared block states.
+pub fn has_native_hiders() -> bool {
+    REGISTERED
+        .get()
+        .is_some_and(|(_, hiders)| !hiders.is_empty())
+}
+
+enum Hider {
+    /// A rule: the sides that hide (bit per direction) and, as a bitset over state ids, the
+    /// states whose face toward the block it hides.
+    Rule {
+        sides: u8,
+        hidden: Arc<[u64]>,
+    },
+    Native(Arc<NativeHider>),
+}
+
+/// The states' hiders and opt-outs, by state id; both empty when no mod registered any.
+#[derive(Default)]
+pub(super) struct FaceHiding {
+    hiders: Vec<Option<Arc<Hider>>>,
+    /// By state: `supportsExternalFaceHiding` is false.
+    no_external: Vec<bool>,
+}
+
+/// The answers of native hiders for the section being meshed, and how many were asked.
+pub struct FaceMemo {
+    answers: FxHashMap<(u32, u32, u8), bool>,
+    asks: u32,
+    /// Most asks a section makes: [`MAX_ASKS_PER_SECTION`], lowered by tests.
+    pub limit: u32,
+}
+
+impl Default for FaceMemo {
+    fn default() -> Self {
+        Self {
+            answers: FxHashMap::default(),
+            asks: 0,
+            limit: MAX_ASKS_PER_SECTION,
+        }
+    }
+}
+
+impl FaceMemo {
+    /// Forgets everything: a memo lives for one section.
+    pub fn clear(&mut self) {
+        self.answers.clear();
+        self.asks = 0;
+    }
+}
+
+impl FaceHiding {
+    pub(super) fn is_empty(&self) -> bool {
+        self.hiders.is_empty()
+    }
+
+    /// Binds `rules` and `native` to `registry`'s states. A native hider needs `states`, the
+    /// game-prepared values of every state (to ask `supports_external_face_hiding` and later
+    /// `hides_neighbor_face`); without them it is logged and left out. An unknown block is logged.
+    pub(super) fn build(
+        registry: &BlockRegistry,
+        rules: &[FaceHidingRule],
+        native: &BTreeMap<String, Arc<NativeHider>>,
+        states: Option<&[mod_api::BlockState]>,
+    ) -> Self {
+        let len = registry.len();
+        let mut by_name: FxHashMap<&str, Vec<u32>> = FxHashMap::default();
+        for i in 0..len {
+            if let Some(state) = registry.state(BlockStateId(i as u32)) {
+                by_name
+                    .entry(state.name.as_str())
+                    .or_default()
+                    .push(i as u32);
+            }
+        }
+        let mut out = Self::default();
+        let known = |block: &str| {
+            let states = by_name.get(block);
+            if states.is_none() {
+                log::warn!("Horizon: face hiding names {block}, which no block is");
+            }
+            states
+        };
+        for rule in rules {
+            let Some(own) = known(&rule.block) else {
+                continue;
+            };
+            if !rule.accepts_external {
+                out.no_external.resize(len, false);
+                for &id in own {
+                    out.no_external[id as usize] = true;
+                }
+            }
+            if rule.hides.is_empty() || rule.sides & 0x3F == 0 {
+                continue;
+            }
+            let mut hidden = vec![0u64; len.div_ceil(64)];
+            for name in &rule.hides {
+                for &id in known(name).into_iter().flatten() {
+                    hidden[id as usize / 64] |= 1 << (id % 64);
+                }
+            }
+            let hider = Arc::new(Hider::Rule {
+                sides: rule.sides & 0x3F,
+                hidden: hidden.into(),
+            });
+            out.hiders.resize(len, None);
+            for &id in own {
+                out.hiders[id as usize] = Some(hider.clone());
+            }
+        }
+        for (block, hider) in native {
+            let Some(own) = known(block) else {
+                continue;
+            };
+            let Some(states) = states else {
+                log::warn!(
+                    "Horizon: the face hider of {block} needs game-prepared block states; left out"
+                );
+                continue;
+            };
+            let entry = Arc::new(Hider::Native(hider.clone()));
+            out.hiders.resize(len, None);
+            for &id in own {
+                out.hiders[id as usize] = Some(entry.clone());
+                let supports = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    hider
+                        .hider
+                        .supports_external_face_hiding(&states[id as usize])
+                }))
+                .unwrap_or_else(|_| {
+                    hider.failed.store(true, Ordering::Relaxed);
+                    true
+                });
+                if !supports {
+                    out.no_external.resize(len, false);
+                    out.no_external[id as usize] = true;
+                }
+            }
+        }
+        if !out.hiders.iter().any(Option::is_some) {
+            out.hiders = Vec::new();
+        }
+        if !out.no_external.contains(&true) {
+            out.no_external = Vec::new();
+        }
+        // An opt-out alone still needs the mesher to ask, so keep the (all-`None`) hider list
+        // non-empty: `is_empty` is what the mesher tests.
+        if out.hiders.is_empty() && !out.no_external.is_empty() {
+            out.hiders = vec![None; len];
+        }
+        out
+    }
+
+    /// Whether the face of a block of state `a` toward its neighbour of state `b` in direction `d`
+    /// (the neighbour at `pos_b`) is hidden by `b`: `a` accepts external hiding and `b` hides its
+    /// side toward `a`.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn hides(
+        &self,
+        tables: &MeshTables,
+        memo: &mut FaceMemo,
+        tints: &mut Tints,
+        nether: bool,
+        a: u32,
+        b: u32,
+        d: Direction,
+        pos_b: [i32; 3],
+    ) -> bool {
+        if self.no_external.get(a as usize).copied().unwrap_or(false) {
+            return false;
+        }
+        let Some(Some(hider)) = self.hiders.get(b as usize) else {
+            return false;
+        };
+        let toward = d.opposite();
+        match &**hider {
+            Hider::Rule { sides, hidden } => {
+                sides >> toward as u8 & 1 != 0
+                    && hidden
+                        .get(a as usize / 64)
+                        .is_some_and(|word| word >> (a % 64) & 1 != 0)
+            }
+            Hider::Native(native) => {
+                if native.failed.load(Ordering::Relaxed) {
+                    return false;
+                }
+                let pure = native.hider.pure_by_state();
+                let key = (a, b, toward as u8);
+                if pure && let Some(&answer) = memo.answers.get(&key) {
+                    return answer;
+                }
+                static WARNED: AtomicBool = AtomicBool::new(false);
+                if memo.asks >= memo.limit {
+                    if !WARNED.swap(true, Ordering::Relaxed) {
+                        log::warn!(
+                            "Horizon: a section asked face hiders {MAX_ASKS_PER_SECTION} times; \
+                             the rest of its faces show"
+                        );
+                    }
+                    return false;
+                }
+                let Some(values) = tables.mod_tints.values.as_ref() else {
+                    return false;
+                };
+                memo.asks += 1;
+                let region = Region {
+                    tables,
+                    tints: RefCell::new(&mut *tints),
+                    nether,
+                };
+                let asked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    native.hider.hides_neighbor_face(
+                        &region,
+                        pos_b,
+                        &values.states[b as usize],
+                        &values.states[a as usize],
+                        toward,
+                    )
+                }));
+                match asked {
+                    Ok(answer) => {
+                        if pure {
+                            memo.answers.insert(key, answer);
+                        }
+                        answer
+                    }
+                    Err(_) => {
+                        native.failed.store(true, Ordering::Relaxed);
+                        log::error!("Horizon: a face hider panicked; it is disabled");
+                        false
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl MeshTables {
+    /// Binds the mods' face hiding to this table's states: `rules` (declarative) and `native`
+    /// (a native hider for a block replaces its rule's hiding; an opt-out in the rule stays).
+    /// Call it after [`MeshTables::apply_tint_layers`], which a native hider needs the states of.
+    pub fn apply_face_hiding(
+        &mut self,
+        registry: &BlockRegistry,
+        rules: &[FaceHidingRule],
+        native: &BTreeMap<String, Arc<NativeHider>>,
+    ) {
+        let states = self.mod_tints.values.as_ref().map(|v| &*v.states);
+        self.mod_tints.face_hiding = FaceHiding::build(registry, rules, native, states);
+    }
+
+    /// Binds what [`install`] kept, if anything.
+    pub(super) fn apply_registered_face_hiding(&mut self, registry: &BlockRegistry) {
+        if let Some((rules, native)) = registered() {
+            self.apply_face_hiding(registry, rules, native);
+        }
+    }
+}

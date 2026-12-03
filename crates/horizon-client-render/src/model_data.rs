@@ -74,6 +74,11 @@ pub fn data_models() -> (
 /// How many `ModelDataRegion`s mesh jobs captured, for the tests of the zero-cost path.
 pub static CAPTURES: AtomicUsize = AtomicUsize::new(0);
 
+thread_local! {
+    /// [`CAPTURES`] for the calling thread alone, which a test running beside others can trust.
+    pub static THREAD_CAPTURES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Where a section lives: (chunk x, section index from the level's bottom, chunk z), the key of
 /// `World::dirty_sections`.
 pub type SectionKey = (i32, i32, i32);
@@ -88,6 +93,8 @@ pub fn cell(x: i32, y: i32, z: i32) -> u16 {
 pub struct ModelDataSection {
     cells: Vec<(u16, ModelData)>,
     bytes: usize,
+    /// Aux light (`block_aux_light`): the cells that give off extra block light, sorted, 1 to 15.
+    aux: Vec<(u16, u8)>,
 }
 
 impl ModelDataSection {
@@ -104,9 +111,17 @@ impl ModelDataSection {
         self.cells.len()
     }
 
-    /// Whether no position holds data.
+    /// Whether no position holds data or aux light.
     pub fn is_empty(&self) -> bool {
-        self.cells.is_empty()
+        self.cells.is_empty() && self.aux.is_empty()
+    }
+
+    /// The aux light level at `cell`.
+    pub fn aux(&self, cell: u16) -> Option<u8> {
+        self.aux
+            .binary_search_by_key(&cell, |c| c.0)
+            .ok()
+            .map(|i| self.aux[i].1)
     }
 }
 
@@ -134,6 +149,44 @@ impl ModelDataRegion {
         self.sections[(dz + 1) as usize][(dx + 1) as usize][(dy + 1) as usize]
             .as_ref()?
             .get(cell(x, y, z))
+    }
+
+    /// The section the region was captured for: chunk x, section height, chunk z.
+    pub fn origin(&self) -> SectionKey {
+        self.origin
+    }
+
+    /// The level's lowest block Y.
+    pub fn min_y(&self) -> i32 {
+        self.min_y
+    }
+
+    /// Calls `f` with the block position and level of every aux light source in the region.
+    pub fn for_each_aux(&self, mut f: impl FnMut([i32; 3], u8)) {
+        let (ox, oy, oz) = self.origin;
+        for (dz, row) in self.sections.iter().enumerate() {
+            for (dx, column) in row.iter().enumerate() {
+                for (dy, section) in column.iter().enumerate() {
+                    let Some(section) = section else { continue };
+                    let base = [
+                        (ox + dx as i32 - 1) * 16,
+                        self.min_y + (oy + dy as i32 - 1) * 16,
+                        (oz + dz as i32 - 1) * 16,
+                    ];
+                    for &(cell, level) in &section.aux {
+                        let cell = i32::from(cell);
+                        f(
+                            [
+                                base[0] + (cell & 15),
+                                base[1] + (cell >> 8),
+                                base[2] + (cell >> 4 & 15),
+                            ],
+                            level,
+                        );
+                    }
+                }
+            }
+        }
     }
 
     /// Whether the region holds nothing at all.
@@ -186,6 +239,7 @@ impl ModelDataStore {
         let mut next = old.map_or_else(ModelDataSection::default, |s| ModelDataSection {
             cells: s.cells.clone(),
             bytes: s.bytes,
+            aux: s.aux.clone(),
         });
         if let Some(Ok(i)) = at {
             next.bytes -= next.cells[i].1.encoded_len();
@@ -209,6 +263,45 @@ impl ModelDataStore {
                 .unwrap_or_else(|i| i);
             next.bytes += d.encoded_len();
             next.cells.insert(i, (cell, d));
+        }
+        if next.is_empty() {
+            self.sections.remove(&key);
+        } else {
+            self.sections.insert(key, Arc::new(next));
+        }
+        true
+    }
+
+    /// The aux light level of the block at `(x, y, z)`.
+    pub fn aux(&self, x: i32, y: i32, z: i32, min_y: i32) -> Option<u8> {
+        self.sections
+            .get(&(x >> 4, (y - min_y) >> 4, z >> 4))?
+            .aux(cell(x, y, z))
+    }
+
+    /// Stores the aux light `level` of the block (None or 0 clears it, above 15 is 15) and says
+    /// whether the stored value changed.
+    pub fn set_aux(&mut self, x: i32, y: i32, z: i32, min_y: i32, level: Option<u8>) -> bool {
+        let level = level.map(|l| l.min(15)).filter(|&l| l > 0);
+        if self.aux(x, y, z, min_y) == level {
+            return false;
+        }
+        let key = (x >> 4, (y - min_y) >> 4, z >> 4);
+        let cell = cell(x, y, z);
+        let mut next = self.sections.get(&key).map_or_else(Default::default, |s| {
+            ModelDataSection {
+                cells: s.cells.clone(),
+                bytes: s.bytes,
+                aux: s.aux.clone(),
+            }
+        });
+        match (next.aux.binary_search_by_key(&cell, |c| c.0), level) {
+            (Ok(i), Some(l)) => next.aux[i].1 = l,
+            (Ok(i), None) => {
+                next.aux.remove(i);
+            }
+            (Err(i), Some(l)) => next.aux.insert(i, (cell, l)),
+            (Err(_), None) => {}
         }
         if next.is_empty() {
             self.sections.remove(&key);
@@ -242,6 +335,7 @@ impl ModelDataStore {
             return region;
         }
         CAPTURES.fetch_add(1, Ordering::Relaxed);
+        THREAD_CAPTURES.with(|c| c.set(c.get() + 1));
         for dz in -1..=1 {
             for dx in -1..=1 {
                 for dy in -1..=1 {
@@ -318,6 +412,24 @@ mod tests {
     }
 
     #[test]
+    fn aux_light_is_copy_on_write_clamped_and_keeps_the_section_alive() {
+        let mut store = ModelDataStore::default();
+        assert!(store.set_aux(1, 70, 2, -64, Some(40)), "clamped to 15");
+        assert_eq!(store.aux(1, 70, 2, -64), Some(15));
+        assert!(!store.set_aux(1, 70, 2, -64, Some(15)));
+        let held = store.section((0, (70 + 64) >> 4, 0)).unwrap();
+        assert!(store.set_aux(1, 70, 2, -64, Some(9)));
+        assert_eq!(held.aux(cell(1, 70, 2)), Some(15), "a captured section keeps its level");
+        let mut seen = Vec::new();
+        store
+            .capture((0, (70 + 64) >> 4, 0), -64)
+            .for_each_aux(|pos, level| seen.push((pos, level)));
+        assert_eq!(seen, vec![([1, 70, 2], 9)]);
+        assert!(store.set_aux(1, 70, 2, -64, Some(0)), "0 clears it");
+        assert!(!store.has_model_data(), "an emptied section leaves no entry");
+    }
+
+    #[test]
     fn a_section_refuses_data_past_its_byte_budget() {
         let mut store = ModelDataStore::default();
         // Bags of the largest size: 256 bytes each.
@@ -353,12 +465,12 @@ mod tests {
     #[test]
     fn capture_counts_only_a_non_empty_store() {
         let mut store = ModelDataStore::default();
-        let before = CAPTURES.load(Ordering::Relaxed);
+        let before = THREAD_CAPTURES.with(|c| c.get());
         assert!(store.capture((0, 0, 0), 0).is_empty());
-        assert_eq!(CAPTURES.load(Ordering::Relaxed), before);
+        assert_eq!(THREAD_CAPTURES.with(|c| c.get()), before);
         store.set(17, 5, 3, 0, Some(data(1)));
         let region = store.capture((0, 0, 0), 0);
-        assert_eq!(CAPTURES.load(Ordering::Relaxed), before + 1);
+        assert_eq!(THREAD_CAPTURES.with(|c| c.get()), before + 1);
         assert_eq!(
             region.get(17, 5, 3),
             Some(&data(1)),
