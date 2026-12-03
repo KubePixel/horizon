@@ -563,8 +563,8 @@ Horizon has no `FriendlyByteBuf`: a payload is a typed `PayloadCodec` value writ
 | `readArray(IntFunction<T[]>, StreamDecoder<? super FriendlyByteBuf, T>)` | Covered | `PayloadReader::list(limit, read)` | Length-prefixed, capped by a limit. |
 | `writeArray(T[], StreamEncoder<? super FriendlyByteBuf, T>)` | Covered | `PayloadWriter::list(items, limit, write)` | — |
 | `writeByte(byte)` | Covered | `PayloadWriter` integer writers | Bytes are one of the fixed-width writers. |
-| `readMap(StreamDecoder<? super FriendlyByteBuf, K>, BiFunction<FriendlyByteBuf, K, V>)` | Partial | `PayloadReader::list` of pairs | No map helper; a mod encodes entries as a list of key and value. |
-| `writeMap(Map<K, V>, StreamEncoder<? super FriendlyByteBuf, K>, TriConsumer<FriendlyByteBuf, K, V>)` | Partial | `PayloadWriter::list` of pairs | Same. |
+| `readMap(StreamDecoder<? super FriendlyByteBuf, K>, BiFunction<FriendlyByteBuf, K, V>)` | Covered | `PayloadReader::map(limit, key, value)` | A bounded list of key then value entries, in written order. |
+| `writeMap(Map<K, V>, StreamEncoder<? super FriendlyByteBuf, K>, TriConsumer<FriendlyByteBuf, K, V>)` | Covered | `PayloadWriter::map(entries, limit, key, value)` | Same wire form. |
 
 ## `IHolderExtension`
 
@@ -657,7 +657,7 @@ Receiver is the stack. Most methods are the `IItemExtension` rows; the verdicts 
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `isAreaLoaded(BlockPos, int)` | Partial | `LevelRef::is_loaded(pos)`, `chunk_loaded` (`host/levels.rs`) | One position or chunk; no area-radius test. |
+| `isAreaLoaded(BlockPos, int)` | Covered | `LevelRef::is_area_loaded(host, center, radius)` | Every chunk the box touches is loaded; false when the box is wholly outside the level's height. |
 | `holderOrThrow(ResourceKey<T>)` | Covered | `Host::registry_entry` | — |
 | `holder(ResourceKey<T>)` | Covered | `Host::registry_entry` | — |
 

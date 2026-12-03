@@ -331,6 +331,21 @@ impl LevelRef {
     pub fn generation(self) -> u32 {
         self.generation
     }
+    /// `LevelReader.isAreaLoaded(pos, range)`: whether every chunk the box `center` plus or minus
+    /// `radius` touches is loaded. False when the box lies wholly above or below the level's
+    /// height, and for a stale handle or a client without that chunk. Never loads a chunk.
+    pub fn is_area_loaded(self, host: &dyn Host, center: [i32; 3], radius: i32) -> bool {
+        let Some((min_y, height)) = self.height(host) else {
+            return false;
+        };
+        let r = radius.max(0);
+        if center[1].saturating_add(r) < min_y || center[1].saturating_sub(r) >= min_y + height {
+            return false;
+        }
+        let [x0, z0] = [center[0].saturating_sub(r) >> 4, center[2].saturating_sub(r) >> 4];
+        let [x1, z1] = [center[0].saturating_add(r) >> 4, center[2].saturating_add(r) >> 4];
+        (x0..=x1).all(|cx| (z0..=z1).all(|cz| self.is_loaded(host, [cx << 4, min_y, cz << 4])))
+    }
     /// The level's dimension. `level.dimension().id(host)` gives its name.
     pub fn dimension(self) -> DimensionKey {
         self.dimension
