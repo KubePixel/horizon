@@ -929,6 +929,8 @@ mod aux_light_tests;
 #[cfg(test)]
 mod data_models_tests;
 #[cfg(test)]
+mod dynamic_tint_tests;
+#[cfg(test)]
 mod face_hiding_tests;
 #[cfg(test)]
 mod mod_geometry_tests;
@@ -2126,6 +2128,8 @@ struct Tints<'a> {
     /// (`ModelBlockRenderer.computeTintColor`).
     asked: Option<([i32; 3], u32)>,
     asked_colors: Vec<(i32, u32)>,
+    /// The list a source's `collect_dynamic_tint_values` fills (allocated only when one does).
+    dynamic: Vec<u32>,
     /// The packs' colormaps (`MeshTables::colormaps`), the water's, and their colours so far
     /// by colormap and section-local block.
     colormaps: &'a [Arc<crate::environment::Colormap>],
@@ -2155,6 +2159,7 @@ impl<'a> Tints<'a> {
             uniform: None,
             asked: None,
             asked_colors: Vec::new(),
+            dynamic: Vec::new(),
             colormaps: &[],
             water_colormap: None,
             sampled: Default::default(),
@@ -2194,6 +2199,7 @@ impl<'a> Tints<'a> {
             uniform: None,
             asked: None,
             asked_colors,
+            dynamic: Vec::new(),
             colormaps: &[],
             water_colormap: None,
             sampled,

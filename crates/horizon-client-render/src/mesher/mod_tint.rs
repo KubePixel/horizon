@@ -243,6 +243,7 @@ pub(super) fn ask(
     let world = [cx * 16 + x, base_y + y, cz * 16 + z];
     let values = tables.mod_tints.values();
     let state = &values.states[id as usize];
+    let mut list = std::mem::take(&mut tints.dynamic);
     let color = {
         let region = Region {
             tables,
@@ -252,9 +253,21 @@ pub(super) fn ask(
         if particle {
             source.color_as_terrain_particle(state, values.metadata, &region, world)
         } else {
-            source.color_in_world(state, values.metadata, &region, world)
+            // `collectDynamicTintValues`: a value for this index replaces the source's colour.
+            let dynamic = source.uses_dynamic_tint_values().then(|| {
+                list.clear();
+                source.collect_dynamic_tint_values(state, values.metadata, &region, world, &mut list);
+                usize::try_from(index)
+                    .ok()
+                    .and_then(|i| list.get(i).copied())
+            });
+            match dynamic.flatten() {
+                Some(color) => color,
+                None => source.color_in_world(state, values.metadata, &region, world),
+            }
         }
     } & 0xFF_FFFF;
+    tints.dynamic = list;
     if !particle {
         if tints.asked != block {
             tints.asked = block;

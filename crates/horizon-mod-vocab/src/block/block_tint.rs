@@ -176,6 +176,28 @@ pub trait BlockTintSource: Send + Sync + 'static {
     ) -> u32 {
         self.color_in_world(state, metadata, level, pos)
     }
+    /// Whether [`Self::collect_dynamic_tint_values`] is asked at all: false (the default) and the
+    /// mesher never calls it, so a source that does not use it costs nothing for it.
+    fn uses_dynamic_tint_values(&self) -> bool {
+        false
+    }
+    /// `IClientBlockExtensions.collectDynamicTintValues(state, level, pos, values)`: push the
+    /// colours (ARGB, RGB used) of the block at `pos` for tint index 0, 1, ... in order. A face with
+    /// tint index `i` takes `values[i]` when the list has one, and `color_in_world` otherwise. Asked
+    /// on the meshing workers for each block and tint index when [`Self::uses_dynamic_tint_values`]
+    /// is true, with `level.model_data(pos)` readable, so a cable can colour from its block entity.
+    /// A change is a remesh of the section (`request_model_data_update`), not a recolour: the values
+    /// are baked into the vertices. `values` starts empty.
+    fn collect_dynamic_tint_values(
+        &self,
+        state: &BlockState,
+        metadata: &dyn BlockMetadata,
+        level: &dyn BlockAndTintGetter,
+        pos: [i32; 3],
+        values: &mut Vec<u32>,
+    ) {
+        let _ = (state, metadata, level, pos, values);
+    }
     /// `relevantProperties()`: the property names the colour depends on. Vanilla groups states
     /// for shared baked models by them (`ModelGroupCollector`); Horizon bakes every state, so the
     /// game does not read it.
