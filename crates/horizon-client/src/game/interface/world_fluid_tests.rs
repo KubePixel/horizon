@@ -578,3 +578,33 @@ fn a_mods_fluid_properties_change_what_a_mob_does() {
         },
     );
 }
+
+/// `getFluidTypeHeight` and `getFirstEyeInFluidType` list a mod fluid beside water and lava.
+#[test]
+#[ignore = "daily"]
+fn entities_in_a_mods_fluid_read_it_from_the_fluid_queries() {
+    use horizon_client::mobs::Mob;
+    use horizon_core::geometry::Vec3;
+    with_oily(
+        "game::world_fluid_tests::entities_in_a_mods_fluid_read_it_from_the_fluid_queries",
+        "HORIZON_WORLD_FLUID_QUERY_CHILD",
+        |game| {
+            let brine = game.pack.assets.registry.default_state("oily:brine").unwrap();
+            pool(game, brine, 4, 4);
+            let kind = game.res.mob_types().get("minecraft:pig").unwrap().clone();
+            game.mobs
+                .push(Mob::new(300, kind.clone(), Vec3::new(5.5, 64.0, 5.5), 0.0));
+            game.mobs
+                .push(Mob::new(301, kind, Vec3::new(1.5, 64.0, 5.5), 0.0));
+            game.tick_creature_entities().unwrap();
+            let wet = game.entity(300).unwrap();
+            let heights = game.entity_fluid_heights(wet).unwrap();
+            assert_eq!(heights.len(), 1, "{heights:?}");
+            assert_eq!(heights[0].0, "oily:brine");
+            assert!(heights[0].1 > 0.5);
+            let dry = game.entity(301).unwrap();
+            assert!(game.entity_fluid_heights(dry).unwrap().is_empty());
+            assert_eq!(game.entity_eye_fluid(dry), Some(None));
+        },
+    );
+}

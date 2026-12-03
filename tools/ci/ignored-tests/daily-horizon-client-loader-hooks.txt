@@ -57,3 +57,5 @@ horizon-client game::world_fluid_tests::a_mods_fluid_properties_change_what_a_mo
 horizon-client game::world_fluid_tests::a_mods_fluid_properties_change_what_a_player_does lib daily resources
 horizon-client game::use_item_parts_tests::an_item_part_hears_the_use_end_and_can_keep_it_across_items lib daily resources
 horizon-client game::native_hooks::stack_max_host_tests::a_stacks_own_components_decide_its_max_damage_and_stack_size lib daily resources
+horizon-client game::world_fluid_tests::entities_in_a_mods_fluid_read_it_from_the_fluid_queries lib daily resources
+horizon-client game::entity_lifecycle_parts_tests::an_entity_part_hears_its_type_join_and_leave_the_level lib daily resources

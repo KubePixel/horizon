@@ -191,14 +191,31 @@ impl Game<'_> {
         use horizon_client::motion::{LAVA, WATER};
         Some(
             match self.native_target_body(self.native_entity_read_target(entity)?)? {
-                Body::Player(p) => touched_fluids(
-                    (p.fluid_height(WATER), p.fluids.was_touching_water),
-                    (p.fluid_height(LAVA), p.is_in_lava()),
-                ),
-                Body::Mob(m) => touched_fluids(
-                    (m.fluids.water, m.fluids.in_water),
-                    (m.fluids.lava, m.fluids.in_lava),
-                ),
+                Body::Player(p) => {
+                    let mut all = touched_fluids(
+                        (p.fluid_height(WATER), p.fluids.was_touching_water),
+                        (p.fluid_height(LAVA), p.is_in_lava()),
+                    );
+                    // A mod fluid has a tracker of its own, source and flowing apart.
+                    for t in p.fluids.interaction.trackers() {
+                        if let (true, Some(f)) = (t.height > 0.0, t.fluid.mod_fluid()) {
+                            add_mod_height(&mut all, f, t.height);
+                        }
+                    }
+                    all.sort_by(|a, b| b.1.total_cmp(&a.1));
+                    all
+                }
+                Body::Mob(m) => {
+                    let mut all = touched_fluids(
+                        (m.fluids.water, m.fluids.in_water),
+                        (m.fluids.lava, m.fluids.in_lava),
+                    );
+                    for (f, d) in m.fluids.modded.heights.iter().flatten() {
+                        add_mod_height(&mut all, *f, *d);
+                    }
+                    all.sort_by(|a, b| b.1.total_cmp(&a.1));
+                    all
+                }
                 Body::Other(_) => return None,
             },
         )
@@ -210,8 +227,13 @@ impl Game<'_> {
         use horizon_client::motion::{LAVA, WATER};
         Some(
             match self.native_target_body(self.native_entity_read_target(entity)?)? {
-                Body::Player(p) => eye_fluid(p.is_eye_in_fluid(WATER), p.is_eye_in_fluid(LAVA)),
-                Body::Mob(m) => eye_fluid(m.fluids.eye_in_water, m.fluids.eye_in_lava),
+                Body::Player(p) => eye_fluid(p.is_eye_in_fluid(WATER), p.is_eye_in_fluid(LAVA))
+                    .or_else(|| {
+                        let t = p.fluids.interaction.trackers().iter().find(|t| t.eyes_inside && t.fluid.mod_fluid().is_some())?;
+                        Some(t.fluid.mod_fluid()?.get().id.clone())
+                    }),
+                Body::Mob(m) => eye_fluid(m.fluids.eye_in_water, m.fluids.eye_in_lava)
+                    .or_else(|| Some(m.fluids.modded.eye?.get().id.clone())),
                 Body::Other(_) => return None,
             },
         )
@@ -637,6 +659,15 @@ fn touched_fluids(water: (f64, bool), lava: (f64, bool)) -> Vec<(String, f64)> {
     // A stable sort keeps water first in a tie.
     heights.sort_by(|a, b| b.1.total_cmp(&a.1));
     heights
+}
+
+/// Adds a mod fluid's height, merging its source and flowing trackers by the larger.
+fn add_mod_height(all: &mut Vec<(String, f64)>, f: horizon_world::fluid::ModFluid, height: f64) {
+    let id = f.get().id.clone();
+    match all.iter_mut().find(|(n, _)| *n == id) {
+        Some(e) => e.1 = e.1.max(height),
+        None => all.push((id, height)),
+    }
 }
 
 /// The first fluid at the eyes: water, then lava, as the trackers are kept.

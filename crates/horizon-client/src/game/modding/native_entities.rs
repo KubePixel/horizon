@@ -264,6 +264,7 @@ impl Game<'_> {
                 self.discard_slot(slot);
                 kept &= id != watch;
             } else {
+                self.part_added_to_level(id, &kind);
                 self.remember_join(id, kind.into_owned());
                 // `addEntity` files it under its section, untold.
                 self.entity_section_joined(id, [at.x, at.y, at.z]);
