@@ -634,3 +634,20 @@ mod derive_shapes {
         assert!(decode_payload::<Choice>(&[2]).is_err());
     }
 }
+
+#[test]
+fn a_map_is_a_bounded_list_of_key_and_value() {
+    let entries = vec![(1u8, "a".to_owned()), (2, "bc".to_owned())];
+    let mut out = PayloadWriter::new(64);
+    out.map(&entries, 4, |o, k| k.encode(o), |o, v| v.encode(o));
+    let bytes = out.finish().unwrap();
+    assert_eq!(bytes, [2, 1, 1, b'a', 2, 2, b'b', b'c']);
+    let read = |limit| {
+        PayloadReader::new(&bytes).map(limit, u8::decode, String::decode)
+    };
+    assert_eq!(read(4), Ok(entries));
+    assert!(read(1).is_err(), "over the limit");
+    let mut out = PayloadWriter::new(64);
+    out.map(&[(1u8, 1u8); 3], 2, |o, k| k.encode(o), |o, v| v.encode(o));
+    assert!(out.finish().is_err());
+}

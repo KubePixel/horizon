@@ -338,6 +338,17 @@ impl<'a> PayloadReader<'a> {
         })
     }
 
+    /// A map of at most `limit` entries (`FriendlyByteBuf.readMap`): the list wire form with each
+    /// entry's key then its value, in the order written.
+    pub fn map<K, V>(
+        &mut self,
+        limit: usize,
+        mut key: impl FnMut(&mut Self) -> Result<K, PayloadDecodeError>,
+        mut value: impl FnMut(&mut Self) -> Result<V, PayloadDecodeError>,
+    ) -> Result<Vec<(K, V)>, PayloadDecodeError> {
+        self.list(limit, |input| Ok((key(input)?, value(input)?)))
+    }
+
     /// An optional value: a boolean, then the value one level down when it
     /// is true.
     pub fn option<T>(
@@ -543,6 +554,21 @@ impl PayloadWriter {
                 });
             }
         }
+    }
+
+    /// A map of at most `limit` entries (`FriendlyByteBuf.writeMap`): the list wire form with
+    /// each entry's key then its value.
+    pub fn map<K, V>(
+        &mut self,
+        entries: &[(K, V)],
+        limit: usize,
+        mut key: impl FnMut(&mut Self, &K),
+        mut value: impl FnMut(&mut Self, &V),
+    ) {
+        self.list(entries, limit, |out, (k, v)| {
+            key(out, k);
+            value(out, v);
+        });
     }
 
     /// An optional value: a boolean, then the value one level down when

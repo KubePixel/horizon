@@ -3218,6 +3218,9 @@ mod tests {
                 assert!(!host.is_loaded([0, -65, 0]));
                 assert!(!host.is_loaded([16, -60, 0]));
             });
+            assert!(level.is_area_loaded(game, [8, 0, 8], 7), "one chunk");
+            assert!(!level.is_area_loaded(game, [8, 0, 8], 8), "reaches chunk 1");
+            assert!(!level.is_area_loaded(game, [8, 400, 8], 7), "above the world");
             assert_eq!(
                 game.level_brightness(level, LightLayer::Block, lit),
                 Some(5)
