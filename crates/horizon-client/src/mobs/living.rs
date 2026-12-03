@@ -121,6 +121,11 @@ pub struct ModFluids {
     pub swim_sound: Option<&'static str>,
     /// The `splash_sound` of a fluid it is in that declares one.
     pub splash_sound: Option<&'static str>,
+    /// The first four mod fluids it is in, each with its depth over its feet.
+    // shortcut: four fluids at once, raise when a mod stacks more in one box.
+    pub heights: [Option<(horizon_world::fluid::ModFluid, f64)>; 4],
+    /// The mod fluid at its eyes.
+    pub eye: Option<horizon_world::fluid::ModFluid>,
 }
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Fluids {

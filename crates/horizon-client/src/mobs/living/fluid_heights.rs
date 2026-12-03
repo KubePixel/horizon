@@ -82,6 +82,15 @@ impl MobWorld<'_> {
                                     let m = &mut out.modded;
                                     m.pushes |= p.can_push_entity;
                                     m.extinguishes |= p.can_extinguish;
+                                    if let Some(f) = kind.mod_fluid() {
+                                        let slot = m.heights.iter_mut().find(|s| {
+                                            s.is_none_or(|(g, _)| g == f)
+                                        });
+                                        if let Some(slot) = slot {
+                                            let d = slot.map_or(depth, |(_, d)| d.max(depth));
+                                            *slot = Some((f, d));
+                                        }
+                                    }
                                     if p.can_swim {
                                         if !m.swims || depth > m.depth {
                                             m.depth = depth;
@@ -118,20 +127,16 @@ impl MobWorld<'_> {
         for y in lo.y.floor() as i32..=(hi.y.ceil() as i32 - 1) {
             let (fluid, h) = self.fluid_height(ex, y, ez);
             // `updateFluidOnEyes` tracks every fluid tag: water and lava.
+            let (mut mod_eye, mut sink) = (None, false);
             let eyes = match fluid {
                 Fluid::Water => &mut out.eye_in_water,
                 Fluid::Lava => &mut out.eye_in_lava,
-                Fluid::Modded
-                    if self
-                        .fluid_tables
-                        .fluid(self.world.block(ex, y, ez))
-                        .kind()
-                        .mod_props()
-                        .is_some_and(|p| p.can_drown) =>
-                {
-                    &mut out.modded.eye_drowns
+                Fluid::Modded => {
+                    let kind = self.fluid_tables.fluid(self.world.block(ex, y, ez)).kind();
+                    mod_eye = kind.mod_fluid().map(|f| (f, kind.mod_props()));
+                    &mut sink
                 }
-                Fluid::None | Fluid::Modded => continue,
+                Fluid::None => continue,
             };
             if f64::from(y) + h < lo.y || eye_y < f64::from(y) {
                 continue;
@@ -150,6 +155,10 @@ impl MobWorld<'_> {
             };
             if eye_y <= f64::from(y) + camera {
                 *eyes = true;
+                if let Some((f, props)) = mod_eye {
+                    out.modded.eye = Some(f);
+                    out.modded.eye_drowns |= props.is_some_and(|p| p.can_drown);
+                }
             }
         }
         out

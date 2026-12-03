@@ -3896,6 +3896,7 @@ impl Game<'_> {
         kind: &str,
     ) {
         self.fire_entity_leave_level(dimension, entity, kind);
+        self.part_removed_from_level(entity, kind);
     }
     /// An entity joins the server level `dimension` (NeoForge's
     /// `EntityJoinLevelEvent`): vanilla's `PersistentEntitySectionManager.addEntity`.
