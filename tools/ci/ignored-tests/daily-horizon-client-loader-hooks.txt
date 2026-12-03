@@ -89,3 +89,4 @@ horizon-client game::bucket_pickup_sound_tests::a_block_part_sets_the_sound_a_bu
 horizon-client game::create_item_entity_tests::an_item_part_spawns_its_own_mob_in_place_of_the_item_entity lib daily resources
 horizon-client game::client_session_data_tests::session_values_last_one_connection_and_belong_to_one_mod lib daily resources
 horizon-client game::native_picture_in_picture::tests::a_picture_in_picture_element_draws_off_screen_and_composites_at_its_rectangle lib daily resources
+horizon-client game::extension_plumbing_tests::block_parts_reach_vehicles_fire_mobs_maps_pistons_and_fluids lib daily resources

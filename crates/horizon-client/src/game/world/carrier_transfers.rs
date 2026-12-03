@@ -240,8 +240,9 @@ impl Game<'_> {
                 return Err(TransferError::UnsupportedBlock([pos.x, pos.y, pos.z]));
             }
             // A block whose parts keep it in place refuses the whole assembly.
-            let mut relocatable = true;
-            self.native_block_relocatable(*pos, state, &mut relocatable);
+            let relocatable = self.with_level(|_, level, _| {
+                horizon_world::level::LevelAccess::block_relocatable(level, *pos, state)
+            });
             if !relocatable {
                 return Err(TransferError::UnsupportedBlock([pos.x, pos.y, pos.z]));
             }

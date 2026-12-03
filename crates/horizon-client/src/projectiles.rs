@@ -458,8 +458,9 @@ pub trait ProjectileWorld {
     }
     /// The block at `p` is a `BaseFireBlock` (fire, soul fire) whose
     /// `entityInside` ignites an entity in it for 160 ticks
-    /// (`BaseFireBlock.fireIgnite`).
-    fn ignites(&self, _p: [i32; 3]) -> bool {
+    /// (`BaseFireBlock.fireIgnite`), or whatever the block's parts say
+    /// (`IBlockExtension.isBurning`) for projectile `entity`.
+    fn ignites(&self, _entity: u32, _p: [i32; 3]) -> bool {
         false
     }
     /// `BubbleColumnBlock.entityInside`'s view of the block at `p`: a bubble
@@ -922,7 +923,7 @@ impl Projectile {
         for x in (lo.x).floor() as i32..=(hi.x).floor() as i32 {
             for y in (lo.y).floor() as i32..=(hi.y).floor() as i32 {
                 for z in (lo.z).floor() as i32..=(hi.z).floor() as i32 {
-                    if w.ignites([x, y, z]) {
+                    if w.ignites(self.id, [x, y, z]) {
                         return true;
                     }
                 }
@@ -2335,7 +2336,7 @@ mod tests {
         fn targets(&self) -> &[(Who, Aabb)] {
             &self.targets
         }
-        fn ignites(&self, p: [i32; 3]) -> bool {
+        fn ignites(&self, _entity: u32, p: [i32; 3]) -> bool {
             p == [0, 99, 0]
         }
     }

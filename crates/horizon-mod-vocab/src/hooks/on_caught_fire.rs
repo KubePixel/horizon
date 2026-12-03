@@ -7,8 +7,10 @@ pub trait Hooks {
     /// The listener may write or schedule ticks, but the pending fire/air
     /// replacement overwrites any write at `pos`, then TNT is primed.
     /// Fire spread has no igniter and an empty stack, so neither is passed.
-    /// Lava, lightning, spread into air, flint and steel, TNT use, burning
-    /// projectiles, redstone and dispensers are outside this spread-only hook.
+    /// Fire placed elsewhere (lava, lightning, flint and steel, a fire charge,
+    /// a dispenser) tells each flammable neighbour of the new fire, with the face
+    /// toward it, before the fire is written; TNT lit by an igniting item, a
+    /// dispenser or a fire arrow hears it too. Redstone priming does not.
     #[hook(
         side = "server",
         contract = "listen",

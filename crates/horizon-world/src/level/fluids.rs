@@ -895,6 +895,7 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                         if !self.level.allow_block_ignite(test, "lava") {
                             return;
                         }
+                        self.fire_lights_neighbours(test);
                         let fire = self.fire_state_for(test);
                         if let Some(state) = self.level.fluid_place_block(test, pos, fire) {
                             self.set_block_and_update(test, state);
@@ -923,6 +924,7 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                     if !self.level.allow_block_ignite(above(test), "lava") {
                         continue;
                     }
+                    self.fire_lights_neighbours(above(test));
                     let fire = self.fire_state_for(test);
                     if let Some(state) = self.level.fluid_place_block(above(test), pos, fire) {
                         self.set_block_and_update(above(test), state);

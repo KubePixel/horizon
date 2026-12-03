@@ -67,12 +67,21 @@ impl ProjectileWorld for ProjWorld<'_, '_> {
     }
     /// `BaseFireBlock.entityInside` for a thrown projectile: fire and soul
     /// fire set it alight for 160 ticks.
-    fn ignites(&self, p: [i32; 3]) -> bool {
+    fn ignites(&self, entity: u32, p: [i32; 3]) -> bool {
         let state = self.w.world.block(p[0], p[1], p[2]);
-        matches!(
+        let mut burning = matches!(
             &*self.w.facts.get(state).name,
             "minecraft:fire" | "minecraft:soul_fire"
-        )
+        );
+        // `IBlockExtension.isBurning`.
+        crate::motion::native_is_burning(
+            self.w.loop_context,
+            entity,
+            BlockPos::new(p[0], p[1], p[2]),
+            state,
+            &mut burning,
+        );
+        burning
     }
     fn empty(&self, p: [i32; 3]) -> bool {
         self.w.facts.is_air(self.w.world.block(p[0], p[1], p[2]))

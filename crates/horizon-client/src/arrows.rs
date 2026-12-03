@@ -1259,7 +1259,7 @@ impl Ticker<'_, '_, '_, '_> {
         }
         let scene = self.scene;
         let (fire_ticks, extinguished) =
-            scene.apply_block_effects(from, to, self.st.fire_ticks, |state, p, precise| {
+            scene.apply_block_effects(self.p.id, from, to, self.st.fire_ticks, |state, p, precise| {
                 let name = &*scene.facts.get(state).name;
                 if name == "minecraft:bubble_column" && precise {
                     self.bubble_column(state, p);
@@ -1351,6 +1351,7 @@ impl ArrowScene<'_, '_> {
     /// Returns the fire timer and whether to play the extinguishing sound.
     pub fn apply_block_effects(
         &self,
+        entity: u32,
         from: Vec3,
         to: Vec3,
         mut fire_ticks: i32,
@@ -1359,9 +1360,10 @@ impl ArrowScene<'_, '_> {
         let previous_fire = fire_ticks;
         let mut visited = HashSet::new();
         let mut effects = Collector::default();
-        let used = self.check_inside_blocks(from, to, &mut visited, &mut effects, 16, &mut visit);
+        let used =
+            self.check_inside_blocks(entity, from, to, &mut visited, &mut effects, 16, &mut visit);
         if 16 - used <= 0 {
-            self.check_inside_blocks(to, to, &mut visited, &mut effects, 1, &mut visit);
+            self.check_inside_blocks(entity, to, to, &mut visited, &mut effects, 1, &mut visit);
         }
         for effect in effects.finish() {
             match effect {
@@ -1393,6 +1395,7 @@ impl ArrowScene<'_, '_> {
     /// `Entity.checkInsideBlocks(from, to, ...)`: returns the iterations used.
     fn check_inside_blocks(
         &self,
+        entity: u32,
         from: Vec3,
         to: Vec3,
         visited: &mut HashSet<BlockPos>,
@@ -1436,7 +1439,10 @@ impl ArrowScene<'_, '_> {
                     Vec3::new(f64::from(p.x + 1), f64::from(p.y + 1), f64::from(p.z + 1)),
                 ));
             visit(state, p, precise);
-            if matches!(name, "minecraft:fire" | "minecraft:soul_fire") {
+            // `IBlockExtension.isBurning`: vanilla's answer, or what the block's parts say.
+            let mut burning = matches!(name, "minecraft:fire" | "minecraft:soul_fire");
+            crate::motion::native_is_burning(self.loop_context, entity, p, state, &mut burning);
+            if burning {
                 // BaseFireBlock.entityInside (its inFire hurt does nothing to arrows).
                 effects.apply(Effect::ClearFreeze);
                 effects.apply(Effect::FireIgnite);

@@ -1094,6 +1094,13 @@ impl LevelAccess for GameLevel<'_> {
                 Some(BlockEntity::Mod(_))
             )
     }
+    fn block_relocatable(&self, pos: BlockPos, state: BlockStateId) -> bool {
+        let mut relocatable = true;
+        if self.native_authoritative {
+            self.native_block_relocatable(pos, state, &mut relocatable);
+        }
+        relocatable
+    }
     fn adjust_piston_carries_block_entity(
         &self,
         pos: BlockPos,
