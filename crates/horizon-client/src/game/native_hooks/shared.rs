@@ -1491,12 +1491,25 @@ pub(super) fn damage_post(
     hurting: Hurting<'_>,
     container: &DamageContainer,
 ) {
-    if !mod_api::__private::listened(mod_api::HookId::LivingDamagePost) {
+    let global = mod_api::__private::listened(mod_api::HookId::LivingDamagePost);
+    let part_hook = mod_api::HookId::OnDamageTaken;
+    let parts = mod_api::__private::has_part_hook(part_hook);
+    if !global && !parts {
         return;
     }
     let (entity, kind, source) = hurt_server_args(hurting, level.attack());
+    let parts = parts && mod_api::__private::entity_part_hooked(part_hook, "on_damage_taken", kind);
+    if !global && !parts {
+        return;
+    }
     let snapshot = (*container).try_into_api().expect("scalar damage snapshot");
-    HitLevel::new(level).native_living_damage_post(entity, kind, &source, &snapshot);
+    let mut hit = HitLevel::new(level);
+    if global {
+        hit.native_living_damage_post(entity, kind, &source, &snapshot);
+    }
+    if parts {
+        hit.native_on_damage_taken(entity, kind, &source, &snapshot);
+    }
 }
 
 /// `native_living_shield_block` for the damage code. Its one

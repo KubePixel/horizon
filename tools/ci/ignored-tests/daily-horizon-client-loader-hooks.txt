@@ -61,3 +61,5 @@ horizon-client game::entity_lifecycle_parts_tests::an_entity_part_hears_its_type
 horizon-client game::player_destroy_fluid_tests::a_destroy_part_is_told_the_cells_fluid lib daily resources
 horizon-client game::entity_extension_parts_tests::entity_parts_answer_the_extension_questions_for_their_type lib daily resources
 horizon-client game::entity_extension_parts_tests::an_entity_part_sets_the_bounce_its_type_takes_from_a_block lib daily resources
+horizon-client game::living_boat_extension_parts_tests::an_entity_part_is_told_the_damage_its_type_took lib daily resources
+horizon-client game::living_boat_extension_parts_tests::a_boat_types_part_decides_the_fluids_it_floats_in lib daily resources
