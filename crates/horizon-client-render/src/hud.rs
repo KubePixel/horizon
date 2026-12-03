@@ -5566,6 +5566,7 @@ mod tests {
                 20.0,
                 &|_| None,
                 &|_| 60,
+                &|_, order| order,
             )
         };
         batch.vertices.clear();
@@ -7032,6 +7033,7 @@ texture=wide",
                 20.0,
                 &|_| None,
                 &|_| 60,
+                &|_, order| order,
             )
         };
         batch.vertices.clear();
@@ -7065,6 +7067,7 @@ texture=wide",
                 20.0,
                 &|_| None,
                 &|_| 60,
+                &|_, order| order,
             )
         };
         batch.vertices.clear();
