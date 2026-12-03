@@ -8,8 +8,9 @@ impl Game<'_> {
         pos: BlockPos,
         state: BlockStateId,
         path_type: mod_api::PathType,
+        mob: Option<EntityRef>,
         adjacent: &mut Option<mod_api::PathType>,
     ) {
-        self.fire_adjacent_block_path_type(pos, state, path_type, adjacent);
+        self.fire_adjacent_block_path_type(pos, state, path_type, mob, adjacent);
     }
 }

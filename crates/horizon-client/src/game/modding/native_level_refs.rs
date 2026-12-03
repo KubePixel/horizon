@@ -1046,6 +1046,19 @@ impl Game<'_> {
         self.after_commit(super::transactions::After::Capabilities((x, y, z)));
         true
     }
+    /// Moves every capability generation of chunk `chunk` on, at the root commit inside a
+    /// transaction. False as for `level_invalidate_capabilities`, with an unloaded chunk.
+    pub(super) fn level_invalidate_chunk_capabilities(
+        &mut self,
+        level: LevelRef,
+        [x, z]: [i32; 2],
+    ) -> bool {
+        if !self.level_in_place(level) || !self.world.loaded(x << 4, z << 4) {
+            return false;
+        }
+        self.after_commit(super::transactions::After::ChunkCapabilities((x, z)));
+        true
+    }
     /// `LivingEntity.hasLineOfSight`'s clip between two points (collider shapes, no fluids):
     /// whether it misses. None as for `level_clip`.
     pub(super) fn level_line_of_sight(

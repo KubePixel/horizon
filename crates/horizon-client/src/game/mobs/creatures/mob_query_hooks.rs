@@ -31,6 +31,7 @@ impl horizon_client::mobs::MobHooks for Game<'_> {
         state: horizon_world::registry::BlockStateId,
         pos: [i32; 3],
         path_type: mod_api::PathType,
+        mob: Option<u32>,
         default: Option<mod_api::PathType>,
     ) -> Option<mod_api::PathType> {
         if !self.is_logical_server()
@@ -47,6 +48,8 @@ impl horizon_client::mobs::MobHooks for Game<'_> {
                 horizon_core::position::BlockPos::new(pos[0], pos[1], pos[2]),
                 state,
                 path_type,
+                mob.zip(self.native_lifecycle.epoch())
+                    .map(|(id, epoch)| mod_api::EntityRef::new(epoch, id)),
                 &mut answer,
             );
         }) {

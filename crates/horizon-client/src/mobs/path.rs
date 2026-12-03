@@ -155,7 +155,7 @@ impl MobWorld<'_> {
     pub fn check_neighbours(&self, x: i32, y: i32, z: i32, t: PathType) -> PathType {
         let resolved = self.data.resolved_states(self.facts);
         let fire_tag = FireTag::of(self.block_tags);
-        self.check_neighbours_with([x, y, z], t, resolved, fire_tag, |bx, by, bz| {
+        self.check_neighbours_with([x, y, z], t, None, resolved, fire_tag, |bx, by, bz| {
             self.world.block(bx, by, bz)
         })
     }
@@ -164,6 +164,7 @@ impl MobWorld<'_> {
         &self,
         origin: [i32; 3],
         t: PathType,
+        mob: Option<u32>,
         resolved: &[ResolvedState],
         fire_tag: FireTag<'_>,
         mut block_at: impl FnMut(i32, i32, i32) -> BlockStateId,
@@ -200,7 +201,7 @@ impl MobWorld<'_> {
                             None
                         };
                         if let Some(adjacent) =
-                            hooks.adjacent_block_path_type(state, pos, own, default)
+                            hooks.adjacent_block_path_type(state, pos, own, mob, default)
                         {
                             return adjacent;
                         }
@@ -275,6 +276,8 @@ impl MobWorld<'_> {
 /// The parts of a mob the node evaluators read (`Mob` accessors at prepare time).
 #[derive(Clone, Debug)]
 pub struct PathMob {
+    /// The searching mob's entity id, handed to `getAdjacentBlockPathType`; `None` for a static query.
+    pub id: Option<u32>,
     pub position: Vec3,
     pub width: f32,
     pub height: f32,
@@ -796,10 +799,14 @@ impl<'a, 'w> Finder<'a, 'w> {
         }
     }
     fn check_neighbours(&self, x: i32, y: i32, z: i32, t: PathType) -> PathType {
-        self.w
-            .check_neighbours_with([x, y, z], t, self.resolved, self.fire_tag, |bx, by, bz| {
-                self.block(bx, by, bz)
-            })
+        self.w.check_neighbours_with(
+            [x, y, z],
+            t,
+            self.mob.id,
+            self.resolved,
+            self.fire_tag,
+            |bx, by, bz| self.block(bx, by, bz),
+        )
     }
     fn fly_path_type(&self, x: i32, y: i32, z: i32) -> PathType {
         let mut t = self.type_from_state(x, y, z);
@@ -2150,6 +2157,7 @@ mod tests {
 
     fn test_path_mob(position: Vec3, width: f32, height: f32) -> PathMob {
         PathMob {
+            id: None,
             position,
             width,
             height,

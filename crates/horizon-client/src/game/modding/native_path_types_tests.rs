@@ -51,6 +51,8 @@ impl Hooks for ThornyMod {
     }
 }
 
+/// The searching mob's id plus one the part last saw (0: a static query).
+static SEEN_MOB: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 type AdjacentCalls = Arc<Mutex<Vec<([i32; 3], PathType)>>>;
 
 struct Beside(AdjacentCalls);
@@ -75,6 +77,10 @@ impl BlockPart for Beside {
         let pos = [event.pos.x, event.pos.y, event.pos.z];
         let level = host.level(host.dimension()).unwrap();
         assert_eq!(level.block_state(host, pos), Some(event.state));
+        SEEN_MOB.store(
+            event.mob.map_or(0, |mob| mob.id() + 1),
+            std::sync::atomic::Ordering::Relaxed,
+        );
         self.0.lock().unwrap().push((pos, event.path_type));
         if pos == [0, 64, 0] {
             Some(PathType::Walkable)
@@ -292,6 +298,11 @@ fn a_block_part_gives_the_nodes_beside_its_block_a_path_type() {
             PathType::Walkable
         );
         assert_eq!(*calls.lock().unwrap(), [([0, 64, 0], PathType::Blocked)]);
+        assert_eq!(
+            SEEN_MOB.load(std::sync::atomic::Ordering::Relaxed),
+            0,
+            "static: no mob"
+        );
         // None from magma does not suppress its vanilla fire contribution.
         assert_eq!(world.path_type_static(0, 65, 0), PathType::FireInNeighbor);
         assert_eq!(world.path_type_static(0, 65, 4), PathType::FireInNeighbor);
@@ -300,6 +311,20 @@ fn a_block_part_gives_the_nodes_beside_its_block_a_path_type() {
         // asks its water fluid before trying the vanilla type mappings.
         assert_eq!(world.path_type_from_state(7, 64, 7), PathType::Blocked);
         assert_eq!(world.path_type_static(8, 65, 8), PathType::WaterBorder);
+        // A mob's search names the mob.
+        let kind = game
+            .res
+            .mob_types()
+            .get("minecraft:zombie")
+            .unwrap()
+            .clone();
+        let zombie = Mob::new(77, kind, Vec3::new(1.5, 65.0, 1.5), 0.0).path_mob();
+        Finder::new(&world, &zombie, Evaluator::Walk).find(&[[3, 65, 3]], 16.0, 0, 64);
+        assert_eq!(
+            SEEN_MOB.load(std::sync::atomic::Ordering::Relaxed),
+            78,
+            "the mob's id"
+        );
         let observed = calls.lock().unwrap();
         // Land made glass Open, the positional path query declined, and adjacency
         // saw that final baseline. Seagrass instead reached adjacency as the

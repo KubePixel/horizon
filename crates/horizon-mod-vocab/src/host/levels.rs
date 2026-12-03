@@ -1131,6 +1131,15 @@ pub trait LevelsBackendMut {
     #[access(WorldOnly)]
     fn level_invalidate_capabilities(&mut self, level: LevelRef, pos: [i32; 3]) -> bool;
     /// Side: server.
+    /// [`LevelRef::invalidate_capabilities`] for every position of chunk `chunk` (its x and z
+    /// chunk coordinates), NeoForge's `invalidateCapabilities(ChunkPos)`: no position of the
+    /// chunk keeps a capability found before the commit. Inside a transaction it happens at the
+    /// root commit. Every other position of the level reads one changed generation too, so its
+    /// kept capability looks again once. False, with nothing changed, as for the position form
+    /// and for a chunk that isn't loaded.
+    #[access(WorldOnly)]
+    fn level_invalidate_chunk_capabilities(&mut self, level: LevelRef, chunk: [i32; 2]) -> bool;
+    /// Side: server.
     /// Destroy a block in the level in place (`Level.destroyBlock`), optionally dropping
     /// resources with `tool` (None is an empty hand). With `collect`, return the dropped
     /// stacks without spawning their item entities; otherwise return an empty list after

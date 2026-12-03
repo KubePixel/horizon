@@ -17,6 +17,7 @@ pub trait MobHooks {
         _state: BlockStateId,
         _pos: [i32; 3],
         _path_type: PathType,
+        _mob: Option<u32>,
         default: Option<PathType>,
     ) -> Option<PathType> {
         default
