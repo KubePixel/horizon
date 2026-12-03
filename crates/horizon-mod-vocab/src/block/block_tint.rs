@@ -178,6 +178,10 @@ pub trait BlockTintSource: Send + Sync + 'static {
     }
     /// Whether [`Self::collect_dynamic_tint_values`] is asked at all: false (the default) and the
     /// mesher never calls it, so a source that does not use it costs nothing for it.
+    ///
+    /// Not on wasm: dynamic tint values are asked on the meshing workers per block and tint index
+    /// on every mesh, and a wasm mod's code runs behind one lock per mod group, so they would queue; use
+    /// `register_data_models` to pick coloured models from model data instead.
     fn uses_dynamic_tint_values(&self) -> bool {
         false
     }
@@ -188,6 +192,8 @@ pub trait BlockTintSource: Send + Sync + 'static {
     /// is true, with `level.model_data(pos)` readable, so a cable can colour from its block entity.
     /// A change is a remesh of the section (`request_model_data_update`), not a recolour: the values
     /// are baked into the vertices. `values` starts empty.
+    ///
+    /// Not on wasm: see [`Self::uses_dynamic_tint_values`].
     fn collect_dynamic_tint_values(
         &self,
         state: &BlockState,

@@ -1366,5 +1366,13 @@
     "path": "crates/horizon-client/src/game/native_hooks/effect_hud_icon_tests.rs",
     "reason": "needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD",
     "rationale": "Existing separately supplied input HORIZON_WASM_FIXTURE in tools/ci/ignored-tests/wasm-fixture.txt; its dedicated workflow/harness must supply this input, which ordinary prepared resources do not contain. needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD"
+  },
+  {
+    "package": "horizon-client",
+    "target": "lib",
+    "test": "game::model_data_wasm_tests::a_compiled_guests_model_data_reaches_the_store_the_models_and_the_light",
+    "path": "crates/horizon-client/src/game/modding/model_data_wasm_tests.rs",
+    "reason": "needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD",
+    "rationale": "Existing separately supplied input HORIZON_WASM_FIXTURE in tools/ci/ignored-tests/wasm-fixture.txt; its dedicated workflow/harness must supply this input, which ordinary prepared resources do not contain. needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD"
   }
 ]

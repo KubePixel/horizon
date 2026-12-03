@@ -286,6 +286,39 @@ impl Hooks for Mod {
         if cx.mods().get(part_state::OBSERVER).is_some() {
             part_state::blocks(event);
         }
+        if cx.mods().get(model_data::OBSERVER).is_some() {
+            model_data::blocks(event);
+        }
+    }
+
+    fn register_model_properties(
+        &self,
+        cx: &mod_api::RegistrationContext,
+        event: &mut mod_api::RegisterModelPropertiesEvent<'_>,
+    ) {
+        if cx.mods().get(model_data::OBSERVER).is_some() {
+            model_data::properties(event);
+        }
+    }
+
+    fn register_data_models(
+        &self,
+        cx: &mod_api::RegistrationContext,
+        event: &mut mod_api::RegisterDataModelsEvent<'_>,
+    ) {
+        if cx.mods().get(model_data::OBSERVER).is_some() {
+            model_data::data_models(event);
+        }
+    }
+
+    fn register_face_hiding(
+        &self,
+        cx: &mod_api::RegistrationContext,
+        event: &mut mod_api::RegisterFaceHidingEvent<'_>,
+    ) {
+        if cx.mods().get(model_data::OBSERVER).is_some() {
+            model_data::face_hiding(event);
+        }
     }
 
     fn register(&self, registrar: &mut dyn mod_api::Registrar, cx: &mod_api::RegistrationContext) {
@@ -324,6 +357,9 @@ impl Hooks for Mod {
         }
         if cx.mods().get(armor_layer_texture::OBSERVER).is_some() {
             armor_layer_texture::register(registrar);
+        }
+        if cx.mods().get(model_data::OBSERVER).is_some() {
+            model_data::register(registrar);
         }
         registrar.register_custom_stat("steps").unwrap();
         if cx.mods().get("wasm_storage_attempt_observer").is_some() {
