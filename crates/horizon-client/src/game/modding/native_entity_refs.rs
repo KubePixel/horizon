@@ -29,6 +29,79 @@ use super::{
 use horizon_core::geometry::{Aabb, Vec3};
 use horizon_items::items::ItemStack;
 use horizon_world::registry::BlockStateId;
+
+/// A level ray's world with its fluids: the collider rays of `explosion` (which see none) plus
+/// `ClipContext.Fluid` from the block facts, as `FluidState.getHeight` gives a fluid's top.
+struct FluidRays<'a, 'r> {
+    inner: super::explosion::ColliderRays<'a, 'r>,
+    world: &'a horizon_client::world::World,
+    facts: &'a horizon_client::blocks::BlockFacts,
+}
+use horizon_world::world_ray::RayWorld as _;
+impl horizon_world::world_ray::RayWorld for FluidRays<'_, '_> {
+    type Error = std::io::Error;
+    type Block = BlockStateId;
+    type Fluid = Option<(f32, bool, horizon_client::blocks::Fluid)>;
+    fn block_state(
+        &mut self,
+        p: horizon_core::position::BlockPos,
+    ) -> std::io::Result<BlockStateId> {
+        self.inner.block_state(p)
+    }
+    fn fluid_state(&mut self, p: horizon_core::position::BlockPos) -> std::io::Result<Self::Fluid> {
+        use horizon_client::blocks::Fluid;
+        let f = self.facts.get(self.world.block(p.x, p.y, p.z));
+        if f.fluid == Fluid::None {
+            return Ok(None);
+        }
+        let above = self.facts.get(self.world.block(p.x, p.y.wrapping_add(1), p.z));
+        // FluidState.getHeight: 1 under the same fluid, else amount / 9.
+        let height = if above.fluid == f.fluid {
+            1.0
+        } else {
+            f32::from(f.fluid_level) / 9.0
+        };
+        Ok(Some((height, f.fluid_level == 8 && !f.fluid_falling, f.fluid)))
+    }
+    fn block_shape(
+        &mut self,
+        state: BlockStateId,
+        p: horizon_core::position::BlockPos,
+        mode: horizon_world::world_ray::RayBlockMode,
+    ) -> std::io::Result<horizon_core::geometry::VoxelShape> {
+        self.inner.block_shape(state, p, mode)
+    }
+    fn interaction_shape(
+        &mut self,
+        state: BlockStateId,
+        p: horizon_core::position::BlockPos,
+    ) -> std::io::Result<horizon_core::geometry::VoxelShape> {
+        self.inner.interaction_shape(state, p)
+    }
+    fn fluid_is_source(&mut self, s: Self::Fluid) -> std::io::Result<bool> {
+        Ok(s.is_some_and(|s| s.1))
+    }
+    fn fluid_is_empty(&mut self, s: Self::Fluid) -> std::io::Result<bool> {
+        Ok(s.is_none())
+    }
+    fn fluid_is_water(&mut self, s: Self::Fluid) -> std::io::Result<bool> {
+        Ok(s.is_some_and(|s| s.2 == horizon_client::blocks::Fluid::Water))
+    }
+    fn fluid_shape(
+        &mut self,
+        s: Self::Fluid,
+        _: horizon_core::position::BlockPos,
+    ) -> std::io::Result<horizon_core::geometry::VoxelShape> {
+        match s {
+            None => Ok(horizon_core::geometry::VoxelShape::empty()),
+            Some((h, _, _)) => horizon_core::geometry::VoxelShape::from_box(Aabb::new(
+                Vec3::ZERO,
+                Vec3::new(1.0, f64::from(h), 1.0),
+            ))
+            .map_err(|e| std::io::Error::other(format!("{e:?}"))),
+        }
+    }
+}
 use mod_api::{
     BlockFace, BlockShapeKind, BlockUpdateFlags, ClipBlock, ClipFluid, ClipHit, DimensionKey,
     EntityRayHit, EntityRef, LevelRef, NeighbourUpdate,
@@ -916,19 +989,23 @@ impl Game<'_> {
             world_ray::{RayBlockMode, RayFluidMode, clip_world},
         };
         let world = self.native_level_view_world(level)?;
-        let mut rays = super::explosion::ColliderRays {
-            scene: SceneCollisions {
-                world,
-                binding: self.collision,
-                subject: None,
+        let mut rays = FluidRays {
+            inner: super::explosion::ColliderRays {
+                scene: SceneCollisions {
+                    world,
+                    binding: self.collision,
+                    subject: None,
+                },
+                context: CollisionContext::empty(false),
+                clip_data: Some(super::explosion::ClipData {
+                    facts: self.res.facts(),
+                    behaviours: self.res.behaviours(),
+                    tables: &self.pack.context.tables,
+                    registry: self.pack.assets.registry,
+                }),
             },
-            context: CollisionContext::empty(false),
-            clip_data: Some(super::explosion::ClipData {
-                facts: self.res.facts(),
-                behaviours: self.res.behaviours(),
-                tables: &self.pack.context.tables,
-                registry: self.pack.assets.registry,
-            }),
+            world,
+            facts: self.res.facts(),
         };
         let mode = match blocks {
             ClipBlock::Collider => RayBlockMode::Collider,
