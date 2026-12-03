@@ -582,8 +582,10 @@ impl Game<'_> {
         let mut verts = Vec::new();
         let worn = self.mob_armor_layers(&m);
         // A screen preview: custom entity model animations see is_in_gui = 1.
+        let mut parts = None;
+        let want_parts = self.armor_models_worn(&m, false);
         horizon_client::mobs::cem_anim::in_gui(|| {
-            horizon_client::mobs::render::render_with(
+            horizon_client::mobs::render::render_with_hidden(
                 &m,
                 1.0,
                 camera,
@@ -592,9 +594,13 @@ impl Game<'_> {
                 self.res.mob_data(),
                 &worn,
                 &[],
+                Default::default(),
+                want_parts.then_some(&mut parts),
                 &mut verts,
             );
         });
+        // The armour a mod draws with a model of its own, as the world draws it.
+        self.mod_armor_model_geometry(&m, None, parts.as_ref(), 1.0, camera, 240 | 240 << 8, &mut verts);
         let height = m.kind.height as f32;
         let gui = glam::Mat4::from_translation(glam::Vec3::new(cx, cy, 0.0))
             * glam::Mat4::from_scale(glam::Vec3::new(size, size, -size))

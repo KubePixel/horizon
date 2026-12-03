@@ -287,9 +287,11 @@ impl Game<'_> {
         if amount == 0 || max == 0 {
             return;
         }
+        let mut worn = held.clone();
+        self.set_stack_damage(&mut worn, (held.damage + amount).min(max - 1));
         self.edit_block_use_stack(|slot| {
             if let Some(stack) = slot.as_mut() {
-                stack.damage = (stack.damage + amount).min(max - 1);
+                stack.damage = worn.damage;
             }
         });
     }

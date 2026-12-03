@@ -235,6 +235,19 @@ pub trait ItemsBackend {
         advanced: bool,
         creative: bool,
     ) -> Option<Vec<TooltipElement>>;
+    /// Side: client. `IDataComponentHolderExtension.addToTooltip`: the lines the engine's own
+    /// provider for the data component `component` (`minecraft:bees`...) adds to `stack`'s
+    /// tooltip, to append where a mod builds its own. Empty when the stack lacks the component
+    /// or its tooltip hides it; None for a component the tooltip builder lists no details for.
+    /// The registered appenders and item parts are not asked, so it never recurses.
+    #[access(WorldOnly)]
+    fn item_resource_component_tooltip(
+        &self,
+        stack: &ItemStack,
+        component: &str,
+        advanced: bool,
+        creative: bool,
+    ) -> Option<Vec<TooltipElement>>;
     /// Side: server.
     /// How many container slots `at`'s side reaches (none: every slot), by its
     /// `WorldlyContainer` rules: a furnace's top reaches its input only. A composter's up,

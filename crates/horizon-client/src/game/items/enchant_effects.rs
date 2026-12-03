@@ -1057,7 +1057,8 @@ impl Game<'_> {
             {
                 self.native_player_item_mend(player, &name, &item, &mut repair, &mut experience);
             }
-            stack.damage = stack.damage.saturating_sub(repair);
+            let healed = stack.damage.saturating_sub(repair);
+            self.set_stack_damage(&mut stack, healed);
             *self.player_slot_mut(slot) = Some(stack);
             let left = experience.saturating_sub(spent);
             // A listener can refuse the repair without spending XP. Nothing

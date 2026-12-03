@@ -1057,11 +1057,14 @@ impl Game<'_> {
         // visibility hides body parts, leaving the head and its layers.
         let body = self.own_body_visible() || self.spectator();
         let (data, armour) = (self.res.mob_data(), self.player_armor_layers());
+        // The posed parts a worn armour model of a mod (`armor_model_submit`) attaches to.
+        let mut parts = None;
+        let want_parts = self.armor_models_worn(&m, true);
         // A screen preview: custom entity model animations see is_in_gui = 1.
         horizon_client::mobs::cem_anim::in_gui(|| {
             let light = 240 | 240 << 8;
             if body {
-                horizon_client::mobs::render::render_with(
+                horizon_client::mobs::render::render_with_hidden(
                     &m,
                     1.0,
                     camera,
@@ -1070,6 +1073,8 @@ impl Game<'_> {
                     data,
                     &Default::default(),
                     &armour,
+                    Default::default(),
+                    want_parts.then_some(&mut parts),
                     &mut verts,
                 );
             } else {
@@ -1082,7 +1087,7 @@ impl Game<'_> {
                     data,
                     &Default::default(),
                     &armour,
-                    None,
+                    want_parts.then_some(&mut parts),
                     &mut verts,
                 );
             }
@@ -1118,6 +1123,21 @@ impl Game<'_> {
         self.shoulder_parrots_geometry(&m, camera, 1.0, 240 | 240 << 8, &mut verts);
         self.held_item_geometry(&m, camera, 1.0, 240 | 240 << 8, false, None, &mut verts);
         self.head_item_geometry(&m, camera, 1.0, 240 | 240 << 8, false, &mut verts);
+        // The armour a mod draws with a model of its own, as the world draws it.
+        let name = self.own_profile_name();
+        let who = PlayerRender {
+            name: &name,
+            local: true,
+        };
+        self.mod_armor_model_geometry(
+            &m,
+            Some(&who),
+            parts.as_ref(),
+            1.0,
+            camera,
+            240 | 240 << 8,
+            &mut verts,
+        );
         let height = if m.extra.crouching { 1.5 } else { 1.8 };
         // PictureInPictureRenderer: the box centre, (size, size, -size);
         // then the translation and Rz(pi) * Rx(y_angle * 20 degrees).
@@ -2292,5 +2312,53 @@ mod preview_tests {
         assert_eq!(body(-60.0, 40.0), 8.0);
         // Across the wrap: head at 170, vehicle at -170 (20 degrees apart).
         assert_eq!(body(170.0, -170.0), 190.0);
+    }
+
+    /// A mod's `armor_model_submit` also draws in the inventory's player box.
+    #[test]
+    #[ignore = "daily"]
+    fn the_inventory_preview_runs_a_worn_armor_model_of_a_mod() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static CALLS: AtomicU32 = AtomicU32::new(0);
+        struct Crown;
+        #[mod_api::horizon_part]
+        impl mod_api::ItemPart for Crown {
+            fn armor_model_submit(
+                &self,
+                _: &dyn mod_api::ClientHost,
+                event: &mut mod_api::ArmorModelSubmitEvent<'_>,
+            ) {
+                CALLS.fetch_add(1, Ordering::Relaxed);
+                let face = Some(mod_api::CubeFace::new("block/gold_block"));
+                event
+                    .draw
+                    .cube([-4.0, 32.0, -4.0], [4.0, 40.0, 4.0], [face; 6], 0xFF_FFFF);
+            }
+        }
+        struct Parts;
+        #[mod_api::__subscriptions]
+        impl mod_api::Hooks for Parts {
+            fn register(
+                &self,
+                r: &mut dyn mod_api::Registrar,
+                _: &mod_api::RegistrationContext,
+            ) {
+                let key = r.item_key("minecraft:iron_helmet");
+                r.item_part(key, Crown);
+            }
+        }
+        let mods: mod_api::Mods = vec![mod_api::ModEntry::new("crown", Box::new(Parts))].into();
+        mod_platform::testing::with_mods(mods.clone(), || {
+            crate::game::api_values::install_parts(&mods).unwrap();
+            crate::game::native_entity_refs::tests::with_client_game(|game| {
+                let kind = game.res.player_type().clone().unwrap();
+                game.player_model = Some(Mob::new(0, kind, Vec3::ZERO, 0.0));
+                game.armor[0] = Some(horizon_client::items::ItemStack::new("minecraft:iron_helmet", 1));
+                let mut batch =
+                    HudBatch::new([854, 480], game.settings.gui_scale_inputs());
+                game.draw_player_preview(&mut batch, 0.0, 0.0, 49.0, 70.0, 30.0, 0.0625);
+                assert!(CALLS.load(Ordering::Relaxed) >= 1, "the part drew in the preview");
+            });
+        });
     }
 }

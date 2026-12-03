@@ -745,6 +745,7 @@ impl Game<'_> {
                     self.update_anvil_answer(&mut s, name);
                 }
                 s.result = s.anvil.result.clone();
+                self.funnel_result_damage(&mut s.result);
             }
             Kind::Grindstone => {
                 s.result = stations::grindstone_result(
@@ -754,6 +755,7 @@ impl Game<'_> {
                     s.inputs[0].as_ref(),
                     s.inputs[1].as_ref(),
                 );
+                self.funnel_result_damage(&mut s.result);
             }
             Kind::Smithing => {
                 s.result = data.recipes.smithing_result(
@@ -1593,6 +1595,31 @@ impl Game<'_> {
         )
     }
 
+    /// `IDataComponentHolderExtension.addToTooltip`: the lines the engine's own provider for
+    /// `component` adds to `stack`'s tooltip, none when the stack hides or lacks it. The
+    /// registered appenders and the item parts are not asked.
+    pub(in crate::game) fn item_resource_component_tooltip(
+        &self,
+        stack: &ItemStack,
+        component: &str,
+        advanced: bool,
+        creative: bool,
+    ) -> Option<Vec<mod_api::TooltipElement>> {
+        self.items().get(&stack.item)?;
+        let mut range = (component, None);
+        let lines = self.build_tooltip_lines_marking(stack, false, creative, advanced, false, &mut range);
+        let (from, to) = range.1?;
+        lines[from..to]
+            .iter()
+            .map(|(text, color)| {
+                text.clone()
+                    .try_into_api()
+                    .map(|text| mod_api::TooltipElement::Text(text, *color))
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .ok()
+    }
+
     fn build_stack_tooltip_lines(
         &self,
         stack: &ItemStack,
@@ -1600,6 +1627,20 @@ impl Game<'_> {
         creative: bool,
         advanced: bool,
         mod_callbacks: bool,
+    ) -> Vec<(horizon_client::text::Text, u32)> {
+        self.build_tooltip_lines_marking(stack, nested, creative, advanced, mod_callbacks, &mut ("", None))
+    }
+
+    /// The builder; `want` names a component whose line range (before the appenders merge) is
+    /// stored in its second field.
+    fn build_tooltip_lines_marking(
+        &self,
+        stack: &ItemStack,
+        nested: bool,
+        creative: bool,
+        advanced: bool,
+        mod_callbacks: bool,
+        want: &mut (&str, Option<(usize, usize)>),
     ) -> Vec<(horizon_client::text::Text, u32)> {
         let _tooltip_callback_guard = mod_callbacks.then(TooltipCallbackGuard::enter);
         let e: &Enchantments = self.active_enchantment_definitions();
@@ -1670,7 +1711,7 @@ impl Game<'_> {
         } else {
             &[]
         };
-        let mut details = horizon_client::item_tooltip::DetailMarks::new(!appenders.is_empty());
+        let mut details = horizon_client::item_tooltip::DetailMarks::new(!appenders.is_empty() || !want.0.is_empty());
         details.start("minecraft:tropical_fish/pattern", lines.len());
         // TropicalFish.Pattern.addToTooltip.
         for text in horizon_client::item_tooltip::tropical_fish_lines(stack, &display) {
@@ -1887,9 +1928,7 @@ impl Game<'_> {
         let shown = display.shows("minecraft:attribute_modifiers");
         let (modifier_lines, added) =
             self.stack_attribute_tooltip(stack, shown, nested, advanced, creative, mod_callbacks);
-        for (text, c) in modifier_lines {
-            push(&mut lines, text, c);
-        }
+        lines.extend(modifier_lines);
         lines.extend(added);
         details.start("minecraft:unbreakable", lines.len());
         // ItemStack.UNBREAKABLE_TOOLTIP.
@@ -1981,6 +2020,7 @@ impl Game<'_> {
             push(&mut lines, text, c);
         }
         details.end(lines.len());
+        want.1 = details.range(want.0);
         if display.shows("minecraft:damage")
             && advanced
             && let Some((left, max)) = stations::durability(self.items(), stack)

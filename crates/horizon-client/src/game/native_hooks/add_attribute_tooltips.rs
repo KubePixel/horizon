@@ -1,7 +1,8 @@
 use super::*;
 use crate::game::api_values::{TryIntoApi, TryIntoEngine};
 use horizon_client::item_tooltip::{
-    AttributeFilter, AttributeTooltipContext, AttributeTooltipListener,
+    AttributeFilter, AttributeFormat, AttributeFormatQuery, AttributeTooltipContext,
+    AttributeTooltipListener,
 };
 
 /// The hook points. Each does nothing in Horizon.
@@ -17,6 +18,17 @@ impl Game<'_> {
         call: mod_api::__private::AddAttributeTooltipsCall<'_>,
     ) {
         self.fire_add_attribute_tooltips(call);
+    }
+}
+
+impl Game<'_> {
+    /// `IAttributeExtension`'s formatters: a modifier line of a stack's tooltip is about to be
+    /// built. Client-side.
+    pub(in crate::game) fn native_attribute_modifier_format(
+        &self,
+        call: mod_api::__private::AttributeModifierFormatCall<'_>,
+    ) {
+        self.fire_attribute_modifier_format(call);
     }
 }
 
@@ -57,6 +69,33 @@ impl AttributeTooltipListener for HookedAttributeTooltips<'_, '_> {
             skip_all,
             ids,
             groups,
+        }
+    }
+
+    fn format(&self, query: &AttributeFormatQuery) -> AttributeFormat {
+        if !mod_api::__private::listened(mod_api::HookId::AttributeModifierFormat) {
+            return AttributeFormat::default();
+        }
+        let (mut line, mut base_line, mut debug, mut color) = (None, None, None, None);
+        self.game
+            .native_attribute_modifier_format(mod_api::__private::AttributeModifierFormatCall {
+                attribute: query.attribute,
+                modifier: query.modifier,
+                amount: query.amount,
+                operation: query.operation,
+                advanced: query.advanced,
+                line: &mut line,
+                base_line: &mut base_line,
+                debug: &mut debug,
+                color: &mut color,
+            });
+        // A reply that cannot cross keeps vanilla's line.
+        let text = |t: Option<mod_api::Text>| t.and_then(|t| t.try_into_engine(&()).ok());
+        AttributeFormat {
+            line: text(line),
+            base_line: text(base_line),
+            debug: text(debug),
+            color,
         }
     }
 

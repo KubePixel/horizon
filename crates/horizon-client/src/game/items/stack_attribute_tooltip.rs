@@ -22,7 +22,7 @@ impl Game<'_> {
         advanced: bool,
         creative: bool,
         mod_callbacks: bool,
-    ) -> (Vec<(String, u32)>, Vec<(Text, u32)>) {
+    ) -> (Vec<(Text, u32)>, Vec<(Text, u32)>) {
         // The item's own modifiers, then its enchantments' for each slot
         // group (`ItemStack.forEachModifier`).
         let mut modifiers =

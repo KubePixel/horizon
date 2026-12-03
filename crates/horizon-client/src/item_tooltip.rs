@@ -189,6 +189,28 @@ pub struct AttributeStyle {
     pub player_base: Option<f64>,
 }
 
+/// What a mod's attribute formatter is asked about one modifier line
+/// (`IAttributeExtension.toComponent` and the rest).
+pub struct AttributeFormatQuery<'a> {
+    /// The attribute's id as the modifier names it.
+    pub attribute: &'a str,
+    pub modifier: &'a str,
+    /// The amount the line shows: the modifier's, plus the player's base for a base modifier.
+    pub amount: f64,
+    /// `add_value`, `add_multiplied_base` or `add_multiplied_total`.
+    pub operation: &'a str,
+    pub advanced: bool,
+}
+
+/// A mod's replacements for one modifier line; `None` keeps vanilla's.
+#[derive(Default)]
+pub struct AttributeFormat {
+    pub line: Option<Text>,
+    pub base_line: Option<Text>,
+    pub debug: Option<Text>,
+    pub color: Option<u32>,
+}
+
 /// What mods change about a stack's attribute lines. The game answers it by firing the
 /// `gather_skipped_attribute_tooltips` and `add_attribute_tooltips` hooks; a builder with no game
 /// to ask (the creative search cache) uses [`NoAttributeListener`].
@@ -196,6 +218,10 @@ pub trait AttributeTooltipListener {
     /// The modifiers to leave out.
     fn skipped(&self, _stack: &ItemStack, _ctx: &AttributeTooltipContext) -> AttributeFilter {
         AttributeFilter::default()
+    }
+    /// A mod attribute's own formatting of one modifier line.
+    fn format(&self, _query: &AttributeFormatQuery) -> AttributeFormat {
+        AttributeFormat::default()
     }
     /// The lines to add right after the attribute lines. `shown` is whether the stack's
     /// `minecraft:tooltip_display` shows the attribute modifiers at all.
@@ -225,7 +251,7 @@ pub fn attribute_tooltip(
     listener: &dyn AttributeTooltipListener,
     translate: &dyn Fn(&str) -> Option<String>,
     style: &dyn Fn(&str) -> Option<AttributeStyle>,
-) -> (Vec<(String, u32)>, Vec<(Text, u32)>) {
+) -> (Vec<(Text, u32)>, Vec<(Text, u32)>) {
     let lines = if shown {
         let filter = listener.skipped(stack, ctx);
         attribute_lines_filtered(
@@ -235,6 +261,7 @@ pub fn attribute_tooltip(
             ctx.advanced,
             translate,
             style,
+            &|query| listener.format(query),
         )
     } else {
         Vec::new()
@@ -256,7 +283,11 @@ pub fn attribute_lines(
         false,
         translate,
         &|_| None,
+        &|_| AttributeFormat::default(),
     )
+    .into_iter()
+    .map(|(text, color)| (text.plain(), color))
+    .collect()
 }
 
 /// [`attribute_lines`] without the modifiers `filter` hides; a slot group with nothing left shows
@@ -269,7 +300,8 @@ pub fn attribute_lines_filtered(
     advanced: bool,
     translate: &dyn Fn(&str) -> Option<String>,
     style: &dyn Fn(&str) -> Option<AttributeStyle>,
-) -> Vec<(String, u32)> {
+    format: &dyn Fn(&AttributeFormatQuery) -> AttributeFormat,
+) -> Vec<(Text, u32)> {
     let mut lines = Vec::new();
     for group in SLOT_GROUPS {
         let mut first = true;
@@ -285,10 +317,12 @@ pub fn attribute_lines_filtered(
                 continue;
             }
             if std::mem::take(&mut first) {
-                lines.push((String::new(), u32::MAX));
+                lines.push((Text::legacy(""), u32::MAX));
                 lines.push((
-                    translate(&format!("item.modifiers.{group}"))
-                        .unwrap_or_else(|| format!("item.modifiers.{group}")),
+                    Text::legacy(
+                        &translate(&format!("item.modifiers.{group}"))
+                            .unwrap_or_else(|| format!("item.modifiers.{group}")),
+                    ),
                     rgba(170, 170, 170, 255),
                 ));
             }
@@ -315,17 +349,32 @@ pub fn attribute_lines_filtered(
                 base.is_some(),
                 style.tooltip.display,
             ) {
+                let mut said = format(&AttributeFormatQuery {
+                    attribute,
+                    modifier,
+                    amount: amount + base.unwrap_or(0.0),
+                    operation: operation.as_str(),
+                    advanced,
+                });
                 let (line, color) = if base.is_some() {
-                    (format!(" {line}"), rgba(0, 170, 0, 255))
+                    let line = said.base_line.take().map_or_else(
+                        || Text::legacy(&format!(" {line}")),
+                        |text| Text::literal(" ").append(text),
+                    );
+                    (line, rgba(0, 170, 0, 255))
                 } else {
                     (
-                        line,
+                        said.line.take().unwrap_or_else(|| Text::legacy(&line)),
                         attribute_color(path, *amount > 0.0, style.tooltip.sentiment),
                     )
                 };
-                lines.push((line, color));
-                if advanced && path.contains(':') {
-                    lines.push((format!("  {modifier}"), rgba(85, 85, 85, 255)));
+                lines.push((line, said.color.unwrap_or(color)));
+                if advanced && (path.contains(':') || said.debug.is_some()) {
+                    let debug = said
+                        .debug
+                        .take()
+                        .unwrap_or_else(|| Text::legacy(&format!("  {modifier}")));
+                    lines.push((debug, rgba(85, 85, 85, 255)));
                 }
             }
         }
@@ -1076,6 +1125,12 @@ impl DetailMarks {
             starts.push((component, at));
         }
     }
+    /// The lines `component`'s detail took, if it was listed: from its start to the next one's.
+    pub fn range(&self, component: &str) -> Option<(usize, usize)> {
+        let starts = self.starts.as_deref()?;
+        let i = starts.iter().position(|(c, _)| *c == component)?;
+        Some((starts[i].1, starts.get(i + 1).map_or(self.finish, |s| s.1)))
+    }
     /// The details end before line `at`.
     pub fn end(&mut self, at: usize) {
         self.finish = at;
@@ -1293,7 +1348,7 @@ pub fn detail_lines(
         // The search text lists attribute lines whatever the stack's display says, as before.
         true, attributes, translate, style,
     );
-    lines.extend(modifier_lines.into_iter().map(|(line, _)| line));
+    lines.extend(modifier_lines.into_iter().map(|(line, _)| line.plain()));
     lines.extend(added.into_iter().map(|(text, _)| text.plain()));
     lines.extend(ominous_bottle_line(stack, &display, translate).map(|l| l.0));
     lines

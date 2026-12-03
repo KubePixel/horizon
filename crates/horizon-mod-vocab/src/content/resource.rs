@@ -311,6 +311,19 @@ impl ItemResource {
     ) -> Option<Vec<crate::TooltipElement>> {
         backend_of(host)?.item_resource_tooltip(&self.0, advanced, creative)
     }
+    /// `IDataComponentHolderExtension.addToTooltip`: the lines the engine's own provider for
+    /// the data component `component` adds to this stack's tooltip, for a mod that builds its
+    /// own tooltip. Empty when the stack lacks it or hides it; None without a client backend or
+    /// for a component the tooltip lists no details for. Appenders and parts are not asked.
+    pub fn component_tooltip(
+        &self,
+        host: &dyn crate::ClientHost,
+        component: &str,
+        advanced: bool,
+        creative: bool,
+    ) -> Option<Vec<crate::TooltipElement>> {
+        backend_of(host)?.item_resource_component_tooltip(&self.0, component, advanced, creative)
+    }
     /// Roll compatible enchantments from the named enchantment tag with the active server
     /// level's random source. Returns a detached resource, converting a book to an enchanted
     /// book when selected. None means the request was refused or the roll chose nothing.

@@ -63,13 +63,15 @@ impl Game<'_> {
             // `IItemExtension.onGlideDamage`: the item's parts may replace or cancel the points.
             let points = self.glide_damage_points(&stack, slot, points);
             let loss = if points == 0 { 0 } else { self.wear(&stack, points) };
+            let mut worn = stack.clone();
+            self.set_stack_damage(&mut worn, stack.damage + loss);
             let target = match slot {
                 4 => &mut self.inventory[self.selected],
                 5 => &mut self.offhand,
                 i => &mut self.armor[i],
             };
             if let Some(piece) = target.as_mut() {
-                piece.damage += loss;
+                piece.damage = worn.damage;
             }
         }
     }

@@ -129,11 +129,12 @@ impl Game<'_> {
             broken: None,
         };
         item_durability::hurt_and_break(&mut projected, &mut world, amount, player).unwrap();
+        let broken = world.broken;
         let mut updated = stack.clone();
         updated.count = projected.count.max(0) as u32;
         if let Some(damage) = projected.damage {
-            updated.damage = damage as u32;
+            self.set_stack_damage(&mut updated, damage as u32);
         }
-        ((updated.count > 0).then_some(updated), world.broken)
+        ((updated.count > 0).then_some(updated), broken)
     }
 }
