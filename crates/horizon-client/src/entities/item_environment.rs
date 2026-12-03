@@ -21,10 +21,32 @@ impl ItemEntity {
             can_be_hurt_by,
             in_rain,
             |_, _| false,
+            &mut |_, _, _| {},
         )
     }
     /// As `environment_tick`, allowing the caller to decide each actual damage attempt.
     pub fn environment_tick_with_hook(
+        &mut self,
+        world: &mut World,
+        facts: &BlockFacts,
+        registry: &horizon_world::registry::BlockRegistry,
+        can_be_hurt_by: &dyn Fn(&ItemStack, &str) -> bool,
+        in_rain: bool,
+        invulnerable: impl FnMut(&mut World, &str) -> bool,
+    ) -> ItemEnvironmentTick {
+        self.environment_tick_with_burning(
+            world,
+            facts,
+            registry,
+            can_be_hurt_by,
+            in_rain,
+            invulnerable,
+            &mut |_, _, _| {},
+        )
+    }
+    /// As `environment_tick_with_hook`, with `ask` told each block the item touches and vanilla's
+    /// answer to `IBlockExtension.isBurning`, to change it.
+    pub fn environment_tick_with_burning(
         &mut self,
         mut world: &mut World,
         facts: &BlockFacts,
@@ -32,6 +54,11 @@ impl ItemEntity {
         can_be_hurt_by: &dyn Fn(&ItemStack, &str) -> bool,
         in_rain: bool,
         mut invulnerable: impl FnMut(&mut World, &str) -> bool,
+        ask: &mut dyn FnMut(
+            horizon_core::position::BlockPos,
+            horizon_world::registry::BlockStateId,
+            &mut bool,
+        ),
     ) -> ItemEnvironmentTick {
         self.environment_tick_inner(
             &mut world,
@@ -40,6 +67,7 @@ impl ItemEntity {
             can_be_hurt_by,
             in_rain,
             |world, damage| invulnerable(world, damage),
+            ask,
         )
     }
     fn environment_tick_inner<W: std::ops::Deref<Target = World>>(
@@ -50,6 +78,11 @@ impl ItemEntity {
         can_be_hurt_by: &dyn Fn(&ItemStack, &str) -> bool,
         in_rain: bool,
         mut invulnerable: impl FnMut(&mut W, &str) -> bool,
+        ask: &mut dyn FnMut(
+            horizon_core::position::BlockPos,
+            horizon_world::registry::BlockStateId,
+            &mut bool,
+        ),
     ) -> ItemEnvironmentTick {
         let fluid = self.fluid_at_feet(world, facts);
         let fire_immune = !can_be_hurt_by(&self.stack, "minecraft:in_fire");
@@ -84,7 +117,8 @@ impl ItemEntity {
                 }
             }
         }
-        let fire_damage = crate::motion::environment::fire_contact(world, registry, self.bounds());
+        let fire_damage =
+            crate::motion::environment::fire_contact_with(world, registry, self.bounds(), ask);
         if fire_damage > 0.0 && !fire_immune {
             self.fire_ticks = self.fire_ticks.max(160);
             if can_be_hurt_by(&self.stack, "minecraft:in_fire")

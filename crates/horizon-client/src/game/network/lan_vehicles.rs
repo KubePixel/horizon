@@ -717,9 +717,16 @@ impl Game<'_> {
                     at,
                     count,
                     speed,
+                    entity,
                 } = e
                 {
-                    self.landing_dust(state, Vec3::new(at[0], at[1], at[2]), count, speed);
+                    self.landing_dust(
+                        state,
+                        Vec3::new(at[0], at[1], at[2]),
+                        count,
+                        speed,
+                        Some(entity),
+                    );
                 }
             }
             let _ = self.handle_mob_events(events);

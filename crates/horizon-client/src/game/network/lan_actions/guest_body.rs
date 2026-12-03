@@ -472,7 +472,10 @@ impl Game<'_> {
                     position,
                     count,
                     speed,
-                }) => self.landing_dust(state, position, count, speed),
+                }) => {
+                    let entity = self.guest_identity(conn).map(|(_, id)| id);
+                    self.landing_dust(state, position, count, speed, entity)
+                }
                 // A block's own sound names no player: the guest hears it too.
                 MotionEvent::Fall(horizon_client::landing::FallEvent::Sound {
                     sound,

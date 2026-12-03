@@ -286,6 +286,7 @@ pub fn emit_ground_particles(m: &Mob, w: &MobWorld, count: u32, events: &mut Vec
         count: count as i32,
         // `addParticle(..., 0.0, 0.0, 0.0)`: no speed to the crumbs.
         speed: 0.0,
+        entity: m.id,
     });
 }
 /// The client's pose-driven animation states (`onSyncedDataUpdated` and
@@ -466,6 +467,7 @@ mod ground_particle_tests {
                                 at,
                                 count,
                                 speed,
+                                ..
                             } => (state, at, count, speed),
                             other => panic!("not block crumbs: {other:?}"),
                         })
@@ -495,6 +497,7 @@ mod ground_particle_tests {
                             at: [4.5, 64.0, 2.5],
                             count: 20,
                             speed: 0.0,
+                            ..
                         }] if *s == stone
                     ),
                     "{events:?}"

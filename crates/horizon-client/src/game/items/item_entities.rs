@@ -337,7 +337,9 @@ impl Game<'_> {
                 // the position checks when the rain level is too low.
                 let in_rain = self.weather_levels(1.0).0 > 0.2
                     && self.in_rain(item.position, item.bounds().max_position().y);
-                let environment = item.environment_tick_with_hook(
+                // `isBurning`: the item's own id and the loop's context (three `Arc` bumps).
+                let burn_context = self.loop_context.clone();
+                let environment = item.environment_tick_with_burning(
                     &mut self.world,
                     self.res.facts(),
                     self.pack.assets.registry,
@@ -348,6 +350,9 @@ impl Game<'_> {
                     ),
                     in_rain,
                     |world, damage| item_refuses!(self, item_id, saved, world, damage),
+                    &mut |pos, state, burning| {
+                        crate::game::is_burning(&burn_context, item_id, pos, state, burning);
+                    },
                 );
                 let at = item.position;
                 self.post_item_hits(merging, environment.damage_events, at);
