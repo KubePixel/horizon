@@ -62,13 +62,13 @@ The 8 gameplay interfaces (9 rows in the page: the menu and dispensible containe
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Block | 60 | 39 | 17 | 3 | 1 |
 | Block state | 57 | 37 | 16 | 3 | 1 |
-| Item | 47 | 31 | 16 | 0 | 0 |
-| Entity | 33 | 7 | 25 | 0 | 1 |
+| Item | 47 | 35 | 12 | 0 | 0 |
+| Entity | 33 | 8 | 24 | 0 | 1 |
 | Living entity | 6 | 0 | 6 | 0 | 0 |
 | Block entity | 9 | 4 | 3 | 2 | 0 |
 | Fluid | 9 | 5 | 4 | 0 | 0 |
 | Menu and dispensible container | 2 | 1 | 1 | 0 | 0 |
-| **Subtotal** | **223** | **124** | **88** | **8** | **3** |
+| **Subtotal** | **223** | **129** | **83** | **8** | **3** |
 
 The other 53 interfaces (including the new fluid-state one), grouped by area:
 
@@ -87,7 +87,7 @@ The other 53 interfaces (including the new fluid-state one), grouped by area:
 
 | All 62 interfaces | Methods | Covered | Partial | Missing | n/a |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| **Total** | **444** | **232** | **147** | **14** | **51** |
+| **Total** | **444** | **237** | **142** | **14** | **51** |
 
 ## Client
 
