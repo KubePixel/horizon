@@ -251,8 +251,8 @@ are reachable through `BlockEntityRef`.
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `onDataPacket(connection, input)` | Covered | `BlockEntityPart::block_entity_data_received` (`hooks/block_entity_data_received.rs`) | The client's copy of an update packet's tag is merged engine-side, then the block entity type's part is told (`source` `UpdatePacket`, the tag and the merged data), once per accepted tag. |
-| `handleUpdateTag(input)` | Covered | `BlockEntityPart::block_entity_data_received` (`hooks/block_entity_data_received.rs`) | Same notice with `source` `Chunk` for the tag a chunk packet carries (an empty chunk compound sends none). |
+| `onDataPacket(connection, input)` | Partial | `BlockEntityPart::block_entity_data_received` (`hooks/block_entity_data_received.rs`) | The client's copy of an update packet's tag is merged engine-side, then the block entity type's part is told (`source` `UpdatePacket`, the tag and the merged data), once per accepted tag. The mod is told after the engine merges the tag and cannot replace the merge, so it stays Partial. |
+| `handleUpdateTag(input)` | Partial | `BlockEntityPart::block_entity_data_received` (`hooks/block_entity_data_received.rs`) | Same notice with `source` `Chunk` for the tag a chunk packet carries (an empty chunk compound sends none). The mod is told after the engine merges the tag and cannot replace the merge, so it stays Partial. |
 | `getPersistentData()` | Covered | `AttachmentStore`, `AttachmentHolder::BlockEntity` | Typed saved/synced attachments replace the writable compound. |
 | `onChunkUnloaded()` | Covered | `BlockEntityPart::on_chunk_unloaded` (`hooks/on_chunk_unloaded.rs`) | Once per mod block entity of an unloading chunk, on each side holding it, before it is dropped; not when the world closes. |
 | `onLoad()` | Covered | `BlockEntityPart::block_entity_on_load` (`hooks/block_entity_on_load.rs`) | Told per instance after its saved data is applied and before it ticks, for fresh placement and client chunk instances too. |
