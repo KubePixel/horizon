@@ -268,18 +268,7 @@ const API: [(&str, &str); 34] = [
 /// particles `add_hit_effects` / `add_destroy_effects`, an item drawn by code
 /// `register_special_model_renderer` (26.3's special item models), and armour models vanilla
 /// 26.3's equipment assets.
-const PIECEWISE: [(&str, &[&str]); 4] = [
-    // 26.x's feature renderers draw a feature type entities and block entities submit; Horizon
-    // has no feature types, so a mod submits its own geometry or uses its entity and block
-    // entity renderers.
-    (
-        "RegisterFeatureRenderersEvent",
-        &[
-            "submit_custom_geometry",
-            "register_entity_renderers",
-            "block entity drawing parts",
-        ],
-    ),
+const PIECEWISE: [(&str, &[&str]); 3] = [
     (
         "RegisterClientExtensionsEvent",
         &[

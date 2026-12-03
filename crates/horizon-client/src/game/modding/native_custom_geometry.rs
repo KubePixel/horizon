@@ -76,6 +76,7 @@ impl Game<'_> {
             [(white.u0 + white.u1) * 0.5, (white.v0 + white.v1) * 0.5],
         );
         if title {
+            self.clear_features();
             return;
         }
         draw.set_model_cut(entities.len() as u32);
@@ -91,6 +92,7 @@ impl Game<'_> {
             if stage == RenderLevelStage::AfterWeather {
                 self.draw_environment_effects(&view, draw);
             }
+            self.draw_features(stage, &view, draw);
         }
         draw.begin_stage(*last);
         self.native_submit_custom_geometry(&view, draw);
@@ -99,6 +101,8 @@ impl Game<'_> {
             self.native_debug_renderer_draw(id, &view, draw);
         }
         self.native_render_level_stage(*last, &view, draw);
+        self.draw_features(*last, &view, draw);
+        self.clear_features();
         self.commit_model_instances(draw, DVec3::from(camera), entities);
     }
     /// Submit unlit ARGB world lines atomically. Invalid coordinates or widths,

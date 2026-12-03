@@ -196,4 +196,15 @@ pub trait ClientRenderClientHost {
     /// sprite): ask `native_block_sprites` again then. API 380.
     #[access(PublishedResources)]
     fn block_sprites_version(&self) -> u64;
+    /// Side: client.
+    /// Submit a feature of `feature_type` (see `Hooks::register_feature_renderers`) from an
+    /// entity renderer, layer, block entity drawing part or `submit_custom_geometry`. It is
+    /// drawn this frame by the type's renderer; `FeatureError::UnknownType` when no mod
+    /// registered the type.
+    #[access(WorldOnly)]
+    fn submit_feature(
+        &self,
+        feature_type: &str,
+        feature: &RenderFeature,
+    ) -> Result<(), FeatureError>;
 }

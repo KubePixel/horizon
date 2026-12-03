@@ -62,7 +62,6 @@ higher-level store does. None of them is one hook; the port tool reports them as
 | NeoForge | Horizon |
 | --- | --- |
 | `RegisterClientExtensionsEvent` | A fluid's still sprite, tint and underwater fog: its fluid file. Its flowing and overlay sprites: `register_fluid_models`. The view in a fluid: `compute_fog_color` and `render_fog`. An item's arm pose: `get_arm_pose`. An item drawn by code: `register_special_model_renderer` (26.3's special item models). Whether a dropped item bobs or spreads its copies: `should_bob_as_entity` and `should_spread_as_entity`. Armour models: vanilla's equipment assets; their layer colours and default dye: `armor_layer_tint`; their layer textures: `armor_layer_texture`. What a worn or held item shows over the first-person view: `first_person_overlay`. A scope's texture: `scope_overlay_texture` (an item scopes when its use animation is the spyglass's). The first-person transform of a held item: `render_hand`, which adjusts the hand's pose or draws in place of vanilla's (global, not asked of the item). An item's font: its tooltip lines set a `Text` font through `item_tooltip`, and an `ItemPart::item_decorations` draws its count text itself. A block's hit and break sounds: `play_hit_sound` and `play_break_sound`; its mining and break particles: `add_hit_effects` and `add_destroy_effects`. An effect hidden from the HUD or inventory: its mob effect file (`hidden_in_hud`, `hidden_in_inventory`); its HUD icon and inventory panel drawn by code: `effect_hud_icon`, `effect_inventory_icon` and `effect_inventory_text`. |
-| `RegisterFeatureRenderersEvent` | `submit_custom_geometry`, `register_entity_renderers` and a block entity's drawing parts (Horizon has no feature types) |
 | `RegisterMaterialAtlasesEvent` | A mod's own texture atlas: `register_texture_atlases`. |
 | `RegisterMapDecorationRenderersEvent` | `map_decoration_draw`: asked for each decoration of a mod type on a held or framed map, with a draw context at the decoration (map pixels, turned by its rotation); cancel keeps vanilla's sprite out. The cartography screen keeps the sprite. Plain icons: `map_decorations`. |
 
@@ -151,6 +150,19 @@ skips that effect in dimensions of that type, and each frame `render_environment
 view's `WorldDrawContext`; what it draws appears with the weather (`RenderLevelStage::AfterWeather`). Other
 dimensions are unaffected, and with no claim nothing changes. The sky, sun, moon and stars stay vanilla's:
 change their values with `sky_environment` or draw over them at `RenderLevelStage::AfterSky`.
+
+## `RegisterFeatureRenderersEvent`
+
+Its hooks are `register_feature_renderers`, asked once at startup, and `render_features`. A mod pushes a
+`FeatureRenderer` for each feature type it owns: a `namespace:path` id outside `minecraft`, the `RenderLevelStage`
+its features draw after, and an order among that stage's renderers (an invalid or repeated type is logged and
+dropped). Anything on the client, mod or vanilla-facing (an entity renderer, an entity layer, a block entity drawing
+part, `submit_custom_geometry`), calls `ClientHost::submit_feature(type, &RenderFeature)` with a world origin, a
+row-major 3x4 transform and a byte payload (at most 64 KiB; 4096 features a frame). Each frame, for each type with
+features, `render_features` is asked once with all of them in submission order and the view's `WorldDrawContext`;
+what it draws appears after that stage's own geometry. Every mod is asked about every type, so a mod ignores types
+it does not own. A type nobody registered is refused with `FeatureError::UnknownType`. With no renderer registered
+a frame costs one atomic load.
 
 ## `RegisterPictureInPictureRenderersEvent`
 
