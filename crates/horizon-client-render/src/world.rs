@@ -595,7 +595,9 @@ impl World {
             // tick's end asks again whether there still is one (and what it says).
             if self.model_data.has_model_data() {
                 let min_y = self.layout().min_y();
-                if self.model_data.get(x, y, z, min_y).is_some() {
+                if self.model_data.get(x, y, z, min_y).is_some()
+                    || self.model_data.aux(x, y, z, min_y).is_some()
+                {
                     self.model_data.request((x, y, z));
                 }
             }
@@ -644,6 +646,29 @@ impl World {
         let changed = self.model_data.set(x, y, z, min_y, data);
         if changed {
             self.mark_sections_around(x, y, z, neighbours);
+        }
+        changed
+    }
+    /// Stores the aux light `level` of the block at `(x, y, z)` (None clears it) and, when it
+    /// changed, marks the sections it can reach dirty: the 26 around the one holding it, since
+    /// its light spreads up to 15 blocks. Returns whether it changed.
+    pub fn set_aux_light(&mut self, (x, y, z): (i32, i32, i32), level: Option<u8>) -> bool {
+        let layout = self.layout();
+        let min_y = layout.min_y();
+        let changed = self.model_data.set_aux(x, y, z, min_y, level);
+        if changed {
+            let sections = layout.height() / 16;
+            let sy = (y - min_y) >> 4;
+            for dz in -1..=1 {
+                for dx in -1..=1 {
+                    for dy in -1..=1 {
+                        if (0..sections).contains(&(sy + dy)) {
+                            self.dirty_sections
+                                .insert(((x >> 4) + dx, sy + dy, (z >> 4) + dz));
+                        }
+                    }
+                }
+            }
         }
         changed
     }

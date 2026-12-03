@@ -490,8 +490,8 @@ Attributes are declared with `declare_entity_attributes`; tooltip lines for modi
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `getAuxLightManager(BlockPos)` | Missing | — | No auxiliary light layer for blocks; `BlockPart::light_emission` with `dynamic_light` is the nearest and feeds the main light engine. |
-| `getAuxLightManager(ChunkPos)` | Missing | — | Same, by chunk. |
+| `getAuxLightManager(BlockPos)` | Partial | `BlockEntityPart::block_aux_light` (`hooks/block_aux_light.rs`) | Not a manager object: a mod block entity answers its extra block light (0 to 15) at the tick's end, the mesher reads it from the captured snapshot and floods it through open cells over the section and a two-block rim (a source farther away enters the rim by distance, unblocked). Client rendering light only; the light engine, spawning and the server do not see it. |
+| `getAuxLightManager(ChunkPos)` | Partial | `BlockEntityPart::block_aux_light` | Same: a chunk's aux lights are those of its block entities; no per-chunk manager. |
 | `getModelData(BlockPos)` | Partial | `BlockAndTintGetter::model_data` (`block/block_tint.rs`) | Read on the mesh worker, by a tint source or section geometry, from the snapshot the job captured at dispatch, as entries by property id. A block getter anywhere else (a server level, a `LevelHost`) has no model data; the client's own read is `Host::level_model_data`. |
 
 ## `IBucketPickupExtension`
