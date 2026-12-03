@@ -65,18 +65,9 @@ impl Game<'_> {
                 game.damage_projectile_with_weapon(projectile, id, amount, source, aim)
             });
         }
-        let mut amount = amount;
-        if let Some(index) = self.mobs.iter().position(|m| m.id == id)
-            && !self.mobs[index].extra.hit_parts.is_empty()
-            && let p = projectile.position
-            && let Some(part) = self.mob_part_at(id, [p.x, p.y, p.z], 0.3)
-        {
-            let (scaled, cancelled) = self.part_hurt(index, &part, amount);
-            if cancelled {
-                return false;
-            }
-            amount = scaled;
-        }
+        let Some(amount) = self.projectile_part_amount(projectile, id, amount) else {
+            return false;
+        };
         self.mobs
             .iter_mut()
             .find(|mob| mob.id == id)

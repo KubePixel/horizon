@@ -507,7 +507,7 @@ impl Game<'_> {
             return Ok(true);
         }
         // BrushItem.useOn: brushing starts on the block aimed at (CONSUME).
-        if block_hit.is_some() && &*stack.item == "minecraft:brush" {
+        if block_hit.is_some() && self.stack_brushes(&stack) {
             self.start_using_item();
             return Ok(true);
         }

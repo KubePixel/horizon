@@ -1,7 +1,9 @@
 //! Fishing: `FishingRodItem.use` (cast / reel in), the `FishingHook` (flight,
 //! bobbing, lure and bite timers, open water, hooking mobs, retrieving the
 //! `gameplay/fishing` loot) and `FishingHookRenderer` (bobber and line).
-use super::{Game, creatures::ProjectileHitter, lan_mobs::guest_bounds, view_vector};
+use super::{
+    Game, creatures::ProjectileHitter, item_abilities::ability, lan_mobs::guest_bounds, view_vector,
+};
 use horizon_client::advancements::EntityView;
 use horizon_client::lan::entity::States;
 use horizon_client::{
@@ -545,7 +547,7 @@ impl Game<'_> {
     }
     /// `FishingRodItem.use`.
     pub(super) fn use_fishing_rod(&mut self, stack: &ItemStack) -> bool {
-        if !self.is_rod(stack) {
+        if !self.stack_can_perform(stack, ability::FISHING_ROD_CAST, self.is_rod(stack)) {
             return false;
         }
         // The mods hear a server player's cast or reel-in first.

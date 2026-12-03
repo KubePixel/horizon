@@ -68,6 +68,7 @@ mod native_hooks;
 use editor_overlay::EditorOverlay;
 use event_loop::EventLoopCtl;
 use hand::interact_location;
+use item_abilities::ability;
 pub(crate) use hit::Hit;
 use horizon_client::random_source;
 use loading_window::{
@@ -6405,12 +6406,15 @@ impl Game<'_> {
         let Some(p) = self.player.as_ref() else {
             return false;
         };
+        // `canPerformAction(sword_sweep)`: the swords tag, then the item's parts.
         let sword = self.held().is_some_and(|s| {
-            self.res
+            let tagged = self
+                .res
                 .items()
                 .item_tags
                 .get("minecraft:swords")
-                .is_some_and(|tag| tag.contains(&*s.item))
+                .is_some_and(|tag| tag.contains(&*s.item));
+            self.stack_can_perform(s, ability::SWORD_SWEEP, tagged)
         });
         let vanilla = p.is_sweep_attack(scale, crit, sword);
         let (mut sweeping, mut canceled) = (vanilla, false);
@@ -7336,7 +7340,11 @@ impl Game<'_> {
                 return Ok(UseResult::Success { swing: true });
             }
         }
-        if item == "flint_and_steel" || item == "fire_charge" {
+        if self.stack_can_perform(
+            stack,
+            ability::FIRESTARTER_LIGHT,
+            item == "flint_and_steel" || item == "fire_charge",
+        ) {
             if !self.may_build() && !self.can_place_on_in_adventure(hit.pos) {
                 return Ok(UseResult::Fail);
             }

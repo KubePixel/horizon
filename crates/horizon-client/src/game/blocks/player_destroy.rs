@@ -1,7 +1,7 @@
 //! The removal in a player's break (`ServerPlayerGameMode.destroyBlock`): the block's parts
 //! (`on_destroyed_by_player`, `IBlockExtension.onDestroyedByPlayer`) may take it over, and with
 //! none answering `playerWillDestroy` and `Level.removeBlock` are vanilla's.
-use super::{Game, storage};
+use super::{Game, item_abilities::ability, storage};
 use horizon_client::{blocks::StateFacts, items::ItemStack};
 use horizon_core::position::BlockPos;
 use horizon_world::registry::BlockStateId;
@@ -119,7 +119,9 @@ impl Game<'_> {
         // TripWireBlock.playerWillDestroy: shears disarm the string first (flags
         // 260), so taking it down does not trip the hook.
         if &*facts.name == "minecraft:tripwire"
-            && self.held().is_some_and(|s| &*s.item == "minecraft:shears")
+            && self
+                .held()
+                .is_some_and(|s| self.stack_shears(s, ability::SHEARS_DISARM))
             && let Some(disarmed) = self.with_props(state, &[("disarmed", "true")])
         {
             let at = BlockPos::new(pos[0], pos[1], pos[2]);

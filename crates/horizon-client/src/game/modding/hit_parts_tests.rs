@@ -197,3 +197,77 @@ fn a_hit_part_takes_the_ray_and_the_blow_for_its_parent() {
         assert!(game.mob_hit_within(20.0).is_none());
     });
 }
+
+/// A llama's spit (not an arrow) stopped at the pig's tail is told the part: the blow is scaled by
+/// the tail's answer, and one that stops at the pig's own box is not told.
+#[test]
+#[ignore = "daily"]
+fn a_non_arrow_projectile_hurts_the_part_it_struck() {
+    if run_fresh_cases(
+        "game::hit_parts_tests::a_non_arrow_projectile_hurts_the_part_it_struck",
+        "HORIZON_HIT_PARTS_SPIT_CHILD",
+        &["valid"],
+    ) {
+        return;
+    }
+    let entries = || vec![mod_api::ModEntry::new("segments", Box::new(SegmentedMod))];
+    mod_platform::__private::install(entries().into());
+    crate::game::api_values::install_parts(&entries()).unwrap();
+    with_game(|game| {
+        game.resolve_parts().unwrap();
+        game.build_registries();
+        game.next_entity = game.next_entity.max(3);
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+        game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 64.0, 0.5)).unwrap());
+        let pig = game.res.mob_types().get("minecraft:pig").unwrap().clone();
+        game.mobs
+            .push(Mob::new(1, pig, Vec3::new(0.5, 64.0, 2.0), 0.0));
+        game.mobs[0].no_ai = true;
+        game.sync_hit_parts();
+        let tail = game.mobs[0]
+            .extra
+            .hit_parts
+            .iter()
+            .find(|(n, _)| n == "tail")
+            .unwrap()
+            .1;
+        let (lo, hi) = (tail.min_position(), tail.max_position());
+        let spit = |at: Vec3| {
+            let mut p = horizon_client::projectiles::Projectile::new(
+                horizon_client::projectiles::ProjectileKind::LlamaSpit,
+                at,
+                Some(horizon_client::mobs::Who::Mob(9)),
+            );
+            p.id = 901;
+            p
+        };
+        let hit = |game: &mut super::Game<'_>, at: Vec3| {
+            game.mobs[0].invulnerable = 0;
+            game.mobs[0].last_hurt = 0.0;
+            let before = game.mobs[0].health;
+            let shot = spit(at);
+            game.projectile_hit(
+                &shot,
+                horizon_client::projectiles::Hit::Entity {
+                    who: horizon_client::mobs::Who::Mob(1),
+                    at,
+                },
+            )
+            .unwrap();
+            before - game.mobs[0].health
+        };
+
+        let on_tail = Vec3::new((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0, (lo.z + hi.z) / 2.0);
+        let dealt = hit(game, on_tail);
+        let told = std::mem::take(&mut *TOLD.lock().unwrap());
+        assert_eq!(told, [("tail".to_owned(), 1.0)]);
+        assert!((dealt - 0.5).abs() < 1e-4, "{dealt}");
+
+        // Far from every part: the pig takes the spit's own 1, nothing is asked.
+        let dealt = hit(game, Vec3::new(0.5, 64.5, 2.0));
+        assert!(TOLD.lock().unwrap().is_empty());
+        assert!((dealt - 1.0).abs() < 1e-4, "{dealt}");
+    });
+}

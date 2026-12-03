@@ -98,6 +98,43 @@ impl Game<'_> {
             .map(|(_, name)| name.clone())
     }
 
+    /// What `amount` of a projectile's damage to mob `id` becomes once the struck hit part's
+    /// `hurt_part` answered, none when a part cancelled the hit. The part is the box within the
+    /// projectile's own hit margin of where it stopped; no part, or no damage to scale (a snowball's
+    /// 0), leaves `amount`.
+    pub(in crate::game) fn projectile_part_amount(
+        &self,
+        projectile: &horizon_client::projectiles::Projectile,
+        id: u32,
+        amount: f32,
+    ) -> Option<f32> {
+        let p = projectile.position;
+        self.part_amount_at(id, [p.x, p.y, p.z], projectile.hit_margin(), amount)
+    }
+
+    /// `projectile_part_amount` for a shot stopped at `point` with hit margin `margin`.
+    pub(in crate::game) fn part_amount_at(
+        &self,
+        id: u32,
+        point: [f64; 3],
+        margin: f64,
+        amount: f32,
+    ) -> Option<f32> {
+        let part = (amount > 0.0)
+            .then(|| self.mobs.iter().position(|m| m.id == id))
+            .flatten()
+            .filter(|&i| !self.mobs[i].extra.hit_parts.is_empty())
+            .and_then(|i| {
+                let part = self.mob_part_at(id, point, margin)?;
+                Some((i, part))
+            });
+        let Some((index, part)) = part else {
+            return Some(amount);
+        };
+        let (scaled, cancelled) = self.part_hurt(index, &part, amount);
+        (!cancelled).then_some(scaled)
+    }
+
     /// The part a melee blow from the aim struck on mob `index`.
     pub(super) fn melee_part(&self, index: usize) -> Option<String> {
         let m = self

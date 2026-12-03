@@ -53,9 +53,14 @@ impl Game<'_> {
         self.using
             .and_then(|(slot, _)| self.stack_in(slot))
             .is_some_and(|s| {
-                &*s.item == "minecraft:spyglass"
-                    || self.item_use_animation(s)
-                        == horizon_core::use_animation::UseAnimation::Spyglass
+                // `spyglass_scope` asked once, from vanilla's answer (the item or its animation).
+                self.stack_can_perform(
+                    s,
+                    super::item_abilities::ability::SPYGLASS_SCOPE,
+                    &*s.item == "minecraft:spyglass"
+                        || self.item_use_animation(s)
+                            == horizon_core::use_animation::UseAnimation::Spyglass,
+                )
             })
     }
     /// `options.fovEffectScale`.
@@ -91,7 +96,7 @@ impl Game<'_> {
             let stack = self.stack_in(slot)?;
             let item = match &*stack.item {
                 "minecraft:bow" => UseItem::Bow,
-                "minecraft:spyglass" => UseItem::Spyglass,
+                _ if self.stack_scopes(stack) => UseItem::Spyglass,
                 _ => UseItem::Other,
             };
             Some((item, ticks as i32))

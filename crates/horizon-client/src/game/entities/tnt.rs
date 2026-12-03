@@ -1,7 +1,7 @@
 //! Primed TNT (`PrimedTnt`): 80-tick fuse, gravity and drag, explosion of
 //! power 4, `TntRenderer` swell and white flash, and `TntBlock.useItemOn`
 //! (flint and steel / fire charge).
-use super::{Game, ray_box};
+use super::{Game, item_abilities::ability, ray_box};
 use horizon_client::lan::playerdata::uuid_ints;
 use horizon_client::{Result, items::ItemStack, mesher::Vertex, mobs::Who, text::Text};
 use horizon_core::{
@@ -402,7 +402,11 @@ impl Game<'_> {
     /// `TntBlock.useItemOn`: flint and steel or a fire charge primes TNT.
     pub(super) fn ignite_tnt(&mut self, stack: &ItemStack) -> Result<bool> {
         let item = &*stack.item;
-        if item != "minecraft:flint_and_steel" && item != "minecraft:fire_charge" {
+        if !self.stack_can_perform(
+            stack,
+            ability::FIRESTARTER_LIGHT,
+            item == "minecraft:flint_and_steel" || item == "minecraft:fire_charge",
+        ) {
             return Ok(false);
         }
         let Some(hit) = self.pick() else {
@@ -447,10 +451,10 @@ impl Game<'_> {
         });
         self.process_level_events()?;
         self.swing_arm();
-        if item == "minecraft:flint_and_steel" {
-            self.damage_held(1);
-        } else {
+        if item == "minecraft:fire_charge" {
             self.consume_held();
+        } else {
+            self.damage_held(1);
         }
         self.award_stat("used", item, 1);
         Ok(true)

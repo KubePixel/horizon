@@ -1,6 +1,7 @@
 //! Breaking blocks: a held tool mining a block, `break_block` and the player's break with its drops
 //! (`Block.popResource` for a broken block), the destroy-progress cracks shown to everyone, and a
 //! bundle dropping its content.
+use super::item_abilities::ability;
 use super::*;
 
 impl Game<'_> {
@@ -16,7 +17,7 @@ impl Game<'_> {
             return;
         };
         let max = self.items().mining_damage_capacity(&stack);
-        let wears = if &*stack.item == "minecraft:shears" {
+        let wears = if self.stack_shears(&stack, ability::SHEARS_DIG) {
             !self.items().block_in_tag("minecraft:fire", name)
         } else {
             hardness != 0.0

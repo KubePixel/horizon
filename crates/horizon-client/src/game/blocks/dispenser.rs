@@ -684,14 +684,21 @@ impl Game<'_> {
             | "minecraft:tadpole_bucket"
             | "minecraft:sulfur_cube_bucket" => self.dispense_filled_bucket(pos, facing, stack)?,
             "minecraft:bucket" => self.dispense_empty_bucket(pos, facing, stack)?,
-            "minecraft:flint_and_steel" => self.dispense_flint_and_steel(pos, facing, stack)?,
+            _ if self.stack_can_perform(
+                &stack,
+                ability::FIRESTARTER_LIGHT,
+                item == "minecraft:flint_and_steel",
+            ) =>
+            {
+                self.dispense_flint_and_steel(pos, facing, stack)?
+            }
             "minecraft:bone_meal" => self.dispense_bone_meal(pos, facing, stack)?,
             "minecraft:tnt" => self.dispense_tnt(pos, facing, stack),
             "minecraft:wither_skeleton_skull" => self.dispense_wither_skull(pos, facing, stack)?,
             "minecraft:carved_pumpkin" => self.dispense_carved_pumpkin(pos, facing, stack)?,
             "minecraft:glass_bottle" => self.dispense_glass_bottle(pos, facing, stack)?,
             "minecraft:glowstone" => self.dispense_glowstone(pos, facing, stack)?,
-            "minecraft:brush" => self.dispense_brush(pos, facing, stack),
+            _ if self.stack_brushes(&stack) => self.dispense_brush(pos, facing, stack),
             "minecraft:honeycomb" => self.dispense_honeycomb(pos, facing, stack)?,
             "minecraft:potion" => self.dispense_potion(pos, facing, stack)?,
             // A declared standing/wall item has no built-in placement behavior,

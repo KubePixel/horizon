@@ -4,7 +4,7 @@
 //! return to the owner, pickup) with `ThrownTridentRenderer`, and Channeling's
 //! lightning on a hit (`channeling.json`).
 use super::level_sounds::LevelSound;
-use super::{Game, commands::Target, minecarts::CartHit, view_vector};
+use super::{Game, commands::Target, item_abilities::ability, minecarts::CartHit, view_vector};
 use horizon_client::{
     arrows::{Pickup, back_off, clip_block_hit},
     collisions::SceneCollisions,
@@ -68,7 +68,11 @@ impl Game<'_> {
     /// Returns false for `InteractionResult.FAIL` (about to break, or Riptide
     /// while dry) so callers neither dip the hand nor consume the click.
     pub(super) fn use_trident(&mut self, stack: &ItemStack) -> bool {
-        if &*stack.item != "minecraft:trident" {
+        if !self.stack_can_perform(
+            stack,
+            ability::TRIDENT_THROW,
+            &*stack.item == "minecraft:trident",
+        ) {
             return false;
         }
         let max = self.trident_max_damage(stack);
@@ -792,7 +796,18 @@ impl Game<'_> {
                         attack.projectile = Some(t.id as i32);
                         attack.projectile_is_arrow = true;
                         Self::set_projectile_weapon(&mut attack, Some(&t.stack));
-                        if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                        // A mod entity's hit part scales or cancels the blow (the trident's
+                        // own hit margin, as its search grew the boxes by).
+                        let margin = f64::from(((t.age as i32 - 2) as f32 / 20.0).clamp(0.0, 0.3));
+                        let part_amount = self.part_amount_at(
+                            id,
+                            [t.position.x, t.position.y, t.position.z],
+                            margin,
+                            damage,
+                        );
+                        if let Some(damage) = part_amount
+                            && let Some(m) = self.mobs.iter_mut().find(|m| m.id == id)
+                        {
                             let from = Some([t.position.x, t.position.y, t.position.z]);
                             let hurt = m.damage_projectile(
                                 crate::game::entity::damage_level_of!(self, &attack),

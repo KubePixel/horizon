@@ -8,10 +8,30 @@ use horizon_client::items::{ItemInfo, ItemStack};
 pub(in crate::game) mod ability {
     /// A raised item blocks attacks (`blocks_attacks`).
     pub const SHIELD_BLOCK: &str = "shield_block";
+    /// Lighting a fire, a campfire, TNT or a dispenser's flint and steel.
+    pub const FIRESTARTER_LIGHT: &str = "firestarter_light";
+    /// Casting a fishing rod.
+    pub const FISHING_ROD_CAST: &str = "fishing_rod_cast";
+    /// Throwing a trident (riptide is the same ability).
+    pub const TRIDENT_THROW: &str = "trident_throw";
+    /// Brushing a suspicious block.
+    pub const BRUSH_BRUSH: &str = "brush_brush";
+    /// Scoping through a spyglass.
+    pub const SPYGLASS_SCOPE: &str = "spyglass_scope";
+    /// A sweep attack.
+    pub const SWORD_SWEEP: &str = "sword_sweep";
     /// Shearing a mob, a bee nest's honeycombs, a dispenser's shears.
     pub const SHEARS_HARVEST: &str = "shears_harvest";
     /// Carving a pumpkin.
     pub const SHEARS_CARVE: &str = "shears_carve";
+    /// Mining a block with shears (the wear shears take).
+    pub const SHEARS_DIG: &str = "shears_dig";
+    /// Disarming a tripwire by breaking it.
+    pub const SHEARS_DISARM: &str = "shears_disarm";
+    /// Taking a tamed wolf's armor off.
+    pub const SHEARS_REMOVE_ARMOR: &str = "shears_remove_armor";
+    /// Cropping a growing plant's head.
+    pub const SHEARS_TRIM: &str = "shears_trim";
 }
 
 impl Game<'_> {
@@ -35,6 +55,21 @@ impl Game<'_> {
     /// is the shears.
     pub(in crate::game) fn stack_shears(&self, stack: &ItemStack, ability: &str) -> bool {
         self.stack_can_perform(stack, ability, &*stack.item == "minecraft:shears")
+    }
+
+    /// Whether `stack` brushes suspicious blocks (`brush_brush`): the brush, or what its item
+    /// parts let.
+    pub(in crate::game) fn stack_brushes(&self, stack: &ItemStack) -> bool {
+        self.stack_can_perform(stack, ability::BRUSH_BRUSH, &*stack.item == "minecraft:brush")
+    }
+
+    /// Whether `stack` scopes (`spyglass_scope`): the spyglass, or what its item parts let.
+    pub(in crate::game) fn stack_scopes(&self, stack: &ItemStack) -> bool {
+        self.stack_can_perform(
+            stack,
+            ability::SPYGLASS_SCOPE,
+            &*stack.item == "minecraft:spyglass",
+        )
     }
 
     /// Whether the held stack shears a mob (`shears_harvest`): shears, or a stack whose

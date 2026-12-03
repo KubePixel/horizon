@@ -2,7 +2,7 @@
 //! `remove`): feeding babies, swallowing a held block, shearing it back
 //! out, lighting an explosive one, swallowing blocks from the ground and
 //! splitting into two babies.
-use super::Game;
+use super::{Game, item_abilities::ability};
 use horizon_client::{
     items::ItemStack,
     mesher::Vertex,
@@ -125,7 +125,14 @@ impl Game<'_> {
             return false;
         }
         let explosive = sulfur_cube::archetype(m).is_some_and(|a| a.explosion.is_some());
-        if explosive && matches!(item, "minecraft:flint_and_steel" | "minecraft:fire_charge") {
+        let lights = self.held().is_some_and(|s| {
+            self.stack_can_perform(
+                s,
+                ability::FIRESTARTER_LIGHT,
+                matches!(item, "minecraft:flint_and_steel" | "minecraft:fire_charge"),
+            )
+        });
+        if explosive && lights {
             if !self
                 .ui
                 .rules
@@ -136,10 +143,10 @@ impl Game<'_> {
                 return false;
             }
             sulfur_cube::prime(&mut self.mobs[index], false);
-            if item == "minecraft:flint_and_steel" {
-                self.damage_held_tool();
-            } else {
+            if item == "minecraft:fire_charge" {
                 self.consume_held();
+            } else {
+                self.damage_held_tool();
             }
             self.award_stat("used", item, 1);
             return true;

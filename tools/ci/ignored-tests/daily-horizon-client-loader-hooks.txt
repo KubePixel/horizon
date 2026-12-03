@@ -82,6 +82,7 @@ horizon-client-lib mobs::creaking::gaze_disguise_tests::gaze_disguise_part_answe
 horizon-client game::native_environment_effects::tests::a_claimed_effect_replaces_vanillas_rain_for_that_dimension_type_only lib daily resources
 horizon-client game::native_capability_cache_tests::invalidating_a_chunk_makes_every_position_in_it_ask_again lib daily resources
 horizon-client game::item_abilities_tests::tool_actions_are_asked_of_the_item_parts lib daily resources
+horizon-client game::item_abilities_tests::engine_actions_are_asked_of_the_item_parts lib daily resources
 horizon-client game::effect_sort_order_tests::an_effects_sort_order_is_asked_with_its_instance lib daily resources
 horizon-client game::effect_sort_order_tests::without_a_listener_the_effects_own_sort_order_stands lib daily resources
 horizon-client game::boats::drop_tests::a_captured_boat_keeps_its_item_drop lib daily resources
@@ -98,3 +99,4 @@ horizon-client game::loop_lane_parts_tests::a_part_replaces_its_types_fluid_trav
 horizon-client game::rider_parts_tests::the_host_answers_rider_parts_for_its_guests lib daily resources
 horizon-client game::remote_rider_poses_tests::a_servers_rider_poses_stand_a_remote_rider lib daily resources
 horizon-client game::hit_parts_tests::a_hit_part_takes_the_ray_and_the_blow_for_its_parent lib daily resources
+horizon-client game::hit_parts_tests::a_non_arrow_projectile_hurts_the_part_it_struck lib daily resources

@@ -1763,7 +1763,7 @@ impl Projectile {
     /// `ProjectileUtil.computeMargin`: how far the boxes of the entities on
     /// its way grow, from nothing for its first two ticks up to 0.3 at its
     /// eighth (`tickCount`, which `age` counts, is raised before the tick).
-    fn hit_margin(&self) -> f64 {
+    pub fn hit_margin(&self) -> f64 {
         f64::from(((self.age as i32 - 2) as f32 / 20.0).clamp(0.0, 0.3))
     }
     /// `Projectile.canHitEntity`: the shooter and the vehicle it rides are

@@ -197,7 +197,7 @@ impl Game<'_> {
             }
             return;
         }
-        if &*stack.item == "minecraft:brush" {
+        if self.stack_brushes(&stack) {
             self.tick_brush(&stack, slot, ticks);
             return;
         }
@@ -262,7 +262,15 @@ impl Game<'_> {
             "minecraft:crossbow" if release => {
                 self.release_crossbow(stack, self.ticks_held(stack, ticks));
             }
-            "minecraft:trident" if release => self.release_trident(self.ticks_held(stack, ticks)),
+            _ if release
+                && self.stack_can_perform(
+                    stack,
+                    ability::TRIDENT_THROW,
+                    &*stack.item == "minecraft:trident",
+                ) =>
+            {
+                self.release_trident(self.ticks_held(stack, ticks));
+            }
             "minecraft:spyglass" if spyglass => self.stop_spyglass(),
             _ => {}
         }

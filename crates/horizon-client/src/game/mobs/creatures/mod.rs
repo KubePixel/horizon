@@ -36,6 +36,7 @@ mod spawn_egg_tests;
 mod spectator_view_tests;
 mod world_view;
 use super::api_values::TryIntoApi;
+use super::item_abilities::ability;
 use super::level_sounds::LevelSound;
 use super::piston_push::Lid;
 use super::{
@@ -5380,7 +5381,7 @@ impl Game<'_> {
     }
 
     /// A projectile's hit, landed in the attack of its owner.
-    pub(super) fn projectile_hit(&mut self, p: &Projectile, hit: Hit) -> Result<()> {
+    pub(in crate::game) fn projectile_hit(&mut self, p: &Projectile, hit: Hit) -> Result<()> {
         let attack = self.projectile_attack(p);
         let result = self.with_attack(attack, |g| g.projectile_hit_landed(p, hit));
         self.settle_dealt_absorbed(p.owner == Some(Who::Player));
@@ -5854,14 +5855,15 @@ impl Game<'_> {
                 } else if let Hit::Entity {
                     who: Who::Mob(id), ..
                 } = hit
+                    && let blaze = self
+                        .mobs
+                        .iter()
+                        .any(|m| m.id == id && m.species() == Species::Blaze)
+                    // A mod entity's hit part scales the blaze's 3 (a hit part may cancel it).
+                    && let Some(amount) = self.projectile_part_amount(p, id, if blaze { 3.0 } else { 0.0 })
                     && let Some(m) = self.mobs.iter_mut().find(|m| m.id == id)
                 {
                     // Snowball.onHitEntity: 3 damage to blazes, 0 otherwise.
-                    let amount = if m.species() == Species::Blaze {
-                        3.0
-                    } else {
-                        0.0
-                    };
                     if m.damage_projectile(
                         crate::game::entity::damage_level_of!(self, scoped),
                         amount,
@@ -5889,14 +5891,17 @@ impl Game<'_> {
                         who: Who::Mob(id), ..
                     } => {
                         let push = [p.velocity.x, p.velocity.z];
-                        let hurt = self.mobs.iter_mut().find(|m| m.id == id).is_some_and(|m| {
+                        let part_amount = self.projectile_part_amount(p, id, t.damage);
+                        let hurt = part_amount.is_some_and(|amount| {
+                            self.mobs.iter_mut().find(|m| m.id == id).is_some_and(|m| {
                             m.damage_projectile(
                                 crate::game::entity::damage_level_of!(self, scoped),
-                                t.damage,
+                                amount,
                                 source,
                                 aim,
                                 push,
                             )
+                            })
                         });
                         if hurt {
                             self.player_hurt_mob(p, id);
@@ -6103,14 +6108,15 @@ impl Game<'_> {
                         }
                     }
                     Who::Mob(id) => {
-                        let hurt = self.mobs.iter_mut().find(|m| m.id == id).is_some_and(|m| {
+                        let part_amount = self.projectile_part_amount(p, id, 5.0);
+                        let hurt = part_amount.is_some_and(|amount| self.mobs.iter_mut().find(|m| m.id == id).is_some_and(|m| {
                             let remaining = m.fire_ticks;
                             if !m.kind.flags.fire_immune {
                                 m.ignite_for_ticks(100);
                             }
                             let hurt = m.damage_projectile(
                                 crate::game::entity::damage_level_of!(self, scoped),
-                                5.0,
+                                amount,
                                 source,
                                 aim,
                                 [p.velocity.x, p.velocity.z],
@@ -6119,7 +6125,7 @@ impl Game<'_> {
                                 m.fire_ticks = remaining;
                             }
                             hurt
-                        });
+                        }));
                         if hurt {
                             self.player_hurt_mob(p, id);
                             self.shot_post_attack(
@@ -6176,14 +6182,17 @@ impl Game<'_> {
                             );
                         }
                         Who::Mob(id) => {
-                            if self.mobs.iter_mut().find(|m| m.id == id).is_some_and(|m| {
-                                m.damage_projectile(
-                                    crate::game::entity::damage_level_of!(self, scoped),
-                                    6.0,
-                                    source,
-                                    aim,
-                                    [p.velocity.x, p.velocity.z],
-                                )
+                            let part_amount = self.projectile_part_amount(p, id, 6.0);
+                            if part_amount.is_some_and(|amount| {
+                                self.mobs.iter_mut().find(|m| m.id == id).is_some_and(|m| {
+                                    m.damage_projectile(
+                                        crate::game::entity::damage_level_of!(self, scoped),
+                                        amount,
+                                        source,
+                                        aim,
+                                        [p.velocity.x, p.velocity.z],
+                                    )
+                                })
                             }) {
                                 self.player_hurt_mob(p, id);
                             }
@@ -6282,10 +6291,11 @@ impl Game<'_> {
                     );
                 }
                 Who::Mob(id) => {
-                    if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id)
+                    if let Some(amount) = self.projectile_part_amount(p, id, 1.0)
+                        && let Some(m) = self.mobs.iter_mut().find(|m| m.id == id)
                         && m.damage_projectile(
                             crate::game::entity::damage_level_of!(self, scoped),
-                            1.0,
+                            amount,
                             source,
                             aim,
                             [p.velocity.x, p.velocity.z],
@@ -6308,10 +6318,13 @@ impl Game<'_> {
                     }
                 }
                 Who::Mob(id) => {
-                    let hurt = if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                    let part_amount = self.projectile_part_amount(p, id, 4.0);
+                    let hurt = if let Some(amount) = part_amount
+                        && let Some(m) = self.mobs.iter_mut().find(|m| m.id == id)
+                    {
                         let hurt = m.damage_projectile(
                             crate::game::entity::damage_level_of!(self, scoped),
-                            4.0,
+                            amount,
                             source,
                             aim,
                             [p.velocity.x, p.velocity.z],
@@ -6550,6 +6563,10 @@ impl Game<'_> {
             .map(|h| h.item.to_string())
             .unwrap_or_default();
         let shears = self.held_shears();
+        // `shears_remove_armor`: shears that take a wolf's armor off.
+        let shears_armor = held
+            .as_ref()
+            .is_some_and(|h| self.stack_shears(h, ability::SHEARS_REMOVE_ARMOR));
         // Bucketable.bucketMobPickup: a water bucket scoops up a fish, a
         // tadpole or an axolotl, with the data its bucket carries.
         if item == "minecraft:water_bucket"
@@ -6850,7 +6867,7 @@ impl Game<'_> {
             }
             // Entity.interact: shears take a tamed wolf's armor off for its owner.
             Species::Wolf
-                if item == "minecraft:shears"
+                if shears_armor
                     && m.extra.tame
                     && m.extra.owner == Some(acting)
                     && m.extra.body_id().is_some()

@@ -318,3 +318,126 @@ fn tool_actions_are_asked_of_the_item_parts_isolated() {
         });
     });
 }
+
+/// The engine's own actions ask the item parts: each ability a part denies stops the action of
+/// the vanilla item, each one it grants lets another item do it, and an item with no part keeps
+/// its vanilla answer. Sweep, spyglass, rod, trident, brush and the shears' wear and trim.
+#[test]
+#[ignore = "daily"]
+fn engine_actions_are_asked_of_the_item_parts() {
+    crate::game::in_own_process(
+        "game::item_abilities_tests::engine_actions_are_asked_of_the_item_parts",
+        engine_actions_are_asked_of_the_item_parts_isolated,
+    );
+}
+
+fn engine_actions_are_asked_of_the_item_parts_isolated() {
+    use crate::game::native_entity_refs::tests::with_game;
+    let mods: mod_api::Mods = vec![mod_api::ModEntry::new(
+        "abilities",
+        Box::new(Mod(vec![
+            Abilities {
+                item: "minecraft:stick",
+                grants: &[
+                    ability::SWORD_SWEEP,
+                    ability::SPYGLASS_SCOPE,
+                    ability::FISHING_ROD_CAST,
+                    ability::BRUSH_BRUSH,
+                    ability::SHEARS_TRIM,
+                ],
+                denies: &[],
+            },
+            // A damageable item: an item that cannot take one more use never throws.
+            Abilities {
+                item: "minecraft:iron_pickaxe",
+                grants: &[ability::TRIDENT_THROW],
+                denies: &[],
+            },
+            Abilities {
+                item: "minecraft:diamond_sword",
+                grants: &[],
+                denies: &[ability::SWORD_SWEEP],
+            },
+            Abilities {
+                item: "minecraft:spyglass",
+                grants: &[],
+                denies: &[ability::SPYGLASS_SCOPE],
+            },
+            Abilities {
+                item: "minecraft:fishing_rod",
+                grants: &[],
+                denies: &[ability::FISHING_ROD_CAST],
+            },
+            Abilities {
+                item: "minecraft:trident",
+                grants: &[],
+                denies: &[ability::TRIDENT_THROW],
+            },
+            Abilities {
+                item: "minecraft:brush",
+                grants: &[],
+                denies: &[ability::BRUSH_BRUSH],
+            },
+            Abilities {
+                item: "minecraft:shears",
+                grants: &[],
+                denies: &[ability::SHEARS_TRIM],
+            },
+        ])),
+    )]
+    .into();
+    mod_platform::testing::with_mods(mods.clone(), || {
+        crate::game::api_values::install_parts(&mods).unwrap();
+        with_game(|game| {
+            field(game);
+            let item = |name: &str| ItemStack::new(name, 1);
+
+            // Sweep attack: the swords tag is the default, the part overrides either way.
+            game.player = Some(
+                horizon_client::motion::PlayerMotion::new(game.motion, Vec3::new(0.5, 64.0, 0.5))
+                    .unwrap(),
+            );
+            game.player.as_mut().unwrap().ground.on_ground = true;
+            game.player.as_mut().unwrap().speed = 0.1;
+            let sweeps = |game: &mut Game<'_>, name: &str| {
+                game.inventory[game.selected] = Some(item(name));
+                game.sweep_decision(1.0, false, "minecraft:zombie")
+            };
+            assert!(!sweeps(game, "minecraft:diamond_sword"), "denied");
+            assert!(sweeps(game, "minecraft:stick"), "granted");
+            assert!(!sweeps(game, "minecraft:diamond_axe"), "no part, not a sword");
+            assert!(sweeps(game, "minecraft:iron_sword"), "no part, a sword");
+
+            // Spyglass: the use of a held stack scopes when its ability says so.
+            let scopes = |game: &mut Game<'_>, name: &str| {
+                game.inventory[game.selected] = Some(item(name));
+                game.using = Some((game.selected, 10));
+                let scoping = game.scoping();
+                game.using = None;
+                scoping
+            };
+            assert!(!scopes(game, "minecraft:spyglass"), "denied");
+            assert!(scopes(game, "minecraft:stick"), "granted");
+            assert!(!scopes(game, "minecraft:bow"), "no part");
+
+            // Rod, trident, brush: the actions that start on a click.
+            assert!(!game.use_fishing_rod(&item("minecraft:fishing_rod")));
+            assert!(!game.use_trident(&item("minecraft:trident")));
+            assert!(game.use_trident(&item("minecraft:iron_pickaxe")));
+            assert!(!game.stack_brushes(&item("minecraft:brush")));
+            assert!(game.stack_brushes(&item("minecraft:stick")));
+            assert!(!game.stack_brushes(&item("minecraft:arrow")));
+
+            // Shears crop a growing plant's head unless `shears_trim` is denied.
+            let kelp = game
+                .pack
+                .assets
+                .registry
+                .default_state("minecraft:kelp")
+                .unwrap();
+            game.world.set(4, 64, 4, kelp).unwrap();
+            assert!(!game.shears_crop([4, 64, 4], &item("minecraft:shears")).unwrap());
+            assert!(game.shears_crop([4, 64, 4], &item("minecraft:stick")).unwrap());
+        });
+    });
+}

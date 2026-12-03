@@ -1,7 +1,7 @@
 //! Client glue for sapling growth and bone meal: installs the live feature
 //! registry, routes `BoneMealItem.useOn` through the behaviour library, and
 //! crops a growing plant's head with shears (`ShearsItem.useOn`).
-use super::{Game, native_hooks::BonemealAsk};
+use super::{Game, item_abilities::ability, native_hooks::BonemealAsk};
 use horizon_client::{Result, items::ItemStack, vanillagen};
 use horizon_core::{geometry::Direction, position::BlockPos};
 use horizon_world::{level::classes::Class, worldgen::live::LiveFeatures};
@@ -80,7 +80,7 @@ impl Game<'_> {
     /// `block.growing_plant.crop`, the level hears a `block_change`, and the
     /// shears wear by one. True when it cropped (SUCCESS).
     pub(super) fn shears_crop(&mut self, pos: [i32; 3], stack: &ItemStack) -> Result<bool> {
-        if &*stack.item != "minecraft:shears" {
+        if !self.stack_shears(stack, ability::SHEARS_TRIM) {
             return Ok(false);
         }
         let state = self.world.block(pos[0], pos[1], pos[2]);
