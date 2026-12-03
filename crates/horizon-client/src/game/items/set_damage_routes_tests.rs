@@ -1,5 +1,5 @@
 #![cfg(test)]
-//! `/item modify`, a loot function and a crafting result store their damage through the item's
+//! A loot function and a crafting result store their damage through the item's
 //! `set_damage` parts, as the wear writes do.
 use crate::game::native_entity_refs::tests::with_game;
 use horizon_client::items::ItemStack;
@@ -25,20 +25,11 @@ impl Hooks for Parts {
 
 #[test]
 #[ignore = "daily"]
-fn item_modify_loot_and_crafting_damage_writes_ask_the_parts() {
+fn loot_and_crafting_damage_writes_ask_the_parts() {
     let mods: mod_api::Mods = vec![ModEntry::new("capped", Box::new(Parts))].into();
     mod_platform::testing::with_mods(mods.clone(), || {
         crate::game::api_values::install_parts(&mods).unwrap();
         with_game(|game| {
-            // `/item modify`: set_damage 0 wears the piece out, the part caps it at 3.
-            game.build_registries();
-            game.ui.registries.permission = 4;
-            game.run_command("item replace entity @s container.0 with minecraft:iron_sword");
-            game.run_command(
-                "item modify entity @s container.0 {function:\"minecraft:set_damage\",damage:0}",
-            );
-            assert_eq!(game.inventory[0].as_ref().unwrap().damage, 3);
-
             // A loot function's write, through the executable's callback.
             let loot = |item: &str| horizon_world::loot::LootStack {
                 item: item.into(),

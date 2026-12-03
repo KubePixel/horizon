@@ -44,7 +44,7 @@ horizon-client game::registry_entry_sealed_tests::each_entry_of_a_sealed_mod_reg
 horizon-client game::remote::block_entity_receive_tag_tests::a_part_decides_what_an_arriving_tag_makes_of_the_entity lib daily resources
 horizon-client game::remote::menu_client_open_tests::a_mod_menu_part_is_given_the_servers_extra_bytes_when_the_menu_opens lib daily resources
 horizon-client game::scaffolding_class_tests::scaffolding_is_found_by_class lib daily resources
-horizon-client game::set_damage_routes_tests::item_modify_loot_and_crafting_damage_writes_ask_the_parts lib daily resources
+horizon-client game::set_damage_routes_tests::loot_and_crafting_damage_writes_ask_the_parts lib daily resources
 horizon-client game::sneak_bypass_tests::a_sneaking_player_uses_a_block_when_both_hands_bypass lib daily resources
 horizon-client game::structure_block_entity_tests::a_carried_chest_is_drawn_with_its_structure lib daily resources
 horizon-client game::structure_clip_tests::a_blast_breaks_a_carried_weak_block_and_obsidian_holds lib daily resources
