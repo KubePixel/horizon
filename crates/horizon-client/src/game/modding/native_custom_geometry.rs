@@ -88,6 +88,9 @@ impl Game<'_> {
         for &stage in earlier {
             draw.begin_stage(stage);
             self.native_render_level_stage(stage, &view, draw);
+            if stage == RenderLevelStage::AfterWeather {
+                self.draw_environment_effects(&view, draw);
+            }
         }
         draw.begin_stage(*last);
         self.native_submit_custom_geometry(&view, draw);

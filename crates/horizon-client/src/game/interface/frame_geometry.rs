@@ -527,7 +527,10 @@ impl Game<'_> {
     ) -> Vec<horizon_client::weather::Vertex> {
         use horizon_client::weather;
         let (intensity, _) = self.view_weather(alpha as f32);
-        if intensity <= 0.0 {
+        // A mod that claimed the precipitation draws it in its stead.
+        if intensity <= 0.0
+            || self.environment_effect_claimed(mod_api::EnvironmentEffect::Precipitation)
+        {
             return Vec::new();
         }
         let atlas = &self.gui.atlas;
