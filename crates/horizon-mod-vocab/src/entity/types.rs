@@ -39,6 +39,41 @@ pub enum AttributeRegistrationError {
     InvalidBounds,
 }
 
+/// One hitbox part of a multipart entity (NeoForge's `PartEntity`, the ender dragon's head, body
+/// and tail): the box a ray, melee blow or projectile can hit apart from the parent's own, named
+/// so [`EntityPart::hurt_part`] can tell which one took the hit. The box stands `width` wide and
+/// `height` tall with its feet-centre at `offset` from the parent's position, as an entity's own box
+/// does, so it follows the parent without rotating: turn `offset` yourself from the parent's yaw.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub struct EntityPartBox {
+    /// The part's name, unique within the entity: what [`EntityPart::hurt_part`] receives.
+    pub name: String,
+    /// Where the box's bottom centre stands relative to the parent's position.
+    pub offset: [f64; 3],
+    /// The box's size along x and z.
+    pub width: f64,
+    /// The box's size along y.
+    pub height: f64,
+    /// Whether rays, blows and projectiles hit the part (`Entity.isPickable`); false leaves a box
+    /// that is declared but passes everything through.
+    pub hittable: bool,
+}
+
+impl EntityPartBox {
+    /// A hittable part `name`.
+    pub fn new(name: impl Into<String>, offset: [f64; 3], width: f64, height: f64) -> Self {
+        Self {
+            name: name.into(),
+            offset,
+            width,
+            height,
+            hittable: true,
+        }
+    }
+}
+
 /// An effect requested once through [`Registrar::effect_key`](EffectsRegistrar::effect_key). The registry is fixed until restart.
 // no wire: decoding validates the u32 slot with EffectKey::from_slot on the host; wasm carries the host-issued opaque token without consulting guest tables.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

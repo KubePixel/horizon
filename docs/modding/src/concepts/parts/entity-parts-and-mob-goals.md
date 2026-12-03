@@ -113,6 +113,16 @@ hand and a dispenser's ask `is_shearable` first, and the part that says `Some(tr
 `on_sheared` and returns the drops, which the game spawns before damaging the shears. `Some(false)` keeps the
 entity unsheared, and `None` leaves it to the species (a sheep keeps shearing as vanilla's does).
 
+## Hitbox parts
+
+`hit_parts` makes the type multipart, as NeoForge's `isMultipartEntity` and `getParts` do: return `EntityPartBox`es
+(a name, an offset from the entity's position, a width and height, and whether it is hittable) as a pure function of
+the entity's state. The game asks once a tick on each side of a Horizon-to-Horizon game, so crosshair picking, melee
+and arrows or tridents (and the F3+B outline) meet the part boxes as well as the entity's own, and a part wins over the
+entity's own box. The blow goes to the entity; `hurt_part(host, entity, part, amount)` is told which part it hit and
+returns the damage to use, 0 or less cancelling it. A vanilla client sees the entity alone. Other projectiles meet the
+boxes but do not ask `hurt_part` yet.
+
 ## Equipped durability
 
 `living.hurt_and_break(host, slot, amount)` changes equipped durability on the server;

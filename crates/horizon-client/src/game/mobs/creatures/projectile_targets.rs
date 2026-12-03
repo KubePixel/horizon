@@ -140,6 +140,10 @@ impl Game<'_> {
             .filter(|m| m.alive())
             .map(|m| (Who::Mob(m.id), m.bounds()))
             .collect();
+        // A mod entity's hit parts hit as the parent (after it: the owner's box is the first).
+        targets.extend(self.mobs.iter().filter(|m| m.alive()).flat_map(|m| {
+            m.extra.hit_parts.iter().map(|(_, b)| (Who::Mob(m.id), *b))
+        }));
         if let Some(p) = self.player_view()
             && p.alive
         {

@@ -97,3 +97,4 @@ horizon-client game::tags_changed_tests::a_listener_hears_which_tags_changed_per
 horizon-client game::loop_lane_parts_tests::a_part_replaces_its_types_fluid_travel lib daily resources
 horizon-client game::rider_parts_tests::the_host_answers_rider_parts_for_its_guests lib daily resources
 horizon-client game::remote_rider_poses_tests::a_servers_rider_poses_stand_a_remote_rider lib daily resources
+horizon-client game::hit_parts_tests::a_hit_part_takes_the_ray_and_the_blow_for_its_parent lib daily resources

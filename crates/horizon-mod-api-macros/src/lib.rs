@@ -186,12 +186,14 @@ fn expand(mut implementation: ItemImpl, export: bool) -> TokenStream {
     // (arismoko/horizon#792): the goal, behavior and spawn-size registrars are not hooks, so
     // their names subscribe nothing.
     if name == "EntityPart" {
-        const ENTITY_PART_PLAIN: [&str; 5] = [
+        const ENTITY_PART_PLAIN: [&str; 7] = [
             "register_goals",
             "register_behaviors",
             "spawn_cluster_size",
             "is_shearable",
             "on_sheared",
+            "hit_parts",
+            "hurt_part",
         ];
         let plain: Vec<bool> = methods
             .iter()

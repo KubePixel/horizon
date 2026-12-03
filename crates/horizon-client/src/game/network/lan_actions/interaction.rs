@@ -216,7 +216,7 @@ impl Game<'_> {
             return Some(g.bounds());
         }
         if let Some(m) = self.mobs.iter().find(|m| m.id as i32 == id) {
-            return Some(m.bounds());
+            return Some(Self::mob_pick_bounds(m));
         }
         if let Some((lo, hi, _)) = self.object_target(id) {
             return Some(Aabb::new(

@@ -269,7 +269,12 @@ impl Game<'_> {
             Some(f) => self.attack_source(f),
             None => horizon_client::mobs::Damage::of(horizon_client::mobs::DamageKind::Generic),
         };
-        let landed = self.hurt_by_player(index, amount, source);
+        // A blow on a mod entity's hit part: the part's `hurt_part` scales or cancels it.
+        let (amount, cancelled) = match self.melee_part(index) {
+            Some(part) => self.part_hurt(index, &part, amount),
+            None => (amount, false),
+        };
+        let landed = !cancelled && self.hurt_by_player(index, amount, source);
         if landed && old_health > 0.0 && !self.mobs[index].alive() {
             self.native_kill_event(index);
         }
