@@ -80,3 +80,4 @@ horizon-client game::native_hooks::fluid_draw::tests::a_fluid_part_appends_hover
 horizon-client-lib mobs::creaking::gaze_disguise_tests::gaze_disguise_part_answers lib daily resources
 horizon-client game::native_environment_effects::tests::a_claimed_effect_replaces_vanillas_rain_for_that_dimension_type_only lib daily resources
 horizon-client game::native_capability_cache_tests::invalidating_a_chunk_makes_every_position_in_it_ask_again lib daily resources
+horizon-client game::client_session_data_tests::session_values_last_one_connection_and_belong_to_one_mod lib daily resources

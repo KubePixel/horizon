@@ -1783,6 +1783,8 @@ struct Game<'a> {
     entity_initialization: entity_initialization::EntityInitialization,
     /// Typed per-level membership follows dimensions, not the temporary world swap.
     attachment_indexes: attachment_index::Indexes,
+    /// `IClientPacketListenerExtension.getSessionData`: (mod id, key) values of the current client connection.
+    client_session_data: std::collections::HashMap<(String, String), Vec<u8>>,
     /// Connected to a server: the world comes from the network (game/network/remote/mod.rs).
     remote: Option<remote::Remote>,
     /// The current connection came from Realms (retained for reconnect).
@@ -11612,6 +11614,7 @@ impl<'a> Game<'a> {
             entity_attachments: Default::default(),
             entity_initialization: Default::default(),
             attachment_indexes: Default::default(),
+            client_session_data: Default::default(),
             remote: None,
             realm_session: false,
             replay: Default::default(),

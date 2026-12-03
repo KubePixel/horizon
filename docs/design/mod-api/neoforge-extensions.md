@@ -330,7 +330,7 @@ n/a with the reason. A row with no route is Missing.
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `getSessionData()` | Missing | — | No client-connection data store: a client cannot write attachments. A mod keeps per-connection data in its own statics. |
+| `getSessionData()` | Covered | `Host::client_session_set` / `client_session_get` / `client_session_remove` (`host/client_view.rs`) | Bytes keyed by the calling mod's id and a key, held on the client for one connection: cleared on disconnect, on leaving single player and when joining a server. Another mod's values are never visible. A reconfiguration keeps them. |
 
 ## `IFontExtension`
 
@@ -643,7 +643,7 @@ Receiver is the stack. Most methods are the `IItemExtension` rows; the verdicts 
 | `getMaxEntityRadius()` | n/a | — | The padding vanilla's entity lookup adds around a query box. Horizon mods do not see the lookup's internals; a mod entity's box is declared as data or answered by `entity_size`. Not verified against Horizon's entity index. |
 | `increaseMaxEntityRadius(double)` | n/a | — | Same. |
 | `getModelDataManager()` | Partial | `Host::level_model_data` and `Host::request_model_data_update` (`host/client_render.rs`) | The manager's `getAt(pos)` and `requestRefresh(pos)` as two client host calls; there is no manager object, and a position with no mod block entity has no data. |
-| `getSessionData()` | Partial | `AttachmentType` with no codec on `Holder::Level` | Server side: a codec-less level attachment is never saved or synced and lives with the open world, so it serves a server level's session data. A client cannot write attachments, so a client level has none. |
+| `getSessionData()` | Partial | `AttachmentType` with no codec on `Holder::Level` | Server side: a codec-less level attachment is never saved or synced and lives with the open world, so it serves a server level's session data. The client's connection data is `client_session_set` and its siblings. |
 | `getCapability(BlockCapability<T, C>, BlockPos, C)` | Covered | `LevelRef::capability(host, &KEY, pos, side)` | Registered with `block_capability` / `block_entity_capability`. |
 | `getCapability(BlockCapability<T, C>, BlockPos, BlockState, BlockEntity, C)` | Covered | `LevelRef::capability` | The overload with a known state and block entity is a lookup by position. |
 | `getCapability(BlockCapability<T, Void>, BlockPos)` | Covered | `LevelRef::capability` | Void-context overload (`side` `None`). |
@@ -982,7 +982,6 @@ Classified after the extension rows above were re-read against the code. Classes
 | `IDataComponentHolderExtension` | `addToTooltip` (both) | Appender registry, no direct provider call | (c) component tooltip providers are engine-side closures |
 | `IHolderSetExtension` | `addInvalidationListener` | One global `tags_updated` hook | (a) a host query is not enough; per-set listeners need set ids; not done in this pass |
 | `ILevelExtension` | `getModelDataManager` | Two host calls, no manager object | other lane |
-| `ILevelExtension` | `getSessionData` | Server only, codec-less attachment | (c) a client cannot write attachments |
 | `IMobEffectExtension` | `getSortOrder` | One value per effect | (a) a part route taking the instance; not done in this pass |
 | `IServerChunkCacheExtension` | `sendToTrackingPlayersAndSelf` | The entity's own player is sent separately | (a) a send helper adding the player; not done in this pass |
 | `IServerCommonPacketListenerExtension` | `send` with a listener | Queued, no delivery callback | (c) the transport gives no per-packet delivery signal |
