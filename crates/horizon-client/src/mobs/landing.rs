@@ -99,6 +99,25 @@ impl BlockLandingWorld for MobLanding<'_, '_, '_> {
     fn entity_dimensions(&self) -> (f32, f32) {
         (self.mob.width(), self.mob.height())
     }
+    fn can_trample(
+        &mut self,
+        position: BlockPos,
+        state: BlockStateId,
+        distance: f64,
+        vanilla: bool,
+    ) -> bool {
+        let mut can = vanilla;
+        crate::landing::native_entity_can_trample(
+            self.w.loop_context,
+            self.mob.id,
+            &self.mob.kind.id,
+            [position.x, position.y, position.z],
+            state.0,
+            distance,
+            &mut can,
+        );
+        can
+    }
     fn cancel_farmland_trample(
         &mut self,
         position: BlockPos,

@@ -44,6 +44,29 @@ pub fn native_living_breathe(
     crate::native_client_hooks::living_breathe(context, entity, kind, can_breathe, consume, refill);
 }
 
+/// Whether the entity of type `kind` drowns with its eyes in `fluid` (`canDrownInFluidType`):
+/// `can_drown` is the fluid's answer, which the type's parts may change.
+#[inline(never)]
+pub fn native_entity_can_drown_in_fluid(
+    context: &LoopContext,
+    entity: u32,
+    kind: &str,
+    fluid: &str,
+    can_drown: &mut bool,
+) {
+    let hook = mod_api::HookId::EntityCanDrownInFluid;
+    if crate::native_client_hooks::entity_part(hook, "entity_can_drown_in_fluid", kind) {
+        let reader = horizon_client_render::api_context::LoopReader(context);
+        mod_api::dispatch_entity_can_drown_in_fluid(
+            &reader.context(),
+            entity,
+            kind,
+            fluid,
+            can_drown,
+        );
+    }
+}
+
 /// `vanilla`'s breathing after the mods have had their say.
 pub fn breathe(context: &LoopContext, entity: u32, kind: &str, vanilla: Breath) -> Breath {
     let mut now = vanilla;

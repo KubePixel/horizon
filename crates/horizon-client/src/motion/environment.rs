@@ -71,10 +71,28 @@ impl MotionWorld<'_, '_, '_> {
             .registry
             .state(self.block(eye))
             .is_some_and(|state| state.name == "minecraft:bubble_column");
+        let (context, entity) = (self.loop_context, self.player.entity_id as u32);
+        // canDrownInFluidType: the fluid's answer, then the player type's parts'.
+        let drowns_in = |fluid: &str, mut drowns: bool| {
+            crate::breathing::native_entity_can_drown_in_fluid(
+                context,
+                entity,
+                "minecraft:player",
+                fluid,
+                &mut drowns,
+            );
+            drowns
+        };
         let eye_drowns = self.player.fluids.interaction.trackers().iter().any(|t| {
-            t.eyes_inside && t.fluid.mod_props().is_some_and(|p| p.can_drown)
+            t.eyes_inside
+                && match t.fluid.mod_props() {
+                    Some(p) => drowns_in(t.fluid.name(), p.can_drown),
+                    None => false,
+                }
         });
-        let submerged = (self.player.is_eye_in_fluid(WATER) || eye_drowns) && !bubble_column;
+        let submerged = (self.player.is_eye_in_fluid(WATER) && drowns_in("minecraft:water", true)
+            || eye_drowns)
+            && !bubble_column;
         let drowns = submerged
             && !self.player.status.water_breathing
             && !self.player.status.breath_of_the_nautilus
