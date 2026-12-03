@@ -2631,7 +2631,11 @@ impl Game<'_> {
             .iter()
             // A mod's effect may keep out of the HUD (`isVisibleInGui`).
             .filter(|e| !horizon_client_core::potions::hidden_in_hud(e.id))
-            .map(hud_overlays::EffectIcon::from)
+            .map(|e| {
+                let mut icon = hud_overlays::EffectIcon::from(e);
+                icon.sort_order = self.effect_sort_order(e, icon.sort_order);
+                icon
+            })
             .collect();
         let draws = hud_overlays::effects(batch.width as i32, false, &icons);
         if !mod_api::__private::listened(mod_api::HookId::EffectHudIcon) {
@@ -2806,7 +2810,33 @@ impl Game<'_> {
             self.clock.rate(),
             &|key| self.pack.names.display_get(key),
             &|text| self.gui.atlas.font.width(text).ceil() as i32,
+            &|effect, vanilla| self.effect_sort_order(effect, vanilla),
         )
+    }
+    /// `IMobEffectExtension.getSortOrder` of an active effect, once vanilla's (the effect's own)
+    /// value is `vanilla`: the mods' answer, or `vanilla` at no cost with no listener.
+    pub(super) fn effect_sort_order(
+        &self,
+        effect: &horizon_client::effects::EffectInstance,
+        vanilla: i32,
+    ) -> i32 {
+        if !mod_api::__private::listened(mod_api::HookId::EffectSortOrder) {
+            return vanilla;
+        }
+        let id = if effect.id.contains(':') {
+            effect.id.to_owned()
+        } else {
+            format!("minecraft:{}", effect.id)
+        };
+        let mut sort_order = vanilla;
+        self.native_effect_sort_order(mod_api::__private::EffectSortOrderCall {
+            effect: &id,
+            amplifier: effect.amplifier,
+            duration: effect.duration,
+            ambient: effect.ambient,
+            sort_order: &mut sort_order,
+        });
+        sort_order
     }
     /// Vanilla's layout, as `native_screen_render_inventory_mob_effects`
     /// leaves it, for the panels and their exclusion rect. No fire with no

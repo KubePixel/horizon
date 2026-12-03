@@ -198,7 +198,14 @@ impl Game<'_> {
                             .rules
                             .bool_at(horizon_client::gamerules::vanilla::ENTITY_DROPS)
                     {
-                        game.spawn_item_own(game.cart_drop(c.kind, c.id), at, 10);
+                        let stack = game.cart_drop(c.kind, c.id);
+                        // `Entity.spawnAtLocation`, so `captureDrops` catches it.
+                        game.spawn_entity_drop(
+                            c.id,
+                            horizon_core::geometry::Vec3::new(at[0], at[1], at[2]),
+                            0.0,
+                            stack,
+                        );
                         let empty = vec![None; c.items.len()];
                         game.drop_vehicle_contents(at, &empty);
                         // ...and angers the piglins that see the player who broke it.

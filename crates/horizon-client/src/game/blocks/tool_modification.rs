@@ -17,6 +17,22 @@ impl Game<'_> {
         state: &mut Option<BlockStateId>,
         cancel: &mut bool,
     ) {
+        // `IItemExtension.canPerformAction`: the tool's item parts answer first, starting from
+        // whether vanilla found a state; a denial ends the action before any block hook.
+        use mod_api::ToolAbility::*;
+        let name = match tool.ability {
+            AxeStrip => "axe_strip",
+            AxeScrape => "axe_scrape",
+            AxeWaxOff => "axe_wax_off",
+            ShovelFlatten => "shovel_flatten",
+            ShovelDouse => "shovel_douse",
+            HoeTill => "hoe_till",
+            _ => "",
+        };
+        if !name.is_empty() && !self.stack_can_perform(stack, name, state.is_some()) {
+            *state = None;
+            return;
+        }
         self.native_tool_modified_state(block, stack, tool, state, cancel);
         if !*cancel {
             self.native_block_tool_modification(stack, tool, state, cancel);

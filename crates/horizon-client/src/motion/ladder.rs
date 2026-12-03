@@ -139,13 +139,19 @@ impl LivingAirWorld for MotionWorld<'_, '_, '_> {
     }
     /// `IBlockExtension.isScaffolding` of the block at the feet: a scaffolding block by class.
     fn in_scaffolding(&mut self) -> Result<bool> {
-        let name = &self
-            .assets
-            .registry
-            .state(self.block(BlockPos::containing(self.player.position)))
-            .unwrap()
-            .name;
-        Ok(self.resources.scaffolding.contains(name))
+        let pos = BlockPos::containing(self.player.position);
+        let state = self.block(pos);
+        let name = &self.assets.registry.state(state).unwrap().name;
+        let mut scaffolding = self.resources.scaffolding.contains(name);
+        // The block's parts answer after the class.
+        native_is_scaffolding(
+            self.loop_context,
+            self.player.entity_id as u32,
+            pos,
+            state,
+            &mut scaffolding,
+        );
+        Ok(scaffolding)
     }
     fn suppressing_ladder_slide(&mut self) -> Result<bool> {
         Ok(self.player.shift_key_down && !(self.player.client_side && self.player.flying))

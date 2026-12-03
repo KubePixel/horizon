@@ -74,6 +74,28 @@ pub(crate) fn is_ladder(
     );
 }
 
+pub(crate) fn is_scaffolding(
+    context: &horizon_world::native_load_context::LoopContext,
+    entity: u32,
+    pos: horizon_core::position::BlockPos,
+    state: horizon_world::registry::BlockStateId,
+    scaffolding: &mut bool,
+) {
+    if !block_state::block_listens(mod_api::HookId::IsScaffolding, state) {
+        return;
+    }
+    let Ok(state) = state.try_into_api() else {
+        return;
+    };
+    mod_api::dispatch_is_scaffolding(
+        &horizon_client_render::api_context::LoopReader(context).context(),
+        entity,
+        pos,
+        state,
+        scaffolding,
+    );
+}
+
 pub(crate) fn is_burning(
     context: &horizon_world::native_load_context::LoopContext,
     entity: u32,

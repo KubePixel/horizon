@@ -441,6 +441,9 @@ pub(crate) fn install_client_hooks() {
         is_ladder: |context, entity, pos, state, ladder| {
             crate::game::is_ladder(context, entity, pos, state, ladder);
         },
+        is_scaffolding: |context, entity, pos, state, scaffolding| {
+            crate::game::is_scaffolding(context, entity, pos, state, scaffolding);
+        },
         is_burning: |context, entity, pos, state, burning| {
             crate::game::is_burning(context, entity, pos, state, burning);
         },

@@ -1509,4 +1509,82 @@ pub(in crate::game) mod tests {
             })
         });
     }
+
+    /// Glass is scaffolding to even entity ids, and a scaffolding block's part refuses it.
+    struct ScaffoldingGlass;
+    #[mod_api::horizon_part]
+    impl BlockPart for ScaffoldingGlass {
+        fn is_scaffolding(&self, _: &dyn LoopContext, event: &mut mod_api::IsScaffoldingEvent) {
+            event.scaffolding = event.entity.is_multiple_of(2);
+        }
+    }
+    struct NotScaffolding;
+    #[mod_api::horizon_part]
+    impl BlockPart for NotScaffolding {
+        fn is_scaffolding(&self, _: &dyn LoopContext, event: &mut mod_api::IsScaffoldingEvent) {
+            event.scaffolding = false;
+        }
+    }
+    struct ScaffoldingMod;
+    #[mod_api::__subscriptions]
+    impl Hooks for ScaffoldingMod {
+        fn register(&self, r: &mut dyn Registrar, _: &mod_api::RegistrationContext) {
+            let glass = r.block_key("minecraft:glass");
+            r.block_part(glass, ScaffoldingGlass);
+            let scaffolding = r.block_key("minecraft:scaffolding");
+            r.block_part(scaffolding, NotScaffolding);
+        }
+    }
+
+    #[test]
+    #[ignore = "daily"]
+    fn a_block_part_decides_what_a_climbing_player_slides_down_as_scaffolding() {
+        use horizon_world::living_air::LivingAirWorld;
+        let mods: mod_api::Mods =
+            vec![mod_api::ModEntry::new("scaffolding", Box::new(ScaffoldingMod))].into();
+        crate::game::api_values::install_parts(&mods).unwrap();
+        // The client library asks the mods through the executable's callbacks.
+        crate::entry::install_client_hooks();
+        mod_platform::testing::with_mods(mods, || {
+            with_game(|game| {
+                game.world.chunks.insert(
+                    (0, 0),
+                    std::sync::Arc::new(horizon_client::chunk::Chunk::empty(0, 0)),
+                );
+                let registry = game.pack.assets.registry;
+                let state = |name: &str| registry.default_state(name).unwrap();
+                let scaffolding = |game: &mut Game<'_>, id: i32| {
+                    let mut player =
+                        PlayerMotion::new(game.motion, Vec3::new(5.5, 64.0, 5.5)).unwrap();
+                    player.entity_id = id;
+                    let mut world = MotionWorld {
+                        entities: &[],
+                        player: &mut player,
+                        scene: &mut game.world,
+                        assets: &game.pack.assets,
+                        collision_binding: game.collision,
+                        resources: game.motion,
+                        health: &game.health_resources,
+                        tag_items: Some(game.res.items()),
+                        loop_context: &game.loop_context,
+                        damage_hooks: &game.damage_hooks,
+                        block_registries: Some(&game.ui.registries),
+                    };
+                    world.in_scaffolding().unwrap()
+                };
+                // Allow: glass is no scaffolding by class, and its part says yes for even ids.
+                game.world.set(5, 64, 5, state("minecraft:glass")).unwrap();
+                assert!(scaffolding(game, 30));
+                assert!(!scaffolding(game, 31));
+                // Deny: the scaffolding block's part refuses it.
+                game.world
+                    .set(5, 64, 5, state("minecraft:scaffolding"))
+                    .unwrap();
+                assert!(!scaffolding(game, 30));
+                // Default: a block with no part keeps the class's answer, either way.
+                game.world.set(5, 64, 5, state("minecraft:stone")).unwrap();
+                assert!(!scaffolding(game, 30));
+            })
+        });
+    }
 }

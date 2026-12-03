@@ -194,7 +194,7 @@ fn a_mods_fluid_is_placed_flows_is_collected_and_saved() {
             assert_eq!(filled, Some("oily:oil_bucket"));
             game.process_level_events().unwrap();
             // The hand's pickup plays the filled bucket's fluid's sound.
-            game.play_bucket_fill_sound(filled.unwrap(), [4.5, 64.5, 4.5]);
+            game.play_bucket_fill_sound_from(filled.unwrap(), [4.5, 64.5, 4.5], None);
             let played = game.audio.capture.take().unwrap();
             assert_eq!(
                 played.iter().map(|p| &*p.event).collect::<Vec<_>>(),

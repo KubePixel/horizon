@@ -80,7 +80,9 @@ use resource_loader::{
 use window_handler::ClientQuit;
 // `Action` here is the title screen's buttons (`title::Action`).
 use self::api_values::TryIntoApi;
-pub(crate) use api_values::{block_jump_factor, block_speed_factor, is_burning, is_ladder};
+pub(crate) use api_values::{
+    block_jump_factor, block_speed_factor, is_burning, is_ladder, is_scaffolding,
+};
 pub(crate) use graphics_tuning::exit_if_supervisor_is_gone;
 use horizon_client::actions::Action as Mapping;
 use horizon_client::spans::{startup, time as span};
@@ -2549,6 +2551,10 @@ impl Game<'_> {
         pickup_delay: u32,
         random: Option<spill::ItemRandom>,
     ) -> Option<(u32, [f64; 3])> {
+        // `IItemExtension.createEntity`: an item part may spawn its own mob in the item's place.
+        if stack.count > 0 && self.item_replaced_by_entity(&stack, position) {
+            return None;
+        }
         let (id, velocity) =
             self.try_push_item_entity(stack, position, velocity, pickup_delay, random)?;
         self.join_item_entity(id, position);
@@ -7108,7 +7114,14 @@ impl Game<'_> {
     }
     /// `Fluid.getPickupSound` of what the filled bucket `filled` holds: a mod fluid's declared
     /// sound, else water's or lava's.
-    pub(in crate::game) fn play_bucket_fill_sound(&mut self, filled: &str, at: [f64; 3]) {
+    /// `block` is the state before the pickup with its position: that block's parts may change
+    /// the sound (`IBucketPickupExtension.getPickupSound`).
+    pub(in crate::game) fn play_bucket_fill_sound_from(
+        &mut self,
+        filled: &str,
+        at: [f64; 3],
+        block: Option<(BlockStateId, [i32; 3])>,
+    ) {
         let declared = horizon_world::fluid::mod_fluid_of_bucket(filled).and_then(|fluid| {
             horizon_world::level::fluid_pickup_sound(horizon_world::fluid::FluidKind::Mod(fluid))
         });
@@ -7117,6 +7130,11 @@ impl Game<'_> {
         } else {
             "minecraft:item.bucket.fill"
         });
+        if let Some((state, pos)) = block {
+            let sound = self.block_bucket_pickup_sound(state, pos, sound);
+            self.audio.play(&sound, Some(at), 1.0, 1.0);
+            return;
+        }
         self.audio.play(sound, Some(at), 1.0, 1.0);
     }
     /// Block tool use: distinguish success, failure and fall-through for hand feedback.
@@ -7162,6 +7180,7 @@ impl Game<'_> {
             // or powder snow. A block that gives nothing fails the click.
             let pos = BlockPos::new(hit.pos[0], hit.pos[1], hit.pos[2]);
             let creative = self.creative;
+            let before = self.world.block(hit.pos[0], hit.pos[1], hit.pos[2]);
             let Some(filled) =
                 self.with_level(|b, level, ticks| b.bucket_pickup(level, ticks, pos, creative))
             else {
@@ -7171,7 +7190,7 @@ impl Game<'_> {
             // `player.awardStat(Stats.ITEM_USED.get(this))`,
             // `getPickupSound` and `level.gameEvent(player, FLUID_PICKUP)`.
             self.award_stat("used", "minecraft:bucket", 1);
-            self.play_bucket_fill_sound(filled, at(hit.pos));
+            self.play_bucket_fill_sound_from(filled, at(hit.pos), Some((before, hit.pos)));
             self.post_block_game_event(
                 "minecraft:fluid_pickup",
                 hit.pos,

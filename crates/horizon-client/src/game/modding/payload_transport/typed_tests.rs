@@ -95,6 +95,19 @@ fn up(value: Probe, context: &mut dyn IPayloadContext) -> Result<(), String> {
             .reply(context, &probe(8))
             .map(drop)
             .map_err(|e| format!("reply: {e:?}")),
+        // `sendToTrackingPlayersAndSelf`: nobody tracks the sender here, so only the sender
+        // itself is sent to.
+        9 => {
+            let player = context.player().map_err(|e| format!("{e:?}"))?;
+            let host = context.server_host().map_err(|e| format!("{e:?}"))?;
+            let sent = down()
+                .send_tracking_entity_and_self(host, player.entity(), &probe(10))
+                .map_err(|e| format!("{e:?}"))?;
+            assert_eq!(sent.len(), 1);
+            assert_eq!(sent[0].0, player);
+            assert_eq!(sent[0].1, Ok(PayloadAccepted::Queued));
+            Ok(())
+        }
         13 => {
             let witness = WITNESS.lock().unwrap().expect("a witness sent 7 first");
             let host = context.server_host().map_err(|e| format!("{e:?}"))?;
@@ -230,14 +243,14 @@ fn integrated(game: &mut super::Game<'_>) {
         0,
         "a stale token encodes nothing"
     );
-    for (token, counter) in [(&up, 1), (&other, 2), (&up, 3), (&up, 7)] {
+    for (token, counter) in [(&up, 1), (&other, 2), (&up, 3), (&up, 9), (&up, 7)] {
         assert_eq!(
             token.send(host, &probe(counter)),
             Ok(PayloadAccepted::Queued)
         );
     }
     let deadline = Instant::now() + Duration::from_secs(60);
-    while CLIENT.lock().unwrap().len() < 2 {
+    while CLIENT.lock().unwrap().len() < 3 {
         game.poll_remote().unwrap();
         assert!(Instant::now() < deadline, "typed reply");
         std::thread::yield_now();
@@ -248,8 +261,8 @@ fn integrated(game: &mut super::Game<'_>) {
         .iter()
         .map(|(id, counter, _)| (*id, *counter))
         .collect();
-    assert_eq!(seen, [(UP, 1), (OTHER, 2), (UP, 3), (UP, 7)]);
-    assert_eq!(*CLIENT.lock().unwrap(), [2, 8]);
+    assert_eq!(seen, [(UP, 1), (OTHER, 2), (UP, 3), (UP, 9), (UP, 7)]);
+    assert_eq!(*CLIENT.lock().unwrap(), [2, 10, 8]);
 }
 
 fn lan(game: &mut super::Game<'_>) {
