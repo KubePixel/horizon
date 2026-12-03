@@ -270,9 +270,9 @@ any other fluid reads inert values.
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `getExplosionResistance(state, level, pos, explosion)` | Partial | `WorldFluid.explosion_resistance` (fluid file `world.explosion_resistance`) | A mod's world fluid declares one static value, carried by its block; not asked per position or blast. |
+| `getExplosionResistance(state, level, pos, explosion)` | Partial | `WorldFluid.explosion_resistance` (fluid file `world.explosion_resistance`) | A mod's world fluid declares one static value, carried by its block; `BlockPart::explosion_resistance` on that block is asked per position and blast (untested for a fluid block) and `FluidPart` has no such method. |
 | `getFluidType()` | Covered | `host.fluid_states().type_properties` | A mod's world fluid declares light, density, temperature, viscosity, motion scale, fall modifier, the push, swim, drown, extinguish, hydrate and boating answers, its swim and splash sounds and its pathfinding type in its fluid file (`world`); any other fluid reads neutral values. Rarity is not declared. |
-| `canConvertToSource(state, level, pos)` | Partial | `create_fluid_source` (`hooks/create_fluid_source.rs`) | Global `CreateFluidSourceEvent`; not per-fluid and not a Part. |
+| `canConvertToSource(state, level, pos)` | Covered | fluid file `source_conversion`, `FluidPart::fluid_rules` (`FluidRulesEvent.converts_to_source`, `hooks/fluid_rules.rs`), `create_fluid_source` (`hooks/create_fluid_source.rs`) | A mod world fluid declares the rule in its file; its part answers it per position (asked at each flow step), and the global `CreateFluidSourceEvent` still overrides per neighbouring source. |
 | `supportsBoating(state, boat)` | Covered | `WorldFluid.supports_boating`, `FluidTypeProperties.supports_boating` | Per fluid: a boat's water scan (status, level, underwater) counts a mod fluid that declares it. |
 | `getBlockPathType(state, level, pos, mob, canFloat)` | Covered | `WorldFluid.path_type`, `BlockPart::block_path_type` (`hooks/block_path_type.rs`) | A mod fluid's file names how pathfinding classifies its blocks (`blocked`, `open`, `walkable`, `water`, `lava`, `damaging`, `fire`, `damage_cautious`), used by the node evaluator for both forms; a positional `block_path_type` answer still comes first. The type is static: it is not computed per mob or per `canFloat`. |
 | `getAdjacentBlockPathType(state, level, pos, mob, pathType)` | Partial | `BlockPart::adjacent_block_path_type` (`hooks/adjacent_block_path_type.rs`) | Asked of the neighbour's block state; a mod world fluid answers through its block's part. No mob is supplied. |
@@ -547,7 +547,7 @@ The fluid-state receiver of the `IFluidExtension` methods (all but `appendHoverT
 | --- | --- | --- | --- |
 | `getExplosionResistance(BlockGetter, BlockPos, Explosion)` | Partial | `WorldFluid.explosion_resistance` (fluid file `world.explosion_resistance`) | Static value carried by the fluid's block, not asked per position or blast. |
 | `getFluidType()` | Covered | `host.fluid_states().type_properties` | As `IFluidExtension.getFluidType`. |
-| `canConvertToSource(ServerLevel, BlockPos)` | Partial | `create_fluid_source` (`hooks/create_fluid_source.rs`) | Global, not per fluid. |
+| `canConvertToSource(ServerLevel, BlockPos)` | Covered | fluid file `source_conversion`, `FluidPart::fluid_rules` | As `IFluidExtension.canConvertToSource`. |
 | `supportsBoating(AbstractBoat)` | Covered | `WorldFluid.supports_boating` | As `IFluidExtension.supportsBoating`. |
 | `getBlockPathType(BlockGetter, BlockPos, Mob, boolean)` | Covered | `WorldFluid.path_type` | As `IFluidExtension.getBlockPathType`. |
 | `getAdjacentBlockPathType(BlockGetter, BlockPos, Mob, PathType)` | Partial | `BlockPart::adjacent_block_path_type` | Asked of the neighbour's block; no mob argument. |
