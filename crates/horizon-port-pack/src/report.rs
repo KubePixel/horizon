@@ -69,9 +69,8 @@ pub struct Row {
     /// Unported dependencies, kept apart so the launcher can translate the fixed sentence.
     #[serde(default)]
     pub waiting: usize,
-    /// Made for 1.20 or older (data folders named as before 1.21). Carried under 1.21's
-    /// folder names, it is partial at best; not carried (an older build's carry), it is not
-    /// one Port can carry over.
+    /// Made for a release before 1.21 (1.20.1 and later are carried and upgraded; an older
+    /// build's carry only renamed the folders, and is carried again to upgrade its data).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub old_layout: bool,
 }
@@ -206,15 +205,20 @@ fn plain_not_needed(class: &str) -> &'static str {
     }
 }
 
-/// What the carry found of a mod made for 1.20 or older ([`crate::carry::old_layout`]).
+/// What the carry found of a mod made for a release before 1.21.
 enum OldLayout {
     /// Not one, or not carried yet.
     No,
-    /// Found by an older build, which carried nothing.
+    /// Found by an older build, which carried nothing or only renamed the folders.
     NotCarried,
-    /// Carried under 1.21's folder names: why it is partial.
-    Renamed(String),
+    /// Carried and upgraded from its release: what was done, and whether some of it could
+    /// not be converted (partial).
+    Upgraded { note: String, unconverted: bool },
 }
+
+/// What a row says of a mod an older build found made for 1.20 or older.
+pub const OLD_BUILD: &str =
+    "Made for Minecraft 1.20 or older: carry it over again to upgrade its data to 26.3.";
 
 fn old_layout(work: &Path, key: &str) -> OldLayout {
     let carry = std::fs::read(work.join("mods").join(key).join("carry-report.json"))
@@ -224,20 +228,26 @@ fn old_layout(work: &Path, key: &str) -> OldLayout {
         return OldLayout::No;
     };
     let count = |k: &str| carry[k].as_u64().unwrap_or(0);
-    let renamed = count("folders_renamed");
-    if renamed == 0 {
+    // A report of this build always has the steps' list; an older one did not upgrade the JSON.
+    if carry.get("legacy_steps").is_none() {
         return OldLayout::NotCarried;
     }
-    let recipes = match count("recipes_old_result") {
-        0 => String::new(),
-        1 => "1 recipe result names `item`, which 26.3 skips; ".to_owned(),
-        n => format!("{n} recipe results name `item`, which 26.3 skips; "),
-    };
-    OldLayout::Renamed(format!(
-        "made for Minecraft 1.20 or older: {renamed} data files moved to 1.21's folder names, \
-         their JSON still 1.20's ({recipes}NBT in loot functions, ingredients and predicates \
-         not upgraded yet)"
-    ))
+    let unconverted = carry["legacy_unconverted"]
+        .as_object()
+        .map_or(0, |o| o.len());
+    let from = carry["source_minecraft"].as_str().unwrap_or("1.20.1");
+    let mut note = format!(
+        "made for Minecraft {from}: {} data files moved to 1.21's folder names, {} upgraded",
+        count("folders_renamed"),
+        count("legacy_upgraded")
+    );
+    if unconverted > 0 {
+        note += &format!("; {unconverted} files have something that could not be converted");
+    }
+    OldLayout::Upgraded {
+        note,
+        unconverted: unconverted > 0,
+    }
 }
 
 /// A carried-over mod: ported when its harness passes with nothing left
@@ -401,7 +411,7 @@ pub fn build(records: &[Record], work: &Path) -> Vec<Row> {
                 return resource_row(&r.path, resourcepacks.files.get(&r.path), Some(r));
             }
             let layout = old_layout(work, &r.key);
-            let old = !matches!(layout, OldLayout::No);
+            let old = matches!(layout, OldLayout::NotCarried);
             let (status, reason) = if r.class == "unknown" {
                 let why =
                     "unclassified: its jar (mods.toml, file census) or a reviewed row decides";
@@ -409,16 +419,18 @@ pub fn build(records: &[Record], work: &Path) -> Vec<Row> {
             } else if r.tier == "none" || matches!(r.class.as_str(), "library" | "performance") {
                 (Status::NotNeeded, not_needed(&r.class).to_owned())
             } else if matches!(layout, OldLayout::NotCarried) {
-                let why = "made for Minecraft 1.20 or older: its data folders (recipes/, \
-                           loot_tables/, tags/blocks/...) are named as before 1.21, which 26.3 \
-                           does not read; not carried";
+                let why = "made for Minecraft 1.20 or older: carried by an older build, \
+                           which did not upgrade its data; carry it over again";
                 (Status::NotYet, why.to_owned())
             } else if let Some(installed) = packs.get(&r.key) {
                 data_pack(installed)
             } else if let Some((status, why)) = carried(work, &r.key) {
                 match layout {
-                    // Its harness checks blocks and items, not 1.20's recipes and loot tables.
-                    OldLayout::Renamed(old) => (Status::Partial, format!("{old}; {why}")),
+                    // Something no step could convert is left out of what the harness checks.
+                    OldLayout::Upgraded { note, unconverted } => (
+                        if unconverted { Status::Partial } else { status },
+                        format!("{note}; {why}"),
+                    ),
                     _ => (status, why),
                 }
             } else {
@@ -443,7 +455,7 @@ pub fn build(records: &[Record], work: &Path) -> Vec<Row> {
                 waiting: 0,
                 old_layout: old,
                 plain: match status {
-                    Status::NotYet if old => crate::carry::OLD_LAYOUT,
+                    Status::NotYet if old => OLD_BUILD,
                     Status::NotYet => plain_not_yet(r),
                     Status::NotNeeded => plain_not_needed(&r.class),
                     carried => carried.meaning(),

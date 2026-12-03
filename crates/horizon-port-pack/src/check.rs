@@ -113,7 +113,11 @@ pub fn check(jar_path: &Path, out: &Path) -> Result<Check, String> {
         mod_id: info.mod_id.clone(),
         name: info.name.clone(),
         version: info.version.clone(),
-        loader: loader(&names).to_owned(),
+        loader: if info.loader.is_empty() {
+            loader(&names).to_owned()
+        } else {
+            info.loader.clone()
+        },
         license: info.license.clone(),
         verdict: Verdict::No,
         summary: String::new(),
@@ -128,8 +132,9 @@ pub fn check(jar_path: &Path, out: &Path) -> Result<Check, String> {
         crate::pipeline::write_json(&out.join("check.json"), &check)?;
         Ok(check)
     };
-    if carry::old_layout(&names) {
-        check.summary = carry::OLD_LAYOUT.into();
+    // Made for a Minecraft version before 1.20: refused; 1.20.1 and later are carried.
+    if let Err(why) = carry::source_version(&info, carry::old_layout(&names)) {
+        check.summary = why;
         return done(check);
     }
     let alone = |m: &str| m == info.mod_id || m == "minecraft";
@@ -430,7 +435,7 @@ displayName = "Ruby"
     }
 
     #[test]
-    fn code_only_and_old_layouts_dont_run() {
+    fn code_only_and_too_old_jars_dont_run() {
         let dir = temp("code");
         let tile = crate::classes::tests_support::class_file("ruby/Mixin", "java/lang/Object");
         let c = check(
@@ -450,7 +455,19 @@ displayName = "Ruby"
             &jar(
                 &dir,
                 &[
-                    ("META-INF/mods.toml", TOML),
+                    (
+                        "META-INF/mods.toml",
+                        br#"modLoader="javafml"
+loaderVersion="[40,)"
+[[mods]]
+modId="ruby"
+version="1.0"
+[[dependencies.ruby]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.19.2,1.20)"
+"#,
+                    ),
                     ("data/ruby/recipes/ruby.json", b"{}"),
                 ],
             ),
@@ -458,7 +475,9 @@ displayName = "Ruby"
         )
         .unwrap();
         assert_eq!(c.verdict, Verdict::No);
-        assert!(c.summary.contains("1.20 or older"));
+        assert!(c.summary.contains("before 1.20"), "{}", c.summary);
+        assert!(c.summary.contains("1.19.2"), "{}", c.summary);
+        assert_eq!(c.loader, "forge");
         fs::remove_dir_all(&dir).unwrap();
     }
 }
