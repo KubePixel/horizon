@@ -286,6 +286,8 @@ pub(super) enum After {
     /// A provider's answer changed here (`level_invalidate_capabilities`): the capability
     /// generation moves on.
     Capabilities(Pos),
+    /// Every position of a chunk (`level_invalidate_chunk_capabilities`).
+    ChunkCapabilities((i32, i32)),
 
     /// `ServerLevel.destroyBlockProgress`: breaker id, position, stage. Sent once, at the root commit.
     BreakProgress(i32, [i32; 3], i32),
@@ -1041,6 +1043,9 @@ impl Game<'_> {
             After::CauldronData(pos) => self.mark_block_entity_updated(pos),
             After::Changed(pos) => self.container_changed(pos),
             After::Capabilities(pos) => self.world.capability_generations.invalidate(pos),
+            After::ChunkCapabilities(chunk) => {
+                self.world.capability_generations.invalidate_chunk(chunk)
+            }
 
             After::BreakProgress(breaker, pos, progress) => {
                 self.server_destroy_block_progress(breaker, pos, progress);

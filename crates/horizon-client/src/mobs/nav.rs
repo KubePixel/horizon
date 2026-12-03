@@ -151,6 +151,7 @@ impl Mob {
             return redirect.body.clone();
         }
         PathMob {
+            id: Some(self.id),
             position: self.position,
             width: self.width(),
             height: self.height(),

@@ -78,3 +78,4 @@ horizon-client game::item_part_plumbing_tests::parts_decide_per_item_enchantment
 horizon-client game::item_part_plumbing_tests::a_part_edits_the_default_attribute_modifiers_before_the_event lib daily resources
 horizon-client game::native_hooks::fluid_draw::tests::a_fluid_part_appends_hover_text lib daily resources
 horizon-client-lib mobs::creaking::gaze_disguise_tests::gaze_disguise_part_answers lib daily resources
+horizon-client game::native_capability_cache_tests::invalidating_a_chunk_makes_every_position_in_it_ask_again lib daily resources

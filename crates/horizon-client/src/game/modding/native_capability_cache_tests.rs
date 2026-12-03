@@ -485,6 +485,30 @@ fn a_providers_invalidation_counts_once_after_its_commit_and_not_when_aborted() 
 
 #[test]
 #[ignore = "daily"]
+fn invalidating_a_chunk_makes_every_position_in_it_ask_again() {
+    with_cache_mod(
+        "game::native_capability_cache_tests::invalidating_a_chunk_makes_every_position_in_it_ask_again",
+        |game, level| {
+            let mut cache = cache(level);
+            let start = ask(game, &mut cache).1;
+            assert_eq!(
+                ask(game, &mut cache),
+                (true, start),
+                "kept while nothing changes"
+            );
+            assert!(level.invalidate_chunk_capabilities(game, [POS.0 >> 4, POS.2 >> 4]));
+            assert_eq!(ask(game, &mut cache), (true, start + 1), "asked again");
+            assert_eq!(ask(game, &mut cache), (true, start + 1));
+            assert!(
+                !level.invalidate_chunk_capabilities(game, [900, 900]),
+                "an unloaded chunk refuses"
+            );
+        },
+    );
+}
+
+#[test]
+#[ignore = "daily"]
 fn a_block_invalidated_before_its_chunk_unloads_is_asked_again_after_it_reloads() {
     with_cache_mod(
         "game::native_capability_cache_tests::a_block_invalidated_before_its_chunk_unloads_is_asked_again_after_it_reloads",

@@ -42,6 +42,12 @@ impl CapabilityGenerations {
             .or_default()
             .insert(pos, next);
     }
+    /// Advances every position of `chunk`: its entries go and the floor moves on, so each one
+    /// reads a number not read before (other chunks' positions change once too).
+    pub fn invalidate_chunk(&mut self, chunk: (i32, i32)) {
+        self.chunks.remove(&chunk);
+        self.floor = self.draw();
+    }
     /// Drops the entries of chunk `(x, z)`, which leaves the level; when it had any, the floor
     /// moves on, so none of its positions reads an earlier number again.
     pub fn unload_chunk(&mut self, chunk: (i32, i32)) {

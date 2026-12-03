@@ -8,12 +8,14 @@ pub trait Hooks {
     /// ends the scan, even if equal to its current type; `None` keeps that
     /// neighbour's fluid and vanilla fallback, never suppressing it. Neighbours
     /// are visited x, then y, then z, each from -1 to 1, excluding the node's
-    /// own column. No mob is supplied. These answers run after static
+    /// own column. `event.mob` is the searching mob, or `None` for a static query
+    /// (a mod's supplied path or a `Host` classification). These answers run after static
     /// classification; per-search evaluator caches remain.
     /// Diverges from upstream: new hook.
     #[hook(
         side = "server",
         contract = "replace",
+        version = 2,
         out = "adjacent",
         scope = "block",
         key = "state",

@@ -275,7 +275,7 @@ any other fluid reads inert values.
 | `canConvertToSource(state, level, pos)` | Covered | fluid file `source_conversion`, `FluidPart::fluid_rules` (`FluidRulesEvent.converts_to_source`, `hooks/fluid_rules.rs`), `create_fluid_source` (`hooks/create_fluid_source.rs`) | A mod world fluid declares the rule in its file; its part answers it per position (asked at each flow step), and the global `CreateFluidSourceEvent` still overrides per neighbouring source. |
 | `supportsBoating(state, boat)` | Covered | `WorldFluid.supports_boating`, `FluidTypeProperties.supports_boating` | Per fluid: a boat's water scan (status, level, underwater) counts a mod fluid that declares it. |
 | `getBlockPathType(state, level, pos, mob, canFloat)` | Covered | `WorldFluid.path_type`, `BlockPart::block_path_type` (`hooks/block_path_type.rs`) | A mod fluid's file names how pathfinding classifies its blocks (`blocked`, `open`, `walkable`, `water`, `lava`, `damaging`, `fire`, `damage_cautious`), used by the node evaluator for both forms; a positional `block_path_type` answer still comes first. The type is static: it is not computed per mob or per `canFloat`. |
-| `getAdjacentBlockPathType(state, level, pos, mob, pathType)` | Partial | `BlockPart::adjacent_block_path_type` (`hooks/adjacent_block_path_type.rs`) | Asked of the neighbour's block state; a mod world fluid answers through its block's part. No mob is supplied. |
+| `getAdjacentBlockPathType(state, level, pos, mob, pathType)` | Covered | `BlockPart::adjacent_block_path_type` (`hooks/adjacent_block_path_type.rs`, contract 2) | Asked of the neighbour's block state, with the searching mob (`event.mob`; `None` for a static query such as a mod's supplied path); a mod world fluid answers through its block's part. Test: `native_path_types_tests::a_block_part_gives_the_nodes_beside_its_block_a_path_type`. |
 | `canHydrate(state, level, pos, farmland)` | Covered | `WorldFluid.can_hydrate`, `FluidTypeProperties.can_hydrate` | Per fluid, read by farmland's random tick. |
 | `canExtinguish(state, level, pos)` | Covered | `WorldFluid.can_extinguish`, `FluidTypeProperties.can_extinguish` | Per fluid, read for burning players, mobs and arrows. |
 | `appendHoverText(stack, context, display, lines, flag)` | Covered | `FluidPart::fluid_hover_text` (`hooks/fluid_hover_text.rs`), `fluid_tooltip` (`hooks/fluid_tooltip.rs`) | The fluid's parts add lines after the game's (the name, the amount and, with F3+H, the id) where a fluid slot's tooltip is built; the global `FluidTooltipEvent` then edits the whole list. |
@@ -550,7 +550,7 @@ The fluid-state receiver of the `IFluidExtension` methods (all but `appendHoverT
 | `canConvertToSource(ServerLevel, BlockPos)` | Covered | fluid file `source_conversion`, `FluidPart::fluid_rules` | As `IFluidExtension.canConvertToSource`. |
 | `supportsBoating(AbstractBoat)` | Covered | `WorldFluid.supports_boating` | As `IFluidExtension.supportsBoating`. |
 | `getBlockPathType(BlockGetter, BlockPos, Mob, boolean)` | Covered | `WorldFluid.path_type` | As `IFluidExtension.getBlockPathType`. |
-| `getAdjacentBlockPathType(BlockGetter, BlockPos, Mob, PathType)` | Partial | `BlockPart::adjacent_block_path_type` | Asked of the neighbour's block; no mob argument. |
+| `getAdjacentBlockPathType(BlockGetter, BlockPos, Mob, PathType)` | Covered | `BlockPart::adjacent_block_path_type` | As `IFluidExtension.getAdjacentBlockPathType`, including the mob. |
 | `canHydrate(BlockGetter, BlockState, BlockPos)` | Covered | `WorldFluid.can_hydrate` | As `IFluidExtension.canHydrate`. |
 | `canExtinguish(BlockGetter, BlockPos)` | Covered | `WorldFluid.can_extinguish` | As `IFluidExtension.canExtinguish`. |
 
@@ -649,7 +649,7 @@ Receiver is the stack. Most methods are the `IItemExtension` rows; the verdicts 
 | `getCapability(BlockCapability<T, Void>, BlockPos)` | Covered | `LevelRef::capability` | Void-context overload (`side` `None`). |
 | `getCapability(BlockCapability<T, Void>, BlockPos, BlockState, BlockEntity)` | Covered | `LevelRef::capability` | Same. |
 | `invalidateCapabilities(BlockPos)` | Covered | `LevelRef::invalidate_capabilities(host, pos)` | Moves the position's generation; takes effect at transaction commit. |
-| `invalidateCapabilities(ChunkPos)` | Partial | `LevelRef::invalidate_capabilities` | Per position only; a mod invalidates each position of a chunk itself. |
+| `invalidateCapabilities(ChunkPos)` | Covered | `LevelRef::invalidate_chunk_capabilities(host, [chunk_x, chunk_z])` | Every position of the chunk reads a new generation at the root commit (an aborted transaction changes nothing); the level's other kept capabilities look again once. Test: `native_capability_cache_tests::invalidating_a_chunk_makes_every_position_in_it_ask_again`. |
 | `getDescriptionKey()` | Covered | `LevelRef::description_key(host)` | `dimension.<namespace>.<path>` of the dimension id; a mod dimension ships that key in its language file. |
 | `getDescription()` | Covered | `LevelRef::description(host)` | The key translated, or the key itself when no language file has it (a string, not a component). |
 
@@ -944,3 +944,54 @@ and `--ignored`. These are CPU/model-registry proofs, not GPU rendering or scree
 - `enchant_power_bonus` contract v2 widens server to both sides: client enchant particles now consume the shared power answer through a per-game cache, rebuilt after parts reload or complete server-tag publication, including tag-update listeners (arismoko/horizon#3749).
 - `shouldRiderSit` and `canRiderInteract` are Partial through the entity part methods `rider_sits` and `rider_can_interact`; `captureDrops` is Partial through `host.entity_capture_drops` and `host.entity_take_captured_drops`; `revive` is n/a (removal is final); `getSoundFromFluidType` is Covered by the fluid file's `swim_sound` and `splash_sound`.
 - `getDefaultAttributeModifiers` and `getAttributeModifiers()` are Covered by `ItemPart::default_attribute_modifiers` (the engine's modifier boundary asks the parts before the global event); `getEntityLifespan` by `ItemPart::item_lifespan` (the item entity's own despawn age); `supportsEnchantment` by `ItemPart::supports_enchantment` (answers stored per item and enchantment when parts install, read by `can_enchant`); `isGazeDisguise` and the mob side of `canWalkOnPowderedSnow` by per-item flag tables (`item_flags`) filled when parts install; `onDestroyed` now passes the item entity's id; the fluid `appendHoverText` is Covered by `FluidPart::fluid_hover_text`. `Item.appendHoverText` has no `IItemExtension` row: `ItemPart::tooltip` already answers it.
+
+## Remaining partials
+
+Classified after the extension rows above were re-read against the code. Classes: (a) cheap, a missing argument, a per-type, per-item or per-block route through an existing part family, a host query, or a stale note; (b) deep, needs new engine plumbing; (c) inherent, Horizon's design makes an exact match impossible. Rows another lane owns (model data, face hiding, aux light, dynamic tints, the environment effect renderer) are listed as "other lane". Rows flipped to Covered in this pass are not repeated.
+
+| Interface | Method | Stated gap | Class |
+| --- | --- | --- | --- |
+| `IBlockExtension` | `isBurning` | Projectiles and vehicles read vanilla's table; lava is the fluid's | (b) the fire-contact test has no per-entity-kind route for them |
+| `IBlockExtension` | `onDestroyedByPushReaction` | The removal always happens; the part's writes are overwritten | (c) a replacement of the removal would fight the piston's own move |
+| `IBlockExtension` | `playFallSound`, `playStepSound` | The part picks the sound, it cannot play or suppress its own | (c) one engine-played sound; a part that plays its own would double it |
+| `IBlockExtension` | `onCaughtFire` | Only the spread path fires it | (b) lava, lightning, flint and steel, TNT and dispensers each need a call site |
+| `IBlockExtension` | `canEntityDestroy` | Ravager and door-break timing differ | (b) each goal needs its own call site |
+| `IBlockExtension` | `collisionExtendsVertically` | Answered by the `fences` and `walls` tags | (c) vanilla 26.3 itself reads tags, a per-state answer has nothing to replace |
+| `IBlockExtension` | `shouldDisplayFluidOverlay`, `shouldHideAdjacentFluidFace` | Level and position dropped, fluid asked as a form | other lane |
+| `IBlockExtension` | `isScaffolding` | The class decides, no per-state or per-entity answer | (a) a block part hook at `handleOnClimbable`; not done in this pass |
+| `IBlockExtension`, `IBlockStateExtension` | `getMapColor` | Static, no position | (b) the map renderer reads a per-state table |
+| `IBlockExtension` | `getBubbleColumnDirection` | Tag membership, per block | (c) vanilla 26.3 reads tags |
+| `IBlockExtension` | `getRelocability` | A yes/no per cell, pistons keep the push reaction | (b) pistons would need a second answer |
+| `IBlockExtension` | `getModelData` | Asked of the block entity, not the block | other lane |
+| `IItemExtension` | `hasCustomEntity`, `createEntity` | Global `entity_join_level` listener, not an item part method | (a) an item part hook at the drop spawn; not done in this pass |
+| `IItemExtension` | `setDamage` | The game checks the maximum when it accepts the write | (c) the stack stores the requested value by design |
+| `IItemExtension`, `ItemInstanceExtension` | `canPerformAction` | No tool ability (`axe_strip`...) is asked of the item | (a) per-ability call sites in the tool-modification paths; not done in this pass |
+| `IEntityExtension` | `captureDrops` (both) | Boats, carts and frames do not route through `spawnAtLocation` | (a) route their drops through it; not done in this pass |
+| `IEntityExtension` | `shouldRiderSit`, `canRiderInteract` | Draw-only, local player and mobs only | (b) remote players need the rider pose on the wire |
+| `IEntityExtension` | `isMultipartEntity`, `getParts` | A mod entity cannot declare parts | (b) part entities, tracking and attack routing |
+| `ILivingEntityExtension` | `moveInFluid` | No replacement travel, no per-type route | (b) the travel lane has no replacement step |
+| `IBlockEntityExtension` | `onDataPacket`, `handleUpdateTag` | The mod is told after the engine merges the tag | (c) the merge is the engine's one decoder; replacing it would fork the save format |
+| `IFluidExtension`, `IFluidStateExtension` | `getExplosionResistance` | One static value per fluid | (b) the blast reads a per-state table |
+| `IMenuTypeExtension` | `create` (both) | No client factory from server-sent data | (c) the engine builds the menu from the declaration; running mod code in a constructor is not part of the design |
+| `IRenderStateExtension` | the four render-data accessors | String keys, vanilla render states carry no mod data | (c) there is no `ContextKey` object; block entities' render states are not extractable |
+| `IClientFluidTypeExtensions` | `extractOverlay` | Global `Water` hooks | other lane (environment) |
+| `IClientItemExtensions` | `getHumanoidArmorModel`, `getGenericArmorModel`, `setupModelAnimations` | No vanilla `Model` object | (c) Horizon has no `Model` objects to expose |
+| `IAttributeExtension` | `toValueComponent`, `toComponent`, `getDebugInfo`, `toBaseComponent`, `getMergedStyle` | No arbitrary formatter or style | (a) a formatter id picked from a declared set could close some; not done in this pass |
+| `IBlockGetterExtension` | `getModelData` | Mesh-worker snapshot only | other lane |
+| `IBucketPickupExtension` | `getPickupSound` | Per fluid, not per block state | (a) a block part route; not done in this pass |
+| `IDataComponentHolderExtension` | `addToTooltip` (both) | Appender registry, no direct provider call | (c) component tooltip providers are engine-side closures |
+| `IHolderSetExtension` | `addInvalidationListener` | One global `tags_updated` hook | (a) a host query is not enough; per-set listeners need set ids; not done in this pass |
+| `ILevelExtension` | `getModelDataManager` | Two host calls, no manager object | other lane |
+| `ILevelExtension` | `getSessionData` | Server only, codec-less attachment | (c) a client cannot write attachments |
+| `IMobEffectExtension` | `getSortOrder` | One value per effect | (a) a part route taking the instance; not done in this pass |
+| `IServerChunkCacheExtension` | `sendToTrackingPlayersAndSelf` | The entity's own player is sent separately | (a) a send helper adding the player; not done in this pass |
+| `IServerCommonPacketListenerExtension` | `send` with a listener | Queued, no delivery callback | (c) the transport gives no per-packet delivery signal |
+| `IServerGamePacketListenerExtension` | `sendBundled` (both) | Sequential, not one bundle packet | (c) the protocol bundle is the engine's own framing |
+| `IRegistryExtension` | `getMaxId`, `containsValue`, `resolve` (both) | A count, by name | (c) registries are not Rust values with ids a mod compares |
+| `IRegistryExtension` | `addCallback` (both) | No per-add callbacks | (c) registration seals once |
+| `IRegistryExtension` | `addAlias` | Not applied to recipes, tags, loot tables or commands | (b) each data loader needs an alias lookup |
+| `IMinecraftApiExtension` | `server()` | Handle not exposed | (c) the management API is the supported surface |
+| `IFallableExtension` | `fallingTick` | Server only | (b) falling blocks on the client are not entities with ticks yet |
+
+Rows flipped in this pass: `getAdjacentBlockPathType` (`IFluidExtension` and `IFluidStateExtension`, the hook gained `mob` and went to contract 2) and `invalidateCapabilities(ChunkPos)`.
+
