@@ -92,6 +92,17 @@ pub trait BlockLandingWorld: BlockPushWorld {
     fn under_spawn_protection(&mut self, position: BlockPos) -> Result<bool, Self::Error>;
     fn mob_griefing(&mut self) -> Result<bool, Self::Error>;
     fn entity_dimensions(&self) -> (f32, f32);
+    /// `IEntityExtension.canTrample`: whether the landing entity tramples farmland, `vanilla`
+    /// being the answer of the roll, the entity's kind, its griefing and its size.
+    fn can_trample(
+        &mut self,
+        _position: BlockPos,
+        _state: BlockStateId,
+        _distance: f64,
+        vanilla: bool,
+    ) -> bool {
+        vanilla
+    }
     fn cancel_farmland_trample(
         &mut self,
         _position: BlockPos,
@@ -419,33 +430,36 @@ impl BlockLandingRegistry {
                 return Ok(());
             }
             Rule::Farmland { base } => {
-                if world.is_server_level()
-                    && f64::from(world.random_float().map_err(LandingError::World)?)
-                        < distance - 0.5
-                    && entity.living()
-                {
-                    let allowed = if entity == LandingEntityKind::Player {
-                        !world
-                            .under_spawn_protection(position)
-                            .map_err(LandingError::World)?
-                    } else {
-                        world.mob_griefing().map_err(LandingError::World)?
-                    };
-                    if allowed {
-                        let (width, height) = world.entity_dimensions();
-                        if width * width * height > 0.512f32
-                            && !world.cancel_farmland_trample(position, state, distance)
-                            && !world.template_suppressed(state)
-                        {
-                            let next = push_entities_up(world, state, base, position)
-                                .map_err(LandingError::Push)?;
-                            world
-                                .set_block(position, next, 3)
-                                .map_err(LandingError::World)?;
-                            world
-                                .block_event(LandingEvent::BlockChange, position, next, true)
-                                .map_err(LandingError::World)?;
+                if world.is_server_level() {
+                    // `Entity.canTrample`'s vanilla answer; the roll is drawn either way.
+                    let rolled = f64::from(world.random_float().map_err(LandingError::World)?)
+                        < distance - 0.5;
+                    let mut vanilla = false;
+                    if rolled && entity.living() {
+                        let allowed = if entity == LandingEntityKind::Player {
+                            !world
+                                .under_spawn_protection(position)
+                                .map_err(LandingError::World)?
+                        } else {
+                            world.mob_griefing().map_err(LandingError::World)?
+                        };
+                        if allowed {
+                            let (width, height) = world.entity_dimensions();
+                            vanilla = width * width * height > 0.512f32;
                         }
+                    }
+                    if world.can_trample(position, state, distance, vanilla)
+                        && !world.cancel_farmland_trample(position, state, distance)
+                        && !world.template_suppressed(state)
+                    {
+                        let next = push_entities_up(world, state, base, position)
+                            .map_err(LandingError::Push)?;
+                        world
+                            .set_block(position, next, 3)
+                            .map_err(LandingError::World)?;
+                        world
+                            .block_event(LandingEvent::BlockChange, position, next, true)
+                            .map_err(LandingError::World)?;
                     }
                 }
             }

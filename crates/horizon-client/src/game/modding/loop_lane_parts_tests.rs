@@ -1,0 +1,218 @@
+//! Entity part methods the movement loop asks of an entity type: `entity_fluid_vertical`
+//! (`jumpInFluid`, `sinkInFluid`), `entity_can_swim_in_fluid` (`canSwimInFluidType`),
+//! `entity_can_drown_in_fluid` (`canDrownInFluidType`) and `entity_can_trample` (`canTrample`).
+//! A pig and the player have parts; a cow has none and keeps vanilla's answer.
+use super::native_entity_refs::tests::{run_fresh_cases, with_game};
+use horizon_client::{
+    chunk::Chunk,
+    motion::{MotionWorld, PlayerMotion},
+    sprint::Keys,
+};
+use horizon_core::geometry::Vec3;
+use mod_api::LoopContext;
+use std::sync::{
+    Arc,
+    atomic::{AtomicU32, Ordering},
+};
+
+static JUMPS_SEEN: AtomicU32 = AtomicU32::new(0);
+
+struct Extended;
+#[mod_api::horizon_part]
+impl mod_api::EntityPart for Extended {
+    fn entity_fluid_vertical(
+        &self,
+        _: &dyn LoopContext,
+        event: &mut mod_api::EntityFluidVerticalEvent<'_>,
+    ) {
+        if event.kind == "minecraft:player" {
+            assert_eq!((event.fluid, event.sinking), ("minecraft:water", false));
+            JUMPS_SEEN.fetch_add(1, Ordering::Relaxed);
+        }
+        event.speed += if event.sinking { -1.0 } else { 1.0 };
+    }
+    fn entity_can_swim_in_fluid(
+        &self,
+        _: &dyn LoopContext,
+        event: &mut mod_api::EntityCanSwimInFluidEvent<'_>,
+    ) {
+        event.can_swim = event.fluid == "minecraft:lava";
+    }
+    fn entity_can_drown_in_fluid(
+        &self,
+        _: &dyn LoopContext,
+        event: &mut mod_api::EntityCanDrownInFluidEvent<'_>,
+    ) {
+        event.can_drown = !event.can_drown;
+    }
+    fn entity_can_trample(
+        &self,
+        _: &dyn LoopContext,
+        event: &mut mod_api::EntityCanTrampleEvent<'_>,
+    ) {
+        event.can_trample = !event.can_trample;
+    }
+}
+struct ExtendedMod;
+#[mod_api::__subscriptions]
+impl mod_api::Hooks for ExtendedMod {
+    fn register(&self, r: &mut dyn mod_api::Registrar, _: &mod_api::RegistrationContext) {
+        r.entity_part("minecraft:pig", Extended);
+        r.entity_part("minecraft:player", Extended);
+    }
+}
+
+fn install() {
+    let entries = || vec![mod_api::ModEntry::new("loop_lane", Box::new(ExtendedMod))];
+    mod_platform::__private::install(entries().into());
+    crate::game::api_values::install_parts(&entries()).unwrap();
+}
+
+/// Run `body` in a fresh process with the parts installed.
+fn isolated(name: &str, body: impl FnOnce(&mut crate::game::Game<'_>)) {
+    if run_fresh_cases(
+        &format!("game::loop_lane_parts_tests::{name}"),
+        "HORIZON_LOOP_LANE_PART_CHILD",
+        &["valid"],
+    ) {
+        return;
+    }
+    crate::entry::install_client_hooks();
+    install();
+    with_game(|game| body(game));
+}
+
+/// A part answers for its type's jump and sink in a fluid; a type with no part is left alone.
+#[test]
+#[ignore = "daily"]
+fn a_part_edits_its_types_rise_and_sink_in_a_fluid() {
+    isolated(
+        "a_part_edits_its_types_rise_and_sink_in_a_fluid",
+        |game| {
+            let ctx = &game.loop_context;
+            let ask = |kind: &str, sinking: bool| {
+                let mut speed = 0.04;
+                horizon_client::motion::native_living_fluid_vertical(
+                    ctx,
+                    1,
+                    kind,
+                    "minecraft:water",
+                    sinking,
+                    &mut speed,
+                );
+                speed
+            };
+            assert_eq!(ask("minecraft:pig", false), 1.04);
+            assert_eq!(ask("minecraft:pig", true), -0.96);
+            assert_eq!(ask("minecraft:cow", false), 0.04);
+            // The player's own jump in water reaches the player type's part.
+            game.world
+                .chunks
+                .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+            let water = game
+                .pack
+                .assets
+                .registry
+                .default_state("minecraft:water")
+                .unwrap();
+            for y in 60..=70 {
+                game.world.set(5, y, 5, water).unwrap();
+            }
+            let mut player = PlayerMotion::new(game.motion, Vec3::new(5.5, 64.0, 5.5)).unwrap();
+            player.entity_id = 3;
+            let mut world = MotionWorld {
+                entities: &[],
+                player: &mut player,
+                scene: &mut game.world,
+                assets: &game.pack.assets,
+                collision_binding: game.collision,
+                resources: game.motion,
+                health: &game.health_resources,
+                loop_context: &game.loop_context,
+                damage_hooks: &game.damage_hooks,
+                tag_items: Some(game.res.items()),
+                block_registries: Some(&game.pack.block_registries),
+            };
+            let jump = Keys {
+                jump: true,
+                ..Keys::default()
+            };
+            for _ in 0..3 {
+                world.controlled_simulation_tick(jump).unwrap();
+            }
+            assert!(JUMPS_SEEN.load(Ordering::Relaxed) >= 1);
+        },
+    );
+}
+
+/// A part answers whether its type swims in a fluid; the player type's part reaches the
+/// movement loop's own test.
+#[test]
+#[ignore = "daily"]
+fn a_part_answers_whether_its_type_swims_in_a_fluid() {
+    isolated("a_part_answers_whether_its_type_swims_in_a_fluid", |game| {
+        let ask = |kind: &str, fluid: &str| {
+            let mut can = fluid == "minecraft:water";
+            horizon_client::motion::native_can_swim_in_fluid(
+                &game.loop_context,
+                1,
+                kind,
+                fluid,
+                false,
+                &mut can,
+            );
+            can
+        };
+        assert!(!ask("minecraft:pig", "minecraft:water"));
+        assert!(ask("minecraft:pig", "minecraft:lava"));
+        assert!(ask("minecraft:cow", "minecraft:water"));
+        assert!(!ask("minecraft:cow", "minecraft:lava"));
+    });
+}
+
+/// A part flips whether its type drowns in a fluid; a type with no part keeps the fluid's answer.
+#[test]
+#[ignore = "daily"]
+fn a_part_answers_whether_its_type_drowns_in_a_fluid() {
+    isolated("a_part_answers_whether_its_type_drowns_in_a_fluid", |game| {
+        let ask = |kind: &str| {
+            let mut drowns = true;
+            horizon_client::breathing::native_entity_can_drown_in_fluid(
+                &game.loop_context,
+                1,
+                kind,
+                "minecraft:water",
+                &mut drowns,
+            );
+            drowns
+        };
+        assert!(!ask("minecraft:pig"));
+        assert!(!ask("minecraft:player"));
+        assert!(ask("minecraft:cow"));
+    });
+}
+
+/// A part overrides vanilla's trample answer for its type, either way.
+#[test]
+#[ignore = "daily"]
+fn a_part_answers_whether_its_type_tramples_farmland() {
+    isolated("a_part_answers_whether_its_type_tramples_farmland", |game| {
+        let ask = |kind: &str, vanilla: bool| {
+            let mut can = vanilla;
+            horizon_client::landing::native_entity_can_trample(
+                &game.loop_context,
+                1,
+                kind,
+                [0, 64, 0],
+                0,
+                3.0,
+                &mut can,
+            );
+            can
+        };
+        assert!(!ask("minecraft:pig", true));
+        assert!(ask("minecraft:pig", false));
+        assert!(ask("minecraft:cow", true));
+        assert!(!ask("minecraft:cow", false));
+    });
+}

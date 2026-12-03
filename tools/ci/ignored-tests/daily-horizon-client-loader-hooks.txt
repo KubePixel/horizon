@@ -69,3 +69,7 @@ horizon-client game::native_hooks::client_extension_tests::a_mod_key_answers_whe
 horizon-client game::living_boat_extension_parts_tests::an_entity_part_is_told_the_damage_its_type_took lib daily resources
 horizon-client game::living_boat_extension_parts_tests::a_boat_types_part_decides_the_fluids_it_floats_in lib daily resources
 horizon-client game::native_hooks::is_burning_items_tests::a_block_part_can_burn_a_dropped_item lib daily resources
+horizon-client game::loop_lane_parts_tests::a_part_edits_its_types_rise_and_sink_in_a_fluid lib daily resources
+horizon-client game::loop_lane_parts_tests::a_part_answers_whether_its_type_swims_in_a_fluid lib daily resources
+horizon-client game::loop_lane_parts_tests::a_part_answers_whether_its_type_drowns_in_a_fluid lib daily resources
+horizon-client game::loop_lane_parts_tests::a_part_answers_whether_its_type_tramples_farmland lib daily resources

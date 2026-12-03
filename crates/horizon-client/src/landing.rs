@@ -39,6 +39,33 @@ pub fn native_farmland_trample(
     crate::native_client_hooks::farmland_trample(context, entity, pos, state, distance, cancel);
 }
 
+/// The entity type's parts' say on whether it tramples farmland (`IEntityExtension.canTrample`);
+/// `can_trample` arrives as vanilla's answer.
+#[inline(never)]
+pub fn native_entity_can_trample(
+    context: &LoopContext,
+    entity: u32,
+    kind: &str,
+    pos: [i32; 3],
+    state: u32,
+    distance: f64,
+    can_trample: &mut bool,
+) {
+    let hook = mod_api::HookId::EntityCanTrample;
+    if crate::native_client_hooks::entity_part(hook, "entity_can_trample", kind) {
+        let reader = horizon_client_render::api_context::LoopReader(context);
+        mod_api::dispatch_entity_can_trample(
+            &reader.context(),
+            entity,
+            kind,
+            pos,
+            state,
+            distance,
+            can_trample,
+        );
+    }
+}
+
 /// A living entity is about to handle a fall (`LivingFallEvent`). Mods may
 /// change the distance and damage multiplier, or cancel fall handling.
 #[inline(never)]
@@ -551,6 +578,25 @@ impl BlockLandingWorld for MotionWorld<'_, '_, '_> {
     }
     fn entity_dimensions(&self) -> (f32, f32) {
         (self.player.dimensions.width, self.player.dimensions.height)
+    }
+    fn can_trample(
+        &mut self,
+        position: BlockPos,
+        state: BlockStateId,
+        distance: f64,
+        vanilla: bool,
+    ) -> bool {
+        let mut can = vanilla;
+        native_entity_can_trample(
+            self.loop_context,
+            self.player.entity_id as u32,
+            "minecraft:player",
+            [position.x, position.y, position.z],
+            state.0,
+            distance,
+            &mut can,
+        );
+        can
     }
     fn cancel_farmland_trample(
         &mut self,

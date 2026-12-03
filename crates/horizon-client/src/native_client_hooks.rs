@@ -265,6 +265,13 @@ pub(crate) fn living_flying_speed(context: &LoopContext, entity: u32, kind: &str
     }
 }
 
+/// Whether a part on the entity type `kind` answers the entity-scoped hook `hook`: one lookup,
+/// and none at all while no part listens.
+pub(crate) fn entity_part(hook: mod_api::HookId, name: &'static str, kind: &str) -> bool {
+    mod_api::__private::has_part_hook(hook)
+        && mod_api::__private::entity_part_hooked(hook, name, kind)
+}
+
 pub(crate) fn can_swim_in_fluid_listened() -> bool {
     HOOKS
         .get()

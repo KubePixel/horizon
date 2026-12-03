@@ -58,6 +58,9 @@ const MOB_TURN: &[&str] = &[
     "living_jump_power",
     "living_flying_speed",
     "living_fluid_vertical",
+    "entity_fluid_vertical",
+    "entity_can_drown_in_fluid",
+    "entity_can_trample",
     "fluid_flow",
     "sound_type",
     // Called from an enderman's or a shulker's own teleport, in its AI step.

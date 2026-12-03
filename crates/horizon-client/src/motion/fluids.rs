@@ -369,6 +369,11 @@ impl MotionWorld<'_, '_, '_> {
     /// is in a mod fluid that declares `can_swim`.
     fn swim_is_asked(&self) -> bool {
         crate::native_client_hooks::can_swim_in_fluid_listened()
+            || crate::native_client_hooks::entity_part(
+                mod_api::HookId::EntityCanSwimInFluid,
+                "entity_can_swim_in_fluid",
+                "minecraft:player",
+            )
             || self.player.fluids.interaction.trackers().iter().any(|t| {
                 t.fluid.mod_props().is_some_and(|p| p.can_swim)
             })

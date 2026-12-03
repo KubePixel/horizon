@@ -94,6 +94,33 @@ pub fn native_living_fluid_vertical(
     speed: &mut f64,
 ) {
     crate::native_client_hooks::living_fluid_vertical(context, entity, kind, fluid, sinking, speed);
+    native_entity_fluid_vertical(context, entity, kind, fluid, sinking, speed);
+}
+
+/// The entity type's parts' say on the same step (`IEntityExtension.jumpInFluid`, `sinkInFluid`),
+/// after the global hook's. Fires on replayed ticks too, so a part must be a pure function of its
+/// inputs.
+#[inline(never)]
+pub fn native_entity_fluid_vertical(
+    context: &LoopContext,
+    entity: u32,
+    kind: &str,
+    fluid: &str,
+    sinking: bool,
+    speed: &mut f64,
+) {
+    let hook = mod_api::HookId::EntityFluidVertical;
+    if crate::native_client_hooks::entity_part(hook, "entity_fluid_vertical", kind) {
+        let reader = horizon_client_render::api_context::LoopReader(context);
+        mod_api::dispatch_entity_fluid_vertical(
+            &reader.context(),
+            entity,
+            kind,
+            fluid,
+            sinking,
+            speed,
+        );
+    }
 }
 
 /// The player's swim admission for a fluid being tested by the movement loop.
@@ -108,6 +135,32 @@ pub fn native_can_swim_in_fluid(
 ) {
     if let Some(hook) = crate::native_client_hooks::can_swim_in_fluid() {
         hook(context, entity, kind, fluid, fire_resistance, can_swim);
+    }
+    native_entity_can_swim_in_fluid(context, entity, kind, fluid, fire_resistance, can_swim);
+}
+
+/// The player type's parts' say on a fluid's swim admission (`canSwimInFluidType`), after the
+/// global hook's.
+#[inline(never)]
+pub fn native_entity_can_swim_in_fluid(
+    context: &LoopContext,
+    entity: u32,
+    kind: &str,
+    fluid: &str,
+    fire_resistance: bool,
+    can_swim: &mut bool,
+) {
+    let hook = mod_api::HookId::EntityCanSwimInFluid;
+    if crate::native_client_hooks::entity_part(hook, "entity_can_swim_in_fluid", kind) {
+        let reader = horizon_client_render::api_context::LoopReader(context);
+        mod_api::dispatch_entity_can_swim_in_fluid(
+            &reader.context(),
+            entity,
+            kind,
+            fluid,
+            fire_resistance,
+            can_swim,
+        );
     }
 }
 

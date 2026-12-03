@@ -2124,7 +2124,24 @@ fn base_tick(
             // LivingEntity.baseTick / MobEffectUtil: bubble columns and breathing
             // effects protect submerged mobs. Nautilus alone holds air rather
             // than refilling it; Water Breathing or Conduit Power still refill.
-            let submerged = (m.fluids.eye_in_water || m.fluids.modded.eye_drowns)
+            // canDrownInFluidType: the fluid's answer, then the mob type's parts'.
+            let (cx, id) = (w.loop_context, m.id);
+            let drowns_in = |fluid: &str, mut drowns: bool| {
+                crate::breathing::native_entity_can_drown_in_fluid(
+                    cx,
+                    id,
+                    &m.kind.id,
+                    fluid,
+                    &mut drowns,
+                );
+                drowns
+            };
+            let eye_drowns = match m.fluids.modded.eye {
+                Some(f) => drowns_in(&f.get().id.to_string(), m.fluids.modded.eye_drowns),
+                None => false,
+            };
+            let submerged = (m.fluids.eye_in_water && drowns_in("minecraft:water", true)
+                || eye_drowns)
                 && w.block_name(
                     m.position.x.floor() as i32,
                     m.eye_y().floor() as i32,
