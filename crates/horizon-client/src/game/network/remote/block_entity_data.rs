@@ -64,6 +64,7 @@ impl Game<'_> {
                 && horizon_client::block_entity_types::valid(block_name, name) == Some(true)
             {
                 m.merge_update_tag(fields);
+                self.request_model_data(key);
                 if source == BlockEntityDataSource::UpdatePacket || !fields.is_empty() {
                     self.notify_block_entity_data_received(pos, source, fields);
                 }

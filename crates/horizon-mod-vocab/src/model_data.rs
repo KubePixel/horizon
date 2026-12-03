@@ -34,7 +34,7 @@ pub enum ModelPropertyType {
     Bits,
     /// Text of at most [`MAX_MODEL_DATA_STRING`] bytes.
     Str,
-    /// A registry id (a facade block), resolved to a state id when the property registers.
+    /// A registry id (a facade block), resolved to a state id by [`ModelPropertyRegistry::resolve_refs`].
     Ref(String),
 }
 
@@ -97,8 +97,6 @@ pub enum ModelDataError {
     DuplicateProperty(String),
     /// The property id is not `<namespace>:<path>`, or an `Enum` has no values.
     BadProperty(String),
-    /// A `Ref` names an identifier the resolver does not know.
-    UnknownRef(String),
     /// An entry names a property that was never registered.
     UnknownProperty(String),
     /// Two entries name the same property.
@@ -116,18 +114,14 @@ pub enum ModelDataError {
 // no wire: held by the game, built from a mod's registrations.
 pub struct ModelPropertyRegistry {
     properties: Vec<ModelProperty>,
-    /// `Ref` types resolved to a state id at registration, indexed like `properties`.
+    /// `Ref` types resolved to a state id by `resolve_refs`, indexed like `properties`.
     refs: Vec<Option<u32>>,
     by_id: HashMap<String, ModelPropertyId>,
 }
 
 impl ModelPropertyRegistry {
-    /// Registers `property`; `resolve` maps a `Ref` identifier to its state id (None: unknown).
-    pub fn register(
-        &mut self,
-        property: ModelProperty,
-        resolve: impl Fn(&str) -> Option<u32>,
-    ) -> Result<ModelPropertyId, ModelDataError> {
+    /// Registers `property`. A `Ref` stays unresolved until [`Self::resolve_refs`].
+    pub fn register(&mut self, property: ModelProperty) -> Result<ModelPropertyId, ModelDataError> {
         let well_formed = matches!(property.id.split_once(':'),
             Some((ns, path)) if !ns.is_empty() && !path.is_empty());
         if !well_formed || property.ty == ModelPropertyType::Enum(0) {
@@ -136,17 +130,26 @@ impl ModelPropertyRegistry {
         if self.by_id.contains_key(&property.id) {
             return Err(ModelDataError::DuplicateProperty(property.id));
         }
-        let state = match &property.ty {
-            ModelPropertyType::Ref(name) => {
-                Some(resolve(name).ok_or_else(|| ModelDataError::UnknownRef(name.clone()))?)
-            }
-            _ => None,
-        };
         let id = ModelPropertyId(self.properties.len() as u32);
         self.by_id.insert(property.id.clone(), id);
         self.properties.push(property);
-        self.refs.push(state);
+        self.refs.push(None);
         Ok(id)
+    }
+
+    /// Resolves every `Ref` property to a state id with `resolve` (the game does it once its block
+    /// registry exists, not at registration); returns the identifiers it does not know.
+    pub fn resolve_refs(&mut self, resolve: impl Fn(&str) -> Option<u32>) -> Vec<String> {
+        let mut unknown = Vec::new();
+        for (property, state) in self.properties.iter().zip(&mut self.refs) {
+            if let ModelPropertyType::Ref(name) = &property.ty {
+                *state = resolve(name);
+                if state.is_none() {
+                    unknown.push(name.clone());
+                }
+            }
+        }
+        unknown
     }
 
     /// The handle of the property registered as `id`.
@@ -169,7 +172,7 @@ impl ModelPropertyRegistry {
         self.properties.is_empty()
     }
 
-    /// The state id a `Ref` property resolved to at registration.
+    /// The state id a `Ref` property resolved to in `resolve_refs`.
     pub fn resolved_ref(&self, id: ModelPropertyId) -> Option<u32> {
         self.refs.get(id.0 as usize).copied().flatten()
     }
@@ -271,6 +274,20 @@ impl ModelData {
             .map(|i| &self.entries[i].1)
     }
 
+    /// The entries by property id, as a mod gave them to `build`: what a model reads.
+    pub fn to_entries(&self, registry: &ModelPropertyRegistry) -> Vec<ModelEntry> {
+        self.entries
+            .iter()
+            .filter_map(|(id, value)| {
+                let property = registry.property(*id)?;
+                Some(ModelEntry {
+                    property: property.id.clone(),
+                    value: value.clone(),
+                })
+            })
+            .collect()
+    }
+
     /// The bytes this bag encodes to: 2 per property id plus 1 (bool), 4 (int, float, enum, bits,
     /// ref) or 1 and the length (text) per value. Capped at [`MAX_MODEL_DATA_BYTES`].
     pub fn encoded_len(&self) -> usize {
@@ -302,7 +319,6 @@ mod tests {
     /// One property of each type, `t:p0` to `t:p6`.
     fn registry() -> ModelPropertyRegistry {
         let mut r = ModelPropertyRegistry::default();
-        let facade = |n: &str| (n == "minecraft:stone").then_some(1);
         let types = [
             ModelPropertyType::Bool,
             ModelPropertyType::Int,
@@ -313,8 +329,10 @@ mod tests {
             ModelPropertyType::Ref("minecraft:stone".into()),
         ];
         for (i, t) in types.into_iter().enumerate() {
-            r.register(prop(&format!("t:p{i}"), t), facade).unwrap();
+            r.register(prop(&format!("t:p{i}"), t)).unwrap();
         }
+        let unknown = r.resolve_refs(|n| (n == "minecraft:stone").then_some(1));
+        assert!(unknown.is_empty());
         r
     }
 
@@ -342,6 +360,13 @@ mod tests {
         let id = |n: &str| r.id_of(n).unwrap();
         assert_eq!(data.get(id("t:p4")), Some(&ModelValue::Bits(0b101101)));
         assert_eq!(data.get(id("t:p1")), Some(&ModelValue::Int(-7)));
+        let back = data.to_entries(&r);
+        assert_eq!(back.len(), 7);
+        assert_eq!(
+            r.build(back).unwrap(),
+            data,
+            "entries round-trip through build"
+        );
         let order: Vec<_> = data.entries().iter().map(|e| e.0.0).collect();
         assert_eq!(order, [0, 1, 2, 3, 4, 5, 6]);
         assert_eq!(r.resolved_ref(id("t:p6")), Some(1));
@@ -386,7 +411,7 @@ mod tests {
     fn size_limits_are_exact() {
         let mut r = ModelPropertyRegistry::default();
         for i in 0..17 {
-            r.register(prop(&format!("t:b{i}"), ModelPropertyType::Bool), |_| None)
+            r.register(prop(&format!("t:b{i}"), ModelPropertyType::Bool))
                 .unwrap();
         }
         let bools = |n: usize| -> Vec<ModelEntry> {
@@ -401,7 +426,7 @@ mod tests {
         );
 
         for i in 0..4 {
-            r.register(prop(&format!("t:s{i}"), ModelPropertyType::Str), |_| None)
+            r.register(prop(&format!("t:s{i}"), ModelPropertyType::Str))
                 .unwrap();
         }
         // Four 61-byte strings encode to exactly 256 bytes; one more byte is refused.
@@ -423,11 +448,9 @@ mod tests {
     #[test]
     fn registration_refuses_duplicates_and_bad_declarations() {
         let mut r = ModelPropertyRegistry::default();
-        r.register(prop("t:a", ModelPropertyType::Bool), |_| None)
-            .unwrap();
+        r.register(prop("t:a", ModelPropertyType::Bool)).unwrap();
         assert_eq!(
-            r.register(prop("t:a", ModelPropertyType::Int), |_| None)
-                .unwrap_err(),
+            r.register(prop("t:a", ModelPropertyType::Int)).unwrap_err(),
             ModelDataError::DuplicateProperty("t:a".into())
         );
         for bad in [
@@ -435,15 +458,13 @@ mod tests {
             prop("t:e", ModelPropertyType::Enum(0)),
         ] {
             assert!(matches!(
-                r.register(bad, |_| None),
+                r.register(bad),
                 Err(ModelDataError::BadProperty(_))
             ));
         }
-        assert_eq!(
-            r.register(prop("t:r", ModelPropertyType::Ref("x:y".into())), |_| None)
-                .unwrap_err(),
-            ModelDataError::UnknownRef("x:y".into())
-        );
-        assert_eq!(r.len(), 1);
+        r.register(prop("t:r", ModelPropertyType::Ref("x:y".into())))
+            .unwrap();
+        assert_eq!(r.resolve_refs(|_| None), ["x:y"]);
+        assert_eq!(r.len(), 2);
     }
 }

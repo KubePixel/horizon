@@ -700,6 +700,10 @@ pub(super) fn register_particles(role: ExecutionRole) {
     Game::native_register_particle_groups(&RegistrationContext::new(), &mut groups);
     horizon_client::particles::register_particle_groups(groups);
 }
+/// The native mods' model properties (`native_register_model_properties`), kept once at start.
+pub(super) fn register_model_properties(role: ExecutionRole) {
+    super::native_model_data::register_model_properties(role);
+}
 
 /// `root` with the content mods that are on layered over it
 /// (docs/modpacks.md): their blocks, items, data and assets. Read once at
