@@ -28,6 +28,49 @@ pub fn properties() -> Option<&'static ModelPropertyRegistry> {
     PROPERTIES.get()
 }
 
+static DATA_MODELS: OnceLock<Vec<mod_api::DataModel>> = OnceLock::new();
+static SELECTORS: OnceLock<
+    std::collections::BTreeMap<String, Arc<crate::models::catalog::data_models::NativeSelector>>,
+> = OnceLock::new();
+
+/// Keeps the mods' declarative data models for the process (`register_data_models`); the first
+/// call wins. Every resource load binds them to its standalone models.
+pub fn install_data_models(models: Vec<mod_api::DataModel>) {
+    let _ = DATA_MODELS.set(models);
+}
+
+/// Keeps the native mods' model selectors for the process (`register_model_selectors`); the
+/// first call wins.
+pub fn install_selectors(
+    selectors: std::collections::BTreeMap<String, Arc<dyn mod_api::ModelSelector>>,
+) {
+    let wrap = |(block, selector): (String, Arc<dyn mod_api::ModelSelector>)| {
+        (
+            block,
+            Arc::new(crate::models::catalog::data_models::NativeSelector::new(
+                selector,
+            )),
+        )
+    };
+    let _ = SELECTORS.set(selectors.into_iter().map(wrap).collect());
+}
+
+/// The mods' declarative data models and native selectors.
+pub fn data_models() -> (
+    &'static [mod_api::DataModel],
+    Option<
+        &'static std::collections::BTreeMap<
+            String,
+            Arc<crate::models::catalog::data_models::NativeSelector>,
+        >,
+    >,
+) {
+    (
+        DATA_MODELS.get().map_or(&[], Vec::as_slice),
+        SELECTORS.get(),
+    )
+}
+
 /// How many `ModelDataRegion`s mesh jobs captured, for the tests of the zero-cost path.
 pub static CAPTURES: AtomicUsize = AtomicUsize::new(0);
 

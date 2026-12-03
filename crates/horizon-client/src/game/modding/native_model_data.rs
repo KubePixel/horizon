@@ -10,7 +10,8 @@ use mod_api::{ModelEntry, ModelProperty, ModelPropertyRegistry};
 
 use super::api_values::TryIntoApi;
 
-/// The native mods' model properties (`native_register_model_properties`), kept once at start.
+/// The native mods' model properties (`native_register_model_properties`), data models and
+/// model selectors, kept once at start.
 pub(super) fn register_model_properties(role: super::execution_role::ExecutionRole) {
     if !role.is_client() {
         return;
@@ -24,6 +25,12 @@ pub(super) fn register_model_properties(role: super::execution_role::ExecutionRo
         }
     }
     model_data::install_properties(registry);
+    let mut models = Vec::new();
+    Game::native_register_data_models(&mod_api::RegistrationContext::new(), &mut models);
+    model_data::install_data_models(models);
+    let mut selectors = mod_api::ModelSelectorRegistry::default();
+    Game::native_register_model_selectors(&mod_api::RegistrationContext::new(), &mut selectors);
+    model_data::install_selectors(selectors.into_selectors());
 }
 
 impl Game<'_> {

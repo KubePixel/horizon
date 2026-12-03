@@ -89,6 +89,96 @@ pub struct ModelEntry {
     pub value: ModelValue,
 }
 
+/// When a [`DataPart`] is drawn, tested against the model data at the block.
+#[derive(Clone, Debug, PartialEq)]
+// exhaustive: the mesher evaluates each form without a wildcard
+#[derive(horizon_mod_api_macros::Wire)]
+pub enum DataCondition {
+    /// Always (a core every position has). Needs data at the position, like the others.
+    Always,
+    /// The `Bits` property `property` has bit `bit` (0 to 31) set; false where it is not set.
+    BitSet {
+        /// The property's id.
+        property: String,
+        /// Which bit.
+        bit: u32,
+    },
+    /// The property is set and equals `value`.
+    Equals {
+        /// The property's id.
+        property: String,
+        /// The value, of the property's type.
+        value: ModelValue,
+    },
+}
+
+/// One part of a data-driven model: a standalone model drawn when `when` holds.
+#[derive(Clone, Debug, PartialEq)]
+// exhaustive: a mod builds it with a literal
+#[derive(horizon_mod_api_macros::Wire)]
+pub struct DataPart {
+    /// A standalone model id (registered with `standalone_models`).
+    pub model: String,
+    /// When it is drawn.
+    pub when: DataCondition,
+}
+
+/// A block whose model is picked from its position's model data (`register_data_models`).
+#[derive(Clone, Debug, PartialEq)]
+// exhaustive: a mod builds it with a literal
+#[derive(horizon_mod_api_macros::Wire)]
+pub struct DataModel {
+    /// The block's id (`mymod:pipe`).
+    pub block: String,
+    /// The parts, in drawing order: the position draws those whose condition holds.
+    pub parts: Vec<DataPart>,
+}
+
+/// A native mod's own pick of models from the model data, pure in its inputs: the same block and
+/// data always answer the same models. Held by the game and asked on the meshing workers, so it
+/// keeps no mutable state and gets no `Host`; the mesher remembers each answer per block and data.
+pub trait ModelSelector: Send + Sync + 'static {
+    /// The standalone model ids to draw for `block` (`mymod:pipe`) whose model data is `data`.
+    /// An id that is not a registered standalone model draws nothing.
+    fn select(&self, block: &str, data: &[ModelEntry]) -> Vec<String>;
+}
+
+/// The registry `register_model_selectors` hands out.
+pub trait ModelSelectors {
+    /// Uses `selector` for the blocks `blocks` (ids) at positions that have model data. A later
+    /// registration for a block replaces the earlier one.
+    fn register(&mut self, blocks: Vec<String>, selector: std::sync::Arc<dyn ModelSelector>);
+}
+
+// no wire: process-local callback storage.
+/// The game's [`ModelSelectors`]: the registrations in order.
+#[derive(Default)]
+// exhaustive: its field is private; the game builds it
+pub struct ModelSelectorRegistry {
+    registrations: Vec<(Vec<String>, std::sync::Arc<dyn ModelSelector>)>,
+}
+
+impl ModelSelectors for ModelSelectorRegistry {
+    fn register(&mut self, blocks: Vec<String>, selector: std::sync::Arc<dyn ModelSelector>) {
+        self.registrations.push((blocks, selector));
+    }
+}
+
+impl ModelSelectorRegistry {
+    /// Each block's selector, the last registration for a block winning.
+    pub fn into_selectors(
+        self,
+    ) -> std::collections::BTreeMap<String, std::sync::Arc<dyn ModelSelector>> {
+        let mut by_block = std::collections::BTreeMap::new();
+        for (blocks, selector) in self.registrations {
+            for block in blocks {
+                by_block.insert(block, selector.clone());
+            }
+        }
+        by_block
+    }
+}
+
 /// Why a [`ModelData`] or a property was refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 // no wire: a native-side refusal.

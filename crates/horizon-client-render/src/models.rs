@@ -207,6 +207,15 @@ pub(crate) fn prepare_with_models(
         let standalone = standalone();
         catalog.bake_standalone(root.source(), sprites, models, &standalone.names)?;
         catalog.bake_standalone_forms(root.source(), sprites, models, &standalone.forms);
+        if let Some(properties) = crate::model_data::properties() {
+            let (data_models, native) = crate::model_data::data_models();
+            catalog.apply_data_models(
+                registry,
+                properties,
+                data_models,
+                native.unwrap_or(&Default::default()),
+            );
+        }
     }
     catalog::baking_result::modify(&mut catalog, registry, sprites);
     let mut placements = Vec::new();

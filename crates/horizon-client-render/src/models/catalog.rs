@@ -2,6 +2,7 @@
 //! once and share its geometry across positions. Resource failure recovery and
 //! resource-pack reloads remain separate work.
 pub(super) mod baking_result;
+pub mod data_models;
 
 use crate::{Result, sprites::Sprites};
 use horizon_assets::{
@@ -203,6 +204,8 @@ pub struct StateModels {
     baked: Vec<(Variant, BakedModel)>,
     /// Standalone models by id: their index in `baked`.
     standalone: BTreeMap<String, u32>,
+    /// The blocks whose models are picked from model data (`data_models`).
+    data_selectors: data_models::DataSelectors,
 }
 fn key(variant: &Variant) -> VariantKey {
     (variant.model.clone(), variant.rotations, variant.uv_lock)
@@ -571,6 +574,7 @@ impl StateModels {
             single_models,
             baked,
             standalone: BTreeMap::new(),
+            data_selectors: Default::default(),
         })
     }
     /// Bakes `names`, models no blockstate needs to name (vanilla's
@@ -1415,6 +1419,7 @@ mod tests {
             single_models: vec![Some(0), None, None],
             baked,
             standalone: BTreeMap::new(),
+            data_selectors: Default::default(),
         };
 
         let first_flags = catalog.cull_flags();
