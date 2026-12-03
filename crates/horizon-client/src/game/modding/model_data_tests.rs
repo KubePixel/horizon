@@ -3,7 +3,7 @@
 //! `request_model_data_update` is answered once at the tick's end, changed data dirties exactly the
 //! sections that can show it (a border position's neighbours too), equal data dirties none, the
 //! entry goes with the block entity, and the section a job then meshes captures the data.
-use crate::game::native_entity_refs::tests::{run_fresh_cases, with_game_at};
+use crate::game::native_entity_refs::tests::{run_fresh_cases, with_game_role};
 use horizon_client::containers::{BlockEntity, ModBlockEntity, ModBlockEntityFields};
 use horizon_client::model_data::{self, cell};
 use mod_api::{
@@ -109,7 +109,7 @@ fn a_request_remeshes_the_sections_that_can_show_the_data_and_a_job_captures_it(
         "the mod's property was kept"
     );
 
-    with_game_at(prepared_root(), |game| {
+    with_game_role(prepared_root(), ExecutionRole::Client, |game| {
         game.options.execution_role = ExecutionRole::Client;
         for (x, z) in [(0, 0), (1, 0)] {
             game.streaming
