@@ -956,6 +956,13 @@ this content into its block and item tables (`horizon_client::mod_content`, [mod
 naming an id nobody registers (a block a port left out, another mod's item) is dropped, so the rest of the tag
 loads; vanilla would drop the whole tag.
 
+NeoForge's convention tags are built in: the game ships the `c:` item, block, fluid and entity type tags
+`net.neoforged.neoforge.common.Tags` names (`c:ingots/iron`, `c:storage_blocks/raw_gold`, `c:dyes/red`,
+`c:glass_blocks`, `c:water`...), each with the vanilla members its meaning gives and a parent tag including its folder's
+tags, so a recipe naming `#c:ingots/iron` matches an iron ingot with no mod loaded. A mod's `data/c/tags` files add
+to them as to any tag. (Members come from the public `Tags` field list and vanilla's registries; a tag whose vanilla
+members NeoForge's docs don't name, such as `c:foods/candy`, starts empty.)
+
 Tags merge as a data pack's do. Every mod's file for one tag (vanilla's `data/minecraft/tags/`, the convention
 `data/c/tags/`, or another mod's) adds its values after vanilla's and the mods' before it, in load order. A file with
 `"replace": true` first drops what came before it, vanilla's entries and the earlier mods', and the mods after it

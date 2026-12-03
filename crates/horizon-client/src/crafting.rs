@@ -2348,6 +2348,40 @@ mod tests {
         assert_eq!(ids, ["minecraft:bare", "minecraft:empty"]);
     }
 
+    /// NeoForge's `c:` tags are built in: a recipe naming `#c:ingots/iron` loads without a mod and
+    /// matches an iron ingot (and a gold one only through `#c:ingots`).
+    #[test]
+    fn a_recipe_naming_a_convention_tag_matches_its_vanilla_members() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("data/minecraft/recipe");
+        fs::create_dir_all(&folder).unwrap();
+        let recipe = |tag: &str| {
+            format!(
+                r##"{{"type":"minecraft:crafting_shapeless","ingredients":["#c:{tag}"],"result":{{"id":"minecraft:stick","count":3}}}}"##
+            )
+        };
+        fs::write(folder.join("iron.json"), recipe("ingots/iron")).unwrap();
+        fs::write(folder.join("any.json"), recipe("ingots")).unwrap();
+        let tags = horizon_items::items::load_tags(root.path(), "item", &PackOverlay::NONE).unwrap();
+        let items = Items::for_tests(tags);
+        let load = crate::test_resources::server_load();
+        let recipes = Recipes::load(root.path(), &items, &PackOverlay::NONE, &load).unwrap();
+        assert_eq!(recipes.crafting.len(), 2, "neither is dropped as an unresolved tag");
+        let stack = |item: &str| ItemStack {
+            item: item.into(),
+            count: 1,
+            damage: 0,
+            extra: None,
+        };
+        let craft = |item: &str| {
+            let grid = [Some(stack(item)), None, None, None];
+            recipes.find(lc(), &grid, 2).map(|(id, _)| id.to_owned())
+        };
+        assert!(craft("minecraft:iron_ingot").is_some());
+        assert_eq!(craft("minecraft:gold_ingot").as_deref(), Some("minecraft:any"));
+        assert_eq!(craft("minecraft:stick"), None);
+    }
+
     /// ItemStackTemplate.apply applies the result patch after the input patch.
     #[test]
     fn transmute_result_patch_preserves_inheritance_and_explicit_removals() {

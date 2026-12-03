@@ -376,7 +376,11 @@ impl Enchantments {
                 .map(|(id, members)| (id, members.into_iter().collect()))
                 .collect::<HashMap<String, HashSet<String>>>()
         };
-        let entity_tags = unordered(read_tag_dir(&data.join("tags/entity_type")));
+        let mut entity_raw = read_tag_dir(&data.join("tags/entity_type"));
+        for (id, file) in crate::convention_tags::layers("entity_type") {
+            entity_raw.entry(id).or_default().push(&file);
+        }
+        let entity_tags = unordered(entity_raw);
         let damage_tags = match horizon_world::damage_source::Catalog::load(root, overlay) {
             Ok(catalog) => catalog
                 .tags()

@@ -202,6 +202,19 @@ where it stands (shortcuts: no shuffle, no chain-primed TNT, no block-entity con
 structure's last block is kept, as a structure can't be empty). A carried structure does not move, collide, tick or draw yet
 (slices 3, 4, 6, 7 and 8).
 
+Pivot and landing a turned structure (what Create's bearings need): the transform's pivot (`t + c + R(p - c)`)
+was always carried, saved, sent and interpolated, so `level.assemble_structure_with_pivot(host, cells, pivot)` only
+sets it at assembly (a world point, stored local to the origin), and `level.set_structure_pivot(host, structure,
+pivot)` moves it, rewriting the translation to `t + (c - c') - R(c - c')` so no block moves and restarting the
+frame interpolation from that pose. Turn steps, the sweep's reach box and client interpolation already read the
+transform's pivot. `level.land_structure(host, structure)` lands the saved record at its own placement: the
+rotation is snapped to the nearest of the cube's 24 rotations (greatest trace against the placement's), each cell goes
+to the block holding its turned centre (`game/world/structure_landing.rs`), and its state turns by the game's
+`StateTransforms::rotate_at` (vanilla's table, plus the parts' `rotate`) for a turn about Y, or by property rules
+(`facing`, `axis`, connections) for a tilt, since vanilla has no tilt rule (shortcut: stair halves, rail shapes and
+the like keep their values on a tilt). The landing is `carrier_disassemble`'s transaction with other cells and
+images, so its preflight, journal and refusals are the unrotated landing's.
+
 These names are proposed additions, not available APIs. `LevelRef::assemble` returns
 `StructureRef` (UUID plus generation). `StructureRef::motion`, `cells`, `disassemble`
 and attachments have natural handle receivers; reads take Host and writes ServerHost.

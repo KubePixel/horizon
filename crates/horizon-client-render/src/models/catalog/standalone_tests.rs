@@ -257,3 +257,61 @@ fn standalone_missing_dependency_drops_entire_form_and_logs_registering_mod() {
         }
     }
 }
+
+fn retextured(id: &str, textures: &[(&str, &str)]) -> StandaloneFormRegistration {
+    registered(StandaloneModelForm::Retextured {
+        id: id.into(),
+        model: "source:wheel".into(),
+        turns: [0; 3],
+        uvlock: false,
+        textures: textures
+            .iter()
+            .map(|(variable, texture)| mod_api::TextureOverride {
+                variable: (*variable).into(),
+                texture: (*texture).into(),
+            })
+            .collect(),
+    })
+}
+
+fn face_sprite(model: &BakedModel, facing: Direction) -> &str {
+    &face(model, facing).material.sprite
+}
+
+#[test]
+fn standalone_retextured_swaps_several_variables_and_shares_one_bake_per_override_set() {
+    let fixture = Fixture::new();
+    // A wheel with three variables: two faces' and the particle's.
+    fixture.write("wheel", r##"{"textures":{"planks":"source:oak_planks","log":"source:oak_log","particle":"#planks"},"elements":[{"from":[0,0,0],"to":[16,16,16],"faces":{"up":{"texture":"#planks"},"north":{"texture":"#log"},"south":{"texture":"#log"}}}]}"##);
+    let models = fixture.bake(&[
+        retextured("result:oak", &[]),
+        retextured(
+            "result:birch",
+            &[("planks", "source:birch_planks"), ("#log", "source:birch_log")],
+        ),
+        // The same set in another order and under another id: one bake.
+        retextured(
+            "other:birch_again",
+            &[("log", "source:birch_log"), ("planks", "source:birch_planks")],
+        ),
+        retextured("result:mixed", &[("log", "#planks")]),
+    ]);
+    let sprite = |id: &str, facing| face_sprite(models.standalone(id).unwrap(), facing);
+    assert_eq!(sprite("result:oak", Direction::Up), "source:oak_planks");
+    assert_eq!(sprite("result:oak", Direction::North), "source:oak_log");
+    assert_eq!(sprite("result:birch", Direction::Up), "source:birch_planks");
+    assert_eq!(sprite("result:birch", Direction::North), "source:birch_log");
+    assert_eq!(sprite("result:birch", Direction::South), "source:birch_log");
+    // A reference override follows the model's own variable.
+    assert_eq!(sprite("result:mixed", Direction::North), "source:oak_planks");
+    assert_eq!(
+        models.standalone_slot("result:birch"),
+        models.standalone_slot("other:birch_again")
+    );
+    assert_ne!(
+        models.standalone_slot("result:birch"),
+        models.standalone_slot("result:oak")
+    );
+    let slots: std::collections::BTreeSet<_> = models.standalone_slots().collect();
+    assert_eq!(slots.len(), 3);
+}

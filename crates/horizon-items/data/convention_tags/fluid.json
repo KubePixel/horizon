@@ -1,0 +1,20 @@
+{
+ "beetroot_soup": [],
+ "experience": [],
+ "gaseous": [],
+ "hidden_from_recipe_viewers": [],
+ "honey": [],
+ "lava": [
+  "minecraft:lava",
+  "minecraft:flowing_lava"
+ ],
+ "milk": [],
+ "mushroom_stew": [],
+ "potion": [],
+ "rabbit_stew": [],
+ "suspicious_stew": [],
+ "water": [
+  "minecraft:water",
+  "minecraft:flowing_water"
+ ]
+}

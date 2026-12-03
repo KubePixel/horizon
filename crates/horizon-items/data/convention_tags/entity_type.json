@@ -1,0 +1,29 @@
+{
+ "boats": [
+  "#minecraft:boat"
+ ],
+ "bosses": [
+  "minecraft:ender_dragon",
+  "minecraft:wither"
+ ],
+ "capturing_not_supported": [
+  "minecraft:player",
+  "#c:bosses"
+ ],
+ "item_frames": [
+  "minecraft:item_frame",
+  "minecraft:glow_item_frame"
+ ],
+ "minecarts": [
+  "minecraft:minecart",
+  "minecraft:chest_minecart",
+  "minecraft:furnace_minecart",
+  "minecraft:hopper_minecart",
+  "minecraft:tnt_minecart",
+  "minecraft:spawner_minecart",
+  "minecraft:command_block_minecart"
+ ],
+ "teleporting_not_supported": [
+  "#c:bosses"
+ ]
+}
