@@ -213,8 +213,8 @@ entity coverage is data, handles and global hooks. On the server a mod can act o
 | `isInFluidType()` | Covered | `host.entity_fluid_heights` | Each fluid the entity touched with its height, highest first, from its last fluid update; the mod applies its own state, type or predicate test to the list. Water, lava and mod fluids (a mob lists the first four it is in). Both sides. |
 | `getFirstEyeInFluidType()` | Covered | `host.entity_eye_fluid` | The fluid at the eyes from the last fluid update (a mod fluid's id too); `isEyeInFluidType` compares it. Both sides: predicted for the local player, the last client update for tracked entities. |
 | `isEyeInFluidType(type)` | Covered | `host.entity_eye_fluid` | The fluid at the eyes from the last fluid update (a mod fluid's id too); `isEyeInFluidType` compares it. Both sides: predicted for the local player, the last client update for tracked entities. |
-| `canStartSwimming()` | Covered | `WorldFluid.can_swim`, `can_swim_in_fluid` (`hooks/can_swim_in_fluid.rs`) | The fluid's own `can_swim` decides for a player (swim flag, sneak-to-dive, swim sprint) and for a mob (water's movement), the global hook adjusting a player's admission; no per-entity override is asked. |
-| `getFluidMotionScale(type)` | Covered | `WorldFluid.motion_scale`, `FluidTypeProperties.motion_scale`; `fluid_flow` (`hooks/fluid_flow.rs`) | Per fluid, as `isPushedByFluid`: a mod fluid's current pushes with its scale and its stroke scales by it; `fluid_flow` edits it for every entity. A per-entity override is not asked. |
+| `canStartSwimming()` | Partial | `WorldFluid.can_swim`, `can_swim_in_fluid` (`hooks/can_swim_in_fluid.rs`) | The fluid's own `can_swim` decides for a player (swim flag, sneak-to-dive, swim sprint) and for a mob (water's movement), the global hook adjusting a player's admission; no per-entity override is asked. The fluid decides; an entity type gives no answer of its own, so it stays Partial. |
+| `getFluidMotionScale(type)` | Partial | `WorldFluid.motion_scale`, `FluidTypeProperties.motion_scale`; `fluid_flow` (`hooks/fluid_flow.rs`) | Per fluid, as `isPushedByFluid`: a mod fluid's current pushes with its scale and its stroke scales by it; `fluid_flow` edits it for every entity. A per-entity override is not asked. The fluid decides; an entity type gives no answer of its own, so it stays Partial. |
 | `isPushedByFluid(type)` | Covered | `WorldFluid.can_push_entity`, `FluidTypeProperties.can_push_entity` | Per fluid, as the player, mobs, items, orbs and arrows read it: a mod fluid declares it (default off) and its current pushes with its `motion_scale`; the deepest pushing mod fluid's scale serves all at once. A per-entity override is not asked. |
 | `canSwimInFluidType(type)` | Covered | `WorldFluid.can_swim`, `FluidTypeProperties.can_swim` | Per fluid: a sprinting player swims in a mod fluid that declares it (swim flag, sneak-to-dive, swim physics), without a mod listening to `can_swim_in_fluid`; a mob in it moves as in water (drag, floating up where vanilla floats, the stroke scaled by `motion_scale` over water's 0.014). |
 | `canFluidExtinguish(type)` | Covered | `WorldFluid.can_extinguish`, `FluidTypeProperties.can_extinguish` | Per fluid: a mod fluid that declares it puts out a burning player, mob or arrow touching it. |
@@ -612,7 +612,7 @@ Receiver is the stack. Most methods are the `IItemExtension` rows; the verdicts 
 | `getAllEnchantments(HolderLookup.RegistryLookup<Enchantment>)` | Covered | `get_enchantment_level` with no target | — |
 | `getEquipmentSlot()` | Covered | `ItemResource::equippable_slot` | — |
 | `onEntitySwing(LivingEntity, InteractionHand)` | Covered | `ItemPart::on_entity_swing` | — |
-| `onStopUsing(LivingEntity, int)` | Covered | `ItemPart::on_stop_using` | � |
+| `onStopUsing(LivingEntity, int)` | Covered | `ItemPart::on_stop_using` | — |
 | `getEntityLifespan(Level)` | Partial | `item_expire` | Adds ticks; no absolute lifespan. |
 | `onEntityItemUpdate(ItemEntity)` | Covered | `ItemPart::on_entity_item_update` | — |
 | `getXpRepairRatio()` | Covered | `ItemPart::xp_repair_ratio` | — |
@@ -626,7 +626,7 @@ Receiver is the stack. Most methods are the `IItemExtension` rows; the verdicts 
 | `makesPiglinsNeutral(LivingEntity)` | Covered | `ItemPart::makes_piglins_neutral` | — |
 | `isGazeDisguise(Player, LivingEntity)` | Partial | item tag `minecraft:gaze_disguise_equipment` | Tag membership, not a per-stack answer. |
 | `canWalkOnPowderedSnow(LivingEntity)` | Partial | `ItemPart::can_walk_on_powdered_snow` | Players' feet slot only. |
-| `getSweepHitBox(Player, Entity)` | Covered | `ItemPart::sweep_hit_box` | � |
+| `getSweepHitBox(Player, Entity)` | Covered | `ItemPart::sweep_hit_box` | — |
 | `onDestroyed(ItemEntity, DamageSource)` | Partial | `ItemPart::item_destroyed` | Notice with the stack and damage type. |
 | `isNotReplaceableByPickAction(Player, int)` | Covered | `ItemPart::is_not_replaceable_by_pick_action` | — |
 | `canGrindstoneRepair()` | Covered | `ItemPart::can_grindstone_repair` | — |
@@ -634,7 +634,7 @@ Receiver is the stack. Most methods are the `IItemExtension` rows; the verdicts 
 | `getCapability(ItemCapability<T, Void>)` | Covered | `place.capability(host, &ITEM_ITEMS)` | Void-context overload. |
 | `getAttributeModifiers()` | Partial | `item_attribute_modifier` (`hooks/item_attribute_modifier.rs`) | Global edit, not an item method. |
 | `canFitInsideContainerItems()` | Covered | `ItemPart::can_fit_inside_container_items` | — |
-| `onGlideDamage(LivingEntity, EquipmentSlot)` | Covered | `ItemPart::glide_damage` | � |
+| `onGlideDamage(LivingEntity, EquipmentSlot)` | Covered | `ItemPart::glide_damage` | — |
 
 ## `ILevelExtension`
 
