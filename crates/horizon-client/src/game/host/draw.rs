@@ -537,4 +537,62 @@ impl WorldDrawContext for GameWorldDrawContext<'_, '_> {
         self.game
             .native_world_draw_model_instances(&mut *self.surface, model, instances)
     }
+    fn draw_item(
+        &mut self,
+        stack: &ItemStack,
+        display: ItemDisplayContext,
+        transform: [f32; 12],
+    ) -> bool {
+        let Ok(stack) = crate::game::api_values::stack_value(stack) else {
+            return false;
+        };
+        let Ok(display) = display.try_into_engine(self.game.items()) else {
+            return false;
+        };
+        self.game
+            .native_pip_item(&mut *self.surface, &stack, display, transform)
+    }
+    fn draw_block(
+        &mut self,
+        block: BlockKey,
+        properties: &[(&str, &str)],
+        transform: [f32; 12],
+    ) -> bool {
+        let Some(block) = mod_api::__private::block_key_id(block) else {
+            return false;
+        };
+        self.game
+            .native_pip_block(&mut *self.surface, block, properties, transform)
+    }
+    fn draw_sprite(
+        &mut self,
+        sprite: &str,
+        corners: [[f32; 3]; 4],
+        uv: [f32; 4],
+        tint: u32,
+        transform: [f32; 12],
+    ) -> bool {
+        self.game
+            .native_pip_sprite(&mut *self.surface, sprite, corners, uv, tint, transform)
+    }
+    fn draw_text(
+        &mut self,
+        text: &Text,
+        transform: [f32; 12],
+        color: u32,
+        outline: Option<u32>,
+    ) -> Result<f32, mod_api::text::TextFormError> {
+        let text = text.try_into_engine(&())?;
+        Ok(self
+            .game
+            .native_pip_text(&mut *self.surface, &text, transform, color, outline))
+    }
+    fn draw_entity(
+        &mut self,
+        entity: &GuiEntity,
+        view: GuiEntityView,
+    ) -> Result<(), GuiEntityError> {
+        self.game
+            .native_pip_draw_entity(&mut *self.surface, entity, view)
+    }
 }

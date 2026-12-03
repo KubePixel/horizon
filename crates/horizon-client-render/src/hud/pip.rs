@@ -167,9 +167,8 @@ impl HudRenderer {
         size: [u32; 2],
         primitives: Option<WorldPrimitives>,
     ) -> Slot {
-        // shortcut: the picture is premultiplied by the blend into the cleared texture and the HUD
-        // blends it as straight alpha, so a translucent edge draws a little dark; plain opaque
-        // drawing is exact. Upgrade with a premultiplied picture pipeline if mods need soft edges.
+        // The texture holds premultiplied colour (blended into the cleared target); the HUD draws
+        // it with its premultiplied pipeline (`draw_picture`).
         let format = wgpu::TextureFormat::Rgba8Unorm;
         let texture = texture(
             device,

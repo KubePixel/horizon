@@ -42,8 +42,12 @@ rectangle, cut by the screen's clips like any other GUI drawing.
 
 The draw context's coordinates are GUI pixels around the rectangle's centre: x to the right, y
 down, z toward the viewer within plus or minus the rectangle's longer side (the projection is
-orthographic). `event.size` is the rectangle's width and height in GUI pixels. Lines and quads in
-plain colours draw; the texture is transparent where nothing is drawn. With no element drawn
+orthographic). `event.size` is the rectangle's width and height in GUI pixels. Besides plain lines and
+quads, the context draws what vanilla's picture-in-picture elements do: `draw_item` (an `ItemStack`
+under a row-major 3x4 transform), `draw_entity` (a living entity by type, posed and turned as
+`DrawContext::entity` does, a mod entity renderer and layers included), `draw_block` (a block state
+under a transform), `draw_text` (styled text in the transform's x-y plane) and `draw_sprite` (a quad
+textured from an atlas sprite). The texture is transparent where nothing is drawn With no element drawn
 nothing is created or drawn, and a type nobody registered refuses with
 `PictureInPictureError::UnknownElement`."#]
     #[hook(
@@ -51,7 +55,7 @@ nothing is created or drawn, and a type nobody registered refuses with
         contract = "collect",
         out = "elements",
         context = "registration",
-        neoforge = "none (RegisterPictureInPictureRenderersEvent: elements render off-screen and composite into the GUI, but draw only plain lines and quads; models, text and atlas textures are not yet submittable)"
+        neoforge = "RegisterPictureInPictureRenderersEvent"
     )]
     fn register_picture_in_picture_renderers();
 }
