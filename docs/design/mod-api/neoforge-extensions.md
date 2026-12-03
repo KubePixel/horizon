@@ -229,12 +229,12 @@ entity coverage is data, handles and global hooks. On the server a mod can act o
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `canSwimInFluidType(type)` | Partial | `can_swim_in_fluid` (`hooks/can_swim_in_fluid.rs`), `FluidTypeProperties.can_swim` | A player's admission per fluid (source or flowing) through the hook; a mob in a mod fluid that declares `can_swim` takes the swimming path (water's drag and buoyancy, floating up, with the fluid's `motion_scale` scaling its stroke), with no per-mob hook. |
+| `canSwimInFluidType(type)` | Partial | `can_swim_in_fluid` (`hooks/can_swim_in_fluid.rs`), `FluidTypeProperties.can_swim` | A player's admission per fluid (source or flowing) through the global hook; a mob's swim answer is the entity part method `can_start_swimming` (and `fluid_motion_scale` for its stroke), asked of the mob's type only. A player has no part route: its movement runs in the client library lane, which asks only the global hook. |
 | `jumpInFluid(type)` | Partial | `living_fluid_vertical` (`hooks/living_fluid_vertical.rs`) | Global hook keyed by entity kind: edits the speed a jump in water or lava adds (player and mobs); a magma cube's lava hop is not asked. |
 | `sinkInFluid(type)` | Partial | `living_fluid_vertical` (`sinking` true) | The sneaking player's sink only; mobs have no sink step. |
 | `canDrownInFluidType(type)` | Partial | `living_drown` (`hooks/base.rs`), `FluidTypeProperties.can_drown` | The global drown event can cancel or change damage; fluid data decides whether it applies. |
 | `moveInFluid(type, movement, fallDistance)` | Partial | `living_fluid_travel` (`hooks/living_fluid_travel.rs`) | The player's water and lava travel values (acceleration, drags, gravity, climb); not a replacement travel, and not for mobs or custom fluids. |
-| `onDamageTaken(container)` | Partial | `living_damage_post` (`hooks/living_damage_post.rs`), `living_incoming_damage` (`hooks/base.rs`) | Global server hooks: the incoming container before the hit, and a post-damage notice at the end of every hurt that passed the cooldown (health damage 0 when none was taken), not a per-entity callback. |
+| `onDamageTaken(container)` | Covered | `EntityPart::on_damage_taken` (`hooks/on_damage_taken.rs`) | Told to the parts of the hurt entity's own type, at the moment of `living_damage_post` (once per hit that passed the incoming event and the cooldown, health damage 0 when none was taken); an entity type with no part costs one table lookup. The global `living_damage_post` stays. |
 
 ## Player reach and flight
 
@@ -251,11 +251,11 @@ are reachable through `BlockEntityRef`.
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `onDataPacket(connection, input)` | Partial | `BlockEntityPart::block_entity_update_tag` (`hooks/base.rs`) | The server half (`getUpdateTag`) is settable; the client's merge of the received tag is engine-side. |
-| `handleUpdateTag(input)` | Partial | `BlockEntityPart::block_entity_update_tag` (`hooks/base.rs`) | Same: the data is covered, the client callback is not. |
+| `onDataPacket(connection, input)` | Covered | `BlockEntityPart::block_entity_data_received` (`hooks/block_entity_data_received.rs`) | The client's copy of an update packet's tag is merged engine-side, then the block entity type's part is told (`source` `UpdatePacket`, the tag and the merged data), once per accepted tag. |
+| `handleUpdateTag(input)` | Covered | `BlockEntityPart::block_entity_data_received` (`hooks/block_entity_data_received.rs`) | Same notice with `source` `Chunk` for the tag a chunk packet carries (an empty chunk compound sends none). |
 | `getPersistentData()` | Covered | `AttachmentStore`, `AttachmentHolder::BlockEntity` | Typed saved/synced attachments replace the writable compound. |
 | `onChunkUnloaded()` | Covered | `BlockEntityPart::on_chunk_unloaded` (`hooks/on_chunk_unloaded.rs`) | Once per mod block entity of an unloading chunk, on each side holding it, before it is dropped; not when the world closes. |
-| `onLoad()` | Partial | `BlockEntityPart::block_entity` (`hooks/base.rs`) | Initial saved data is set at creation, before the saved NBT is applied; no after-load notice. |
+| `onLoad()` | Covered | `BlockEntityPart::block_entity_on_load` (`hooks/block_entity_on_load.rs`) | Told per instance after its saved data is applied and before it ticks, for fresh placement and client chunk instances too. |
 | `requestModelDataUpdate()` | Missing | — | No model-data invalidation API. |
 | `getModelData()` | Missing | — | No `ModelData`; drawing uses `block_entity_submit` and the model path. |
 | `invalidateCapabilities()` | Covered | `LevelRef::invalidate_capabilities` (`crates/horizon-mod-vocab/src/host/levels.rs`) | `level.invalidate_capabilities(host, pos)` with the block entity's position, as NeoForge's calls `Level.invalidateCapabilities(worldPosition)`: it moves the capability generation there on; every `BlockCapabilityCache` there compares it and looks up again at its next `get`. At the root commit inside a transaction; nothing when it aborts. |
@@ -463,8 +463,8 @@ Visibility is effect-file data; the drawing is code.
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `canBoatInFluid(FluidState)` | Partial | `WorldFluid.supports_boating`, `FluidTypeProperties.supports_boating` | Per fluid, and a mod fluid can opt in; a boat type cannot declare the fluids it floats in on its own. |
-| `canBoatInFluid(FluidType)` | Partial | `WorldFluid.supports_boating`, `FluidTypeProperties.supports_boating` | Per fluid, and a mod fluid can opt in; a boat type cannot declare the fluids it floats in on its own. |
+| `canBoatInFluid(FluidState)` | Covered | `EntityPart::can_boat_in_fluid` (`hooks/can_boat_in_fluid.rs`), `WorldFluid.supports_boating` | The boat type's parts are asked for each fluid block its water scan meets (`fluid` is the fluid's id; `can_boat` arrives as the fluid's own answer), so one boat type can float on lava or ignore water. Source or flowing form is not told. |
+| `canBoatInFluid(FluidType)` | Covered | `EntityPart::can_boat_in_fluid` (`hooks/can_boat_in_fluid.rs`), `FluidTypeProperties.supports_boating` | Same part method, keyed by the fluid's id. |
 
 ## `IAdvancementBuilderExtension`
 
@@ -933,6 +933,7 @@ and `--ignored`. These are CPU/model-registry proofs, not GPU rendering or scree
 
 ## Changes
 
+- `onDamageTaken` is Covered by `EntityPart::on_damage_taken`; `canBoatInFluid` (both overloads) by `EntityPart::can_boat_in_fluid`. `IBlockEntityExtension.onLoad`, `onDataPacket` and `handleUpdateTag` are Covered by the existing `block_entity_on_load` and `block_entity_data_received` part methods (the notes had not caught up). `jumpInFluid`, `sinkInFluid`, `moveInFluid` and `canDrownInFluidType` stay Partial: their moments run in the client library's loop lane, which only has global hooks.
 - `isScaffolding` is Partial: the climbing rule reads the scaffolding block class, so a template-built mod block counts.
 - `sendPairingData`, `canStartSwimming`, `getFluidMotionScale`, `getClassification`, `getBlockBounciness` and `copyAttachmentsFrom` are Covered by entity part methods of the same names; `ILivingEntityExtension.canSwimInFluidType` names that hook too.
 - `addRunningEffects` is Partial through `BlockPart::add_running_effects` (no runner argument).

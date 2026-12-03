@@ -66,3 +66,5 @@ horizon-client game::native_hooks::client_extension_tests::an_item_part_poses_it
 horizon-client game::native_hooks::client_extension_tests::a_block_part_colours_the_fog_the_camera_is_inside lib daily resources
 horizon-client game::native_hooks::client_extension_tests::text_ellipsize_cuts_a_component_to_fit_beside_the_ellipsis lib daily resources
 horizon-client game::native_hooks::client_extension_tests::a_mod_key_answers_whether_it_is_active_and_its_context_can_change lib daily resources
+horizon-client game::living_boat_extension_parts_tests::an_entity_part_is_told_the_damage_its_type_took lib daily resources
+horizon-client game::living_boat_extension_parts_tests::a_boat_types_part_decides_the_fluids_it_floats_in lib daily resources

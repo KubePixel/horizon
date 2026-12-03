@@ -79,7 +79,63 @@ impl Game<'_> {
         self.fluid_height_of(x, y, z, Some(Fluid::Water))
     }
     /// `FluidState.supportsBoating`: water, or a mod's fluid that declares `supports_boating`.
+    #[cfg(test)]
     pub(in crate::game) fn boat_fluid_height(&self, x: i32, y: i32, z: i32) -> Option<(f32, bool)> {
+        self.boat_fluid_height_for(None, x, y, z)
+    }
+    /// `boat_fluid_height` as the boat `b` scans it, with its type's parts asked.
+    #[cfg(test)]
+    pub(in crate::game) fn boat_fluid_height_as(
+        &self,
+        b: &Boat,
+        x: i32,
+        y: i32,
+        z: i32,
+    ) -> Option<(f32, bool)> {
+        self.boat_fluid_height_for(self.boat_part_asker(b).as_ref(), x, y, z)
+    }
+    /// The boat type and id to ask `can_boat_in_fluid` for, when a part of that type listens.
+    fn boat_part_asker(&self, b: &Boat) -> Option<(String, u32)> {
+        mod_api::__private::has_part_hook(mod_api::HookId::CanBoatInFluid)
+            .then(|| b.entity_type())
+            .filter(|kind| Self::boat_fluid_listens(kind))
+            .map(|kind| (kind, b.id))
+    }
+    /// `boat_fluid_height`, with the boat type's `can_boat_in_fluid` parts asked about the fluid
+    /// at the block (`asker`: its type and id).
+    fn boat_fluid_height_for(
+        &self,
+        asker: Option<&(String, u32)>,
+        x: i32,
+        y: i32,
+        z: i32,
+    ) -> Option<(f32, bool)> {
+        let base = self.boat_fluid_height_default(x, y, z);
+        let Some((kind, id)) = asker else {
+            return base;
+        };
+        let state = self.world.block(x, y, z);
+        let fluid = match self.res.facts().get(state).fluid {
+            Fluid::None => return base,
+            Fluid::Water => "minecraft:water".to_owned(),
+            Fluid::Lava => "minecraft:lava".to_owned(),
+            Fluid::Modded => match self.res.behaviours().fluid(state).kind().mod_fluid() {
+                Some(f) => f.get().id.to_string(),
+                None => return base,
+            },
+        };
+        let Some(entity) = self.entity(*id) else {
+            return base;
+        };
+        let mut can = base.is_some();
+        self.native_can_boat_in_fluid(kind, entity, &fluid, &mut can);
+        match (can, base) {
+            (true, None) => self.fluid_height_of(x, y, z, None),
+            (false, _) => None,
+            (true, base) => base,
+        }
+    }
+    fn boat_fluid_height_default(&self, x: i32, y: i32, z: i32) -> Option<(f32, bool)> {
         if let Some(water) = self.fluid_height(x, y, z) {
             return Some(water);
         }
@@ -186,12 +242,13 @@ impl Game<'_> {
         // AbstractBoat.getWaterLevelAbove: ceil(maxY - lastYd), so a boat
         // falling into water scans up to the real surface instead of stopping
         // one row short.
+        let asker = self.boat_part_asker(b);
         let (y0, y1) = (hi.y.floor() as i32, (hi.y - b.last_yd).ceil() as i32);
         'rows: for y in y0..y1 {
             let mut height = 0.0f32;
             for x in lo.x.floor() as i32..hi.x.ceil() as i32 {
                 for z in lo.z.floor() as i32..hi.z.ceil() as i32 {
-                    if let Some((h, _)) = self.boat_fluid_height(x, y, z) {
+                    if let Some((h, _)) = self.boat_fluid_height_for(asker.as_ref(), x, y, z) {
                         height = height.max(h);
                     }
                     if height >= 1.0 {
@@ -208,13 +265,14 @@ impl Game<'_> {
     fn boat_status(&self, b: &mut Boat) -> Status {
         let bb = b.bounds();
         let (lo, hi) = (bb.min_position(), bb.max_position());
+        let asker = self.boat_part_asker(b);
         // isUnderwater
         let max_y = hi.y + 0.001;
         let mut under = false;
         for x in lo.x.floor() as i32..hi.x.ceil() as i32 {
             for y in hi.y.floor() as i32..max_y.ceil() as i32 {
                 for z in lo.z.floor() as i32..hi.z.ceil() as i32 {
-                    if let Some((h, source)) = self.boat_fluid_height(x, y, z)
+                    if let Some((h, source)) = self.boat_fluid_height_for(asker.as_ref(), x, y, z)
                         && max_y < f64::from(y as f32 + h)
                     {
                         if !source {
@@ -236,7 +294,7 @@ impl Game<'_> {
         for x in lo.x.floor() as i32..hi.x.ceil() as i32 {
             for y in lo.y.floor() as i32..(lo.y + 0.001).ceil() as i32 {
                 for z in lo.z.floor() as i32..hi.z.ceil() as i32 {
-                    if let Some((h, _)) = self.boat_fluid_height(x, y, z) {
+                    if let Some((h, _)) = self.boat_fluid_height_for(asker.as_ref(), x, y, z) {
                         // `float height = y + getHeight`: summed in float.
                         let level = f64::from(y as f32 + h);
                         b.water_level = b.water_level.max(level);
