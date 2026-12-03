@@ -44,6 +44,19 @@ impl From<(crate::Identifier, String)> for RpcError {
 pub trait RpcMethodHandler: Send + Sync + 'static {
     /// The request's one parameter (`Null` when the method takes none) and the result to send.
     fn call(&self, params: &serde_json::Value) -> Result<serde_json::Value, RpcError>;
+
+    /// [`Self::call`] with the server (NeoForge's `IMinecraftApiExtension.server()`): `host` reads
+    /// and changes the running server, on the server thread. The management server calls this one;
+    /// the default ignores `host` and answers [`Self::call`], so a handler that needs no server
+    /// keeps working unchanged.
+    fn call_with_server(
+        &self,
+        host: &mut dyn ServerHost,
+        params: &serde_json::Value,
+    ) -> Result<serde_json::Value, RpcError> {
+        let _ = host;
+        self.call(params)
+    }
 }
 
 /// The registration side of [`RpcMethodHandler`].

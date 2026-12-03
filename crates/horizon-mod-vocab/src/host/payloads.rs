@@ -17,6 +17,41 @@ pub trait PayloadsBackendMut {
         id: &PayloadId,
         bytes: PayloadBytes,
     ) -> Result<PayloadAccepted, PayloadSendError>;
+    /// Side: server.
+    /// [`Self::player_send_payload`] with a completion report (NeoForge's
+    /// `send(CustomPayload, ChannelFutureListener)`): the handle's [`PayloadSendStatus`] turns
+    /// `Written` once the connection's writer put every byte of the frame on the connection (not
+    /// an acknowledgement from the client) and `Failed` when it never will: the transaction
+    /// rolled back or the connection closed first. Read it with `PlayerRef::payload_send_status`, on a later tick.
+    #[access(WorldOnly)]
+    fn player_send_payload_tracked(
+        &mut self,
+        player: PlayerRef,
+        id: &PayloadId,
+        bytes: PayloadBytes,
+    ) -> Result<PayloadSendHandle, PayloadSendError>;
+    /// Side: server.
+    /// How far a tracked send to `player` has got (the handle is the game's, `player` names the
+    /// connection's owner). A finished one (`Written` or `Failed`) is forgotten once
+    /// read, and an unknown handle (or no backend) reads `None`; the game keeps the latest 4096 handles.
+    #[access(WorldOnly)]
+    fn player_payload_send_status(
+        &mut self,
+        player: PlayerRef,
+        handle: PayloadSendHandle,
+    ) -> Option<PayloadSendStatus>;
+    /// Side: server.
+    /// Send `payloads` to this live player in order as one bundle (NeoForge's
+    /// `ServerGamePacketListenerImpl.sendBundled`): a Horizon client applies them all in the same
+    /// tick, and a vanilla client gets vanilla's bundle delimiters around them. Every payload is
+    /// checked first, and one refusal sends none. An empty list sends nothing; more than 4096
+    /// (what vanilla's bundle holds) is `Backpressure`.
+    #[access(WorldOnly)]
+    fn player_send_payloads_bundled(
+        &mut self,
+        player: PlayerRef,
+        payloads: Vec<(PayloadId, PayloadBytes)>,
+    ) -> Result<PayloadAccepted, PayloadSendError>;
 }
 
 /// Server group payload sends, used by [`ToClient`]'s group-send helpers and available

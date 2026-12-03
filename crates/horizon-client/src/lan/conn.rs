@@ -537,6 +537,7 @@ impl PlayerSender {
             sender: self.clone(),
             bytes: Some(bytes),
             cost,
+            notice: None,
         })
     }
     pub fn send(&self, body: Vec<u8>) {
@@ -651,13 +652,52 @@ fn unshared(held: Vec<Body>) -> Out {
     Out::Packets(held.into_iter().map(Body::into_vec).collect())
 }
 
+/// How far a payload's write has got: [`SendNotice::PENDING`], then one of the other two.
+pub type SendStatus = Arc<std::sync::atomic::AtomicU8>;
+
+/// Rides with a payload to its connection's network thread and says how its write ended.
+/// Dropped before its bytes were written (rolled back, refused, the connection closed first),
+/// it says failed.
+pub struct SendNotice(SendStatus);
+impl SendNotice {
+    /// Not written yet.
+    pub const PENDING: u8 = 0;
+    /// Every byte of the payload's frame went to the connection (not an acknowledgement from the peer).
+    pub const WRITTEN: u8 = 1;
+    /// It never will be.
+    pub const FAILED: u8 = 2;
+    /// A notice that sets `status`, which starts [`Self::PENDING`].
+    pub fn new(status: SendStatus) -> Self {
+        Self(status)
+    }
+    pub(super) fn written(self) {
+        self.0.store(Self::WRITTEN, Ordering::Release);
+    }
+}
+impl Drop for SendNotice {
+    fn drop(&mut self) {
+        let _ = self.0.compare_exchange(
+            Self::PENDING,
+            Self::FAILED,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        );
+    }
+}
+
 /// A transaction-owned packet. Dropping it cancels its retained-byte reservation.
 pub struct PreparedPayload {
     sender: PlayerSender,
     bytes: Option<Vec<u8>>,
     cost: usize,
+    notice: Option<SendNotice>,
 }
 impl PreparedPayload {
+    /// Report the end of this payload's write to `notice`.
+    pub fn with_notice(mut self, notice: SendNotice) -> Self {
+        self.notice = Some(notice);
+        self
+    }
     /// Publish exactly the bytes prepared earlier, after the transaction commits.
     pub fn publish(mut self) -> Result<(), PayloadSendError> {
         self.sender.flush();
@@ -665,7 +705,7 @@ impl PreparedPayload {
         let To::Pool(outbox, _) = &self.sender.to else {
             unreachable!()
         };
-        if outbox.publish(bytes, self.cost) {
+        if outbox.publish(bytes, self.cost, self.notice.take()) {
             Ok(())
         } else {
             Err(PayloadSendError::Disconnected)

@@ -98,6 +98,8 @@ pub(super) struct Queued {
     prepared: bool,
     pending: Arc<AtomicUsize>,
     cost: usize,
+    /// Told when this body's bytes are written (or never will be).
+    notice: Option<super::conn::SendNotice>,
 }
 impl Drop for Queued {
     fn drop(&mut self) {
@@ -195,6 +197,7 @@ impl Outbox {
                         body,
                         prepared: false,
                         pending: self.pending.clone(),
+                        notice: None,
                     });
                 }
                 q.end = if self.capped && self.pending.load(Ordering::Relaxed) > MAX_PENDING {
@@ -247,12 +250,18 @@ impl Outbox {
         let q = self.queue();
         !matches!(q.at, At::Closed) && q.end.is_none()
     }
-    pub(super) fn publish(&self, body: Vec<u8>, cost: usize) -> bool {
+    pub(super) fn publish(
+        &self,
+        body: Vec<u8>,
+        cost: usize,
+        notice: Option<super::conn::SendNotice>,
+    ) -> bool {
         let packet = Queued {
             body: body.into(),
             cost,
             prepared: true,
             pending: self.pending.clone(),
+            notice,
         };
         let mut q = self.queue();
         if matches!(q.at, At::Closed) || q.end.is_some() {
@@ -548,6 +557,9 @@ struct Conn {
     close_at: Option<Instant>,
     /// Reusable scratch buffer swapped in `serve` so high-rate ticks avoid `Vec` allocs.
     serve_buf: Vec<Queued>,
+    /// Notices of payloads framed into `out`, told once all of `out` is written. Dropped
+    /// with the connection they say failed.
+    notices: Vec<super::conn::SendNotice>,
 }
 impl Conn {
     /// Pipe readiness covers incoming data and capacity returned by peer reads.
@@ -610,6 +622,7 @@ impl Conn {
             draining: false,
             close_at: None,
             serve_buf: Vec::new(),
+            notices: Vec::new(),
         })
     }
 
@@ -690,7 +703,8 @@ impl Conn {
     fn frame_drain(&mut self, now: Instant, bodies: &mut Vec<Queued>) -> bool {
         let mut tally = (0, 0);
         // Drain by value so each body is freed once it is framed (#18313), while keeping buffer capacity.
-        for body in bodies.drain(..) {
+        for mut body in bodies.drain(..) {
+            self.notices.extend(body.notice.take());
             let result = if body.prepared {
                 self.writer.frame_into(&body.body, &mut self.out);
                 Ok(())
@@ -737,6 +751,7 @@ impl Conn {
                             prepared: false,
                             pending: self.outbox.pending.clone(),
                             cost: 0,
+                            notice: None,
                         })
                         .collect(),
                     false,
@@ -834,6 +849,7 @@ impl Conn {
         self.out.clear();
         self.written = 0;
         self.stalled = None;
+        self.notices.drain(..).for_each(super::conn::SendNotice::written);
         if self.out.capacity() > 4 * AHEAD {
             self.out.shrink_to(AHEAD);
         }
@@ -870,6 +886,7 @@ impl Conn {
                     prepared: false,
                     pending: self.outbox.pending.clone(),
                     cost: 0,
+                    notice: None,
                 }],
                 false,
             )
