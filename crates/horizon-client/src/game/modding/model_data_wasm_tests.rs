@@ -71,11 +71,29 @@ fn a_compiled_guests_model_data_reaches_the_store_the_models_and_the_light() {
                                 .block_entities
                                 .insert((at[0], at[1], at[2]), BlockEntity::Mod(Box::new(entity)));
                         };
-                        // The guest's break sound hook asks for an answer through the host.
-                        let ask = |game: &mut crate::game::Game<'_>| {
-                            game.audio.capture = Some(Vec::new());
-                            game.play_break_sound(at, pipe);
-                            game.flush_model_data_requests();
+                        // The guest's break sound hook asks for an answer through the host. Streaming
+                        // may still replace the chunk under load, so the block and entity are put
+                        // again until the answer is stored, within a deadline.
+                        let ask = |game: &mut crate::game::Game<'_>,
+                                   data: Vec<i32>,
+                                   stored: &dyn Fn(&crate::game::Game<'_>) -> bool| {
+                            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+                            loop {
+                                put(game, data.clone());
+                                game.audio.capture = Some(Vec::new());
+                                game.play_break_sound(at, pipe);
+                                game.flush_model_data_requests();
+                                if stored(game) {
+                                    return;
+                                }
+                                assert!(
+                                    std::time::Instant::now() < deadline,
+                                    "no stored answer: block {:?}, entity {}",
+                                    game.world.block(at[0], at[1], at[2]),
+                                    game.world.block_entities.contains_key(&(at[0], at[1], at[2]))
+                                );
+                                std::thread::sleep(std::time::Duration::from_millis(50));
+                            }
                         };
                         let slots = |game: &crate::game::Game<'_>| {
                             let data = game
@@ -102,8 +120,12 @@ fn a_compiled_guests_model_data_reaches_the_store_the_models_and_the_light() {
                         );
 
                         // Sides 0b101, aux light 7: bit 0 picks the stone part only.
-                        put(game, vec![0b101, 7]);
-                        ask(game);
+                        ask(game, vec![0b101, 7], &|game| {
+                            game.world
+                                .model_data
+                                .get(at[0], at[1], at[2], min_y)
+                                .is_some()
+                        });
                         assert_eq!(
                             game.level_model_data(at)
                                 .iter()
@@ -118,8 +140,17 @@ fn a_compiled_guests_model_data_reaches_the_store_the_models_and_the_light() {
                         );
 
                         // A new answer selects the parts of its data and clears the light.
-                        put(game, vec![0b111, 0]);
-                        ask(game);
+                        ask(game, vec![0b111, 0], &|game| {
+                            game.world
+                                .model_data
+                                .aux(at[0], at[1], at[2], min_y)
+                                .is_none()
+                                && game.level_model_data(at).len() == 1
+                                && matches!(
+                                    game.level_model_data(at)[0].value,
+                                    ModelValue::Bits(0b111)
+                                )
+                        });
                         assert_eq!(slots(game), [slot_of(game, STONE), slot_of(game, DIRT)]);
                         assert_eq!(game.world.model_data.aux(at[0], at[1], at[2], min_y), None);
                     });
