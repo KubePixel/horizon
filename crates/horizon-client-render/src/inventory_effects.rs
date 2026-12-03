@@ -73,6 +73,8 @@ pub fn panels<'a>(
     tick_rate: f32,
     translate: &dyn Fn(&str) -> Option<String>,
     text_width: &dyn Fn(&str) -> i32,
+    // `IMobEffectExtension.getSortOrder`: the instance's order, given the effect's own.
+    sort_order: &dyn Fn(&EffectInstance, i32) -> i32,
 ) -> Vec<EffectPanel<'a>> {
     let available = space.available();
     // A mod's effect may keep out of the panels (`isVisibleInInventory`).
@@ -91,7 +93,14 @@ pub fn panels<'a>(
     } else {
         33
     };
-    let mut sorted: Vec<_> = effects.iter().map(|e| (*e, EffectIcon::from(*e))).collect();
+    let mut sorted: Vec<_> = effects
+        .iter()
+        .map(|e| {
+            let mut icon = EffectIcon::from(*e);
+            icon.sort_order = sort_order(e, icon.sort_order);
+            (*e, icon)
+        })
+        .collect();
     java_sort(&mut sorted, |a, b| compare_effects(&a.1, &b.1));
     sorted
         .into_iter()
@@ -296,6 +305,7 @@ mod tests {
                 _ => None,
             },
             &|text| text.chars().count() as i32 * 6,
+            &|_, v| v,
         )
     }
 
@@ -373,7 +383,7 @@ mod tests {
             image_width: 195,
         };
         let vanilla = EffectsLayout::vanilla(space.available());
-        let p = panels(&space, &vanilla, &effects, 10.0, &|_| None, &|_| 60);
+        let p = panels(&space, &vanilla, &effects, 10.0, &|_| None, &|_| 60, &|_, v| v);
         assert_eq!((p[0].x, p[0].y), (419, 43));
         assert_eq!(p[0].name, "speed");
         assert_eq!(p[0].duration, "02:00:00");
@@ -383,7 +393,7 @@ mod tests {
             image_width: 176,
         };
         let vanilla = EffectsLayout::vanilla(space.available());
-        let p = panels(&space, &vanilla, &effects, 20.0, &|_| None, &|_| 150);
+        let p = panels(&space, &vanilla, &effects, 20.0, &|_| None, &|_| 150, &|_, v| v);
         assert_eq!((p[0].x, p[0].width), (327, 146));
         // A mod's layout: compact icons, nudged right; hidden draws none.
         let moved = EffectsLayout {
@@ -391,12 +401,12 @@ mod tests {
             offset: 5,
             hidden: false,
         };
-        let p = panels(&space, &moved, &effects, 20.0, &|_| None, &|_| 150);
+        let p = panels(&space, &moved, &effects, 20.0, &|_| None, &|_| 150, &|_, v| v);
         assert_eq!((p[0].x, p[0].width), (332, 32));
         let hidden = EffectsLayout {
             hidden: true,
             ..moved
         };
-        assert!(panels(&space, &hidden, &effects, 20.0, &|_| None, &|_| 150).is_empty());
+        assert!(panels(&space, &hidden, &effects, 20.0, &|_| None, &|_| 150, &|_, v| v).is_empty());
     }
 }

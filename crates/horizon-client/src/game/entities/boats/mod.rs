@@ -1729,7 +1729,9 @@ impl Game<'_> {
                     .bool_at(horizon_client::gamerules::vanilla::ENTITY_DROPS)
             {
                 let item = b.entity_type();
-                self.spawn_item_own(self.boat_drop(id, item.as_str()), at, 10);
+                // `Entity.spawnAtLocation`, so `captureDrops` catches it.
+                let stack = self.boat_drop(id, item.as_str());
+                self.spawn_entity_drop(id, horizon_core::geometry::Vec3::new(at[0], at[1], at[2]), 0.0, stack);
                 // AbstractChestBoat.destroy: `chestVehicleDestroyed` drops the
                 // emptied chest again, which only draws each slot's spot.
                 if b.chest {
@@ -2332,5 +2334,24 @@ mod drop_tests {
             Some("Raft"),
             "the drop is named as the boat was"
         );
+    }
+
+    /// A boat's drop goes through `Entity.spawnAtLocation`, so a mod capturing the boat's drops
+    /// (`IEntityExtension.captureDrops`) takes it and no item spawns.
+    #[test]
+    #[ignore = "daily"]
+    fn a_captured_boat_keeps_its_item_drop() {
+        let mut resources = None;
+        let mut game = server_game(&mut resources);
+        game.build_registries();
+        game.set_allow_commands(true);
+        assert!(game.run_command("summon oak_boat 8.5 64 8.5"));
+        let id = game.boats[0].id;
+        game.persist.drop_capture.insert(id, Vec::new());
+        assert_eq!(game.hurt_boat_result(0, 100.0, false, None), Some(true));
+        assert!(game.dropped.is_empty(), "nothing spawned");
+        let captured = game.persist.drop_capture.remove(&id).unwrap();
+        assert_eq!(captured.len(), 1);
+        assert_eq!(&*captured[0].item, "minecraft:oak_boat");
     }
 }

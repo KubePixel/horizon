@@ -722,6 +722,11 @@ impl Game<'_> {
             );
         }
         for stack in drops {
+            // `Entity.spawnAtLocation`: a mod capturing the frame's drops takes them.
+            if let Some(captured) = self.persist.drop_capture.get_mut(&f.id) {
+                captured.push(stack);
+                continue;
+            }
             self.spawn_item(stack, at, [0.0; 3], 10);
         }
     }

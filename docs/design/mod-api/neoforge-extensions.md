@@ -95,9 +95,15 @@ same facts is `StateFacts` in `crates/horizon-items/src/blocks.rs`.
 | `collisionExtendsVertically(state, level, pos, entity)` | Partial | block tags `minecraft:fences`, `minecraft:walls` | `Entity.getOnPos` treats a block in either tag (or a fence gate) as reaching above its cell (`movement_properties.rs`); a mod adds its block to a tag instead of answering per state and entity. |
 | `shouldDisplayFluidOverlay(state, level, pos, fluid)` | Partial | `BlockPart::should_display_fluid_overlay` (`hooks/should_display_fluid_overlay.rs`) | Client side, resolved per (state, fluid) on the client thread at join and on `refresh_render_visibility`, and read by the fluid mesher from a table. The level and position are dropped (the meshing workers run no mod code), and the fluid is asked as its source at amount 8 or its flowing form at amount 7. `overlay` starts with vanilla's `HalfTransparentBlock`/`LeavesBlock` test. |
 | `getToolModifiedState(state, context, ability, simulate)` | Covered | `BlockPart::tool_modified_state` (`hooks/tool_modified_state.rs`) | Asked of the clicked block before the global `block_tool_modification`, with the vanilla result: the part allows, replaces or, cancelled, denies the action. `simulate` is `ToolUse::simulated`. Axe, shovel and hoe actions and a shovel dousing a campfire. |
+<<<<<<< HEAD
 | `isScaffolding(state, level, pos, entity)` | Partial | block class `ScaffoldingBlock` (a block built on `minecraft:scaffolding`'s template) | The climbing rule (`LivingEntity.handleOnClimbable`) reads the class, NeoForge's default, so a mod's scaffolding block works; no per-state or per-entity answer. |
 | `hidesNeighborFace(level, pos, state, neighborState, direction)` | Covered | `register_face_hiders` (`hooks/register_face_hiders.rs`, native `FaceHider`), `register_face_hiding` (`hooks/register_face_hiding.rs`, declarative `FaceHidingRule`, native and wasm) | The mesher asks after its own culling tests (it can only hide more), for a neighbour face beside a block that has a hider, on the mesh worker with the captured level. A hider reads `level` and `pos` and is asked at most 20,000 times a section (past that the faces show); `pure_by_state` hiders are asked once per distinct states and direction and section. A rule is a table (blocks it hides, sides that hide) and works on wasm. Occlusion, light and section visibility are unchanged. Which of the two blocks NeoForge asks is unverified: Horizon asks the block that would do the hiding. |
 | `supportsExternalFaceHiding(state)` | Covered | `FaceHider::supports_external_face_hiding` (native), `FaceHidingRule::accepts_external` (declarative) | Resolved once per state when the mesh tables build; a state that answers false is never asked about and its faces are never hidden by a neighbour. |
+=======
+| `isScaffolding(state, level, pos, entity)` | Covered | `BlockPart::is_scaffolding` (`hooks/is_scaffolding.rs`) | Asked of the block a player stands in where `LivingEntity.handleOnClimbable` decides whether a sneaking climber stops sliding down, after the block class's answer (a block built on `minecraft:scaffolding`'s template starts true): the part's answer replaces it, either way, with the entity id. The player only, as the slide is the player's; `IBlockStateExtension.isScaffolding` is the same part hook. |
+| `hidesNeighborFace(level, pos, state, neighborState, direction)` | Missing | — | `block_render_visibility` hides a whole state from the mesher, not one face. |
+| `supportsExternalFaceHiding(state)` | Missing | — | No per-face culling query. |
+>>>>>>> worktree-agent-a7fb9059e5cdb598e
 | `canBeHydrated(state, level, pos, fluid)` | Covered | `BlockPart::can_be_hydrated` (`hooks/can_be_hydrated.rs`) | The farmland's answer for each non-empty fluid in its 9×2×9 scan (with the fluid's position), `None` for the `#water` rule. The fluid's own side (`IFluidExtension.canHydrate`) is a fluid row. |
 | `onBlockStateChange(level, pos, oldState, newState)` | Covered | `BlockPart::on_block_state_change` (`hooks/on_block_state_change.rs`, version 2) | Heard on both sides with a read-only `LevelSide` where `Level.setBlock` runs `updatePOIOnBlockStateChange`: after the client update, the neighbour updates and the neighbours' shape updates, only when the write held. The parts of the old state's block hear it, then those of the new state's block when the block changed. Applied local client predictions (including breaks and placements) carry `predicted: true`; server updates, settled corrections, piston replays and every server-side write carry `false`. Held server updates remain unheard until acknowledgement; a confirmation has no duplicate, a denial hears predicted-to-server once. Equal-state writes, unapplied guesses and world generation's writes are not heard. The global `block_changed` stays a separate, earlier server moment. |
 | `getMapColor(state, level, pos, defaultColor)` | Partial | `BlockProperties.map_color` → `StateFacts.map_color` | Static; no position. |
@@ -148,8 +154,8 @@ which is the same place NeoForge's item components live. Reads are on `host` (`h
 | `onLeftClickEntity(stack, player, entity)` | Covered | `ItemPart::on_left_click_entity` (`hooks/item_attack.rs`) | Runs where `Player.attack` starts, after `attack_entity` let the blow through; a cancel leaves the target unhurt, with no `hurt_enemy` and no wear. |
 | `getCraftingRemainder(instance)` | Covered | `ItemPart::crafting_remainder`, content `crafting_remainder` | The per-stack Part override replaces the data remainder in crafting, fuel and quick moves. |
 | `getEntityLifespan(stack, level)` | Covered | `ItemPart::item_lifespan` (`hooks/item_lifespan.rs`), `item_expire` (`hooks/item_expire.rs`) | The item entity carries its own despawn age (`ItemEntity::lifespan`, 6000 by default): the server asks the item's parts once when the entity first ticks and uses the answer in its tick, its merge test and its expiry; `item_expire` still extends from that age. A client's prediction keeps 6000 for entities it did not ask about, and the answer is not saved: a reloaded item is asked again on its first tick. |
-| `hasCustomEntity(stack)` | Partial | `entity_join_level` (`hooks/entity_join_level.rs`) | Global: a listener sees the drop join (`kind` `minecraft:item`), cancels it and spawns its own entity, as NeoForge does inside its join; not an `ItemPart` method. |
-| `createEntity(level, entity, stack)` | Partial | `entity_join_level` | Same: the replacement is the listener's own spawn. |
+| `hasCustomEntity(stack)` | Covered | `ItemPart::create_item_entity` (`hooks/create_item_entity.rs`) | Asked of the item parts where a drop becomes an item entity (`add_item_entity`: block drops, `spawnAtLocation`, a player's throw, a dispenser's drop) on the server: a part that sets `entity_type` has a custom entity. The thrown-with-velocity and item-stack-merge spawners that bypass that function keep the item entity. |
+| `createEntity(level, entity, stack)` | Covered | `ItemPart::create_item_entity` | The replacement is named by its mob type (`entity_type`, a content mod's or a vanilla one) and Horizon spawns it at the drop's position in the item's place; no item entity exists and `entity_join_level` hears the mob. A part cannot build the entity itself. |
 | `onEntityItemUpdate(stack, itemEntity)` | Covered | `ItemPart::on_entity_item_update` (`hooks/on_entity_item_update.rs`) | Each server tick of a dropped item before its own tick, with an `ItemEntityRef`; `canceled` skips vanilla's tick as NeoForge's `true` does. |
 | `doesSneakBypassUse(stack, level, pos, player)` | Covered | `ItemPart::does_sneak_bypass_use` (`hooks/does_sneak_bypass_use.rs`) | Asked at the sneak gate of a block click on both sides; the block is used when both hands bypass, an empty hand always does. The player is not passed. |
 | `canEquip(stack, slot, entity)` | Covered | `ItemPart::can_equip` (`hooks/can_equip.rs`) | Starts as the stack's own `equippable` component's answer (slot and `allowed_entities`); the part sets it either way, with a read-only `Host` and the entity as a `LivingRef`. Asked for the player's armour slots (both menus), a dispenser's equip and a mob's pickup. The wasm generator supports a retained stack per guest instance and token-based borrowed asks; missing prepared exports refuse at load/registration. One dispense, menu input scope, or one mob’s pickup attempt shares its preparation across candidates. Scoped source revisions and identity generations invalidate stale asks and apply preconditions; no-listener paths convert nothing and add no entity lookup. Target type, position, living health/status and physical equipment reads reuse prepared values; other Host reads can allocate. |
@@ -160,7 +166,7 @@ which is the same place NeoForge's item components live. Reads are on `host` (`h
 | `getMaxDamage(stack)` | Covered | `host.stack_max_damage(&stack)`, `host.max_damage(item)` | `stack_max_damage` is `ItemStack.getMaxDamage` when damageable, else 0: the stack's own `minecraft:max_damage` over its item's default, 0 for an unbreakable stack. `max_damage` stays the item's default. Both sides. |
 | `isDamaged(stack)` | Covered | `ItemStack::damage`, `damage_component` | Distinguishes explicit zero from absent. |
 | `setDamage(stack, damage)` | Partial | `ItemStack::set_damage` | Stores the requested value; the game checks it against the effective maximum when it accepts the write instead of clamping here. |
-| `canPerformAction(instance, ability)` | Partial | `ItemPart::can_perform_action` (`hooks/can_perform_action.rs`), `block_tool_modification` (`hooks/block_tool_modification.rs`) | The part answers per stack and per plain, case-sensitive ability name, starting from vanilla's answer, where vanilla checks the item kind: `shield_block` (a raised item blocking attacks, its use time and animation), `shears_harvest` (sheep, mooshroom, snow golem, bogged, bee nests, a dispenser's shears) and `shears_carve` (a pumpkin). The block side of a tool action (strip, wax, path, ...) is `block_tool_modification`; no tool ability (`axe_strip`...) is asked of the item yet. [arismoko/horizon#1039](https://github.com/arismoko/horizon/issues/1039). |
+| `canPerformAction(instance, ability)` | Partial | `ItemPart::can_perform_action` (`hooks/can_perform_action.rs`), `block_tool_modification` (`hooks/block_tool_modification.rs`) | The part answers per stack and per plain, case-sensitive ability name, starting from vanilla's answer: `shield_block` (a raised item blocking attacks, its use time and animation), `shears_harvest` (sheep, mooshroom, snow golem, bogged, bee nests, a dispenser's shears), `shears_carve` (a pumpkin), and at each tool-modification call site `axe_strip`, `axe_scrape`, `axe_wax_off`, `shovel_flatten`, `shovel_douse` and `hoe_till` (vanilla's answer is whether the tool makes a state; a denial ends the action before the block's `tool_modified_state` part and `block_tool_modification` hear it). Actions Horizon has no call site for (`sword_sweep`, `brush_brush`, `fishing_rod_cast`, `trident_throw`, `firestarter_light`, `spyglass_scope`, `shears_dig`, `shears_disarm`, `shears_remove_armor`, `shears_trim`) answer the item default in loot conditions only. [arismoko/horizon#1039](https://github.com/arismoko/horizon/issues/1039). Only the abilities with a Horizon call site are asked, so it stays Partial. |
 | `getMaxStackSize(stack)` | Covered | `host.stack_max_stack_size(&stack)`, `host.max_stack_size(item)` | `stack_max_stack_size` is `ItemStack.getMaxStackSize`: the stack's own `max_stack_size` over its item's default (a removed component is 1). `max_stack_size` stays the item's default; invalid values are refused at the write. Both sides. |
 | `isPrimaryItemFor(stack, enchantment)` | Covered | `ItemPart::is_primary_item_for` (`hooks/is_primary_item_for.rs`) | Starts from `Enchantment.isPrimaryItem`. Asked once per item and enchantment when parts install, with the item's default stack, because selection runs inside the loot, trade and spawn-gear rolls; the table's offers, loot `enchant_with_levels`, trades and spawn gear read the stored answers. Per item, not per stack. Server-side, read-only `Host`. |
 | `supportsEnchantment(stack, enchantment)` | Covered | `ItemPart::supports_enchantment` (`hooks/supports_enchantment.rs`), `host.enchantment_supports` | Asked per item and enchantment: the parts of each item answer once per registered enchantment when parts install (world open, `/reload`), from the item's default stack, and `Enchantments::can_enchant` reads the stored answers: `/enchant`, the anvil's merge and a merchant's book trades, on both sides. The enchanting table's offers ask `is_primary_item_for`. An enchanted book keeps the callers' own rule (every enchantment). `host.enchantment_supports` reads the same answer. |
@@ -191,8 +197,8 @@ entity coverage is data, handles and global hooks. On the server a mod can act o
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `captureDrops()` | Partial | `host.entity_capture_drops`, `host.entity_take_captured_drops` | Start a capture for one entity, take the stacks later (the method's collection is the returned list). It catches what the entity spawns through `Entity.spawnAtLocation` (shearing, unequipped saddle or body block, a dropped lead, a golem's preserved equipment, a brushed scute, a mod's `entity_spawn_at_location`); a dying mob's death loot stays `living_drops`, and boats, carts and frames do not route through it yet. |
-| `captureDrops(collection)` | Partial | `host.entity_capture_drops`, `host.entity_take_captured_drops` | Same. |
+| `captureDrops()` | Covered | `host.entity_capture_drops`, `host.entity_take_captured_drops` | Start a capture for one entity, take the stacks later (the method's collection is the returned list). It catches what the entity spawns through `Entity.spawnAtLocation` (shearing, unequipped saddle or body block, a dropped lead, a golem's preserved equipment, a brushed scute, a broken boat's, minecart's or item frame's items, a mod's `entity_spawn_at_location`); a dying mob's death loot stays `living_drops`. |
+| `captureDrops(collection)` | Covered | `host.entity_capture_drops`, `host.entity_take_captured_drops` | Same. |
 | `getPersistentData()` | Covered | `AttachmentStore`, `AttachmentHolder::Entity` | Saved and synced attachments replace the writable compound; the data is typed, not raw NBT. |
 | `shouldRiderSit()` | Partial | `rider_sits` (`hooks/rider_sits.rs`) | Entity part method asked of the vehicle's type for each rider the game draws; a rider it stands up is drawn in its off-vehicle pose. Mobs and the local player; LAN guests and other remote players keep vanilla's sitting pose. Draw-only: box, seat and dismount are unchanged. |
 | `canRiderInteract()` | Partial | `rider_can_interact` (`hooks/rider_can_interact.rs`) | Entity part method asked of the vehicle's type wherever the game checks `isHandsBusy` for the local player (use and attack clicks); false makes the clicks do nothing. Client-side, local player only. |
@@ -498,7 +504,7 @@ Attributes are declared with `declare_entity_attributes`; tooltip lines for modi
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `getPickupSound(BlockState)` | Partial | `host.tags().fluid_pickup_sound(fluid)`, fluid file bucket sounds | A mod fluid declares its pickup sound in its fluid file and a mod reads any fluid's; there is no per-block-state answer. |
+| `getPickupSound(BlockState)` | Covered | `BlockPart::bucket_pickup_sound` (`hooks/bucket_pickup_sound.rs`), `host.tags().fluid_pickup_sound(fluid)` | Asked of the block part a player's empty bucket collected from (a fluid source, a waterlogged block, a bubble column), with the state before the pickup and the sound vanilla plays (the fluid's declared one); the part sets another sound event. A dispenser and the fluid host calls keep the fluid's sound. |
 
 ## `IClientCommonPacketListenerExtension`
 
@@ -589,7 +595,7 @@ A registry entry is a named value, `RegistryEntry { registry, id }`, or a typed 
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `addInvalidationListener(Runnable)` | Partial | `tags_updated` (`hooks/tags_updated.rs`) | A mod hears the tag reload; there is no per-set listener. |
+| `addInvalidationListener(Runnable)` | Partial | `tags_updated` (`hooks/tags_updated.rs`) | A mod hears the tag reload; there is no per-set listener, and `tags_updated` is not told which tags changed (a changed-tag list needs the old and new tag tables diffed at each reload). |
 | `serializationType()` | n/a | — | Serialization form of a Java holder set; tags are data files and `registry_entry_in_tag` reads membership. |
 | `isImmediatelyResolvable()` | n/a | — | Same: no holder sets. |
 
@@ -681,7 +687,7 @@ Mod menus are content data opened by `player_open_mod_menu` (see `IMenuTypeExten
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `getSortOrder(MobEffectInstance)` | Partial | mob effect content `sort_order` (`crates/horizon-mod-package/src/content.rs`) | One value per effect, compared where vanilla compares the colour; not computed from the instance. |
+| `getSortOrder(MobEffectInstance)` | Covered | `effect_sort_order` (`hooks/effect_sort_order.rs`), mob effect content `sort_order` (`crates/horizon-mod-package/src/content.rs`) | A client hook asked each frame the HUD or the inventory lists an effect, with the instance (id, amplifier, duration, ambient) and the effect's own value (its colour, or a content mod's `sort_order`); the answer sorts where vanilla compares the colour. A global hook, not a method on the effect. |
 
 ## `IPacketFlowExtension`
 
@@ -722,7 +728,7 @@ Mod menus are content data opened by `player_open_mod_menu` (see `IMenuTypeExten
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `sendToTrackingPlayersAndSelf(Entity, CustomPacketPayload)` | Partial | typed `Payload::send_tracking_entity` | Trackers only; the entity's own player is sent separately. |
+| `sendToTrackingPlayersAndSelf(Entity, CustomPacketPayload)` | Covered | typed `Payload::send_tracking_entity_and_self` | Sends to every player tracking the entity and to the entity itself when it is a player, in one host call; `send_tracking_entity` keeps the trackers alone. |
 | `sendToTrackingPlayers(Entity, CustomPacketPayload)` | Covered | typed `Payload::send_tracking_entity` | — |
 
 ## `IServerCommonPacketListenerExtension`
@@ -783,7 +789,7 @@ Mod menus are content data opened by `player_open_mod_menu` (see `IMenuTypeExten
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `canPerformAction(ItemAbility)` | Partial | `ItemPart::can_perform_action`, `block_tool_modification` | Per stack and plain string ability. |
+| `canPerformAction(ItemAbility)` | Partial | `ItemPart::can_perform_action`, `block_tool_modification` | Per stack and plain string ability, as `canPerformAction(instance, ability)` above. Only the abilities with a Horizon call site are asked, so it stays Partial. |
 | `getTagEnchantments()` | Covered | `ItemStack::get` of `minecraft:enchantments` | The stack's own component, without hook edits. |
 | `getEnchantmentLevel(Holder<Enchantment>)` | Covered | `get_enchantment_level`, `get_enchantment_level_for` | — |
 | `getCraftingRemainder()` | Covered | `ItemPart::crafting_remainder` | — |
@@ -833,8 +839,8 @@ their rows have landed or become partial since and should be narrowed when they 
 - **Block group rows that still need their own answer:** `getBounceRestitution`,
   `isSlimeBlock`, `isStickyBlock`, `canStickTo` (all Partial or Missing above); `getWeakChanges` and
   `onNeighborChange` are now Part methods.
-- **Item group rows that still need their own answer:** `canPerformAction` (Partial above);
-  `onEntityItemUpdate`, `doesSneakBypassUse` and `canBeHurtBy` are now Part methods.
+- **Item group rows that still need their own answer:** none;
+  `canPerformAction`, `onEntityItemUpdate`, `doesSneakBypassUse` and `canBeHurtBy` are now Part methods.
 - **Missing but not in either group:** the remaining block, entity, block-entity and fluid rows marked Missing
   above; they have no follow-up issue yet. The largest are the entity fluid queries, block entity model data and
   fluid tooltips.
@@ -934,7 +940,7 @@ and `--ignored`. These are CPU/model-registry proofs, not GPU rendering or scree
 ## Changes
 
 - `onDamageTaken` is Covered by `EntityPart::on_damage_taken`; `canBoatInFluid` (both overloads) by `EntityPart::can_boat_in_fluid`. `IBlockEntityExtension.onLoad`, `onDataPacket` and `handleUpdateTag` are Covered by the existing `block_entity_on_load` and `block_entity_data_received` part methods (the notes had not caught up). The client library's loop lane now asks entity parts of the entity's type: `jumpInFluid`, `sinkInFluid`, `canSwimInFluidType`, `canDrownInFluidType` and `canTrample` are Covered by `entity_fluid_vertical`, `entity_can_swim_in_fluid`, `entity_can_drown_in_fluid` and `entity_can_trample`; `moveInFluid` stays Partial (no replacement travel).
-- `isScaffolding` is Partial: the climbing rule reads the scaffolding block class, so a template-built mod block counts.
+- `isScaffolding` is Covered by `BlockPart::is_scaffolding`, asked after the scaffolding block class's answer, so a template-built mod block still starts true.
 - `sendPairingData`, `canStartSwimming`, `getFluidMotionScale`, `getClassification`, `getBlockBounciness` and `copyAttachmentsFrom` are Covered by entity part methods of the same names; `ILivingEntityExtension.canSwimInFluidType` names that hook too.
 - `addRunningEffects` is Partial through `BlockPart::add_running_effects` (no runner argument).
 - `getRelocability` is Partial through `BlockPart::block_relocatable`, asked by moving-structure assembly.
@@ -942,7 +948,7 @@ and `--ignored`. These are CPU/model-registry proofs, not GPU rendering or scree
 - `onAnimalArmorTick` is Covered by `ItemPart::animal_armor_tick`.
 - `getSweepHitBox` is Partial through `ItemPart::sweep_hit_box`; `applyStructureRotation` was already answered by a block entity type's `transform` and is Covered.
 - `enchant_power_bonus` contract v2 widens server to both sides: client enchant particles now consume the shared power answer through a per-game cache, rebuilt after parts reload or complete server-tag publication, including tag-update listeners (arismoko/horizon#3749).
-- `shouldRiderSit` and `canRiderInteract` are Partial through the entity part methods `rider_sits` and `rider_can_interact`; `captureDrops` is Partial through `host.entity_capture_drops` and `host.entity_take_captured_drops`; `revive` is n/a (removal is final); `getSoundFromFluidType` is Covered by the fluid file's `swim_sound` and `splash_sound`.
+- `shouldRiderSit` and `canRiderInteract` are Partial through the entity part methods `rider_sits` and `rider_can_interact`; `captureDrops` is Covered through `host.entity_capture_drops` and `host.entity_take_captured_drops` (boats, minecarts and item frames included); `revive` is n/a (removal is final); `getSoundFromFluidType` is Covered by the fluid file's `swim_sound` and `splash_sound`.
 - `getDefaultAttributeModifiers` and `getAttributeModifiers()` are Covered by `ItemPart::default_attribute_modifiers` (the engine's modifier boundary asks the parts before the global event); `getEntityLifespan` by `ItemPart::item_lifespan` (the item entity's own despawn age); `supportsEnchantment` by `ItemPart::supports_enchantment` (answers stored per item and enchantment when parts install, read by `can_enchant`); `isGazeDisguise` and the mob side of `canWalkOnPowderedSnow` by per-item flag tables (`item_flags`) filled when parts install; `onDestroyed` now passes the item entity's id; the fluid `appendHoverText` is Covered by `FluidPart::fluid_hover_text`. `Item.appendHoverText` has no `IItemExtension` row: `ItemPart::tooltip` already answers it.
 
 ## Remaining partials
@@ -958,15 +964,11 @@ Classified after the extension rows above were re-read against the code. Classes
 | `IBlockExtension` | `canEntityDestroy` | Ravager and door-break timing differ | (b) each goal needs its own call site |
 | `IBlockExtension` | `collisionExtendsVertically` | Answered by the `fences` and `walls` tags | (c) vanilla 26.3 itself reads tags, a per-state answer has nothing to replace |
 | `IBlockExtension` | `shouldDisplayFluidOverlay`, `shouldHideAdjacentFluidFace` | Level and position dropped, fluid asked as a form | other lane |
-| `IBlockExtension` | `isScaffolding` | The class decides, no per-state or per-entity answer | (a) a block part hook at `handleOnClimbable`; not done in this pass |
 | `IBlockExtension`, `IBlockStateExtension` | `getMapColor` | Static, no position | (b) the map renderer reads a per-state table |
 | `IBlockExtension` | `getBubbleColumnDirection` | Tag membership, per block | (c) vanilla 26.3 reads tags |
 | `IBlockExtension` | `getRelocability` | A yes/no per cell, pistons keep the push reaction | (b) pistons would need a second answer |
 | `IBlockExtension` | `getModelData` | Asked of the block entity, not the block | other lane |
-| `IItemExtension` | `hasCustomEntity`, `createEntity` | Global `entity_join_level` listener, not an item part method | (a) an item part hook at the drop spawn; not done in this pass |
 | `IItemExtension` | `setDamage` | The game checks the maximum when it accepts the write | (c) the stack stores the requested value by design |
-| `IItemExtension`, `ItemInstanceExtension` | `canPerformAction` | No tool ability (`axe_strip`...) is asked of the item | (a) per-ability call sites in the tool-modification paths; not done in this pass |
-| `IEntityExtension` | `captureDrops` (both) | Boats, carts and frames do not route through `spawnAtLocation` | (a) route their drops through it; not done in this pass |
 | `IEntityExtension` | `shouldRiderSit`, `canRiderInteract` | Draw-only, local player and mobs only | (b) remote players need the rider pose on the wire |
 | `IEntityExtension` | `isMultipartEntity`, `getParts` | A mod entity cannot declare parts | (b) part entities, tracking and attack routing |
 | `ILivingEntityExtension` | `moveInFluid` | No replacement travel, no per-type route | (b) the travel lane has no replacement step |
@@ -976,15 +978,12 @@ Classified after the extension rows above were re-read against the code. Classes
 | `IRenderStateExtension` | the four render-data accessors | String keys, vanilla render states carry no mod data | (c) there is no `ContextKey` object; block entities' render states are not extractable |
 | `IClientFluidTypeExtensions` | `extractOverlay` | Global `Water` hooks | other lane (environment) |
 | `IClientItemExtensions` | `getHumanoidArmorModel`, `getGenericArmorModel`, `setupModelAnimations` | No vanilla `Model` object | (c) Horizon has no `Model` objects to expose |
-| `IAttributeExtension` | `toValueComponent`, `toComponent`, `getDebugInfo`, `toBaseComponent`, `getMergedStyle` | No arbitrary formatter or style | (a) a formatter id picked from a declared set could close some; not done in this pass |
+| `IAttributeExtension` | `toValueComponent`, `toComponent`, `getDebugInfo`, `toBaseComponent`, `getMergedStyle` | No arbitrary formatter or style | (c) NeoForge's formatters return any `Component`; a declared set (percent, multiplier, raw, suffix) would be a fourth `display` kind, not the method, and Horizon has no component-returning mod callback at a tooltip build; left Partial |
 | `IBlockGetterExtension` | `getModelData` | Mesh-worker snapshot only | other lane |
-| `IBucketPickupExtension` | `getPickupSound` | Per fluid, not per block state | (a) a block part route; not done in this pass |
 | `IDataComponentHolderExtension` | `addToTooltip` (both) | Appender registry, no direct provider call | (c) component tooltip providers are engine-side closures |
-| `IHolderSetExtension` | `addInvalidationListener` | One global `tags_updated` hook | (a) a host query is not enough; per-set listeners need set ids; not done in this pass |
+| `IHolderSetExtension` | `addInvalidationListener` | One global `tags_updated` hook | (b) a hook told which tags changed needs the old and new tag tables diffed at each reload; left Partial |
 | `ILevelExtension` | `getModelDataManager` | Two host calls, no manager object | other lane |
 | `ILevelExtension` | `getSessionData` | Server only, codec-less attachment | (c) a client cannot write attachments |
-| `IMobEffectExtension` | `getSortOrder` | One value per effect | (a) a part route taking the instance; not done in this pass |
-| `IServerChunkCacheExtension` | `sendToTrackingPlayersAndSelf` | The entity's own player is sent separately | (a) a send helper adding the player; not done in this pass |
 | `IServerCommonPacketListenerExtension` | `send` with a listener | Queued, no delivery callback | (c) the transport gives no per-packet delivery signal |
 | `IServerGamePacketListenerExtension` | `sendBundled` (both) | Sequential, not one bundle packet | (c) the protocol bundle is the engine's own framing |
 | `IRegistryExtension` | `getMaxId`, `containsValue`, `resolve` (both) | A count, by name | (c) registries are not Rust values with ids a mod compares |
@@ -995,3 +994,4 @@ Classified after the extension rows above were re-read against the code. Classes
 
 Rows flipped in this pass: `getAdjacentBlockPathType` (`IFluidExtension` and `IFluidStateExtension`, the hook gained `mob` and went to contract 2) and `invalidateCapabilities(ChunkPos)`.
 
+Rows flipped in the cheap-partials pass: `isScaffolding` (`is_scaffolding`), `hasCustomEntity` and `createEntity` (`create_item_entity`), `canPerformAction` (both, the tool abilities), `captureDrops` (both, boats, minecarts and item frames), `getPickupSound` (`bucket_pickup_sound`), `getSortOrder` (`effect_sort_order`) and `sendToTrackingPlayersAndSelf` (`send_tracking_entity_and_self`). The attribute formatter rows and `addInvalidationListener` were looked at and stay Partial, reclassified above.

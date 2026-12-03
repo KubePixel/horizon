@@ -253,3 +253,68 @@ fn without_parts_the_vanilla_item_checks_stand() {
         assert!(game.mobs[sheep].extra.sheared);
     });
 }
+
+/// A tool action is asked of the tool's item parts (`axe_strip`...): a denial ends it, a grant
+/// leaves the block's own answer, and an item without a part keeps vanilla's state.
+#[test]
+#[ignore = "daily"]
+fn tool_actions_are_asked_of_the_item_parts() {
+    crate::game::in_own_process(
+        "game::item_abilities_tests::tool_actions_are_asked_of_the_item_parts",
+        tool_actions_are_asked_of_the_item_parts_isolated,
+    );
+}
+
+fn tool_actions_are_asked_of_the_item_parts_isolated() {
+    use crate::game::native_entity_refs::tests::with_game;
+    let mods: mod_api::Mods = vec![mod_api::ModEntry::new(
+        "abilities",
+        Box::new(Mod(vec![
+            Abilities {
+                item: "minecraft:iron_axe",
+                grants: &[],
+                denies: &["axe_strip"],
+            },
+            Abilities {
+                item: "minecraft:iron_hoe",
+                grants: &["hoe_till"],
+                denies: &["shovel_flatten"],
+            },
+        ])),
+    )]
+    .into();
+    mod_platform::testing::with_mods(mods.clone(), || {
+        crate::game::api_values::install_parts(&mods).unwrap();
+        with_game(|game| {
+            field(game);
+            let block = game.world.block(4, 64, 4);
+            let vanilla = Some(block);
+            let ask = |game: &Game<'_>, item: &str, ability, state| {
+                let tool = mod_api::ToolUse::from(mod_api::__private::built::ToolUse {
+                    player: None,
+                    hand: mod_api::Hand::Main,
+                    pos: [4, 64, 4],
+                    face: [0, 1, 0],
+                    click: [4.5, 65.0, 4.5],
+                    ability,
+                    simulated: true,
+                });
+                let (mut state, mut cancel) = (state, false);
+                game.mod_tool_modification(
+                    &ItemStack::new(item, 1),
+                    block,
+                    &tool,
+                    &mut state,
+                    &mut cancel,
+                );
+                state
+            };
+            use mod_api::ToolAbility::*;
+            assert_eq!(ask(game, "minecraft:iron_axe", AxeStrip, vanilla), None);
+            assert_eq!(ask(game, "minecraft:iron_axe", AxeScrape, vanilla), vanilla);
+            assert_eq!(ask(game, "minecraft:diamond_axe", AxeStrip, vanilla), vanilla);
+            assert_eq!(ask(game, "minecraft:iron_hoe", HoeTill, vanilla), vanilla);
+            assert_eq!(ask(game, "minecraft:iron_hoe", ShovelFlatten, vanilla), None);
+        });
+    });
+}

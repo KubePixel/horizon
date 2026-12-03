@@ -313,6 +313,26 @@ impl<T: PayloadCodec> ToClient<T> {
         let players = entity.trackers(host).ok_or(PayloadSendError::StaleEpoch)?;
         Ok(self.send_group(host, players, body))
     }
+
+    /// Queue `value` to every online player tracking `entity` and to `entity` itself when it is a
+    /// player, in one host call (`IServerChunkCacheExtension.sendToTrackingPlayersAndSelf`).
+    pub fn send_tracking_entity_and_self(
+        &self,
+        host: &mut dyn ServerHost,
+        entity: EntityRef,
+        value: &T,
+    ) -> Result<Vec<(PlayerRef, Result<PayloadAccepted, PayloadSendError>)>, PayloadSendError> {
+        let body = self.prepare_body(host, value)?;
+        let mut players = entity.trackers(host).ok_or(PayloadSendError::StaleEpoch)?;
+        if let Some(own) = entity
+            .uuid(host)
+            .and_then(|uuid| host.player(uuid))
+            && !players.contains(&own)
+        {
+            players.push(own);
+        }
+        Ok(self.send_group(host, players, body))
+    }
 }
 
 /// The receiving side of a typed declaration: decode the whole body as one `T`, then call the

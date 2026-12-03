@@ -73,6 +73,21 @@ pub fn native_is_ladder(
     crate::native_client_hooks::is_ladder(context, entity, pos, state, ladder);
 }
 
+/// Whether a block is scaffolding to a climbing entity (`IBlockExtension.isScaffolding`, which
+/// `LivingEntity.handleOnClimbable` asks of the block the entity stands in) is being decided.
+/// `scaffolding` starts with the block class's answer and the block's parts may change it. Fires
+/// on replayed ticks too, so a listener must be a pure function of its inputs.
+#[inline(never)]
+pub fn native_is_scaffolding(
+    context: &LoopContext,
+    entity: u32,
+    pos: BlockPos,
+    state: BlockStateId,
+    scaffolding: &mut bool,
+) {
+    crate::native_client_hooks::is_scaffolding(context, entity, pos, state, scaffolding);
+}
+
 /// Whether a block sets an entity on fire (`IBlockExtension.isBurning`) is being decided for a
 /// block its box touches. `burning` starts with vanilla's answer (a fire block) and the block's
 /// parts may change it. Fires on replayed ticks too, so a listener must be a pure function of its
