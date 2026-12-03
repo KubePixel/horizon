@@ -13,7 +13,7 @@ Last updated: 2026-12-02.
 | --- | --- | --- |
 | Mod loading (FML, `neoforge.mods.toml`, dependencies) | `horizon-mod.toml` manifest, dependency order | ✅ |
 | Load phases (construct, common setup, load complete, IMC) | `Hooks::register`, first server reload, direct calls between mods ([load phases](modding/src/concepts/load-phases.md)) | ✅ |
-| Event bus: all 389 NeoForge events | One hook per event, or a route through data, the API or load phases ([every event](neoforge-events-coverage.md), [routes](modding/src/reference/neoforge-events.md)) | 🟡 382 answered, 7 partial, 0 missing |
+| Event bus: all 389 NeoForge events | One hook per event, or a route through data, the API or load phases ([every event](neoforge-events-coverage.md), [routes](modding/src/reference/neoforge-events.md)) | 🟡 385 answered, 4 partial, 0 missing |
 | Built-in registries (`DeferredRegister`: blocks, items, entities, BEs, menus, sounds, particles, effects…) | `Registrar` methods and content files | ✅ |
 | Custom registries (`NewRegistryEvent`) | `declare_mod_registry`, `ModRegistry<T>`, tags | ✅ native and wasm |
 | Datapack registries | `declare_datapack_registry` | ✅ |
@@ -63,12 +63,12 @@ The 8 gameplay interfaces (9 rows in the page: the menu and dispensible containe
 | Block | 60 | 43 | 13 | 3 | 1 |
 | Block state | 57 | 41 | 12 | 3 | 1 |
 | Item | 47 | 37 | 10 | 0 | 0 |
-| Entity | 33 | 25 | 7 | 0 | 1 |
-| Living entity | 6 | 1 | 5 | 0 | 0 |
+| Entity | 33 | 26 | 6 | 0 | 1 |
+| Living entity | 6 | 5 | 1 | 0 | 0 |
 | Block entity | 9 | 5 | 2 | 2 | 0 |
 | Fluid | 9 | 6 | 3 | 0 | 0 |
 | Menu and dispensible container | 2 | 1 | 1 | 0 | 0 |
-| **Subtotal** | **223** | **159** | **53** | **8** | **3** |
+| **Subtotal** | **223** | **164** | **48** | **8** | **3** |
 
 The other 53 interfaces (including the new fluid-state one), grouped by area:
 
@@ -78,16 +78,16 @@ The other 53 interfaces (including the new fluid-state one), grouped by area:
 | Client: key mappings, font, locale, session | 14 | 13 | 0 | 1 | 0 |
 | Client: rendering (render state, vertex consumer, block entity renderer) | 8 | 1 | 4 | 0 | 3 |
 | Packet listeners, packet flow, player list, chunk cache | 17 | 10 | 4 | 0 | 3 |
-| Byte buffer, holders, registries | 27 | 12 | 10 | 0 | 5 |
+| Byte buffer, holders, registries | 27 | 14 | 8 | 0 | 5 |
 | Item stack and item properties | 38 | 28 | 9 | 0 | 1 |
-| Level, block getter, player, server | 29 | 18 | 4 | 4 | 3 |
+| Level, block getter, player, server | 29 | 19 | 3 | 4 | 3 |
 | Fluid state, bucket pickup, boat, rail, fallable, mob effect, attribute, command source | 28 | 17 | 10 | 0 | 1 |
 | Data generation (tags, recipes, advancements, models), transformation | 32 | 0 | 0 | 0 | 32 |
-| **Subtotal** | **221** | **122** | **45** | **6** | **48** |
+| **Subtotal** | **221** | **125** | **42** | **6** | **48** |
 
 | All 62 interfaces | Methods | Covered | Partial | Missing | n/a |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| **Total** | **444** | **281** | **98** | **14** | **51** |
+| **Total** | **444** | **289** | **90** | **14** | **51** |
 
 ## Client
 

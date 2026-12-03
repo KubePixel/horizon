@@ -6,17 +6,14 @@ Generated: `python tools/neoforge_api_list.py`, then
 then the script again. The answers come from the port tool's tables (`crates/horizon-port-pack/src/events.rs`)
 and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neoforge-events.md) explains the routes.
 
-**382 answered, 7 not quite, 0 missing.**
+**385 answered, 4 not quite, 0 missing.**
 
 | Event | Status | Horizon |
 | --- | --- | --- |
-| `PlayerDestroyItemEvent` | 🟡 not quite | player_destroy_item |
-| `PlayerNegotiationEvent` | 🟡 not quite | player_login, player_login_profile |
 | `RegisterClientExtensionsEvent` | 🟡 not quite | fluid files (sprite, tint), register_fluid_models, compute_fog_color, render_fog, get_arm_pose, play_hit_sound, play_break_sound, add_hit_effects, add_destroy_effects, should_bob_as_entity, should_spread_as_entity, armor_layer_tint, armor_layer_texture, first_person_overlay, scope_overlay_texture, render_hand, item_tooltip (Text font), register_special_model_renderer, equipment assets (data), mob effect files (hidden_in_hud, hidden_in_inventory), effect_hud_icon, effect_inventory_icon, effect_inventory_text |
 | `RegisterCustomEnvironmentEffectRendererEvent` | 🟡 not quite | sky_environment, render_level_stage, render_fog |
 | `RegisterFeatureRenderersEvent` | 🟡 not quite | submit_custom_geometry, register_entity_renderers, block entity drawing parts |
 | `RegisterPictureInPictureRenderersEvent` | 🟡 not quite | DrawContext::entity, register_special_model_renderer, screen_render_post |
-| `RegisterRecipeBookSearchCategoriesEvent` | 🟡 not quite | recipe_book_categories |
 | `AddAttributeTooltipsEvent` | ✅ hook | add_attribute_tooltips |
 | `AddClientReloadListenersEvent` | ✅ hook | add_client_reload_listeners |
 | `AddPackFindersEvent` | ✅ hook | data_pack_files, add_pack_finders |
@@ -210,6 +207,7 @@ and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neo
 | `PlayerBrewedPotionEvent` | ✅ hook | player_brewed_potion |
 | `PlayerContainerEvent.Close` | ✅ hook | menu_closed, player_container_close |
 | `PlayerContainerEvent.Open` | ✅ hook | player_container_open |
+| `PlayerDestroyItemEvent` | ✅ hook | player_destroy_item |
 | `PlayerEnchantItemEvent` | ✅ hook | player_enchant_item |
 | `PlayerEvent.BreakSpeed` | ✅ hook | player_break_speed |
 | `PlayerEvent.Clone` | ✅ hook | player_clone |
@@ -236,6 +234,7 @@ and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neo
 | `PlayerInteractEvent.RightClickBlock` | ✅ hook | right_click_block |
 | `PlayerInteractEvent.RightClickEmpty` | ✅ hook | right_click_empty |
 | `PlayerInteractEvent.RightClickItem` | ✅ hook | use_item, right_click_item |
+| `PlayerNegotiationEvent` | ✅ hook | player_login |
 | `PlayerRespawnPositionEvent` | ✅ hook | player_respawn_position |
 | `PlayerSetSpawnEvent` | ✅ hook | player_set_spawn |
 | `PlayerSpawnPhantomsEvent` | ✅ hook | player_spawn_phantoms |
@@ -278,6 +277,7 @@ and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neo
 | `RegisterParticleProvidersEvent` | ✅ hook | register_particle_providers |
 | `RegisterPresetEditorsEvent` | ✅ hook | register_preset_editors |
 | `RegisterRangeSelectItemModelPropertyEvent` | ✅ hook | item_model_range_property, register_range_select_item_model_property |
+| `RegisterRecipeBookSearchCategoriesEvent` | ✅ hook | recipe_book_categories |
 | `RegisterRecipePropertiesEvent` | ✅ hook | recipe_property_sets |
 | `RegisterRenderPipelinesEvent` | ✅ hook | register_render_pipelines |
 | `RegisterRenderStateModifiersEvent` | ✅ hook | extract_entity_render_state |
