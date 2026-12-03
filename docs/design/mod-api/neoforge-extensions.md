@@ -136,7 +136,7 @@ which is the same place NeoForge's item components live. Reads are on `host` (`h
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
 | `MutableDataComponentHolder`: `set`, `remove`, `update`, `applyComponents`, `copyFrom` | Covered | `ItemStack::set`, `remove`, `get`, `apply_components`, `copy_component_from`; `ItemPlace::edit` | `update` is `get` then `set`. Patch merges retain unrelated overrides and normalize damage atomically; copying preserves the source's own value/removal or clears the target override when the source inherits. Server-side `edit` writes the whole slot without changing its item/count or splitting one off, and a transaction abort restores it. [arismoko/horizon#3339](https://github.com/arismoko/horizon/issues/3339). |
-| `getDefaultAttributeModifiers(stack)` | Partial | `item_attribute_modifier` (`hooks/item_attribute_modifier.rs`) | Global `ItemAttributeModifierEvent` edits the stack's modifiers; the stack filters it, but it is not a Part method. |
+| `getDefaultAttributeModifiers(stack)` | Partial | `item_attribute_modifier` (`hooks/item_attribute_modifier.rs`) | Global `ItemAttributeModifierEvent` edits the stack's modifiers; the stack filters it, but it is not a Part method. A scoped form needs the hand-wired `ItemAttributeModifiers` boundary (`item_attributes.rs`, `native_stack_hooks`) moved onto the generated part path first. |
 | `onDroppedByPlayer(stack, player)` | Covered | `ItemPart::on_dropped_by_player` (`hooks/on_dropped_by_player.rs`) | Runs on the server where `ServerPlayer.drop(boolean)` starts, for the drop key, with the whole selected stack and whether all of it goes; a cancel keeps the stack in the slot (no item entity, no statistic, no `item_toss`) and sends a server's player the slot back. A menu's throw is not asked, as in NeoForge; the global `item_toss` still hears every toss the part allows. |
 | `getHighlightTip(stack, name)` | Covered | `ItemPart::highlight_tip` (`hooks/highlight_tip.rs`) | The selected stack's name above the hotbar, starting from vanilla's styled hover name; asked once each client tick while the name shows. A tip that changes every tick doesn't restart the display timer. |
 | `onItemUseFirst(stack, context)` | Covered | `ItemPart::on_item_use_first` (`hooks/on_item_use_first.rs`) | Runs after `use_item_on_block` let it through, before the block's own use. |
@@ -147,7 +147,7 @@ which is the same place NeoForge's item components live. Reads are on `host` (`h
 | `onStopUsing(stack, entity, timeLeft)` | Covered | `ItemPart::on_stop_using` (`hooks/on_stop_using.rs`), `ItemPart::release_using` (`hooks/base.rs`) | Asked in the player's `stopUsingItem` (`stop_using_item`), the one place every end of a use passes: a release (after the vanilla release and `release_using`), a finished use, a swap to another item or slot, a stop, a brush. The part gets the stack, the user and the ticks left (`useItemRemaining`, 0 when the counter was already cleared). Both sides. A mob's use does not tell yet. |
 | `onLeftClickEntity(stack, player, entity)` | Covered | `ItemPart::on_left_click_entity` (`hooks/item_attack.rs`) | Runs where `Player.attack` starts, after `attack_entity` let the blow through; a cancel leaves the target unhurt, with no `hurt_enemy` and no wear. |
 | `getCraftingRemainder(instance)` | Covered | `ItemPart::crafting_remainder`, content `crafting_remainder` | The per-stack Part override replaces the data remainder in crafting, fuel and quick moves. |
-| `getEntityLifespan(stack, level)` | Partial | `item_expire` (`hooks/base.rs`) | Adds extra ticks to a dropped item's life; no absolute lifespan and not per-item. |
+| `getEntityLifespan(stack, level)` | Partial | `item_expire` (`hooks/base.rs`) | Adds extra ticks to a dropped item's life when it reaches the fixed 6000; not per-item. An absolute lifespan needs the item entity's despawn age (a constant 6000 in the engine's item tick and its prediction) to become per-entity data first. |
 | `hasCustomEntity(stack)` | Partial | `entity_join_level` (`hooks/entity_join_level.rs`) | Global: a listener sees the drop join (`kind` `minecraft:item`), cancels it and spawns its own entity, as NeoForge does inside its join; not an `ItemPart` method. |
 | `createEntity(level, entity, stack)` | Partial | `entity_join_level` | Same: the replacement is the listener's own spawn. |
 | `onEntityItemUpdate(stack, itemEntity)` | Covered | `ItemPart::on_entity_item_update` (`hooks/on_entity_item_update.rs`) | Each server tick of a dropped item before its own tick, with an `ItemEntityRef`; `canceled` skips vanilla's tick as NeoForge's `true` does. |
@@ -157,11 +157,11 @@ which is the same place NeoForge's item components live. Reads are on `host` (`h
 | `getEquipSound(stack)` | Covered | `ItemPart::get_equip_sound` (`hooks/get_equip_sound.rs`) | `event.sound` starts as the stack's `equippable.equip_sound`; the part may set another sound id for the `event.slot` it is equipped in. Server-side, where the game plays equip sounds; a mod's own equip moment can ask it too. |
 | `onEntitySwing(stack, entity, hand)` | Covered | `ItemPart::on_entity_swing` (`hooks/item_attack.rs`) | Runs where `LivingEntity.swing` starts, on both sides; a cancel starts no swing (no animation, no packet). |
 | `getDamage(stack)` | Covered | `ItemStack::damage` | The stack's numeric damage override. |
-| `getMaxDamage(stack)` | Partial | `minecraft:max_damage` effective component, `host.max_damage` | The stack's effective component includes a patch over the item default; `host.max_damage` reads that default only. |
+| `getMaxDamage(stack)` | Covered | `host.stack_max_damage(&stack)`, `host.max_damage(item)` | `stack_max_damage` is `ItemStack.getMaxDamage` when damageable, else 0: the stack's own `minecraft:max_damage` over its item's default, 0 for an unbreakable stack. `max_damage` stays the item's default. Both sides. |
 | `isDamaged(stack)` | Covered | `ItemStack::damage`, `damage_component` | Distinguishes explicit zero from absent. |
 | `setDamage(stack, damage)` | Partial | `ItemStack::set_damage` | Stores the requested value; the game checks it against the effective maximum when it accepts the write instead of clamping here. |
 | `canPerformAction(instance, ability)` | Partial | `ItemPart::can_perform_action` (`hooks/can_perform_action.rs`), `block_tool_modification` (`hooks/block_tool_modification.rs`) | The part answers per stack and per plain, case-sensitive ability name, starting from vanilla's answer, where vanilla checks the item kind: `shield_block` (a raised item blocking attacks, its use time and animation), `shears_harvest` (sheep, mooshroom, snow golem, bogged, bee nests, a dispenser's shears) and `shears_carve` (a pumpkin). The block side of a tool action (strip, wax, path, ...) is `block_tool_modification`; no tool ability (`axe_strip`...) is asked of the item yet. [arismoko/horizon#1039](https://github.com/arismoko/horizon/issues/1039). |
-| `getMaxStackSize(stack)` | Partial | `max_stack_size` component, `host.max_stack_size` | The stack's effective component includes a patch over the item default; `host.max_stack_size` reads that default only, and invalid values are refused at the write. |
+| `getMaxStackSize(stack)` | Covered | `host.stack_max_stack_size(&stack)`, `host.max_stack_size(item)` | `stack_max_stack_size` is `ItemStack.getMaxStackSize`: the stack's own `max_stack_size` over its item's default (a removed component is 1). `max_stack_size` stays the item's default; invalid values are refused at the write. Both sides. |
 | `isPrimaryItemFor(stack, enchantment)` | Covered | `ItemPart::is_primary_item_for` (`hooks/is_primary_item_for.rs`) | Starts from `Enchantment.isPrimaryItem`. Asked once per item and enchantment when parts install, with the item's default stack, because selection runs inside the loot, trade and spawn-gear rolls; the table's offers, loot `enchant_with_levels`, trades and spawn gear read the stored answers. Per item, not per stack. Server-side, read-only `Host`. |
 | `supportsEnchantment(stack, enchantment)` | Partial | `host.enchantment_supports` | A client-side read of `Enchantment.isSupportedItem` for an item id; not per stack and without NeoForge's enchanted-book special case. |
 | `getEnchantmentLevel(instance, enchantment)` | Covered | `get_enchantment_level` (`hooks/get_enchantment_level.rs`), `get_enchantment_level_for` (`hooks/get_enchantment_level_for.rs`) | The original hook and its three-argument `native_get_enchantment_level` are unchanged. The additive `get_enchantment_level_for` event carries `owner: Option<EntityRef>` and `mod_slot: Option<&str>`; a mod that knows the wearer calls `native_get_enchantment_level_for` from its own equip moment. This change alone does not give a worn curio a per-wearer Fortune or Looting level — the mod must call that entry point explicitly. |
@@ -612,7 +612,7 @@ Receiver is the stack. Most methods are the `IItemExtension` rows; the verdicts 
 | `getAllEnchantments(HolderLookup.RegistryLookup<Enchantment>)` | Covered | `get_enchantment_level` with no target | — |
 | `getEquipmentSlot()` | Covered | `ItemResource::equippable_slot` | — |
 | `onEntitySwing(LivingEntity, InteractionHand)` | Covered | `ItemPart::on_entity_swing` | — |
-| `onStopUsing(LivingEntity, int)` | Partial | `ItemPart::release_using` | Early release only. |
+| `onStopUsing(LivingEntity, int)` | Covered | `ItemPart::on_stop_using` | � |
 | `getEntityLifespan(Level)` | Partial | `item_expire` | Adds ticks; no absolute lifespan. |
 | `onEntityItemUpdate(ItemEntity)` | Covered | `ItemPart::on_entity_item_update` | — |
 | `getXpRepairRatio()` | Covered | `ItemPart::xp_repair_ratio` | — |
@@ -626,7 +626,7 @@ Receiver is the stack. Most methods are the `IItemExtension` rows; the verdicts 
 | `makesPiglinsNeutral(LivingEntity)` | Covered | `ItemPart::makes_piglins_neutral` | — |
 | `isGazeDisguise(Player, LivingEntity)` | Partial | item tag `minecraft:gaze_disguise_equipment` | Tag membership, not a per-stack answer. |
 | `canWalkOnPowderedSnow(LivingEntity)` | Partial | `ItemPart::can_walk_on_powdered_snow` | Players' feet slot only. |
-| `getSweepHitBox(Player, Entity)` | Partial | `ItemPart::sweep_hit_box` | No player or target arguments. |
+| `getSweepHitBox(Player, Entity)` | Covered | `ItemPart::sweep_hit_box` | � |
 | `onDestroyed(ItemEntity, DamageSource)` | Partial | `ItemPart::item_destroyed` | Notice with the stack and damage type. |
 | `isNotReplaceableByPickAction(Player, int)` | Covered | `ItemPart::is_not_replaceable_by_pick_action` | — |
 | `canGrindstoneRepair()` | Covered | `ItemPart::can_grindstone_repair` | — |
@@ -634,7 +634,7 @@ Receiver is the stack. Most methods are the `IItemExtension` rows; the verdicts 
 | `getCapability(ItemCapability<T, Void>)` | Covered | `place.capability(host, &ITEM_ITEMS)` | Void-context overload. |
 | `getAttributeModifiers()` | Partial | `item_attribute_modifier` (`hooks/item_attribute_modifier.rs`) | Global edit, not an item method. |
 | `canFitInsideContainerItems()` | Covered | `ItemPart::can_fit_inside_container_items` | — |
-| `onGlideDamage(LivingEntity, EquipmentSlot)` | Partial | `ItemPart::glide_damage` | Server, where glide wear is taken. |
+| `onGlideDamage(LivingEntity, EquipmentSlot)` | Covered | `ItemPart::glide_damage` | � |
 
 ## `ILevelExtension`
 

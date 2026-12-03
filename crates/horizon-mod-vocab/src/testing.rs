@@ -358,6 +358,13 @@ impl crate::prelude::ItemsHost for FakeHost {
                 .max_stack_size(FakeRegistries::resolved_item_id(item)?),
         )
     }
+    // shortcut: the fake reads the item's default, not the stack's own components.
+    fn stack_max_stack_size(&self, stack: &crate::ItemStack) -> u32 {
+        self.max_stack_size(stack.item()).unwrap_or(1)
+    }
+    fn stack_max_damage(&self, stack: &crate::ItemStack) -> u32 {
+        self.max_damage(stack.item()).unwrap_or(0)
+    }
     fn max_damage(&self, item: crate::ItemKey) -> Option<u32> {
         let id = FakeRegistries::resolved_item_id(item)?;
         match self

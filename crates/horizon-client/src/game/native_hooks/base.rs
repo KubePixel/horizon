@@ -4417,6 +4417,12 @@ impl Game<'_> {
             .get(mod_api::__private::item_key_id(item)?)
             .map(|i| i.max_damage)
     }
+    pub(in crate::game) fn stack_max_stack_size(&self, stack: &ItemStack) -> u32 {
+        self.stack_max_size(stack)
+    }
+    pub(in crate::game) fn stack_max_damage(&self, stack: &ItemStack) -> u32 {
+        self.items().stack_max_damage(stack)
+    }
     pub(in crate::game) fn item_key(&self, id: &mod_api::Identifier) -> Option<mod_api::ItemKey> {
         mod_api::__private::item_key_by_identifier(id)
     }

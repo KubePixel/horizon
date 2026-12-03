@@ -16,6 +16,16 @@ pub trait ItemsHost {
     #[access(Metadata)]
     fn max_damage(&self, item: ItemKey) -> Option<u32>;
     /// Side: both.
+    /// `ItemStack.getMaxStackSize`: the most `stack` can hold, its own `max_stack_size` component
+    /// over its item's default (a removed component is vanilla's 1).
+    #[access(Metadata)]
+    fn stack_max_stack_size(&self, stack: &ItemStack) -> u32;
+    /// Side: both.
+    /// `ItemStack.getMaxDamage`: `stack`'s durability, its own `max_damage` component over its
+    /// item's default, 0 where the stack is not damageable (`minecraft:unbreakable`, no durability).
+    #[access(Metadata)]
+    fn stack_max_damage(&self, stack: &ItemStack) -> u32;
+    /// Side: both.
     /// Resolve an item once at load, including vanilla items, to its process-local identity.
     /// None if the completed registry does not contain the identifier.
     #[access(Metadata)]
