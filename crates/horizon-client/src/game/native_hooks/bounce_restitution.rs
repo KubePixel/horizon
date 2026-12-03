@@ -29,6 +29,11 @@ const RESTITUTION_HOOKS: horizon_client::block_contact::RestitutionHooks =
             HitLevel::new(level.reborrow())
                 .native_bounce_restitution(c.entity, c.kind, c.state, c.position, factor);
         },
+        entity_listens: super::block_bounciness::bounciness_listens,
+        entity_restitution: |level, c, factor| {
+            HitLevel::new(level.reborrow())
+                .native_block_bounciness(c.entity, c.kind, c.state, c.position, factor);
+        },
     };
 
 /// Bind the block contacts and the bounce restitution the simulation reports to the block

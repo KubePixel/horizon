@@ -1713,7 +1713,9 @@ impl Mob {
             self.position.z.floor() as i32,
         );
         let stands_on_fluid = self.kind.flags.lava_walker && w.fluid(x, y, z) == Fluid::Lava;
-        if self.is_in_liquid() && self.affected_by_fluids() && !stands_on_fluid {
+        // `canStartSwimming`: a part may stop a mob swimming in the fluid it is in.
+        let swim_denied = self.extra.swim_ask == Some(false) && !self.fluids.in_lava;
+        if self.is_in_liquid() && self.affected_by_fluids() && !stands_on_fluid && !swim_denied {
             self.travel_in_fluid(w, level, input, events);
         } else if self.extra.fall_flying {
             self.travel_fall_flying(w, level, input, events);
@@ -1962,7 +1964,11 @@ impl Mob {
         let falling = self.velocity.y <= 0.0;
         let old_y = self.position.y;
         let gravity = self.effective_gravity();
-        if self.fluids.in_water || self.fluids.modded.swims && !self.fluids.in_lava {
+        let swims = self
+            .extra
+            .swim_ask
+            .unwrap_or(self.fluids.in_water || self.fluids.modded.swims && !self.fluids.in_lava);
+        if swims {
             let mut slow = if self.extra.sprinting {
                 0.9
             } else {
@@ -1970,7 +1976,9 @@ impl Mob {
             };
             let mut speed = 0.02f32;
             // A mod fluid's `motion_scale` against water's 0.014 scales the stroke.
-            if !self.fluids.in_water {
+            if let Some(scale) = self.extra.fluid_scale_ask {
+                speed *= (scale / 0.014) as f32;
+            } else if !self.fluids.in_water {
                 speed *= (self.fluids.modded.scale / 0.014) as f32;
             }
             let mut efficiency = self.kind.water_efficiency as f32;

@@ -716,12 +716,13 @@ impl Game<'_> {
                 // PlayerList.respawn(keepAllPlayerData = true), CHANGED_DIMENSION:
                 // PlayerEvent.Clone with `wasDeath` false.
                 if let Some(g) = host.hub.guest(conn) {
-                    let (uuid, name) = (g.uuid, g.name.clone());
+                    let (uuid, name, id) = (g.uuid, g.name.clone(), g.entity_id as u32);
                     if let Some(original) = self.capture_original_player(conn) {
                         self.with_original_player(original, |game, original| {
                             game.native_player_clone(uuid, &name, false, original);
                         });
                     }
+                    self.part_copy_attachments_from(id, "minecraft:player", id, false);
                 }
                 self.start_server_trip(conn, target, None, true);
                 self.trip_respawn(conn, respawn);

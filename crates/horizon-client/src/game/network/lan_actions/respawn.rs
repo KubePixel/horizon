@@ -155,6 +155,8 @@ impl Game<'_> {
                 game.native_player_clone(cloned, &name, true, original);
             });
         }
+        // `IEntityExtension.copyAttachmentsFrom(old, true)` on the new player.
+        self.part_copy_attachments_from(entity_id as u32, "minecraft:player", entity_id as u32, true);
         // sendLevelInfo reads the level's respawn data when it sends, after the
         // Clone hook, which may have moved it.
         let world_spawn = self.world_spawn_position();

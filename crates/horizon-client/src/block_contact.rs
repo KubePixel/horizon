@@ -260,6 +260,10 @@ pub struct RestitutionHooks {
     pub listens: fn(BlockStateId) -> bool,
     /// Change `factor`, the restitution of `Contact`'s block, for the entity landing on it.
     pub restitution: fn(&mut DamageLevel<'_>, Contact<'_>, &mut f32),
+    /// Whether a part of the entity type (`IEntityExtension.getBlockBounciness`) answers.
+    pub entity_listens: fn(&str) -> bool,
+    /// Change `factor` for the entity of `Contact` itself, after the block's parts.
+    pub entity_restitution: fn(&mut DamageLevel<'_>, Contact<'_>, &mut f32),
 }
 
 pub static RESTITUTION_HOOKS: OnceLock<RestitutionHooks> = OnceLock::new();
@@ -407,11 +411,12 @@ pub fn bounce(
     accepted_movement(answer, movement)
 }
 
-/// Whether a part of the block `state` answers `bounce_restitution`.
-pub fn restitution_listens(state: BlockStateId) -> bool {
+/// Whether a part of the block `state`, or of the entity type `kind` landing on it, answers
+/// `bounce_restitution` or `block_bounciness`.
+pub fn restitution_listens(state: BlockStateId, kind: &str) -> bool {
     RESTITUTION_HOOKS
         .get()
-        .is_some_and(|hooks| (hooks.listens)(state))
+        .is_some_and(|hooks| (hooks.listens)(state) || (hooks.entity_listens)(kind))
 }
 
 /// `Entity.getBlockBounciness`' `Block.getBounceRestitution` for the entity landing on
@@ -422,12 +427,23 @@ pub fn bounce_restitution(level: &mut DamageLevel<'_>, contact: Contact<'_>, own
     let Some(hooks) = RESTITUTION_HOOKS.get() else {
         return own;
     };
-    if !(hooks.listens)(contact.state) {
+    let block = (hooks.listens)(contact.state);
+    if !block && !(hooks.entity_listens)(contact.kind) {
         return own;
     }
     let mut answer = own;
-    (hooks.restitution)(level, contact, &mut answer);
-    if answer.is_finite() { answer } else { own }
+    if block {
+        (hooks.restitution)(level, contact, &mut answer);
+        if !answer.is_finite() {
+            answer = own;
+        }
+    }
+    // The entity's own answer comes last, as `Entity.getBlockBounciness` wraps the block's.
+    let block_answer = answer;
+    if (hooks.entity_listens)(contact.kind) {
+        (hooks.entity_restitution)(level, contact, &mut answer);
+    }
+    if answer.is_finite() { answer } else { block_answer }
 }
 
 /// Keep the writes a landing on the block `state` at `position` asked for until the

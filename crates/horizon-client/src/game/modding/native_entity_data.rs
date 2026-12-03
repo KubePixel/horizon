@@ -212,6 +212,12 @@ impl Game<'_> {
     /// The category of the entity's type (`EntityType.getCategory`): a mob's
     /// from its type, `Monster` for the dragon, `Misc` for every other kind.
     pub(super) fn entity_classification(&self, entity: EntityRef) -> Option<MobCategory> {
+        let mut category = self.type_classification(entity)?;
+        // `IEntityExtension.getClassification`: the entity type's parts may give this one another.
+        self.part_classification(entity, &mut category);
+        Some(category)
+    }
+    fn type_classification(&self, entity: EntityRef) -> Option<MobCategory> {
         Some(match self.native_entity_target(entity)? {
             Target::Mob(id) => match self.mobs.iter().find(|m| m.id == id)?.category() {
                 "monster" => MobCategory::Monster,

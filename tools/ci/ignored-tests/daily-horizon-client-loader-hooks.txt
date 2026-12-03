@@ -59,3 +59,5 @@ horizon-client game::native_hooks::stack_max_host_tests::a_stacks_own_components
 horizon-client game::world_fluid_tests::entities_in_a_mods_fluid_read_it_from_the_fluid_queries lib daily resources
 horizon-client game::entity_lifecycle_parts_tests::an_entity_part_hears_its_type_join_and_leave_the_level lib daily resources
 horizon-client game::player_destroy_fluid_tests::a_destroy_part_is_told_the_cells_fluid lib daily resources
+horizon-client game::entity_extension_parts_tests::entity_parts_answer_the_extension_questions_for_their_type lib daily resources
+horizon-client game::entity_extension_parts_tests::an_entity_part_sets_the_bounce_its_type_takes_from_a_block lib daily resources

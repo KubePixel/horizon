@@ -1069,6 +1069,11 @@ pub struct Extra {
     /// A mod's `rider_sits` hook said this passenger is drawn standing on its vehicle
     /// (`IEntityExtension.shouldRiderSit`); runtime-only, set while `passenger`.
     pub rider_stands: bool,
+    /// A mod's `can_start_swimming` part answered differently from the fluid (`Some(swims)`);
+    /// runtime-only, set each tick while the mob is in a fluid.
+    pub swim_ask: Option<bool>,
+    /// A mod's `fluid_motion_scale` part changed the fluid's scale; runtime-only.
+    pub fluid_scale_ask: Option<f64>,
     /// AgeableMob.age: negative while a baby (a tadpole counts up to 24000).
     pub age: i32,
     /// `AgeLocked` (tadpoles fed a slime ball... and ageable mobs).
