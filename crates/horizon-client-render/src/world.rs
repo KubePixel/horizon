@@ -164,6 +164,10 @@ pub struct World {
     /// States (by id) whose writes are recorded in `watched_writes` (sculk
     /// blocks, which need a block entity).
     pub watched: Vec<bool>,
+    /// States (by id) whose parts answer a positional hook (`should_display_fluid_overlay_at`,
+    /// `should_hide_adjacent_fluid_face_at`, `block_dynamic_tint_values`): a write or a chunk load
+    /// of one queues the position for the tick-end pass. Empty with no such part.
+    pub positional: std::sync::Arc<[bool]>,
     /// Writes of watched states: position, previous and new state.
     pub watched_writes: Vec<((i32, i32, i32), u32, u32)>,
     /// `ChunkAccess.inhabitedTime` of resident chunks: ticks a player spent
@@ -342,6 +346,12 @@ impl World {
     /// kept for them.
     pub fn install_chunk_block_entities(&mut self, chunk: &mut crate::chunk::Chunk) {
         let key = (chunk.x, chunk.z);
+        if !self.positional.is_empty() {
+            let positional = &self.positional;
+            for pos in chunk.blocks_where(|s| positional.get(s.0 as usize) == Some(&true)) {
+                self.model_data.request((pos.x, pos.y, pos.z));
+            }
+        }
         self.load_chunk_block_entities(key, std::mem::take(&mut chunk.block_entities));
         if let Some(extras) = &chunk.saved {
             for (pos, attachments) in &extras.block_entity_attachments {
@@ -390,6 +400,7 @@ impl World {
             chest_openers: FxHashMap::default(),
             block_names: FxHashMap::default(),
             watched: Vec::new(),
+            positional: std::sync::Arc::from([]),
             watched_writes: Vec::new(),
             inhabited: FxHashMap::default(),
             game_time: 0,
@@ -593,13 +604,12 @@ impl World {
                 .state_changed((x, y, z), previous, state.0);
             // The write already marks the sections; the data goes with its block entity, so the
             // tick's end asks again whether there still is one (and what it says).
-            if self.model_data.has_model_data() {
-                let min_y = self.layout().min_y();
-                if self.model_data.get(x, y, z, min_y).is_some()
-                    || self.model_data.aux(x, y, z, min_y).is_some()
-                {
-                    self.model_data.request((x, y, z));
-                }
+            let positional = self.positional.get(state.0 as usize) == Some(&true);
+            if positional
+                || (self.model_data.has_model_data()
+                    && self.model_data.holds(x, y, z, self.layout().min_y()))
+            {
+                self.model_data.request((x, y, z));
             }
             let watches = |id: u32| self.watched.get(id as usize).copied().unwrap_or(false);
             if watches(previous) || watches(state.0) {
@@ -646,6 +656,33 @@ impl World {
         let changed = self.model_data.set(x, y, z, min_y, data);
         if changed {
             self.mark_sections_around(x, y, z, neighbours);
+        }
+        changed
+    }
+    /// Stores what the block at `pos` answered for each fluid (an empty slice clears them) and,
+    /// when it changed, marks the sections that can show it dirty: its own and, on a border, the
+    /// neighbours', whose fluid faces it decides. Returns whether it changed.
+    pub fn set_fluid_answers(
+        &mut self,
+        pos @ (x, y, z): (i32, i32, i32),
+        answers: &[(u16, crate::model_data::FluidAnswer)],
+    ) -> bool {
+        let changed = self
+            .model_data
+            .set_fluid(pos, self.layout().min_y(), answers);
+        if changed {
+            self.mark_sections_around(x, y, z, true);
+        }
+        changed
+    }
+    /// Stores the dynamic tint values the block at `pos` gave (empty clears them) and, when they
+    /// changed, marks the sections that can show them dirty. Returns whether they changed.
+    pub fn set_tint_values(&mut self, pos @ (x, y, z): (i32, i32, i32), values: &[u32]) -> bool {
+        let changed = self
+            .model_data
+            .set_tint_values(pos, self.layout().min_y(), values);
+        if changed {
+            self.mark_sections_around(x, y, z, false);
         }
         changed
     }

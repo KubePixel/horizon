@@ -107,3 +107,4 @@ horizon-client game::set_damage_tests::an_item_part_replaces_the_damage_the_engi
 horizon-client game::attribute_modifier_format_tests::a_mod_formats_an_attribute_line_in_the_tooltip lib daily resources
 horizon-client game::component_tooltip_tests::a_components_own_tooltip_lines_are_asked_for_one_stack lib daily resources
 horizon-client game::perspective::preview_tests::the_inventory_preview_runs_a_worn_armor_model_of_a_mod lib daily resources
+horizon-client game::positional_render_tests::a_part_answers_per_position_at_the_ticks_end_and_the_job_captures_it lib daily resources

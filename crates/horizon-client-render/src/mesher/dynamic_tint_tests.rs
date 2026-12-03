@@ -166,3 +166,105 @@ fn dynamic_tint_values_colour_the_face_and_follow_the_data() {
     assert_eq!(quiet.asked.load(Ordering::Relaxed), 0);
     assert!(!has(&seen, 0x20_4321) && has(&seen, 0x01_0101));
 }
+
+/// The client thread's per-position tint values (`block_dynamic_tint_values`) reach the face as the
+/// worker callback's do, win over it for the index they cover, and a position without them keeps
+/// the source's own answer.
+#[test]
+fn client_thread_tint_values_colour_the_face_like_the_worker_callback() {
+    let Some(root) = resources() else {
+        return;
+    };
+    let assets = Assets::load(&root).unwrap();
+    let facts = BlockFacts::load(&root, assets.registry).unwrap();
+    let biomes = Biomes::load(&ResourceRoot::directory(root.clone())).unwrap();
+    let render = assets
+        .reload(&ResourceRoot::directory(root.clone()))
+        .unwrap();
+    let visibility = crate::models::load_visibility(&root, assets.registry).unwrap();
+    let mut chunk = Chunk::empty(0, 0);
+    let oak = assets
+        .registry
+        .default_state("minecraft:oak_leaves")
+        .unwrap();
+    for (x, z) in [(2, 2), (8, 8)] {
+        chunk.set(x, MIN_Y + 5, z, oak.0);
+    }
+    let mut region = [[None; 3]; 3];
+    region[1][1] = Some(&chunk);
+    let colours = |source: Arc<dyn BlockTintSource>, data: ModelDataRegion| {
+        let mut tables =
+            MeshTables::new(&assets, &render, &facts, visibility.clone(), None).unwrap();
+        let layers = BTreeMap::from([(
+            "minecraft:oak_leaves".to_string(),
+            Arc::from([TintLayer::Source(source)]),
+        )]);
+        tables
+            .apply_tint_layers(assets.registry, &layers, Some(tint_values(assets.registry)))
+            .unwrap();
+        let mut mesher = Mesher {
+            nether_shading: false,
+            shader_pack_lighting: false,
+            separate_ao: false,
+            shader_pack: false,
+            looks: false,
+            assets: &assets,
+            render: &render,
+            tables: &tables,
+            biomes: &biomes,
+            visibility: visibility.clone(),
+            zoom: BiomeZoom::new(0),
+            blend_radius: 0,
+            smooth_lighting: false,
+            cutout_leaves: true,
+            opaque_ice: false,
+            translucent_layers: &[],
+            leaf_culling: LeafCullingMode::Off,
+            hidden_states: &[],
+            part_tables: Default::default(),
+        };
+        let mut scratch = MeshScratch::default();
+        scratch.set_model_data(data);
+        let mesh = mesher.mesh_reusing(&region, 0, SectionMesh::default(), &mut scratch);
+        mesh.solid
+            .iter()
+            .chain(&mesh.translucent)
+            .map(|v| v.color)
+            .collect::<Vec<u32>>()
+    };
+    let has = |colours: &[u32], tint: u32| {
+        colours.contains(&pack_rgb([tint >> 16 & 255, tint >> 8 & 255, tint & 255]))
+    };
+    let source = Arc::new(Dynamic {
+        uses: false,
+        asked: AtomicUsize::new(0),
+    });
+    let mut store = ModelDataStore::default();
+    assert!(store.set_tint_values((2, MIN_Y + 5, 2), MIN_Y, &[0x20_1234]));
+    let seen = colours(source.clone(), store.capture((0, 0, 0), MIN_Y));
+    assert!(
+        has(&seen, 0x20_1234),
+        "the leaf with a client-thread list takes its value"
+    );
+    assert!(
+        has(&seen, 0x01_0101),
+        "the other leaf keeps the source's own colour"
+    );
+    assert_eq!(
+        source.asked.load(Ordering::Relaxed),
+        0,
+        "no worker callback was needed"
+    );
+    // A changed list is the next capture's, and it wins over the worker callback's for its index.
+    assert!(store.set_tint_values((2, MIN_Y + 5, 2), MIN_Y, &[0x20_4321]));
+    let native = Arc::new(Dynamic {
+        uses: true,
+        asked: AtomicUsize::new(0),
+    });
+    let after = colours(native.clone(), store.capture((0, 0, 0), MIN_Y));
+    assert!(has(&after, 0x20_4321) && !has(&after, 0x20_1234));
+    // Cleared, the leaf is the source's again.
+    assert!(store.set_tint_values((2, MIN_Y + 5, 2), MIN_Y, &[]));
+    let cleared = colours(source, store.capture((0, 0, 0), MIN_Y));
+    assert!(!has(&cleared, 0x20_4321) && has(&cleared, 0x01_0101));
+}

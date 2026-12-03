@@ -118,6 +118,14 @@ fn a_compiled_guests_model_data_reaches_the_store_the_models_and_the_light() {
                             game.pack.render.model_catalog.has_data_selectors(),
                             "the guest's data model was bound at load"
                         );
+                        // The guest's tint list (`block_dynamic_tint_values`): found among the states
+                        // that listen, asked at the tick's end for the written block, stored per
+                        // position for the job that meshes its section.
+                        game.refresh_render_visibility();
+                        assert!(
+                            game.world.positional.get(pipe.0 as usize) == Some(&true),
+                            "the guest's pipe answers a positional hook"
+                        );
 
                         // Sides 0b101, aux light 7: bit 0 picks the stone part only.
                         ask(game, vec![0b101, 7], &|game| {
@@ -153,6 +161,15 @@ fn a_compiled_guests_model_data_reaches_the_store_the_models_and_the_light() {
                         });
                         assert_eq!(slots(game), [slot_of(game, STONE), slot_of(game, DIRT)]);
                         assert_eq!(game.world.model_data.aux(at[0], at[1], at[2], min_y), None);
+                        let section = (0, (at[1] - min_y) >> 4, 0);
+                        assert_eq!(
+                            game.world
+                                .model_data
+                                .capture(section, min_y)
+                                .tint_values(at[0], at[1], at[2]),
+                            Some(&[0x12_3400 | (at[1] as u32 & 0xFF)][..]),
+                            "the guest's tint list reaches the job's snapshot"
+                        );
                     });
                 });
             })
