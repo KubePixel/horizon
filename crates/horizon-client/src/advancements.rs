@@ -225,7 +225,11 @@ impl Tree {
                 Err(e) => log::warn!("Horizon: pack advancement {id} not loaded: {e}"),
             }
         }
-        for (id, v) in json {
+        for (id, mut v) in json {
+            horizon_core::registry_alias::rewrite_json(
+                &mut v,
+                &["minecraft:item", "minecraft:block", "minecraft:entity_type"],
+            );
             if !overlay.conditions.allows_id(&v, "advancement", &id) {
                 continue;
             }

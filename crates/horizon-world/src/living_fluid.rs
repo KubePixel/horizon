@@ -33,6 +33,11 @@ pub trait LivingFluidWorld: LivingAirWorld {
     fn fluid_travel_listened(&self) -> bool {
         false
     }
+    /// A part's replacement of the whole in-fluid step (`moveInFluid`): the velocity to move
+    /// by and the factor the velocity gets after the move. `None` keeps vanilla's step.
+    fn replace_fluid_travel(&mut self, _input: Vec3, _water: bool) -> Option<(Vec3, Vec3)> {
+        None
+    }
     /// Water passes `None` for depth; an editor that needs it may read its water immersion.
     /// Lava passes `Some(deep)`, the depth used to choose its defaults.
     fn edit_fluid_travel(&mut self, _lava_deep: Option<bool>, _values: &mut FluidTravelValues) {}
@@ -228,7 +233,13 @@ pub fn travel_in_fluid<W: LivingFluidWorld>(
     let falling = world.velocity().y <= 0.0;
     let old_y = world.y();
     let gravity = world.effective_gravity()?;
-    if world.in_water()? {
+    let water = world.in_water()?;
+    if let Some((velocity, after_drag)) = world.replace_fluid_travel(input, water) {
+        world.set_velocity(velocity)?;
+        world.move_self(gate, velocity)?;
+        let moved = world.velocity();
+        world.set_velocity(moved.multiply(after_drag))?;
+    } else if water {
         travel_in_water(world, gate, input, gravity, falling, old_y)?;
     } else {
         travel_in_lava(world, gate, input, gravity, falling, old_y)?;

@@ -161,7 +161,7 @@ impl<'r, 'a> BlockParser<'r, 'a> {
 
     fn read_block(&mut self) -> CmdResult<()> {
         let start = self.reader.cursor;
-        self.id = read_identifier(self.reader)?;
+        self.id = super::args::read_registry_id(self.reader, "minecraft:block")?;
         match self.reg.blocks.get(&self.id) {
             Some(props) => {
                 self.definition = Some(props);

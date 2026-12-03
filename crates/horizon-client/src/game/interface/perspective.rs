@@ -572,7 +572,8 @@ impl Game<'_> {
         let riding = self.riding.is_some();
         let stands = self
             .riding
-            .is_some_and(|vehicle| !self.rider_sits(vehicle, p.entity_id as u32));
+            .is_some_and(|vehicle| !self.rider_sits(vehicle, p.entity_id as u32))
+            || self.server_stands_rider(p.entity_id as u32);
         let hurt = p.health.hurt_animation_time;
         let avatar = self.avatar;
         let previous_position = self.previous_position;

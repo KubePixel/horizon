@@ -45,6 +45,10 @@ impl Game<'_> {
             C::CustomPayload(p) if p.channel == horizon_protocol::anvil_cost::CHANNEL => {
                 self.remote_anvil_wide_cost(&p.data);
             }
+            // The riders a vehicle part stands up.
+            C::CustomPayload(p) if p.channel == horizon_protocol::rider_poses::CHANNEL => {
+                self.remote_rider_poses(&p.data);
+            }
             // The server's recipes its native mods asked to send.
             C::CustomPayload(p) if p.channel == horizon_client::lan::recipes::CONTENT_CHANNEL => {
                 self.remote_recipe_content(&p.data);

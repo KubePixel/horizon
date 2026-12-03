@@ -325,6 +325,19 @@ impl LivingFluidWorld for MotionWorld<'_, '_, '_> {
     fn can_float_while_ridden(&mut self) -> Result<bool> {
         Ok(false)
     }
+    fn replace_fluid_travel(&mut self, input: Vec3, water: bool) -> Option<(Vec3, Vec3)> {
+        let fluid = if water { "minecraft:water" } else { "minecraft:lava" };
+        let v = self.player.velocity;
+        crate::motion::replaced_fluid_travel(
+            self.loop_context,
+            self.player.entity_id as u32,
+            "minecraft:player",
+            fluid,
+            [input.x, input.y, input.z],
+            [v.x, v.y, v.z],
+        )
+        .map(|(v, a)| (Vec3::new(v[0], v[1], v[2]), Vec3::new(a[0], a[1], a[2])))
+    }
     fn fluid_travel_listened(&self) -> bool {
         crate::native_client_hooks::living_fluid_travel_listened()
     }

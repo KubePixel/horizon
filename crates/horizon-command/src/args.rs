@@ -542,6 +542,12 @@ pub fn is_id_char(c: char) -> bool {
 pub fn read_id(reader: &mut Reader) -> CmdResult<String> {
     read_identifier(reader)
 }
+/// [`read_identifier`] for an element of `registry`: a retired id a mod aliased
+/// (`IRegistryExtension.addAlias`) reads as the entry that replaced it.
+pub fn read_registry_id(reader: &mut Reader, registry: &str) -> CmdResult<String> {
+    let id = read_identifier(reader)?;
+    Ok(horizon_core::registry_alias::resolve(registry, &id).unwrap_or(id))
+}
 /// Identifier.read.
 pub fn read_identifier(reader: &mut Reader) -> CmdResult<String> {
     let bytes = reader.string.as_bytes();
@@ -1497,8 +1503,8 @@ impl ArgType {
             ArgType::BlockPredicate => Arg::Block(super::block::parse(reader, reg, true)?),
             ArgType::Resource(kind) => {
                 // ResourceArgument: the element must exist.
-                let id = read_identifier(reader)?;
                 let registry = kind.registry();
+                let id = read_registry_id(reader, registry)?;
                 if !reg.ids(registry).contains(&id) {
                     return Err(CommandError::tr_at(
                         "argument.resource.not_found",
@@ -1509,7 +1515,7 @@ impl ArgType {
                 Arg::Resource(id)
             }
             ArgType::Res(registry) => {
-                let id = read_identifier(reader)?;
+                let id = read_registry_id(reader, registry)?;
                 if !reg.ids(registry).contains(&id) {
                     return Err(CommandError::tr_at(
                         "argument.resource.not_found",
@@ -1543,7 +1549,7 @@ impl ArgType {
                     }
                     Arg::Resource(format!("#{id}"))
                 } else {
-                    let id = read_identifier(reader)?;
+                    let id = read_registry_id(reader, registry)?;
                     if !key_only && !reg.ids(registry).contains(&id) {
                         return Err(CommandError::tr_at(
                             "argument.resource.not_found",

@@ -1959,3 +1959,24 @@ fn a_servers_own_profiler_keeps_its_node_and_is_not_horizons() {
     assert_eq!(offered, ["open"]);
     assert!(!vanilla::game_dispatcher().has_horizon_profiler());
 }
+
+/// A retired id a mod aliased (`IRegistryExtension.addAlias`) reads as its replacement in the
+/// item and block arguments; an id nobody aliased is still refused.
+#[test]
+fn an_aliased_id_resolves_in_item_and_block_arguments() {
+    horizon_core::registry_alias::install([
+        ("minecraft:item".into(), "alias_test:old_gem".into(), "minecraft:diamond".into()),
+        ("minecraft:block".into(), "alias_test:old_rock".into(), "minecraft:stone".into()),
+    ]);
+    let d = vanilla::game_dispatcher();
+    let reg = reg();
+    let ok = |line: &str| d.parse(line, &reg).executable().is_ok();
+    let (give, set, bad) = (
+        ok("give @s alias_test:old_gem"),
+        ok("setblock 0 0 0 alias_test:old_rock"),
+        ok("give @s alias_test:never_existed"),
+    );
+    horizon_core::registry_alias::install([]);
+    assert!(give && set);
+    assert!(!bad);
+}

@@ -6,6 +6,7 @@ impl Game<'_> {
     /// tags (`TagsUpdatedEvent`), both for `cause`.
     pub(in crate::game) fn announce_data_bound(&mut self, cause: mod_api::TagsUpdateCause) {
         self.native_default_components_bound(cause);
+        self.announce_tags_changed(cause);
         self.native_tags_updated(cause);
     }
 }

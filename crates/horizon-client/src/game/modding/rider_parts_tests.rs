@@ -154,3 +154,43 @@ fn a_vehicle_part_decides_if_its_rider_stays_under_water() {
         assert!(game.mount_throws_rider(3, 4, true), "the tag still throws");
     });
 }
+
+/// The host asks the vehicle's part for every rider: a guest on the pig has busy hands and is
+/// told to stand, one on a cow neither.
+#[test]
+#[ignore = "daily"]
+fn the_host_answers_rider_parts_for_its_guests() {
+    if run_fresh_cases(
+        "game::rider_parts_tests::the_host_answers_rider_parts_for_its_guests",
+        "HORIZON_RIDER_GUEST_CHILD",
+        &["valid"],
+    ) {
+        return;
+    }
+    install();
+    with_game(|game| {
+        game.resolve_parts().unwrap();
+        game.next_entity = game.next_entity.max(3);
+        add(game, 1, "minecraft:pig", 0.5);
+        add(game, 3, "minecraft:cow", 4.5);
+        let player = crate::game::native_player_death::tests::add_guest(game);
+        let id = player.entity().id() as i32;
+        let ride = |game: &mut crate::game::Game<'_>, vehicle| {
+            game.lan
+                .as_mut()
+                .unwrap()
+                .hub
+                .guests
+                .update(0, |guest| guest.vehicle = Some(vehicle));
+            let mut riding = horizon_client::lan::entity::Riding::default();
+            riding.add(vehicle as i32, id);
+            riding
+        };
+        let riding = ride(game, 1);
+        assert!(!game.guest_rider_may_interact(0), "the pig's guest may not click");
+        assert_eq!(game.standing_riders_to_tell(&riding), [id]);
+        let riding = ride(game, 3);
+        assert!(game.guest_rider_may_interact(0));
+        assert!(game.standing_riders_to_tell(&riding).is_empty());
+    });
+}

@@ -1955,7 +1955,7 @@ impl ItemState<'_, '_> {
     fn parse(&mut self) -> CmdResult<ItemInput> {
         self.sugg = ISugg::Item;
         let cursor = self.reader.cursor;
-        let id = read_identifier(self.reader)?;
+        let id = super::args::read_registry_id(self.reader, "minecraft:item")?;
         if !self.reg.ids("minecraft:item").contains(&id) {
             self.reader.cursor = cursor;
             return Err(CommandError::tr_at(

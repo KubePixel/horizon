@@ -52,7 +52,18 @@ impl mod_api::EntityPart for Extended {
     ) {
         event.can_trample = !event.can_trample;
     }
+    fn entity_fluid_travel(
+        &self,
+        _: &dyn LoopContext,
+        event: &mut mod_api::EntityFluidTravelEvent<'_>,
+    ) {
+        if event.kind == "minecraft:pig" || REPLACE_PLAYER.load(Ordering::Relaxed) {
+            *event.velocity = [event.input[0], event.velocity[1] + 1.0, event.input[2]];
+            *event.after_drag = Some([0.5, 1.0, 0.5]);
+        }
+    }
 }
+static REPLACE_PLAYER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 struct ExtendedMod;
 #[mod_api::__subscriptions]
 impl mod_api::Hooks for ExtendedMod {
@@ -214,5 +225,64 @@ fn a_part_answers_whether_its_type_tramples_farmland() {
         assert!(ask("minecraft:pig", false));
         assert!(ask("minecraft:cow", true));
         assert!(!ask("minecraft:cow", false));
+    });
+}
+
+/// A part replaces its type's in-fluid step: the velocity to move by and the factor after the
+/// move come back; a type with no part, or one whose part declines, keeps vanilla's step.
+#[test]
+#[ignore = "daily"]
+fn a_part_replaces_its_types_fluid_travel() {
+    isolated("a_part_replaces_its_types_fluid_travel", |game| {
+        let ask = |kind: &str| {
+            horizon_client::motion::replaced_fluid_travel(
+                &game.loop_context,
+                1,
+                kind,
+                "minecraft:water",
+                [0.25, 0.0, 0.5],
+                [0.1, 0.2, 0.3],
+            )
+        };
+        assert_eq!(
+            ask("minecraft:pig"),
+            Some(([0.25, 1.2, 0.5], [0.5, 1.0, 0.5]))
+        );
+        assert_eq!(ask("minecraft:cow"), None);
+        // The player type's part reaches the player's own step in water.
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+        let water = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:water")
+            .unwrap();
+        for y in 60..=70 {
+            game.world.set(5, y, 5, water).unwrap();
+        }
+        let mut player = PlayerMotion::new(game.motion, Vec3::new(5.5, 64.0, 5.5)).unwrap();
+        player.entity_id = 3;
+        let mut world = MotionWorld {
+            entities: &[],
+            player: &mut player,
+            scene: &mut game.world,
+            assets: &game.pack.assets,
+            collision_binding: game.collision,
+            resources: game.motion,
+            health: &game.health_resources,
+            loop_context: &game.loop_context,
+            damage_hooks: &game.damage_hooks,
+            tag_items: Some(game.res.items()),
+            block_registries: Some(&game.pack.block_registries),
+        };
+        REPLACE_PLAYER.store(true, Ordering::Relaxed);
+        for _ in 0..2 {
+            world.controlled_simulation_tick(Keys::default()).unwrap();
+        }
+        // Each replaced step adds 1.0 to the vertical velocity, kept whole by the part's
+        // factor; vanilla's water drag would never get it this high.
+        assert!(world.player.velocity.y > 1.0, "{:?}", world.player.velocity);
     });
 }

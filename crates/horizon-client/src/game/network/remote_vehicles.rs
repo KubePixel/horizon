@@ -305,6 +305,18 @@ impl Game<'_> {
         })
     }
 
+    /// `horizon:rider_poses`: the riders the server's vehicle parts stand up.
+    pub(super) fn remote_rider_poses(&mut self, data: &[u8]) {
+        let Ok(ids) = horizon_protocol::rider_poses::decode(data) else {
+            log::debug!("Horizon: a bad rider poses payload");
+            return;
+        };
+        if let Some(r) = self.remote.as_mut() {
+            r.standing_riders = ids.into_iter().map(|id| id as u32).collect();
+        }
+        self.sync_rider_poses();
+    }
+
     /// `ClientPacketListener.handleSetEntityPassengersPacket`: who rides
     /// `vehicle` now. The local player gets in or out; mobs and other
     /// players sit where the server keeps them.

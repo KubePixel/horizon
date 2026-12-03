@@ -123,6 +123,56 @@ pub fn native_entity_fluid_vertical(
     }
 }
 
+/// The entity type's parts' replacement of the in-fluid travel step (`moveInFluid`): the
+/// velocity to move by and the factor applied to the velocity after the move. Fires on replayed
+/// ticks too, so a part must be a pure function of its inputs.
+#[inline(never)]
+pub fn native_entity_fluid_travel(
+    context: &LoopContext,
+    entity: u32,
+    kind: &str,
+    fluid: &str,
+    input: [f64; 3],
+    velocity: &mut [f64; 3],
+    after_drag: &mut Option<[f64; 3]>,
+) {
+    let hook = mod_api::HookId::EntityFluidTravel;
+    if crate::native_client_hooks::entity_part(hook, "entity_fluid_travel", kind) {
+        let reader = horizon_client_render::api_context::LoopReader(context);
+        mod_api::dispatch_entity_fluid_travel(
+            &reader.context(),
+            entity,
+            kind,
+            fluid,
+            input,
+            velocity,
+            after_drag,
+        );
+    }
+}
+
+/// [`native_entity_fluid_travel`] as a value: the velocity to move by and the factor for the
+/// velocity after the move, or `None` to keep vanilla's step.
+pub fn replaced_fluid_travel(
+    context: &LoopContext,
+    entity: u32,
+    kind: &str,
+    fluid: &str,
+    input: [f64; 3],
+    velocity: [f64; 3],
+) -> Option<([f64; 3], [f64; 3])> {
+    if !crate::native_client_hooks::entity_part(
+        mod_api::HookId::EntityFluidTravel,
+        "entity_fluid_travel",
+        kind,
+    ) {
+        return None;
+    }
+    let (mut velocity, mut after) = (velocity, None);
+    native_entity_fluid_travel(context, entity, kind, fluid, input, &mut velocity, &mut after);
+    after.map(|after| (velocity, after))
+}
+
 /// The player's swim admission for a fluid being tested by the movement loop.
 #[inline(never)]
 pub fn native_can_swim_in_fluid(
