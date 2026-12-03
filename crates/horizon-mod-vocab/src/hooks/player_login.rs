@@ -19,7 +19,7 @@ pub trait Hooks {
         side = "server",
         contract = "cancel",
         out = "cancel",
-        neoforge = "none (Bukkit's PlayerLoginEvent; NeoForge's PlayerNegotiationEvent is not cancellable)",
+        neoforge = "PlayerNegotiationEvent",
         cancellable = true
     )]
     fn player_login();

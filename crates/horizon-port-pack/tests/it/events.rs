@@ -644,3 +644,22 @@ fn every_api_mapping_has_the_expected_target() {
         );
     }
 }
+
+#[test]
+fn item_break_negotiation_and_search_categories_have_hooks() {
+    let c = Catalog::parse(events::CATALOG).unwrap();
+    for (event, hook) in [
+        ("PlayerDestroyItemEvent", "player_destroy_item"),
+        ("PlayerNegotiationEvent", "player_login"),
+        (
+            "RegisterRecipeBookSearchCategoriesEvent",
+            "recipe_book_categories",
+        ),
+    ] {
+        let (status, _) = c.status(event);
+        assert!(
+            matches!(&status, Status::Hooked(h) if h.iter().any(|x| x == hook)),
+            "{event}: {status:?}"
+        );
+    }
+}

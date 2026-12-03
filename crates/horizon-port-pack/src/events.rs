@@ -56,7 +56,7 @@ pub const CATALOG: &str = include_str!(concat!(env!("OUT_DIR"), "/hook-counterpa
 /// or amended directly". `RegisterRecipeBookCategoriesEvent` registered the
 /// categories of a recipe book and a recipe type's category lookup;
 /// `RegisterRecipeBookSearchCategoriesEvent` registers search categories
-/// only, and the hook label that mentions it says what Horizon has instead.
+/// only; `recipe_book_categories` registers them with the categories.
 /// `RegisterShadersEvent` registered shader instances; vanilla replaced those
 /// with render pipelines, and `RegisterRenderPipelinesEvent` registers a
 /// pipeline: its shaders with the vertex format, blend and depth state it

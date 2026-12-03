@@ -11,7 +11,7 @@ pub trait Hooks {
     #[hook(
         side = "server",
         contract = "listen",
-        neoforge = "none (NeoForge's PlayerDestroyItemEvent carries the original stack and a hand, which armour has not; this hook only listens and names the slot instead. Bukkit's PlayerItemBreakEvent)"
+        neoforge = "PlayerDestroyItemEvent"
     )]
     fn player_destroy_item();
 }

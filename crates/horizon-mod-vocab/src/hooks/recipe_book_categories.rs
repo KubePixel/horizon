@@ -10,7 +10,7 @@ pub trait Hooks {
     #[hook(
         side = "both",
         contract = "listen",
-        neoforge = "none (RegisterRecipeBookSearchCategoriesEvent registers search groups only, not a recipe type's categories)"
+        neoforge = "RegisterRecipeBookSearchCategoriesEvent"
     )]
     fn recipe_book_categories();
 }

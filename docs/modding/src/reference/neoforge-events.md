@@ -42,6 +42,9 @@ keys a mod asks or answers by.
 | `PermissionGatherEvent.Nodes` | `Registrar::register_permission_node`; asked with `PlayerRef::permission` or `server_permission` |
 | `PermissionGatherEvent.Handler` | `Registrar::register_permission_handler`; a server selects one with `server.toml`'s `[permissions] handler` |
 | `RegisterItemDecorationsEvent` | `ItemPart::item_decorations`: an item's part is its decorator |
+| `PlayerNegotiationEvent` | `player_login` (the stage after the login checks; it can also refuse the player) |
+| `PlayerDestroyItemEvent` | `player_destroy_item` (listen only; names the slot, armour included, instead of a hand) |
+| `RegisterRecipeBookSearchCategoriesEvent` | `recipe_book_categories` (each book's search groups come with its categories) |
 | `RegisterRecipeBookCategoriesEvent` (1.21.1) | `recipe_book_categories`: a recipe type's categories, their displays and each book's search groups |
 | `AddSectionGeometryEvent.SectionRenderingContext` | the event of `add_section_geometry` |
 | `Capabilities.Item.BLOCK` / `ENTITY` / `ENTITY_AUTOMATION` / `ITEM` | `mod_api::ITEMS` / `ENTITY_ITEMS` / `ENTITY_AUTOMATION` / `ITEM_ITEMS` |
