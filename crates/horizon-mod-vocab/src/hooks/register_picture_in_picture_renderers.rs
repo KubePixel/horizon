@@ -51,7 +51,7 @@ nothing is created or drawn, and a type nobody registered refuses with
         contract = "collect",
         out = "elements",
         context = "registration",
-        neoforge = "RegisterPictureInPictureRenderersEvent"
+        neoforge = "none (RegisterPictureInPictureRenderersEvent: elements render off-screen and composite into the GUI, but draw only plain lines and quads; models, text and atlas textures are not yet submittable)"
     )]
     fn register_picture_in_picture_renderers();
 }
