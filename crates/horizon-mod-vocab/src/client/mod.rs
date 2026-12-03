@@ -64,6 +64,7 @@ pub(crate) mod posed_parts;
 pub(crate) mod render_data;
 pub(crate) mod recording;
 pub(crate) mod environment_effect;
+pub(crate) mod picture_in_picture;
 pub(crate) mod main_target;
 pub(crate) mod render_pipeline;
 pub(crate) mod replay;

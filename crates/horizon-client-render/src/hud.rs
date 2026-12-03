@@ -28,6 +28,7 @@ mod menu_pictures;
 mod model_reducing;
 mod pack_text;
 pub mod pictures;
+pub mod pip;
 pub(crate) mod sprite_modifiers;
 
 /// A sprite's atlas region, and its size in GUI pixels: the size of the
@@ -2010,6 +2011,8 @@ impl HudGlyphScratch {
 /// One frame of overlay geometry in GUI pixels.
 pub struct HudBatch {
     pub pictures: Vec<Arc<pictures::Picture>>,
+    /// Picture-in-picture elements this frame draws off-screen first (`pip`).
+    pub pips: Vec<pip::PipDraw>,
     pub vertices: Vec<HudVertex>,
     pub scale: f32,
     pub width: f32,
@@ -2270,6 +2273,7 @@ impl HudBatch {
     fn with_gui_size(gui: horizon_client_input::window::GuiSize) -> Self {
         Self {
             pictures: Vec::new(),
+            pips: Vec::new(),
             vertices: Vec::new(),
             scale: gui.scale as f32,
             width: gui.size[0] as f32,
@@ -2296,6 +2300,7 @@ impl HudBatch {
     /// Clear all geometry and per-frame state for reuse with `gui`, retaining buffer capacity.
     pub fn reset_with_gui_size(&mut self, gui: horizon_client_input::window::GuiSize) {
         self.pictures.clear();
+        self.pips.clear();
         self.vertices.clear();
         self.scale = gui.scale as f32;
         self.width = gui.size[0] as f32;
@@ -3663,6 +3668,8 @@ const GUI_ADDITIVE: wgpu::BlendState = wgpu::BlendState {
 
 pub struct HudRenderer {
     pictures: HashMap<u64, (Arc<pictures::Picture>, wgpu::BindGroup)>,
+    /// The pooled off-screen targets of picture-in-picture elements.
+    pips: pip::Pips,
     pub sprite_animations: Vec<(Rect, crate::sprites::SpriteAnimation, (usize, usize, u32))>,
     /// The shared atlas texture, for run-time glyph uploads.
     pub atlas_texture: Option<wgpu::Texture>,
@@ -3972,6 +3979,7 @@ impl HudRenderer {
         });
         Ok(Self {
             pictures: HashMap::new(),
+            pips: Default::default(),
             atlas_texture: None,
             sprite_animations: Vec::new(),
             pipeline,
@@ -4161,6 +4169,7 @@ impl HudRenderer {
         size: [u32; 2],
     ) {
         self.prepare_pictures(device, uploads, encoder, batch);
+        self.prepare_pips(device, uploads, encoder, batch);
         self.upload_patches(uploads, encoder, &batch.patches);
         if batch.vertices.is_empty() || size.contains(&0) {
             return;
@@ -7312,6 +7321,7 @@ texture=wide",
         for (width, height) in [(640, 360), (641, 361), (456, 256), (534, 300), (100, 100)] {
             let batch = HudBatch {
                 pictures: Vec::new(),
+                pips: Vec::new(),
                 vertices: Vec::new(),
                 scale: 3.0,
                 width: width as f32,
@@ -7357,6 +7367,7 @@ texture=wide",
         // its original public fields.
         let literal = HudBatch {
             pictures: Vec::new(),
+            pips: Vec::new(),
             vertices: Vec::new(),
             scale: 1.0,
             width: 320.0,

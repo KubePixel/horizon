@@ -223,6 +223,15 @@ impl DrawContext for GameDrawContext<'_, '_> {
         self.game
             .native_draw_entity(&mut *self.surface, entity, view)
     }
+    fn picture_in_picture(
+        &mut self,
+        element: &PictureInPictureElement,
+        rect: [f32; 4],
+    ) -> Result<(), PictureInPictureError> {
+        let rect = self.translated_corners(rect);
+        self.game
+            .native_draw_picture_in_picture(&mut *self.surface, element, rect)
+    }
     fn draw_menu_background(&mut self, rect: [f32; 4], in_world: bool) {
         let rect = self.translated_rect(rect);
         self.game

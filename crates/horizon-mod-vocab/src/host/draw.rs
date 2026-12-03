@@ -224,6 +224,20 @@ pub trait DrawContext {
     fn entity(&mut self, entity: &GuiEntity, view: GuiEntityView) -> Result<(), GuiEntityError> {
         Err(GuiEntityError::Unavailable)
     }
+    /// Draws a picture-in-picture `element` (NeoForge's `RegisterPictureInPictureRenderersEvent`,
+    /// vanilla's `PictureInPictureRenderer`) in `rect` (x0, y0, x1, y1, GUI pixels): the game
+    /// draws what `render_picture_in_picture` takes into a pooled off-screen texture of the
+    /// rectangle's size in pixels, with its own depth, and then draws the texture at `rect`,
+    /// cut by the open clips like any other GUI drawing. Refused by name
+    /// ([`PictureInPictureError`]): a type no mod registered, a rectangle that is empty, not
+    /// finite or too large, or no screen. A client's call from a drawing hook.
+    fn picture_in_picture(
+        &mut self,
+        element: &PictureInPictureElement,
+        rect: [f32; 4],
+    ) -> Result<(), PictureInPictureError> {
+        Err(PictureInPictureError::Unavailable)
+    }
     /// `Screen.extractMenuBackground`: draws the tiled menu background (32x32) across `rect`
     /// (`[x, y, w, h]` in GUI pixels). If `in_world` is true, uses the dark translucent
     /// texture (`gui/inworld_menu_background`); otherwise uses the opaque dirt-like

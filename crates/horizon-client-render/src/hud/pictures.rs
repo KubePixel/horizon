@@ -215,7 +215,8 @@ impl HudRenderer {
         range: std::ops::Range<u32>,
         coverage: bool,
     ) {
-        if let Some((_, group)) = self.pictures.get(&id) {
+        let group = self.pictures.get(&id).map(|(_, g)| g).or_else(|| self.pip_group(id));
+        if let Some(group) = group {
             pass.set_bind_group(0, group, &[]);
             pass.set_pipeline(self.pipeline.get(coverage));
             pass.draw(range, 0..1);

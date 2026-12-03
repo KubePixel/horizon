@@ -584,6 +584,7 @@ pub(super) fn register_client_presentations(role: ExecutionRole) {
     register_main_target(role);
     register_render_pipelines(role);
     register_environment_effect_renderers(role);
+    register_picture_in_picture_renderers(role);
     register_entity_renderers(role);
 }
 
@@ -646,6 +647,16 @@ fn register_environment_effect_renderers(role: ExecutionRole) {
     let mut claims = Vec::new();
     Game::native_register_environment_effect_renderers(&RegistrationContext::new(), &mut claims);
     super::native_environment_effects::register(claims);
+}
+
+/// Keep the mods' picture-in-picture element types once at startup.
+fn register_picture_in_picture_renderers(role: ExecutionRole) {
+    if !role.is_client() {
+        return;
+    }
+    let mut elements = Vec::new();
+    Game::native_register_picture_in_picture_renderers(&RegistrationContext::new(), &mut elements);
+    super::native_picture_in_picture::register(elements);
 }
 
 /// The native mods' meshing registrations, kept once at start, before resources load: colour

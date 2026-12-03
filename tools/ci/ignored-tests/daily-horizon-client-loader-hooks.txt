@@ -79,3 +79,4 @@ horizon-client game::item_part_plumbing_tests::a_part_edits_the_default_attribut
 horizon-client game::native_hooks::fluid_draw::tests::a_fluid_part_appends_hover_text lib daily resources
 horizon-client-lib mobs::creaking::gaze_disguise_tests::gaze_disguise_part_answers lib daily resources
 horizon-client game::native_environment_effects::tests::a_claimed_effect_replaces_vanillas_rain_for_that_dimension_type_only lib daily resources
+horizon-client game::native_picture_in_picture::tests::a_picture_in_picture_element_draws_off_screen_and_composites_at_its_rectangle lib daily resources

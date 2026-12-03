@@ -63,7 +63,6 @@ higher-level store does. None of them is one hook; the port tool reports them as
 | --- | --- |
 | `RegisterClientExtensionsEvent` | A fluid's still sprite, tint and underwater fog: its fluid file. Its flowing and overlay sprites: `register_fluid_models`. The view in a fluid: `compute_fog_color` and `render_fog`. An item's arm pose: `get_arm_pose`. An item drawn by code: `register_special_model_renderer` (26.3's special item models). Whether a dropped item bobs or spreads its copies: `should_bob_as_entity` and `should_spread_as_entity`. Armour models: vanilla's equipment assets; their layer colours and default dye: `armor_layer_tint`; their layer textures: `armor_layer_texture`. What a worn or held item shows over the first-person view: `first_person_overlay`. A scope's texture: `scope_overlay_texture` (an item scopes when its use animation is the spyglass's). The first-person transform of a held item: `render_hand`, which adjusts the hand's pose or draws in place of vanilla's (global, not asked of the item). An item's font: its tooltip lines set a `Text` font through `item_tooltip`, and an `ItemPart::item_decorations` draws its count text itself. A block's hit and break sounds: `play_hit_sound` and `play_break_sound`; its mining and break particles: `add_hit_effects` and `add_destroy_effects`. An effect hidden from the HUD or inventory: its mob effect file (`hidden_in_hud`, `hidden_in_inventory`); its HUD icon and inventory panel drawn by code: `effect_hud_icon`, `effect_inventory_icon` and `effect_inventory_text`. |
 | `RegisterFeatureRenderersEvent` | `submit_custom_geometry`, `register_entity_renderers` and a block entity's drawing parts (Horizon has no feature types) |
-| `RegisterPictureInPictureRenderersEvent` | `DrawContext::entity`, `register_special_model_renderer` and `screen_render_post` (screens draw straight into the frame) |
 | `RegisterMaterialAtlasesEvent` | A mod's own texture atlas: `register_texture_atlases`. |
 | `RegisterMapDecorationRenderersEvent` | `map_decoration_draw`: asked for each decoration of a mod type on a held or framed map, with a draw context at the decoration (map pixels, turned by its rotation); cancel keeps vanilla's sprite out. The cartography screen keeps the sprite. Plain icons: `map_decorations`. |
 
@@ -152,3 +151,17 @@ skips that effect in dimensions of that type, and each frame `render_environment
 view's `WorldDrawContext`; what it draws appears with the weather (`RenderLevelStage::AfterWeather`). Other
 dimensions are unaffected, and with no claim nothing changes. The sky, sun, moon and stars stay vanilla's:
 change their values with `sky_environment` or draw over them at `RenderLevelStage::AfterSky`.
+
+## `RegisterPictureInPictureRenderersEvent`
+
+Its hooks are `register_picture_in_picture_renderers`, asked once at startup, and `render_picture_in_picture`.
+A mod pushes the id of each element type (`mymod:gear_preview`) it draws. A screen, vanilla's or a mod's, draws
+an element with `DrawContext::picture_in_picture(&PictureInPictureElement, rect)`: the element names the type
+and carries its state as NBT. The game makes a texture of the rectangle's size in pixels (the rectangle times the
+GUI scale; pooled and reused between frames, with a depth buffer of its own), asks `render_picture_in_picture`
+with a `WorldDrawContext`, draws what it took into the texture, and then draws the texture at the rectangle, cut by
+the screen's clips like any other GUI drawing. The draw context's coordinates are GUI pixels around the rectangle's
+centre (x right, y down, z toward the viewer, orthographic); `event.size` is the rectangle's size in GUI pixels.
+Lines and quads in plain colours draw. With no element drawn nothing is created or drawn. A type nobody registered
+refuses with `PictureInPictureError::UnknownElement`, a rectangle over 2048 pixels a side with `TooLarge`.
+`DrawContext::entity` and `draw_scene` stay the direct route for an entity or a block scene.
