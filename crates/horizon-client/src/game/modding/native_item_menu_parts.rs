@@ -59,6 +59,29 @@ pub(crate) fn is_combine_repairable(
     }
 }
 
+/// `IItemExtension.setDamage` for a crafting result's wear: the parts of `stack`'s item may
+/// change `damage`, which stays inside `0..=max`. An item with no part costs one table lookup.
+pub(crate) fn crafting_set_damage(
+    _: &LoopContext,
+    stack: &ItemStack,
+    damage: u32,
+    max: i32,
+) -> u32 {
+    if !mod_api::__private::item_listens(mod_api::HookId::SetDamage, &stack.item) {
+        return damage;
+    }
+    let Ok(api) = stack.try_into_api() else {
+        return damage;
+    };
+    let mut value = damage.min(i32::MAX as u32) as i32;
+    mod_api::dispatch_set_damage(
+        &super::api_values::loot_values::LootAbilityHost,
+        &api,
+        &mut value,
+    );
+    value.clamp(0, max.max(0)) as u32
+}
+
 /// Ask the parts of `stack`'s item whether it may go inside an item that holds items. With no
 /// part on the item, nothing is converted and `fits` keeps its answer.
 pub(crate) fn can_fit_inside_container_items(

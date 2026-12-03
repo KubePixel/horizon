@@ -208,6 +208,12 @@ pub fn start<G>(
     {
         log::warn!("Native data-load hooks already installed; keeping the first callbacks");
     }
+    crate::native_client_hooks::install_set_damage(
+        crate::game::native_item_menu_parts::crafting_set_damage,
+    );
+    horizon_world::native_load_hooks::install_loot_set_damage(
+        crate::game::api_values::dispatch_loot_set_damage,
+    );
     if horizon_world::native_worldgen_hooks::install(
         horizon_world::native_worldgen_hooks::NativeWorldgenHooks {
             alter_ground: crate::game::api_values::alter_ground,

@@ -86,6 +86,14 @@ impl Game<'_> {
     ) {
         self.clear_mod_book_placement_screen();
         self.mod_screen = None;
+        // `IMenuTypeExtension.create`: the client factory reads the server's extra bytes.
+        if horizon_client::containers::mod_menu_type(menu).is_some()
+            && mod_api::__private::has_part_hook(mod_api::HookId::MenuClientOpen)
+        {
+            let data = extra.as_ref().map_or_else(Vec::new, |e| e.data.clone());
+            let at = extra.as_ref().and_then(|e| e.pos);
+            self.native_menu_client_open(menu, window, at, &data);
+        }
         let block = target.and_then(|pos| self.screen_block_for_menu(pos, menu));
         let screen = match &block {
             Some(block) => {
