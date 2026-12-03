@@ -1388,6 +1388,15 @@ impl Game<'_> {
             self.spawn_event_mob("minecraft:pillager", at, m.leader, raider::Reason::Patrol);
         }
     }
+    /// Arms the siege (`VillageSiege.siegeState = SIEGE_TONIGHT`, not set up) for the open
+    /// overworld; false in any other dimension.
+    pub(in crate::game) fn arm_village_siege(&mut self) -> bool {
+        if self.dim != Dim::Overworld {
+            return false;
+        }
+        self.raiding.siege.arm();
+        true
+    }
     /// `VillageSiege.tick`: at midnight one night in ten, 20 zombies spawn
     /// two ticks apart near a village 32 blocks from a player standing in it.
     pub(super) fn tick_village_siege(&mut self) {

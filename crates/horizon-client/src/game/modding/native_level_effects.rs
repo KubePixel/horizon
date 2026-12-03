@@ -37,6 +37,31 @@ impl Game<'_> {
         self.native_queue_sound(level, sound, at, source, volume, pitch, None)
             .is_some()
     }
+    /// `level_play_sound` leaving out the guest with UUID `except`.
+    pub(super) fn level_play_sound_except(
+        &mut self,
+        level: LevelRef,
+        except: u128,
+        sound: &str,
+        at: [f64; 3],
+        source: SoundSource,
+        volume: f32,
+        pitch: f32,
+    ) -> bool {
+        let conn = self
+            .lan
+            .as_ref()
+            .and_then(|lan| lan.hub.guests.iter().find(|g| g.uuid == except))
+            .map(|g| g.conn);
+        self.native_queue_sound(level, sound, at, source, volume, pitch, conn)
+            .is_some()
+    }
+    /// `VillageSiege`'s night chosen for a siege, for a level handle of the open overworld.
+    pub(super) fn level_arm_village_siege(&mut self, level: LevelRef) -> bool {
+        self.native_level_world(level).is_some()
+            && level.dimension() == self.dim.key()
+            && self.arm_village_siege()
+    }
     /// `level_play_sound`, leaving out the player on connection
     /// `except` (`Level.playSound(except, ...)`): the queued sound, None
     /// when it can't be sent.

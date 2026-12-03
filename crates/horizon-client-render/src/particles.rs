@@ -1130,6 +1130,9 @@ pub struct ParticleEngine {
     scope_eye: Option<[f64; 3]>,
     /// Seeds for each particle's own random (`RandomSource.create()`).
     seeds: LegacyRandom,
+    /// When set, the level's animate tick records every loaded position it picks here, in pick
+    /// order, for the game to tell the blocks' parts (`Block.animateTick`).
+    pub animate_picks: Option<Vec<[i32; 3]>>,
     /// When set, particles ask the level for other particles here instead
     /// (type, position, velocity), as the parity probe's stand-in level does.
     pub requested: Option<Vec<(ParticleOptions, [f64; 3], [f64; 3])>>,
@@ -1368,6 +1371,7 @@ impl ParticleEngine {
             spell_random: LegacyRandom::new(0x7370_656c),
             scope_eye: None,
             seeds: LegacyRandom::new(0x7365_6564),
+            animate_picks: None,
             requested: None,
             created_requests: None,
             names: Vec::new(),

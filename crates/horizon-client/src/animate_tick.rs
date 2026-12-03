@@ -661,6 +661,9 @@ fn animate_at(
     if !ctx.world.loaded(x, z) {
         return;
     }
+    if level && let Some(picks) = &mut engine.animate_picks {
+        picks.push(pos);
+    }
     let state = ctx.state(pos);
     // A Polytone block modifier's `disable_particles` stops the block's own animate tick.
     if !engine.polytone_disables_particles(state) {

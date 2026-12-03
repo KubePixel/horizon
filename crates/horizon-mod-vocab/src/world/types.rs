@@ -1146,12 +1146,18 @@ pub enum ClipBlock {
     Outline,
 }
 
-/// Fluid mode for a level ray. Only the listed modes are supported.
+/// Fluid mode for a level ray (`ClipContext.Fluid`).
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, horizon_mod_api_macros::Wire)]
 pub enum ClipFluid {
-    /// None.
+    /// `NONE`: fluids do not stop the ray.
     None,
+    /// `SOURCE_ONLY`: only a source fluid block stops the ray.
+    SourceOnly,
+    /// `ANY`: any fluid block stops the ray.
+    Any,
+    /// `WATER`: any water stops the ray.
+    Water,
 }
 
 /// Result of a block ray, including the vanilla miss result.

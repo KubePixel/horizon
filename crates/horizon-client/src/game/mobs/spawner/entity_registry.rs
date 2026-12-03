@@ -26,6 +26,27 @@ impl Game<'_> {
             .get(id)
             .is_some_and(|kind| horizon_client::mobs::drops::is_animal(kind.species))
     }
+    /// `EntityType.getCategory` for the entities of type `id`: a mob type's own category,
+    /// `Monster` for the ender dragon, `Misc` for any other registered type, None for an unknown id.
+    pub(in crate::game) fn entity_type_category(&self, id: &str) -> Option<mod_api::MobCategory> {
+        use mod_api::MobCategory as C;
+        if let Some(kind) = self.res.mob_types().get(id) {
+            return Some(match kind.category.as_str() {
+                "monster" => C::Monster,
+                "creature" => C::Creature,
+                "ambient" => C::Ambient,
+                "axolotls" => C::Axolotls,
+                "underground_water_creature" => C::UndergroundWaterCreature,
+                "water_creature" => C::WaterCreature,
+                "water_ambient" => C::WaterAmbient,
+                _ => C::Misc,
+            });
+        }
+        if id == "minecraft:ender_dragon" {
+            return Some(C::Monster);
+        }
+        self.entity_type_exists(id).then_some(C::Misc)
+    }
     /// Whether `entity_type_exists` has a registry to answer from.
     pub(in crate::game) fn entity_types_loaded(&self) -> bool {
         self.spawners

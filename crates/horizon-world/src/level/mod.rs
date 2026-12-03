@@ -689,6 +689,19 @@ pub trait LevelAccess: BlockEntityNeighbors {
         _fluid: FluidState,
     ) {
     }
+    /// `Block.onRemove` of a mod's part: a `setBlock` that carried the neighbour or piston flag
+    /// replaced the block `old` at `pos` with `new` (a different block), after the block entity
+    /// went and before the neighbours hear of it. `ticks` schedules the ticks the level's writes
+    /// schedule; the part may write the level. The default does nothing.
+    fn on_block_removed(
+        &mut self,
+        _ticks: &mut Ticks,
+        _pos: BlockPos,
+        _old: BlockStateId,
+        _new: BlockStateId,
+        _moved: bool,
+    ) {
+    }
     /// Observe a committed `Level.setBlock` state change, before its side effects.
     fn observe_block_changed(&self, _pos: BlockPos, _old: BlockStateId, _new: BlockStateId) {}
     /// NeoForge's `IBlockExtension.onBlockStateChange`: a `Level.setBlock` that held changed

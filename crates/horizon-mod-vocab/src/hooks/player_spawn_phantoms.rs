@@ -6,8 +6,10 @@ pub trait Hooks {
     /// `result` starts empty, meaning `Default` (skylight and sea level check); `Allow` skips
     /// that check and `Deny` stops the attempt. `phantoms` starts with a randomly drawn
     /// group size; set it to override the count. Without mods the original draw order is kept.
+    /// `pos` is the player's block and `position` its exact position (`player.position()`).
     #[hook(
         side = "server",
+        version = 2,
         contract = "replace",
         out = "result",
         neoforge = "PlayerSpawnPhantomsEvent",

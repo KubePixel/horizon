@@ -12,9 +12,10 @@ impl Game<'_> {
         player: u128,
         name: &str,
         pos: [i32; 3],
+        position: [f64; 3],
         result: &mut Option<PhantomSpawnResult>,
         phantoms: &mut Option<i32>,
     ) {
-        self.fire_player_spawn_phantoms(player, name, pos, result, phantoms);
+        self.fire_player_spawn_phantoms(player, name, pos, position, result, phantoms);
     }
 }

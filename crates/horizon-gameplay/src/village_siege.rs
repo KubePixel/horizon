@@ -16,6 +16,14 @@ pub struct VillageSiege {
     spot: [i32; 3],
 }
 
+impl VillageSiege {
+    /// `siegeState = SIEGE_TONIGHT` and `hasSetupSiege = false`: the next tick sets one up.
+    pub fn arm(&mut self) {
+        self.tonight = true;
+        self.set_up = false;
+    }
+}
+
 /// What the siege code calls on its level beyond [`CustomSpawnerLevel`]: the siege's state
 /// and the game's own siege methods, which mods target. Each runs the function of this
 /// module of the same name.

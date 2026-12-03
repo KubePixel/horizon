@@ -779,6 +779,7 @@ impl Game<'_> {
             thundering,
             ultrawarm: self.dimension_type().water_evaporates,
         };
+        let mut animated_picks: Option<(Vec<[i32; 3]>, [i32; 3])> = None;
         if let Some(e) = eye {
             let block = [
                 e[0].floor() as i32,
@@ -791,7 +792,13 @@ impl Game<'_> {
             if let Some(registry) = &self.pack.polytone_particles {
                 registry.set_biomes(biomes);
             }
+            // `Block.animateTick` for mod parts: record the picks only while one listens.
+            self.particles.animate_picks = mod_api::__private::has_scoped_hook(
+                mod_api::HookId::AnimateTick,
+            )
+            .then(Vec::new);
             animate_tick(self.res.animate(), &mut self.particles, &ctx, block);
+            animated_picks = self.particles.animate_picks.take().map(|p| (p, block));
             laps.lap("tp_animate");
             // The Horizon Weather option off means no rain visuals or sounds at all.
             if rain > 0.0 && self.settings.horizon.weather {
@@ -884,6 +891,9 @@ impl Game<'_> {
             );
         }
         laps.lap("tp_rain_campfire");
+        if let Some((picks, player)) = animated_picks {
+            self.animate_ticked(picks, player);
+        }
     }
 
     /// A server's client's `ParticleEngine.tick`, while the level runs normally: in

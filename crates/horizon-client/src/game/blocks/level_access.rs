@@ -369,6 +369,25 @@ impl LevelAccess for GameLevel<'_> {
     ) -> bool {
         self.piston_move_allowed(piston, direction, extending, push, destroy)
     }
+    fn on_block_removed(
+        &mut self,
+        ticks: &mut Ticks,
+        pos: BlockPos,
+        old: BlockStateId,
+        new: BlockStateId,
+        moved: bool,
+    ) {
+        if self.native_authoritative
+            && crate::game::api_values::block_state::block_listens(mod_api::HookId::OnRemove, old)
+        {
+            let dimension = self.dimension;
+            if let Err(error) = horizon_client::crash::contain(|| {
+                self.native_on_remove(ticks, dimension, pos, old, new, moved);
+            }) {
+                log::warn!("on_remove callback failed: {error}");
+            }
+        }
+    }
     fn on_destroyed_by_push_reaction(
         &mut self,
         ticks: &mut Ticks,
