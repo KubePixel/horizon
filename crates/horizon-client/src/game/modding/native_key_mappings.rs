@@ -129,6 +129,42 @@ impl Game<'_> {
                 .mappings
                 .is_down(mod_id, id, glfw_modifiers(self.modifiers), false)
     }
+    /// `isConflictContextAndModifierActive`: its context's screens are showing and its modifiers
+    /// are held.
+    pub(in crate::game) fn key_active(&self, mod_id: &str, id: &str) -> bool {
+        let held = glfw_modifiers(self.modifiers);
+        let screen_open = self.mod_mappings_screen_open();
+        self.native_input
+            .mappings
+            .is_active(mod_id, id, held, screen_open)
+    }
+    /// `isActiveAndMatches(key)`.
+    pub(in crate::game) fn key_active_and_matches(
+        &self,
+        mod_id: &str,
+        id: &str,
+        key: &str,
+    ) -> bool {
+        let held = glfw_modifiers(self.modifiers);
+        let screen_open = self.mod_mappings_screen_open();
+        self.native_input
+            .mappings
+            .is_active_and_matches(mod_id, id, key, held, screen_open)
+    }
+    /// `setKeyConflictContext`.
+    pub(in crate::game) fn set_key_context(
+        &mut self,
+        mod_id: &str,
+        id: &str,
+        context: KeyConflictContext,
+    ) -> bool {
+        let context = match context {
+            KeyConflictContext::InGame => MappingContext::InGame,
+            KeyConflictContext::Gui => MappingContext::Gui,
+            _ => MappingContext::Universal,
+        };
+        self.native_input.mappings.set_context(mod_id, id, context)
+    }
     /// `KeyMapping.consumeClick`. Behind a screen there is none: the screen released them all.
     pub(in crate::game) fn consume_click(&mut self, mod_id: &str, id: &str) -> bool {
         if self.mod_mappings_screen_open() {

@@ -644,6 +644,7 @@ struct FluidFile {
     sprite: Option<String>,
     tint: Option<u32>,
     fog: Option<u32>,
+    screen_overlay: Option<String>,
     world: Option<WorldFluid>,
 }
 
@@ -790,6 +791,10 @@ pub struct FluidLook {
     /// `0xRRGGBB`: the fog a camera inside the world fluid sees, in place of water's
     /// (`IClientFluidTypeExtensions.modifyFogColor`); none keeps water's.
     pub fog: Option<u32>,
+    /// An atlas sprite id (`namespace:path`) drawn over the first-person view in place of
+    /// water's underwater overlay while the camera is inside the world fluid
+    /// (`IClientFluidTypeExtensions.getRenderOverlayTexture`); none keeps water's.
+    pub screen_overlay: Option<String>,
     /// How it exists in the world; none for a fluid only a tank holds.
     pub world: Option<WorldFluid>,
 }
@@ -1587,6 +1592,15 @@ impl Content {
                     "{name}: sprite is an atlas sprite id (namespace:path)"
                 ));
             }
+            if file
+                .screen_overlay
+                .as_deref()
+                .is_some_and(|s| !namespaced_id(s))
+            {
+                return Err(format!(
+                    "{name}: screen_overlay is an atlas sprite id (namespace:path)"
+                ));
+            }
             if let Some(world) = &file.world {
                 world.check().map_err(|e| format!("{name}: world: {e}"))?;
             }
@@ -1595,6 +1609,7 @@ impl Content {
                 sprite: file.sprite,
                 tint: file.tint,
                 fog: file.fog,
+                screen_overlay: file.screen_overlay,
                 world: file.world,
             };
             // Every registry name a fluid takes: its id, and its flowing form if it flows.
@@ -4009,7 +4024,7 @@ capabilities = ["registries"]
         let files: &[(&str, &[u8])] = &[
             (
                 "data/ruby/horizon/fluid/steam.json",
-                br#"{"sprite":"ruby:gui/fluids/steam","tint":4291343520,"fog":2109520}"#,
+                br#"{"sprite":"ruby:gui/fluids/steam","tint":4291343520,"fog":2109520,"screen_overlay":"ruby:gui/fluids/steam_overlay"}"#,
             ),
             ("data/ruby/horizon/fluid/bare.json", b"{}"),
         ];
@@ -4022,6 +4037,7 @@ capabilities = ["registries"]
                     sprite: None,
                     tint: None,
                     fog: None,
+                    screen_overlay: None,
                     world: None,
                 },
                 FluidLook {
@@ -4029,6 +4045,7 @@ capabilities = ["registries"]
                     sprite: Some("ruby:gui/fluids/steam".into()),
                     tint: Some(4291343520),
                     fog: Some(2109520),
+                    screen_overlay: Some("ruby:gui/fluids/steam_overlay".into()),
                     world: None,
                 },
             ]

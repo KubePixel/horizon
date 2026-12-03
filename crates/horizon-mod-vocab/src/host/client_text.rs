@@ -46,4 +46,11 @@ pub trait ClientTextClientHost {
     /// Available outside drawing on native and wasm alike.
     #[access(ClientSetup)]
     fn text_split(&self, text: &Text, width: i32) -> Result<Vec<Text>, TextFormError>;
+
+    /// Side: client.
+    /// `IFontExtension.ellipsize(FormattedText, int)`: the component whole when its width fits
+    /// `width` GUI pixels, else its longest start that fits beside "..." with the ellipsis
+    /// after it, styles kept. Measured with the client's active font, like `text_width`.
+    #[access(ClientSetup)]
+    fn text_ellipsize(&self, text: &Text, width: i32) -> Result<Text, TextFormError>;
 }

@@ -229,6 +229,7 @@ fn decor(c: &Value, atlas: &HudAtlas) -> Vec<GuiDraw> {
         count_text: c["countText"].as_str().map(str::to_owned),
         bar: hud_overlays::damage_bar(int(c, "damage", 0), max_damage),
         cooldown,
+        font: None,
     };
     hud_overlays::item_decorations(int(c, "x", 0), int(c, "y", 0), &d, &atlas.font)
 }

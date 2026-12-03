@@ -146,6 +146,16 @@ pub fn fluid_fog(block: &str) -> Option<u32> {
         .and_then(|look| look.fog)
 }
 
+/// The atlas sprite a camera inside world fluid `block` sees over the view instead of water's
+/// underwater overlay, if its look names one.
+pub fn fluid_screen_overlay(block: &str) -> Option<String> {
+    FLUID_LOOKS
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(block)
+        .and_then(|look| look.screen_overlay.clone())
+}
+
 /// Registers the world fluids the mods declare, before any block table is read from the root.
 /// Returns their registry names, source and flowing, for the fluid keys.
 pub fn register_world_fluids(

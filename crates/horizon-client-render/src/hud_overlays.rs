@@ -801,6 +801,8 @@ pub struct ItemDecorations {
     pub bar: Option<(i32, u32)>,
     /// `ItemCooldowns.getCooldownPercent` of the stack.
     pub cooldown: f32,
+    /// The font the count is drawn in (`IClientItemExtensions.getFont`), the default when none.
+    pub font: Option<String>,
 }
 
 /// `Item.getBarWidth` and `getBarColor` for a damaged stack (`isDamaged`).
@@ -824,10 +826,17 @@ pub fn item_decorations(x: i32, y: i32, d: &ItemDecorations, font: &Font) -> Vec
     }
     if d.count != 1 || d.count_text.is_some() {
         let amount = d.count_text.clone().unwrap_or_else(|| d.count.to_string());
-        let w = font.width(&amount) as i32;
+        let mut amount = Text::literal(amount);
+        if let Some(id) = &d.font {
+            amount = amount.with_style(&crate::text::Style {
+                font: Some(id.clone()),
+                ..Default::default()
+            });
+        }
+        let w = font.width_text(&amount) as i32;
         text(
             &mut out,
-            Text::literal(amount),
+            amount,
             x + 19 - 2 - w,
             y + 6 + 3,
             crate::hud_layout::WHITE,
@@ -1502,6 +1511,36 @@ mod text_position_tests {
             GuiDraw::Text { y, .. } => Some(*y),
             _ => None,
         })
+    }
+
+    /// `IClientItemExtensions.getFont` for the count: its text carries the font id.
+    #[test]
+    fn an_item_count_is_drawn_in_the_font_a_part_names() {
+        let f = font();
+        let counts = |font: Option<&str>| {
+            let d = ItemDecorations {
+                count: 5,
+                font: font.map(str::to_owned),
+                ..Default::default()
+            };
+            item_decorations(0, 0, &d, &f)
+                .into_iter()
+                .filter_map(|draw| match draw {
+                    GuiDraw::Text { text, .. } => Some(text),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let plain = counts(None);
+        assert_eq!(plain.len(), 1);
+        assert!(plain[0].chars().all(|(_, style)| style.font.is_none()));
+        let own = counts(Some("mymod:big"));
+        assert_eq!(own[0].plain(), "5");
+        assert!(
+            own[0]
+                .chars()
+                .all(|(_, style)| style.font.as_deref() == Some("mymod:big"))
+        );
     }
 
     /// `Hud.extractSelectedItemName`: `guiHeight - 59`, then `+ 14` when the

@@ -14,6 +14,14 @@ impl Game<'_> {
         Ok(self.gui.atlas.font.width_text(text) as i32)
     }
 
+    pub(in crate::game) fn text_ellipsize(
+        &self,
+        text: &horizon_client::text::Text,
+        width: i32,
+    ) -> horizon_client::text::Text {
+        self.gui.atlas.font.ellipsize_text(text, width as f32)
+    }
+
     pub(in crate::game) fn text_split(
         &self,
         text: &horizon_client::text::Text,

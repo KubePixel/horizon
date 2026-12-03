@@ -37,6 +37,7 @@ fn fluid_wire_round_trips_and_truncation() {
         sprite: Some("a:block/oil".into()),
         tint: Some(0x3F2A10),
         fog: Some(0x203050),
+        screen_overlay: Some("a:gui/oil_overlay".into()),
         world: Some(WorldFluid {
             tick_delay: 9,
             drop_off: 3,
@@ -53,6 +54,7 @@ fn fluid_wire_round_trips_and_truncation() {
         sprite: Some("a:block/brine".into()),
         tint: Some(0x123456),
         fog: None,
+        screen_overlay: None,
         world: None,
     });
 }
@@ -68,6 +70,7 @@ fn a_world_fluid_block_carries_its_explosion_resistance() {
         sprite: None,
         tint: None,
         fog: None,
+        screen_overlay: None,
         world: Some(world.clone()),
     };
     let block = look.world_block().unwrap();
@@ -142,6 +145,7 @@ fn a_world_fluids_type_properties_are_checked_and_default_neutral() {
         sprite: None,
         tint: None,
         fog: None,
+        screen_overlay: None,
         world: Some(WorldFluid { light_level: 9, ..base }),
     };
     assert_eq!(look.world_block().unwrap().properties.light, Some(9));

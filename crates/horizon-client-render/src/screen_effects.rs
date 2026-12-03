@@ -115,6 +115,8 @@ pub struct ScreenInputs<'a> {
     pub block_overlay: Option<String>,
     /// Eye in water: (lightmap brightness at the eye, yaw, pitch).
     pub water: Option<(f32, f32, f32)>,
+    /// The atlas sprite drawn for `water` instead of `misc/underwater` (a mod fluid's overlay).
+    pub water_sprite: Option<String>,
     pub on_fire: bool,
     /// How far the fire overlay moves down, in its own heights (PvP & HUD's lower fire; 0 is
     /// vanilla's place).
@@ -251,8 +253,13 @@ impl ScreenEffects {
             ));
         }
         out.extend_from_slice(input.custom[1]);
+        let water_sprite = input
+            .water_sprite
+            .as_deref()
+            .filter(|name| input.sprites.contains_key(*name))
+            .unwrap_or("misc/underwater");
         if let Some((brightness, yaw, pitch)) = input.water
-            && let Some(rect) = sprite("misc/underwater")
+            && let Some(rect) = sprite(water_sprite)
         {
             let (u, v) = (-yaw / 64.0, pitch / 64.0);
             let uv = [[u + 4.0, v + 4.0], [u, v + 4.0], [u, v], [u + 4.0, v]];
@@ -261,7 +268,7 @@ impl ScreenEffects {
                 uv,
                 rect,
                 [brightness, brightness, brightness, 0.1],
-                texture_sampling("misc/underwater"),
+                texture_sampling(water_sprite),
             ));
         }
         out.extend_from_slice(input.custom[2]);
@@ -411,6 +418,7 @@ mod tests {
             partial: 0.0,
             block_overlay: None,
             water: Some((1.0, 0.0, 0.0)),
+            water_sprite: None,
             on_fire: false,
             fire_lower: 0.0,
             gui_overlays: &[crate::hud_overlays::vignette(320, 240, 1.0, 0.0)],
@@ -426,11 +434,53 @@ mod tests {
             let overlays = [crate::hud_overlays::vignette(320, 240, brightness, warning)];
             let input = ScreenInputs {
                 block_overlay: None,
+                water_sprite: None,
                 gui_overlays: &overlays,
                 ..input
             };
             assert_eq!(e.build(&input).len(), drawn, "{brightness} {warning}");
         }
+    }
+    /// A mod fluid's overlay sprite replaces `misc/underwater` when the atlas has it.
+    #[test]
+    fn a_fluids_overlay_sprite_draws_in_place_of_the_underwater_one() {
+        let rect = |u1: f32| Rect {
+            u0: 0.0,
+            v0: 0.0,
+            u1,
+            v1: 1.0,
+            w: 16,
+            h: 16,
+        };
+        let sprites: HashMap<_, _> = [
+            ("misc/underwater".to_owned(), rect(0.25)),
+            ("mymod:gui/lava_goo".to_owned(), rect(0.75)),
+        ]
+        .into();
+        let flags = HashMap::new();
+        let build = |water_sprite: Option<&str>| {
+            ScreenEffects::default().build(&ScreenInputs {
+                sprites: &sprites,
+                flags: &flags,
+                aspect: 1.6,
+                partial: 0.0,
+                block_overlay: None,
+                water: Some((1.0, 0.0, 0.0)),
+                water_sprite: water_sprite.map(str::to_owned),
+                on_fire: false,
+                fire_lower: 0.0,
+                gui_overlays: &[],
+                custom: [&[]; 3],
+            })
+        };
+        let u1 = |quads: &[ScreenQuad]| quads[0].vertices[0].rect[2];
+        let vanilla = build(None);
+        assert_eq!((vanilla.len(), u1(&vanilla)), (1, 0.25));
+        let mod_fluid = build(Some("mymod:gui/lava_goo"));
+        assert_eq!((mod_fluid.len(), u1(&mod_fluid)), (1, 0.75));
+        // A sprite the atlas lacks keeps water's.
+        let unknown = build(Some("mymod:gui/missing"));
+        assert_eq!(u1(&unknown), 0.25);
     }
     #[test]
     fn standalone_textures_sample_by_their_metadata() {
@@ -467,6 +517,7 @@ mod tests {
             partial: 0.0,
             block_overlay: Some("block/stone".to_owned()),
             water: Some((1.0, 0.0, 0.0)),
+            water_sprite: None,
             on_fire: false,
             fire_lower: 0.0,
             gui_overlays: &[crate::hud_overlays::vignette(320, 240, 1.0, 0.0)],
@@ -533,6 +584,7 @@ mod tests {
             partial: 0.0,
             block_overlay: Some("block/stone".to_owned()),
             water: None,
+            water_sprite: None,
             on_fire: true,
             fire_lower: 0.0,
             gui_overlays: &[],
