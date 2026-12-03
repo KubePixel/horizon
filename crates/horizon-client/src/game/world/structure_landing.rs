@@ -21,8 +21,12 @@ impl QuarterTurn {
     /// The one of the cube's 24 rotations nearest `rotation` (the greatest trace of
     /// `turn^T * rotation`); a rotation halfway between two takes the first found.
     pub(super) fn nearest(rotation: Rotation) -> Self {
-        let columns = [Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 0.0, 1.0)]
-            .map(|axis| rotation.rotate(axis));
+        let columns = [
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+        ]
+        .map(|axis| rotation.rotate(axis));
         let pick = |c: Vec3, axis: usize| [c.x, c.y, c.z][axis];
         let mut best = (f64::NEG_INFINITY, Self::IDENTITY);
         for (permutation, parity) in PERMUTATIONS {
@@ -66,7 +70,11 @@ impl QuarterTurn {
     /// The block cell holding the centre of local cell `cell` of a structure at `placement`
     /// once it is turned by `self` about its pivot: `t + c + turn(p + 1/2 - c)`, floored. None
     /// when it leaves the range block positions can take.
-    pub(super) fn landing_cell(self, placement: RigidTransform, cell: [i32; 3]) -> Option<[i32; 3]> {
+    pub(super) fn landing_cell(
+        self,
+        placement: RigidTransform,
+        cell: [i32; 3],
+    ) -> Option<[i32; 3]> {
         let (t, c) = (placement.translation(), placement.pivot());
         let d = [
             f64::from(cell[0]) + 0.5 - c.x,
@@ -152,7 +160,8 @@ impl QuarterTurn {
             let to = direction(self.apply(*d))?;
             connected.iter().copied().find(|j| properties[*j].0 == to)
         };
-        let moves: Option<Vec<(usize, usize)>> = connected.iter().map(|&i| Some((i, target(i)?))).collect();
+        let moves: Option<Vec<(usize, usize)>> =
+            connected.iter().map(|&i| Some((i, target(i)?))).collect();
         if let Some(moves) = moves {
             let old: Vec<String> = properties.iter().map(|(_, v)| v.clone()).collect();
             for (from, to) in moves {
@@ -167,11 +176,15 @@ mod tests {
     use super::*;
 
     fn turned(axis: [f64; 3], degrees: f64) -> Rotation {
-        Rotation::IDENTITY
-            .then(Rotation::from_axis_angle(Vec3::new(axis[0], axis[1], axis[2]), degrees.to_radians()).unwrap())
+        Rotation::IDENTITY.then(
+            Rotation::from_axis_angle(Vec3::new(axis[0], axis[1], axis[2]), degrees.to_radians())
+                .unwrap(),
+        )
     }
     fn props(list: &[(&str, &str)]) -> Vec<(String, String)> {
-        list.iter().map(|(k, v)| ((*k).into(), (*v).into())).collect()
+        list.iter()
+            .map(|(k, v)| ((*k).into(), (*v).into()))
+            .collect()
     }
 
     #[test]
@@ -214,7 +227,10 @@ mod tests {
         assert_eq!(turn.landing_cell(placement, [2, 0, 0]), Some([11, 64, 9]));
         // Unturned, a cell lands where it stood.
         let flat = RigidTransform::identity_at(Vec3::new(10.0, 64.0, 10.0)).unwrap();
-        assert_eq!(QuarterTurn::IDENTITY.landing_cell(flat, [2, 1, 0]), Some([12, 65, 10]));
+        assert_eq!(
+            QuarterTurn::IDENTITY.landing_cell(flat, [2, 1, 0]),
+            Some([12, 65, 10])
+        );
     }
 
     #[test]
@@ -224,15 +240,40 @@ mod tests {
         assert_eq!(turn.apply([0, 1, 0]), [0, 0, 1]);
         let mut p = props(&[("facing", "up"), ("axis", "y"), ("waterlogged", "false")]);
         turn.turn_properties(&mut p);
-        assert_eq!(p, props(&[("facing", "south"), ("axis", "z"), ("waterlogged", "false")]));
-        let mut fence = props(&[("north", "true"), ("east", "false"), ("south", "false"), ("up", "false"), ("down", "false"), ("west", "false")]);
+        assert_eq!(
+            p,
+            props(&[("facing", "south"), ("axis", "z"), ("waterlogged", "false")])
+        );
+        let mut fence = props(&[
+            ("north", "true"),
+            ("east", "false"),
+            ("south", "false"),
+            ("up", "false"),
+            ("down", "false"),
+            ("west", "false"),
+        ]);
         turn.turn_properties(&mut fence);
         let value = |key: &str| fence.iter().find(|(k, _)| k == key).unwrap().1.clone();
         assert_eq!(value("up"), "true");
         assert_eq!(value("north"), "false");
         // A wall has no `down`: turning its `up` onto south and `north` onto up has nowhere to go.
-        let mut wall = props(&[("north", "low"), ("east", "none"), ("south", "none"), ("up", "true"), ("west", "none")]);
+        let mut wall = props(&[
+            ("north", "low"),
+            ("east", "none"),
+            ("south", "none"),
+            ("up", "true"),
+            ("west", "none"),
+        ]);
         turn.turn_properties(&mut wall);
-        assert_eq!(wall, props(&[("north", "low"), ("east", "none"), ("south", "none"), ("up", "true"), ("west", "none")]));
+        assert_eq!(
+            wall,
+            props(&[
+                ("north", "low"),
+                ("east", "none"),
+                ("south", "none"),
+                ("up", "true"),
+                ("west", "none")
+            ])
+        );
     }
 }

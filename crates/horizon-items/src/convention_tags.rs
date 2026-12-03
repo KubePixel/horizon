@@ -61,7 +61,10 @@ mod tests {
         assert!(none["c:ingots"].contains(&"minecraft:gold_ingot".to_owned()));
         assert_eq!(none["c:rods/wooden"], ["minecraft:stick"]);
         let blocks = load_tag_lists(&bare, "block", &PackOverlay::NONE).unwrap();
-        assert_eq!(blocks["c:storage_blocks/raw_iron"], ["minecraft:raw_iron_block"]);
+        assert_eq!(
+            blocks["c:storage_blocks/raw_iron"],
+            ["minecraft:raw_iron_block"]
+        );
         let fluids = load_tag_lists(&bare, "fluid", &PackOverlay::NONE).unwrap();
         assert!(fluids["c:water"].contains(&"minecraft:flowing_water".to_owned()));
         std::fs::write(root.join(crate::content_namespaces::MARKER), r#"["tin"]"#).unwrap();
@@ -69,7 +72,10 @@ mod tests {
         let merged = load_tag_lists(&root, "item", &PackOverlay::NONE).unwrap();
         std::fs::remove_dir_all(&root).unwrap();
         std::fs::remove_dir_all(&bare).unwrap();
-        assert_eq!(merged["c:ingots/iron"], ["minecraft:iron_ingot", "tin:iron_bar"]);
+        assert_eq!(
+            merged["c:ingots/iron"],
+            ["minecraft:iron_ingot", "tin:iron_bar"]
+        );
         assert!(merged["c:ingots"].contains(&"tin:iron_bar".to_owned()));
     }
 
@@ -81,7 +87,10 @@ mod tests {
             for (path, values) in table {
                 for value in values {
                     if let Some(inner) = value.strip_prefix("#c:") {
-                        assert!(table.contains_key(inner), "{registry} {path} includes {inner}");
+                        assert!(
+                            table.contains_key(inner),
+                            "{registry} {path} includes {inner}"
+                        );
                     }
                 }
             }

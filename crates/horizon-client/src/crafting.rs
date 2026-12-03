@@ -2378,7 +2378,7 @@ mod tests {
             recipes.find(lc(), &grid, 2).map(|(id, _)| id.to_owned())
         };
         assert!(craft("minecraft:iron_ingot").is_some());
-        assert_eq!(craft("minecraft:gold_ingot").as_deref(), Some("minecraft:any"));
+        assert_eq!(craft("minecraft:gold_ingot").as_deref(), Some("any"));
         assert_eq!(craft("minecraft:stick"), None);
     }
 

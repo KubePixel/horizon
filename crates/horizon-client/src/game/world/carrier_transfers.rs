@@ -195,6 +195,7 @@ impl Game<'_> {
     /// recovery at open. The carrier file and the chunks go out through
     /// the flush barrier, the journal commits, the fences drop. Returns
     /// the carrier's new generation.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn carrier_assemble(
         &mut self,
         uuid: u128,

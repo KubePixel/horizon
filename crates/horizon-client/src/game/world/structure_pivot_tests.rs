@@ -37,7 +37,12 @@ fn a_structure_turns_about_the_pivot_it_was_assembled_with_and_set_to() {
         game.world
             .chunks
             .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
-        let stone = game.pack.assets.registry.default_state("minecraft:stone").unwrap();
+        let stone = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:stone")
+            .unwrap();
         game.world.set(4, 64, 4, stone).unwrap();
         game.world.set(5, 64, 4, stone).unwrap();
         let level = game.level(game.dim.id()).unwrap();
@@ -55,7 +60,10 @@ fn a_structure_turns_about_the_pivot_it_was_assembled_with_and_set_to() {
         assert_eq!(structure.origin, [4, 64, 4]);
         let turn_degrees = |game: &mut crate::game::Game<'_>, steps: u32| {
             for _ in 0..steps {
-                assert_eq!(game.level_rotate_structure(level, structure, [0.0, 1.0, 0.0], 5.0), Ok(1.0));
+                assert_eq!(
+                    game.level_rotate_structure(level, structure, [0.0, 1.0, 0.0], 5.0),
+                    Ok(1.0)
+                );
             }
         };
         turn_degrees(game, 18);
@@ -79,12 +87,18 @@ fn a_structure_turns_about_the_pivot_it_was_assembled_with_and_set_to() {
             game.level_set_structure_pivot(level, structure, [4.5, 64.5, 4.5]),
             Ok(())
         );
-        for (p, was) in [[0.5, 0.5, 0.5], [1.5, 0.5, 0.5], [3.0, 2.0, -1.0]].iter().zip(before) {
+        for (p, was) in [[0.5, 0.5, 0.5], [1.5, 0.5, 0.5], [3.0, 2.0, -1.0]]
+            .iter()
+            .zip(before)
+        {
             near(placed(game, *p), [was.x, was.y, was.z]);
         }
         // The new pivot is a local point: world (4.5, 64.5, 4.5) is local (1.5, 0.5, -0.5) of
         // the turned structure.
-        near(game.live_structures[0].carrier.transform().pivot(), [1.5, 0.5, -0.5]);
+        near(
+            game.live_structures[0].carrier.transform().pivot(),
+            [1.5, 0.5, -0.5],
+        );
         // The next turn is about the new pivot: the first block's centre, at world
         // (5.5, 64.5, 5.5) where it stands, stays put.
         assert_eq!(
@@ -98,7 +112,10 @@ fn a_structure_turns_about_the_pivot_it_was_assembled_with_and_set_to() {
             game.level_set_structure_pivot(level, structure, [0.0, f64::INFINITY, 0.0]),
             Err(StructureRefusal::Failed)
         );
-        let stale = mod_api::StructureRef { generation: structure.generation + 1, ..structure };
+        let stale = mod_api::StructureRef {
+            generation: structure.generation + 1,
+            ..structure
+        };
         assert_eq!(
             game.level_set_structure_pivot(level, stale, [0.0; 3]),
             Err(StructureRefusal::UnknownStructure)
@@ -119,7 +136,8 @@ fn a_turned_structure_lands_at_the_nearest_quarter_turn_with_its_states_turned()
             .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
         let registry = game.pack.assets.registry;
         let stairs = registry.default_state("minecraft:oak_stairs").unwrap();
-        let north = crate::game::native_hooks::with_property(registry, stairs, "facing", "north").unwrap();
+        let north =
+            crate::game::native_hooks::with_property(registry, stairs, "facing", "north").unwrap();
         let log = registry.default_state("minecraft:oak_log").unwrap();
         let log_x = crate::game::native_hooks::with_property(registry, log, "axis", "x").unwrap();
         let stone = registry.default_state("minecraft:stone").unwrap();
@@ -131,11 +149,17 @@ fn a_turned_structure_lands_at_the_nearest_quarter_turn_with_its_states_turned()
             .unwrap();
         // 80 degrees about Y: the quarter turn nearest is 90.
         for _ in 0..16 {
-            game.level_rotate_structure(level, structure, [0.0, 1.0, 0.0], 5.0).unwrap();
+            game.level_rotate_structure(level, structure, [0.0, 1.0, 0.0], 5.0)
+                .unwrap();
         }
         let facing = |game: &crate::game::Game<'_>, pos: [i32; 3], key: &str| {
             let state = game.world.block(pos[0], pos[1], pos[2]);
-            registry.state(state).unwrap().properties.get(key).map(|v| v.to_string())
+            registry
+                .state(state)
+                .unwrap()
+                .properties
+                .get(key)
+                .map(|v| v.to_string())
         };
         // The first block's turned centre is in (5, 64, 5); a block there refuses the landing
         // whole and the structure keeps flying.
@@ -144,8 +168,13 @@ fn a_turned_structure_lands_at_the_nearest_quarter_turn_with_its_states_turned()
             game.level_land_structure(level, structure),
             Err(StructureRefusal::Occupied { pos: [5, 64, 5] })
         );
-        assert_eq!(game.level_structures(level), Some(vec![game.live_structures[0].handle]));
-        game.world.set(5, 64, 5, registry.default_state("minecraft:air").unwrap()).unwrap();
+        assert_eq!(
+            game.level_structures(level),
+            Some(vec![game.live_structures[0].handle])
+        );
+        game.world
+            .set(5, 64, 5, registry.default_state("minecraft:air").unwrap())
+            .unwrap();
         assert_eq!(game.level_land_structure(level, structure), Ok(()));
         // The hub's log kept its place and lay along x; turned a quarter about Y it lies along z.
         assert_eq!(facing(game, [5, 64, 5], "facing"), Some("west".to_owned()));
@@ -154,7 +183,10 @@ fn a_turned_structure_lands_at_the_nearest_quarter_turn_with_its_states_turned()
             registry.state(game.world.block(5, 64, 4)).unwrap().name,
             "minecraft:oak_log"
         );
-        assert_eq!(game.world.block(4, 64, 4), registry.default_state("minecraft:air").unwrap());
+        assert_eq!(
+            game.world.block(4, 64, 4),
+            registry.default_state("minecraft:air").unwrap()
+        );
         assert_eq!(game.level_structures(level), Some(vec![]));
         assert_eq!(
             game.level_land_structure(level, structure),
