@@ -25,7 +25,10 @@ fn valid_type(id: &str) -> bool {
     let ok = |s: &str, extra: &str| {
         !s.is_empty()
             && s.chars().all(|c| {
-                c.is_ascii_lowercase() || c.is_ascii_digit() || "_-.".contains(c) || extra.contains(c)
+                c.is_ascii_lowercase()
+                    || c.is_ascii_digit()
+                    || "_-.".contains(c)
+                    || extra.contains(c)
             })
     };
     id.split_once(':')
@@ -191,7 +194,7 @@ mod tests {
             }
             let mut errors = ERRORS.lock().unwrap();
             for x in [2.0, 4.0] {
-                let f = RenderFeature::new([x, 64.0, 2.0], vec![1, 2, 3]);
+                let f = RenderFeature::new([x, 64.0, -2.0], vec![1, 2, 3]);
                 errors.push(host.submit_feature(KIND, &f));
             }
             let f = RenderFeature::new([0.0; 3], vec![]);
@@ -242,7 +245,14 @@ mod tests {
                     register(renderers);
                     assert_eq!(lock(&RENDERERS).len(), 1);
 
-                    assert_eq!(frame(game), 2, "both features' geometry appears");
+                    let n = frame(game);
+                    assert_eq!(
+                        n,
+                        2,
+                        "both features geometry appears {:?} {:?}",
+                        ASKED.lock().unwrap(),
+                        ERRORS.lock().unwrap()
+                    );
                     assert_eq!(*ASKED.lock().unwrap(), vec![(KIND.to_owned(), 2)]);
                     assert_eq!(
                         *ERRORS.lock().unwrap(),
