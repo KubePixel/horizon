@@ -60,34 +60,34 @@ The 8 gameplay interfaces (9 rows in the page: the menu and dispensible containe
 
 | Interface | Methods | Covered | Partial | Missing | n/a |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Block | 60 | 43 | 14 | 2 | 1 |
-| Block state | 57 | 41 | 13 | 2 | 1 |
+| Block | 60 | 45 | 14 | 0 | 1 |
+| Block state | 57 | 43 | 13 | 0 | 1 |
 | Item | 47 | 43 | 4 | 0 | 0 |
 | Entity | 33 | 26 | 6 | 0 | 1 |
 | Living entity | 6 | 5 | 1 | 0 | 0 |
 | Block entity | 9 | 7 | 2 | 0 | 0 |
-| Fluid | 9 | 7 | 2 | 0 | 0 |
+| Fluid | 9 | 8 | 1 | 0 | 0 |
 | Menu and dispensible container | 2 | 1 | 1 | 0 | 0 |
-| **Subtotal** | **223** | **173** | **43** | **4** | **3** |
+| **Subtotal** | **223** | **178** | **42** | **0** | **3** |
 
 The other 53 interfaces (including the new fluid-state one), grouped by area:
 
 | Area | Methods | Covered | Partial | Missing | n/a |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Client: items, blocks, fluids, mob effects | 28 | 23 | 4 | 1 | 0 |
+| Client: items, blocks, fluids, mob effects | 28 | 23 | 5 | 0 | 0 |
 | Client: key mappings, font, locale, session | 14 | 13 | 0 | 1 | 0 |
 | Client: rendering (render state, vertex consumer, block entity renderer) | 8 | 1 | 4 | 0 | 3 |
 | Packet listeners, packet flow, player list, chunk cache | 17 | 10 | 4 | 0 | 3 |
 | Byte buffer, holders, registries | 27 | 14 | 8 | 0 | 5 |
 | Item stack and item properties | 38 | 34 | 3 | 0 | 1 |
-| Level, block getter, player, server | 29 | 19 | 5 | 2 | 3 |
-| Fluid state, bucket pickup, boat, rail, fallable, mob effect, attribute, command source | 28 | 17 | 10 | 0 | 1 |
+| Level, block getter, player, server | 29 | 20 | 6 | 0 | 3 |
+| Fluid state, bucket pickup, boat, rail, fallable, mob effect, attribute, command source | 28 | 18 | 9 | 0 | 1 |
 | Data generation (tags, recipes, advancements, models), transformation | 32 | 0 | 0 | 0 | 32 |
-| **Subtotal** | **221** | **131** | **38** | **4** | **48** |
+| **Subtotal** | **221** | **133** | **39** | **1** | **48** |
 
 | All 62 interfaces | Methods | Covered | Partial | Missing | n/a |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| **Total** | **444** | **304** | **81** | **8** | **51** |
+| **Total** | **444** | **311** | **81** | **1** | **51** |
 
 ## Client
 
