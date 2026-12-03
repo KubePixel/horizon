@@ -293,7 +293,17 @@ enum Job {
     Decorate(i32, i32, Box<[Proto; 9]>, Vec<(usize, Chunk)>),
     Finish(Proto),
     Light(i32, i32, Box<Region>, u64, bool),
-    Mesh(i32, i32, i32, Arc<Region>, u64, MeshSettings),
+    /// A section, its chunk region, its sequence, its settings and the model data captured
+    /// with the region at dispatch.
+    Mesh(
+        i32,
+        i32,
+        i32,
+        Arc<Region>,
+        u64,
+        MeshSettings,
+        crate::model_data::ModelDataRegion,
+    ),
     /// Proto chunks checked out to be saved (`ChunkGenerator::save_protos`),
     /// off the main thread like vanilla's IOWorker.
     Save(Vec<ProtoSave>),
@@ -1433,7 +1443,7 @@ impl<G: ChunkGenerator> Jobs<G> {
             Job::Light(x, z, region, seq, sky) => {
                 Done::Lit(x, z, light_chunk(&borrow(&region), light, sky), seq)
             }
-            Job::Mesh(x, sy, z, region, seq, settings) => {
+            Job::Mesh(x, sy, z, region, seq, settings, model_data) => {
                 let context = shared.context.read().unwrap().clone();
                 let recycled = shared.meshes.lock().unwrap().take();
                 let mesh = mesh_section(
@@ -1444,6 +1454,7 @@ impl<G: ChunkGenerator> Jobs<G> {
                     &region,
                     sy,
                     recycled,
+                    model_data,
                 );
                 Done::Meshed(x, sy, z, mesh, seq)
             }
@@ -4018,6 +4029,7 @@ fn submit_mesh_candidates(
     // in a single frame.
     nearest_first(candidates, room);
     let air = world.air.0;
+    let min_y = world.layout().min_y();
     let mut remaining = room;
     let mut submitted = 0usize;
     let mut order_buf = [0i32; SectionMask::CAPACITY];
@@ -4050,7 +4062,15 @@ fn submit_mesh_candidates(
                 at: Some((x, z)),
                 bias,
                 order: *order,
-                job: Job::Mesh(x, sy, z, region.clone(), *sequence, settings.clone()),
+                job: Job::Mesh(
+                    x,
+                    sy,
+                    z,
+                    region.clone(),
+                    *sequence,
+                    settings.clone(),
+                    world.model_data.capture((x, sy, z), min_y),
+                ),
             });
             submitted += 1;
             remaining -= 1;
@@ -5166,7 +5186,7 @@ mod tests {
             let mut queue = BinaryHeap::from(std::mem::take(jobs));
             let mut out = Vec::new();
             while let Some(item) = queue.pop() {
-                if let Job::Mesh(x, sy, z, _, _, _) = item.job {
+                if let Job::Mesh(x, sy, z, ..) = item.job {
                     out.push((x, sy, z));
                 }
             }

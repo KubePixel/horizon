@@ -6,7 +6,9 @@
 //! its own blocks. A mod's source is its own [`BlockTintSource`], held by the game and asked on the
 //! meshing workers: like a structure type on the worldgen workers, it gets no `Host` and keeps no
 //! mutable state, since two workers can mesh neighbouring sections at once.
-use crate::{BiomeColors, BlockMetadata, BlockState, Direction, FluidState, LightLayer};
+use crate::{
+    BiomeColors, BlockMetadata, BlockState, Direction, FluidState, LightLayer, ModelEntry,
+};
 use std::sync::Arc;
 
 /// The colour calculations block tints blend over the biomes around a block (vanilla's
@@ -133,6 +135,15 @@ pub trait BlockAndTintGetter {
     fn min_y(&self) -> i32;
     /// `LevelHeightAccessor.getHeight`: the build height.
     fn height(&self) -> i32;
+    /// `IBlockGetterExtension.getModelData(pos)`: the model data the mod block entity at `pos`
+    /// answered with `block_model_data`, as the mesh job captured it when it was dispatched. None
+    /// where none is set, outside the region and where no mod uses model data: the entries by the
+    /// ids `register_model_properties` gave the properties, sorted as they were registered.
+    /// Reading it allocates only when there is data.
+    fn model_data(&self, pos: [i32; 3]) -> Vec<ModelEntry> {
+        let _ = pos;
+        Vec::new()
+    }
 }
 
 /// A mod's block tint source: vanilla's `BlockTintSource`. Colours are ARGB, and a face it colours

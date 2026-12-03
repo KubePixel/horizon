@@ -295,6 +295,13 @@ impl Region<'_, '_, '_> {
 }
 
 impl BlockAndTintGetter for Region<'_, '_, '_> {
+    fn model_data(&self, [x, y, z]: [i32; 3]) -> Vec<mod_api::ModelEntry> {
+        let tints = self.tints.borrow();
+        match (tints.model_data.get(x, y, z), crate::model_data::properties()) {
+            (Some(data), Some(registry)) => data.to_entries(registry),
+            _ => Vec::new(),
+        }
+    }
     fn block_state(&self, pos: [i32; 3]) -> mod_api::BlockState {
         let states = &self.tables.mod_tints.values().states;
         *states

@@ -652,7 +652,7 @@ impl World {
     /// diagonal only where both borders meet). With `neighbours` false only the section itself.
     pub fn mark_sections_around(&mut self, x: i32, y: i32, z: i32, neighbours: bool) {
         let layout = self.layout();
-        let sections = (layout.height() / 16) as i32;
+        let sections = layout.height() / 16;
         self.mark_sections(x, y, z, layout.min_y(), sections, neighbours);
     }
     fn mark_sections(

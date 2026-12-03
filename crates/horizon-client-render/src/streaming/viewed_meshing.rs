@@ -103,6 +103,7 @@ impl MeshSource {
                     region,
                     sy,
                     SectionMesh::default(),
+                    Default::default(),
                 )
             }
             Kind::Custom(mesh) => mesh(region, sy),

@@ -33,6 +33,18 @@ impl Game<'_> {
         self.request_model_data((pos[0], pos[1], pos[2]));
     }
 
+    /// `ILevelExtension.getModelDataManager().getAt(pos)`: the data stored for the block at `pos`.
+    pub(super) fn level_model_data(&self, pos: [i32; 3]) -> Vec<ModelEntry> {
+        let min_y = self.world.layout().min_y();
+        match (
+            self.world.model_data.get(pos[0], pos[1], pos[2], min_y),
+            model_data::properties(),
+        ) {
+            (Some(data), Some(registry)) => data.to_entries(registry),
+            _ => Vec::new(),
+        }
+    }
+
     /// Queues `pos` for the tick-end pass; a no-op when no mod registered a model property.
     pub(in crate::game) fn request_model_data(&mut self, pos: (i32, i32, i32)) {
         if model_data::properties().is_some() {

@@ -131,6 +131,15 @@ fn a_request_remeshes_the_sections_that_can_show_the_data_and_a_job_captures_it(
         game.flush_model_data_requests();
         assert_eq!(ASKED.load(Ordering::Relaxed), 1, "batched: one answer");
         assert_eq!(bits(game, inside), Some(0b101));
+        assert_eq!(
+            game.level_model_data(inside)
+                .iter()
+                .map(|e| (e.property.as_str(), e.value.clone()))
+                .collect::<Vec<_>>(),
+            [("model_data_probe:sides", ModelValue::Bits(0b101))],
+            "the host read answers by property id"
+        );
+        assert!(game.level_model_data(border).is_empty());
         assert_eq!(game.world.dirty_sections.len(), 1, "exactly its section");
 
         // The job meshing that section captures the data it was asked for.
