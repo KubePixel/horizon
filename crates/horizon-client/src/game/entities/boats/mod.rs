@@ -1039,18 +1039,24 @@ impl Game<'_> {
             b.fall_distance = 0.0;
         }
     }
-    /// `BaseFireBlock.fireDamage` of a fire block at `p`.
-    pub(super) fn fire_damage_at(&self, p: [i32; 3]) -> Option<f32> {
-        match &*self
-            .res
-            .facts()
-            .get(self.world.block(p[0], p[1], p[2]))
-            .name
-        {
+    /// `BaseFireBlock.fireDamage` of a fire block at `p` for the vehicle `entity`, or 1.0 for a
+    /// block whose parts make it burn (`IBlockExtension.isBurning`, asked with vanilla's answer).
+    pub(in crate::game) fn fire_damage_at(&self, entity: u32, p: [i32; 3]) -> Option<f32> {
+        let state = self.world.block(p[0], p[1], p[2]);
+        let vanilla = match &*self.res.facts().get(state).name {
             "minecraft:fire" => Some(1.0),
             "minecraft:soul_fire" => Some(2.0),
             _ => None,
-        }
+        };
+        let mut burning = vanilla.is_some();
+        crate::game::is_burning(
+            &self.loop_context,
+            entity,
+            BlockPos::new(p[0], p[1], p[2]),
+            state,
+            &mut burning,
+        );
+        burning.then(|| vanilla.unwrap_or(1.0))
     }
     /// `Entity.baseTick` on the server: a burning boat takes 1 fire damage
     /// every 20 ticks (none in lava) and burns a tick down. True when the fire
@@ -1092,9 +1098,10 @@ impl Game<'_> {
             for &bounds in &steps {
                 let cells = reached_cells(bounds, |p| !seen.contains(&p));
                 seen.extend_from_slice(&cells);
+                let id = self.boats[i].id;
                 let fires: Vec<f32> = cells
                     .iter()
-                    .filter_map(|&p| self.fire_damage_at(p))
+                    .filter_map(|&p| self.fire_damage_at(id, p))
                     .collect();
                 if !fires.is_empty() {
                     self.boats.update(i, |b| {

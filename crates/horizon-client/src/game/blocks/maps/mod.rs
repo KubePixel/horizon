@@ -1549,6 +1549,10 @@ impl Game<'_> {
         let step = h.step;
         let mut changes: Vec<(i32, i32, u8)> = Vec::new();
         let mut consecutive = false;
+        // `IBlockExtension.getMapColor`: no part, no extra work in the scan below.
+        let mod_colors = mod_api::__private::has_scoped_hook(mod_api::HookId::MapColor)
+            || mod_api::__private::has_scoped_hook(mod_api::HookId::MapColorAt);
+        let mut per_state = std::collections::HashMap::new();
         for img_x in px - radius + 1..px + radius {
             if (img_x & 15) != (step & 15) && !consecutive {
                 continue;
@@ -1606,8 +1610,16 @@ impl Game<'_> {
                             } else {
                                 loop {
                                     y -= 1;
-                                    color =
-                                        self.res.facts().get(self.world.block(x, y, z)).map_color;
+                                    let state = self.world.block(x, y, z);
+                                    color = self.res.facts().get(state).map_color;
+                                    if mod_colors {
+                                        color = self.part_map_color(
+                                            horizon_core::position::BlockPos::new(x, y, z),
+                                            state,
+                                            color,
+                                            &mut per_state,
+                                        );
+                                    }
                                     if color != 0 || y <= min_y {
                                         break;
                                     }

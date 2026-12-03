@@ -35,7 +35,7 @@ impl Game<'_> {
             for x in lo.x.floor() as i32..=hi.x.floor() as i32 {
                 for y in lo.y.floor() as i32..=hi.y.floor() as i32 {
                     for z in lo.z.floor() as i32..=hi.z.floor() as i32 {
-                        if let Some(d) = self.fire_damage_at([x, y, z]) {
+                        if let Some(d) = self.fire_damage_at(id, [x, y, z]) {
                             damages.push(d);
                         }
                     }

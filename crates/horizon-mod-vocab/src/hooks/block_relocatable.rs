@@ -6,7 +6,7 @@ pub trait Hooks {
     /// starts true; set it false to keep the block where it is (a multiblock's part, a block whose
     /// data names its position), and the whole assembly is refused as `Unsupported` at that
     /// cell, before any block moves. Asked once per cell of an assembly, on the server. The host
-    /// is read-only. Pistons keep reading the block's push reaction.
+    /// is read-only. Pistons cannot ask it (it takes a `Host`, a piston's step has only its level): they ask `block_relocatable_in_level`, which the assembly asks first.
     #[hook(
         side = "server",
         contract = "listen",

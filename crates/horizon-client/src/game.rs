@@ -3038,6 +3038,21 @@ impl Game<'_> {
         }
         result
     }
+    /// Fire is placed at `pos` by lightning, flint and steel, a fire charge or a dispenser: the
+    /// flammable blocks beside it hear `on_caught_fire`. Free with no listener.
+    pub(super) fn native_fire_placed(&mut self, pos: BlockPos) {
+        if mod_api::__private::has_scoped_hook(mod_api::HookId::OnCaughtFire) {
+            self.with_level(|b, level, ticks| b.fire_lights_neighbours(level, ticks, pos));
+        }
+    }
+    /// A block that primes as TNT (`TntBlock.onCaughtFire`) by fire (an igniting item, a fire
+    /// arrow, a dispenser) tells its parts, from the face the fire came from.
+    pub(super) fn native_tnt_caught_fire(&mut self, pos: BlockPos, face: Direction) {
+        if mod_api::__private::has_scoped_hook(mod_api::HookId::OnCaughtFire) {
+            let state = self.world.block(pos.x, pos.y, pos.z);
+            self.with_level(|_, level, ticks| level.caught_fire(ticks, state, pos, face));
+        }
+    }
     pub(super) fn native_block_ignite_allowed(
         &mut self,
         pos: BlockPos,
@@ -7412,6 +7427,7 @@ impl Game<'_> {
     fn place_used_fire(&mut self, target: [i32; 3]) -> Result<()> {
         let pos = BlockPos::new(target[0], target[1], target[2]);
         let state = self.with_level(|b, level, ticks| b.fire_state_for(level, ticks, pos));
+        self.native_fire_placed(pos);
         self.level_set(target, state)
     }
     /// `ExperienceOrb.followNearbyPlayer`'s candidates: each orb goes for the

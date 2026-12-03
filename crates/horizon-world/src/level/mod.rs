@@ -1317,6 +1317,11 @@ pub trait LevelAccess: BlockEntityNeighbors {
     fn has_mod_block_entity(&self, _pos: BlockPos) -> bool {
         false
     }
+    /// `IBlockExtension.getRelocability`: may the block `state` at `pos` be moved by a piston?
+    /// Asked after the push reaction. The default says yes.
+    fn block_relocatable(&self, _pos: BlockPos, _state: BlockStateId) -> bool {
+        true
+    }
     /// The `piston_carries_block_entity` hook (Horizon's own) for the block
     /// `state` at `pos`, asked at the last step of `PistonBaseBlock.isPushable`, for a block that got
     /// past its push reaction: `Some(false)` keeps it in place, `Some(true)`
@@ -1688,6 +1693,16 @@ impl Behaviours {
         forward: horizon_core::geometry::Direction,
     ) -> bool {
         self.sim(level, ticks).fire_can_be_placed_at(pos, forward)
+    }
+    /// Fire is placed at `pos` (lightning, flint and steel, a fire charge, a dispenser): the
+    /// flammable blocks beside it hear `on_caught_fire`, as the fire spread's burn does.
+    pub fn fire_lights_neighbours<L: LevelAccess + ?Sized>(
+        &self,
+        level: &mut L,
+        ticks: &mut Ticks,
+        pos: BlockPos,
+    ) {
+        self.sim(level, ticks).fire_lights_neighbours(pos);
     }
     /// `PortalShape.findAnyShape`: the frame rectangle around `pos` on one
     /// axis, valid or not.

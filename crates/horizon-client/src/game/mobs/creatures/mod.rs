@@ -3108,6 +3108,9 @@ impl Game<'_> {
                     old,
                     mob,
                 } => {
+                    if !self.entity_may_destroy(mob, pos, true) {
+                        continue;
+                    }
                     self.level_set_with_flags(
                         pos,
                         state,
@@ -3279,6 +3282,11 @@ impl Game<'_> {
                             continue;
                         }
                         broke.push(mob);
+                    } else if let Some(mob) = breaker
+                        && !self.entity_may_destroy(mob, pos, true)
+                    {
+                        // The ravager's crop breaking: the part's rule only.
+                        continue;
                     }
                     let old = self.world.block(pos[0], pos[1], pos[2]);
                     // Block.spawnDestroyParticles: fire breaks leave nothing.
@@ -5185,6 +5193,7 @@ impl Game<'_> {
                 BlockReaction::PrimeTnt => {
                     // `TntBlock.onProjectileHit`: the arrow's owner lights it.
                     if self.tnt_prime_allowed(pos) {
+                        self.native_tnt_caught_fire(pos, Direction::Up);
                         self.spawn_primed_tnt(pos, false, owner, None);
                         self.with_level(|b, level, ticks| b.remove_block(level, ticks, pos, false));
                         let _ = self.process_level_events();

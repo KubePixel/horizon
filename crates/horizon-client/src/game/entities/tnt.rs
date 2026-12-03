@@ -5,7 +5,7 @@ use super::{Game, ray_box};
 use horizon_client::lan::playerdata::uuid_ints;
 use horizon_client::{Result, items::ItemStack, mesher::Vertex, mobs::Who, text::Text};
 use horizon_core::{
-    geometry::{Aabb, Vec3},
+    geometry::{Aabb, Direction, Vec3},
     position::BlockPos,
     random::RandomSource,
 };
@@ -434,6 +434,11 @@ impl Game<'_> {
         if !self.tnt_prime_allowed(pos) {
             return Ok(true);
         }
+        let face = Direction::ALL
+            .into_iter()
+            .find(|d| d.normal() == hit.face)
+            .unwrap_or(Direction::Up);
+        self.native_tnt_caught_fire(pos, face);
         let guest = self.lan_acting;
         self.spawn_primed_tnt(pos, false, Some(Who::Player), guest);
         let air = self.world.air;

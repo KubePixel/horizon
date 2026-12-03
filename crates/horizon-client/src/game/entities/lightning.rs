@@ -401,6 +401,7 @@ impl Game<'_> {
                 if !self.native_block_ignite_allowed(at, "lightning") {
                     continue;
                 }
+                self.native_fire_placed(at);
                 let _ = self.level_set(p, fire);
                 set += 1;
             }

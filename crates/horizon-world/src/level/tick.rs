@@ -821,6 +821,19 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
             || self.level.is_raining_at(rel(pos, Direction::North))
             || self.level.is_raining_at(rel(pos, Direction::South))
     }
+    /// Fire placed at `pos` by lava, lightning, flint and steel or a fire charge lights the
+    /// flammable blocks beside it: each hears `on_caught_fire` from the face toward the fire,
+    /// before the fire is written (fire spread has its own call in `fire_check_burn_out`).
+    pub(crate) fn fire_lights_neighbours(&mut self, pos: BlockPos) {
+        for d in Direction::ALL {
+            let at = rel(pos, d);
+            let state = self.state(at);
+            if self.ignite_odds(state, at, d.opposite()) > 0 {
+                self.level
+                    .on_caught_fire(self.ticks, state, at, d.opposite());
+            }
+        }
+    }
     /// `FireBlock.checkBurnOut` of the block beside the fire at `fire` in
     /// `direction`: notify after the cancel gates, before replacing the block.
     fn fire_check_burn_out(&mut self, fire: BlockPos, direction: Direction, chance: i32, age: i32) {

@@ -364,6 +364,9 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
         } else if b.table.bool(state, b.props.extended) {
             return false;
         }
+        if !self.level.block_relocatable(pos, state) {
+            return false;
+        }
         // One order for every moving reaction: reaction first, then the block-entity rule.
         // Diverges from vanilla: push only never discards a block entity.
         let has_entity = b.has_flag(state, super::data::state_flags::BLOCK_ENTITY)

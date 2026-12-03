@@ -38,6 +38,11 @@ impl Game<'_> {
     /// `LivingDestroyBlockEvent` for the mob `id` about to destroy the block at
     /// `pos`: false when a mod canceled. Nothing is built when no mod is loaded.
     pub(in crate::game) fn mob_may_destroy(&mut self, id: u32, pos: [i32; 3]) -> bool {
+        // `IBlockExtension.canEntityDestroy` at every mob block break (enderman pickup, door
+        // break, ravager, silverfish): vanilla's own rule is yes here, the goal ran it.
+        if !self.entity_may_destroy(id, pos, true) {
+            return false;
+        }
         if !mod_api::__private::listened(mod_api::HookId::LivingDestroyBlock) {
             return true;
         }
