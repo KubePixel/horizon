@@ -731,7 +731,7 @@ Mod menus are content data opened by `player_open_mod_menu` (see `IMenuTypeExten
 | --- | --- | --- | --- |
 | `send(CustomPacketPayload)` | Covered | `PlayerRef::send_payload`, typed `Payload::send` | Queued at root commit. |
 | `send(Packet<?>, ChannelFutureListener)` | Covered | `Host::player_send_packet(player, ClientboundPlayPacket)` (`host/network.rs`) | Sends a named vanilla clientbound play packet as is; no listener. |
-| `send(CustomPacketPayload, ChannelFutureListener)` | Partial | `PlayerRef::send_payload` | Returns `PayloadAccepted` (queued), not a delivery acknowledgement; no completion callback. |
+| `send(CustomPacketPayload, ChannelFutureListener)` | Covered | `PlayerRef::send_payload_tracked`, `PlayerRef::payload_send_status` | Returns a `PayloadSendHandle`; its status reads `Pending`, then `Written` once the connection's writer has put every byte of the frame on the connection (NeoForge's listener moment, not a client acknowledgement) or `Failed` when the transaction rolled back or the connection closed first. A poll on the game thread rather than a callback, so native and wasm mods read it alike; a finished status is forgotten once read. |
 
 ## `IServerConfigurationPacketListenerExtension`
 
@@ -743,8 +743,8 @@ Mod menus are content data opened by `player_open_mod_menu` (see `IMenuTypeExten
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `sendBundled(CustomPacketPayload...)` | Partial | `PlayerRef::send_payload` in sequence | Each payload is queued in order in the same commit; they are not one bundle packet. |
-| `sendBundled(Iterable<CustomPacketPayload>)` | Partial | `PlayerRef::send_payload` in sequence | Same. |
+| `sendBundled(CustomPacketPayload...)` | Covered | `PlayerRef::send_payloads_bundled` | The payloads go between two bundle delimiters in one root commit: a Horizon client applies them in the same tick, a vanilla client gets vanilla's delimiters. All are checked first, so one refusal sends none; more than 4096 is `Backpressure`. |
+| `sendBundled(Iterable<CustomPacketPayload>)` | Covered | `PlayerRef::send_payloads_bundled` | Same. |
 
 ## `ITagAppenderExtension`
 
@@ -811,7 +811,7 @@ Registries are read through `Host::registry_entry`, `registry_entries`, `registr
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `server()` | Partial | `Registrar::rpc_method` | The handle is not exposed: a mod registers methods on the management JSON-RPC API (`mymod:get_power`, in its namespace, with a schema and an `RpcMethodHandler`), which the dedicated server dispatches to and lists in `rpc.discover`. Server-pushed notifications are not covered. |
+| `server()` | Covered | `Registrar::rpc_method`, `RpcMethodHandler::call_with_server` | A mod registers methods on the management JSON-RPC API (`mymod:get_power`, in its namespace, with a schema and an `RpcMethodHandler`), which the dedicated server dispatches to and lists in `rpc.discover`. The server calls `call_with_server(host, params)` with a `&mut dyn ServerHost` on the server thread; its default answers the old `call`, so existing handlers keep working. Server-pushed notifications are not covered. |
 | `registryAccess()` | n/a | — | Handlers read registries through `Host`. |
 
 ## What the follow-up issues cover
@@ -959,10 +959,7 @@ Classified after the extension rows above were re-read against the code, and the
 | `IClientItemExtensions` | `getHumanoidArmorModel`, `getGenericArmorModel`, `setupModelAnimations` | Screens' previews of the player show no armour for such a piece | (b) a part's `armor_model_submit` draws and poses its own geometry on the wearer in the world, which is the capability (there is no `Model` to replace); the inventory and other previews of the player do not run it yet, a plumbing gap in those screens rather than an impossibility |
 | `IAttributeExtension` | `toValueComponent`, `toComponent`, `getDebugInfo`, `toBaseComponent`, `getMergedStyle` | No arbitrary formatter or style | (b) a mod already returns components at a tooltip build (`add_attribute_tooltips`) and can hide the vanilla line (`gather_skipped_attribute_tooltips`), so running mod code there is not the obstacle; what is missing is a per-attribute formatter hook the tooltip builder asks for a modifier's line, value, base line and style in place of the declared `display` kind and sentiment |
 | `IDataComponentHolderExtension` | `addToTooltip` (both) | Appender registry, no direct provider call | (b) a mod appends lines for a component (`register_tooltip_appender`); asking the engine for the lines a vanilla component's provider would add for a stack needs a host method over the engine's tooltip builder, which does not exist yet |
-| `IServerCommonPacketListenerExtension` | `send` with a listener | Queued, no delivery callback | (b) the connection's writer thread knows when a payload was written to the socket, but nothing reports that back to the mod on a later tick; NeoForge's listener means the same written-to-channel moment, not an acknowledgement from the client |
-| `IServerGamePacketListenerExtension` | `sendBundled` (both) | Sequential, not one bundle packet | (b) the protocol's bundle delimiter exists and the server already wraps vanilla packets in it, but the payload transport sends each mod payload as its own frame; wrapping the payloads of one call needs the transport to open and close a bundle around them, and clients without the bundle to fall back to sequence |
 | `IRegistryExtension` | `addCallback` (both) | No per-add callbacks | (c) registration seals once, so a callback for each add can only run during that one registration pass, in order with other mods' entries; a mod reads the sealed registry (`ModRegistry::entries`) at its first hook instead, which sees the same entries but not the registration order, and a vanilla registry never takes later additions |
-| `IMinecraftApiExtension` | `server()` | Handle not exposed | (b) a management method's handler receives only the request's parameters (`RpcMethodHandler::call`), with no host to read or change the server; the missing piece is a server host in that call, which changes a trait compiled guests implement |
 
 Rows flipped in the deep-plumbing pass: `shouldRiderSit` and `canRiderInteract` (`horizon:rider_poses`, host-side enforcement), `moveInFluid` (`entity_fluid_travel`), `addAlias` (the shared `registry_alias` lookup in the data loaders) and `addInvalidationListener` (`tags_changed`); `fallingTick` now also reaches the client (`client_falling_tick`, read-only) and stays Partial as class (c).
 

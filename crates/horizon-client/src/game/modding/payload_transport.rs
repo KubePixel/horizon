@@ -109,9 +109,7 @@ impl Game<'_> {
         handle: PayloadSendHandle,
     ) -> Option<PayloadSendStatus> {
         let tracked = &mut self.native_net.tracked;
-        let Some(status) = tracked.get(&handle.0) else {
-            return None;
-        };
+        let status = tracked.get(&handle.0)?;
         let read = match status.load(std::sync::atomic::Ordering::Acquire) {
             SendNotice::PENDING => return Some(PayloadSendStatus::Pending),
             SendNotice::WRITTEN => PayloadSendStatus::Written,
