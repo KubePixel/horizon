@@ -16,14 +16,24 @@ pub trait Hooks {
     /// piglin anger, a tripwire's disarming, a creative shulker box's or beehive's drop) and
     /// removal. `Some(false)` ends the break there: no drops, tool wear or statistic. Left `None`,
     /// vanilla's removal runs. Server-side, for every player of the world; the first part answering
-    /// wins. Asked of the block's own parts only, so a block with none costs nothing.
+    /// wins. Asked of the block's own parts only, so a block with none costs nothing. `fluid` is the
+    /// fluid state the cell holds.
     #[hook(
         side = "server",
         contract = "replace",
+        version = 2,
         out = "destroyed",
         scope = "block",
         key = "state",
         neoforge = "IBlockExtension.onDestroyedByPlayer"
     )]
-    fn on_destroyed_by_player();
+    fn on_destroyed_by_player(
+        player: u128,
+        pos: [i32; 3],
+        state: BlockState,
+        tool: Option<&ItemStack>,
+        will_harvest: bool,
+        fluid: FluidState,
+        destroyed: &mut Option<bool>,
+    );
 }

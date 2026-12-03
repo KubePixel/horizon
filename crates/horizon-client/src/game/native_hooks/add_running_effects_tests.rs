@@ -8,7 +8,7 @@ use mod_api::{
 };
 use std::sync::{Arc, Mutex};
 
-type Asked = Arc<Mutex<Vec<BlockPos>>>;
+type Asked = Arc<Mutex<Vec<(BlockPos, bool)>>>;
 struct OwnDust(Asked);
 #[mod_api::horizon_part]
 impl BlockPart for OwnDust {
@@ -17,7 +17,10 @@ impl BlockPart for OwnDust {
         _: &mut dyn ClientHost,
         event: &mut AddRunningEffectsEvent,
     ) -> Flow {
-        self.0.lock().unwrap().push(event.pos);
+        self.0
+            .lock()
+            .unwrap()
+            .push((event.pos, event.entity.is_some()));
         Flow::Cancel
     }
 }
@@ -30,13 +33,15 @@ impl Hooks for Register {
     }
 }
 
-/// A runner on sand asks sand's part about the block under its feet; one on stone does not.
+/// A runner on sand asks sand's part about the block under its feet, with the runner; one on
+/// stone does not.
 #[test]
 #[ignore = "daily"]
 fn a_block_part_is_asked_for_sprint_dust() {
     let asked = Asked::default();
-    let mods = vec![ModEntry::new("dust", Box::new(Register(asked.clone())))];
-    mod_platform::testing::with_mods(mods.into(), || {
+    let mods: mod_api::Mods = vec![ModEntry::new("dust", Box::new(Register(asked.clone())))].into();
+    mod_platform::testing::with_mods(mods.clone(), || {
+        crate::game::api_values::install_parts(&mods).unwrap();
         with_game(|game| {
             game.world
                 .chunks
@@ -48,13 +53,16 @@ fn a_block_part_is_asked_for_sprint_dust() {
             game.world.set(5, 63, 2, stone).unwrap();
             let run = |game: &mut Game<'_>, x: f64| {
                 let feet = Vec3::new(x, 64.0, 2.5);
-                game.sprint_particle(feet, Vec3::new(0.3, 0.0, 0.0), None, 0.6, |_| {
+                game.sprint_particle(feet, Vec3::new(0.3, 0.0, 0.0), None, 0.6, None, |_| {
                     Some((0.5, 0.5))
                 });
             };
             run(game, 2.5);
             run(game, 5.5);
-            assert_eq!(*asked.lock().unwrap(), vec![BlockPos::new(2, 63, 2)]);
+            assert_eq!(
+                *asked.lock().unwrap(),
+                vec![(BlockPos::new(2, 63, 2), true)]
+            );
         });
     });
 }
