@@ -19,6 +19,7 @@
 //! one load of an empty set.
 
 use crate::carrier_store::{MAX_CARRIERS, Store};
+use super::structure_landing::QuarterTurn;
 use crate::game::Game;
 use crate::save::block_entity_encode;
 use horizon_core::position::BlockPos;
@@ -194,10 +195,23 @@ impl Game<'_> {
     /// recovery at open. The carrier file and the chunks go out through
     /// the flush barrier, the journal commits, the fences drop. Returns
     /// the carrier's new generation.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn carrier_assemble(
         &mut self,
         uuid: u128,
         cells: &[BlockPos],
+    ) -> Result<u32, TransferError> {
+        self.carrier_assemble_with_pivot(uuid, cells, None)
+    }
+
+    /// [`Self::carrier_assemble`] with the structure's pivot at the world point `hub`
+    /// (turns, collision sweeps, interpolation and the saved record all go about it) instead
+    /// of at the selection's minimum corner. A non-finite pivot refuses as `Io`.
+    pub(crate) fn carrier_assemble_with_pivot(
+        &mut self,
+        uuid: u128,
+        cells: &[BlockPos],
+        hub: Option<[f64; 3]>,
     ) -> Result<u32, TransferError> {
         use crate::carrier_store::{CellImage, OpKind, encode_operation, envelope_preflight};
         use crate::carrier_store::{Operation, OperationCell};
@@ -402,12 +416,23 @@ impl Game<'_> {
             uuid,
             generation,
             0,
-            RigidTransform::identity_at(horizon_core::geometry::Vec3::new(
-                pivot[0] as f64,
-                pivot[1] as f64,
-                pivot[2] as f64,
-            ))
-            .map_err(|_| TransferError::Io("the identity placement refused".into()))?,
+            {
+                let origin = horizon_core::geometry::Vec3::new(
+                    pivot[0] as f64,
+                    pivot[1] as f64,
+                    pivot[2] as f64,
+                );
+                // The pivot is local to the origin: at identity it moves nothing.
+                let local = hub.map_or(horizon_core::geometry::Vec3::ZERO, |hub| {
+                    horizon_core::geometry::Vec3::new(hub[0], hub[1], hub[2]).subtract(origin)
+                });
+                RigidTransform::new(
+                    origin,
+                    local,
+                    horizon_world::carrier::contact::Rotation::IDENTITY,
+                )
+                .map_err(|_| TransferError::Io("the placement refused (non-finite pivot)".into()))?
+            },
             carrier_cells,
         )
         .map_err(TransferError::Model)?;
@@ -537,6 +562,21 @@ impl Game<'_> {
         translation: [i32; 3],
         rotation: [f64; 4],
     ) -> Result<(), TransferError> {
+        self.carrier_disassemble_at(uuid, generation, translation, rotation, false)
+    }
+
+    /// [`Self::carrier_disassemble`], or with `at_pose` the landing of a turned structure: the
+    /// structure's own placement (read from its saved record) snapped to the nearest quarter
+    /// turn about its pivot, each cell landing in the block holding its turned centre with its
+    /// state turned the same way (`translation` and `rotation` are then unused).
+    fn carrier_disassemble_at(
+        &mut self,
+        uuid: u128,
+        generation: u32,
+        translation: [i32; 3],
+        rotation: [f64; 4],
+        at_pose: bool,
+    ) -> Result<(), TransferError> {
         use crate::carrier_store::{
             CellImage, OpKind, Operation, OperationCell, cube_symmetry_rotation, envelope_preflight,
         };
@@ -607,6 +647,11 @@ impl Game<'_> {
         if carrier.dimension() != self.dim.id() {
             return Err(TransferError::OtherDimension(carrier.dimension().into()));
         }
+        let landing = at_pose.then(|| {
+            let placement = carrier.transform();
+            (placement, QuarterTurn::nearest(placement.rotation()))
+        });
+        let mut landed = std::collections::HashSet::new();
 
         // Destinations: on loaded chunks, air or replaceable without a
         // block entity. The images are built from the carrier itself.
@@ -619,17 +664,23 @@ impl Game<'_> {
                 i32::from(cell.pos().y()),
                 i32::from(cell.pos().z()),
             ];
-            let world = [
-                translation[0]
-                    .checked_add(offset[0])
+            let world = match landing {
+                Some((placement, turn)) => turn
+                    .landing_cell(placement, offset)
+                    .filter(|cell| landed.insert(*cell))
                     .ok_or(TransferError::LocalRange)?,
-                translation[1]
-                    .checked_add(offset[1])
-                    .ok_or(TransferError::LocalRange)?,
-                translation[2]
-                    .checked_add(offset[2])
-                    .ok_or(TransferError::LocalRange)?,
-            ];
+                None => [
+                    translation[0]
+                        .checked_add(offset[0])
+                        .ok_or(TransferError::LocalRange)?,
+                    translation[1]
+                        .checked_add(offset[1])
+                        .ok_or(TransferError::LocalRange)?,
+                    translation[2]
+                        .checked_add(offset[2])
+                        .ok_or(TransferError::LocalRange)?,
+                ],
+            };
             if !self
                 .world
                 .chunks
@@ -660,11 +711,15 @@ impl Game<'_> {
                         .map_err(|e| TransferError::CarrierUnreadable(e.to_string()))
                 })
                 .transpose()?;
-            let properties = cell
+            let mut name = cell.name().to_string();
+            let mut properties: Vec<(String, String)> = cell
                 .properties()
                 .iter()
                 .map(|(key, value)| (key.to_string(), value.to_string()))
                 .collect();
+            if let Some((_, turn)) = landing.filter(|(_, turn)| !turn.is_identity()) {
+                (name, properties) = self.turned_block(name, properties, turn, world)?;
+            }
             // The destination's before-image records what is really
             // there — the replaceable block's own state, not a guess
             // that it was air.
@@ -696,7 +751,7 @@ impl Game<'_> {
                 local: [cell.pos().x(), cell.pos().y(), cell.pos().z()],
                 before,
                 after: CellImage {
-                    name: cell.name().to_string(),
+                    name,
                     properties,
                     entity,
                 },
@@ -783,6 +838,52 @@ impl Game<'_> {
         self.release_structure_tickets(uuid);
         self.refresh_carried_collision();
         Ok(())
+    }
+
+    /// The block `name` with `properties`, turned by `turn` (a landing's quarter turn) and placed
+    /// at `pos`: about Y the game's own `BlockState.rotate` table, its parts' `rotate` answers
+    /// included (as a template placement turns states); about a horizontal axis, where vanilla
+    /// defines no rotation, the rules of [`QuarterTurn::turn_properties`].
+    fn turned_block(
+        &self,
+        name: String,
+        mut properties: Vec<(String, String)>,
+        turn: QuarterTurn,
+        pos: [i32; 3],
+    ) -> Result<(String, Vec<(String, String)>), TransferError> {
+        let registry = self.pack.assets.registry;
+        let resolve = |name: &str, properties: &[(String, String)]| {
+            registry
+                .resolve(&horizon_world::chunk::BlockState {
+                    name: name.to_owned(),
+                    properties: properties.iter().cloned().collect(),
+                })
+                .ok()
+        };
+        let Some(y) = turn.about_y() else {
+            let mut turned = properties.clone();
+            turn.turn_properties(&mut turned);
+            // A turn onto a state the block doesn't have keeps the block as it was.
+            if resolve(&name, &turned).is_some() {
+                properties = turned;
+            }
+            return Ok((name, properties));
+        };
+        let unturned = resolve(&name, &properties).ok_or(TransferError::UnsupportedBlock(pos))?;
+        let transforms = self
+            .state_transforms()
+            .ok_or(TransferError::RotationNeedsAdapter)?;
+        let state = registry
+            .state(transforms.rotate_at(unturned, pos, y))
+            .ok_or(TransferError::UnsupportedBlock(pos))?;
+        Ok((
+            state.name.clone(),
+            state
+                .properties
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+        ))
     }
 
     /// The disassembly's commit tail: the chunks and the barrier, then
@@ -1732,6 +1833,25 @@ impl Game<'_> {
         level: mod_api::LevelRef,
         cells: &[[i32; 3]],
     ) -> Result<mod_api::StructureRef, mod_api::StructureRefusal> {
+        self.assemble_structure_about(level, cells, None)
+    }
+
+    /// `level_assemble_structure` with the structure's pivot at the world point `pivot`.
+    pub(crate) fn level_assemble_structure_with_pivot(
+        &mut self,
+        level: mod_api::LevelRef,
+        cells: &[[i32; 3]],
+        pivot: [f64; 3],
+    ) -> Result<mod_api::StructureRef, mod_api::StructureRefusal> {
+        self.assemble_structure_about(level, cells, Some(pivot))
+    }
+
+    fn assemble_structure_about(
+        &mut self,
+        level: mod_api::LevelRef,
+        cells: &[[i32; 3]],
+        pivot: Option<[f64; 3]>,
+    ) -> Result<mod_api::StructureRef, mod_api::StructureRefusal> {
         self.structure_level_in_place(level)?;
         // Bounds and locks first, so an unreachable cell refuses before the transfer looks at it.
         if let Some(pos) = cells
@@ -1747,7 +1867,7 @@ impl Game<'_> {
         let [a, b, c, d] = crate::save::random_uuid().map(|part| u128::from(part as u32));
         let uuid = a << 96 | b << 64 | c << 32 | d;
         let generation = self
-            .carrier_assemble(uuid, &positions)
+            .carrier_assemble_with_pivot(uuid, &positions, pivot)
             .map_err(structure_refusal)?;
         let origin = [0, 1, 2].map(|axis| cells.iter().map(|p| p[axis]).min().unwrap_or(0));
         Ok(mod_api::StructureRef {
@@ -1767,6 +1887,55 @@ impl Game<'_> {
         const IDENTITY: [f64; 4] = [1.0, 0.0, 0.0, 0.0];
         self.carrier_disassemble(structure.uuid, structure.generation, origin, IDENTITY)
             .map_err(structure_refusal)
+    }
+
+    /// Lands `structure` at its own pose: turned to the nearest quarter turn about its pivot,
+    /// each block in the cell holding its turned centre, its state turned with it
+    /// (`BlockState.rotate` for a turn about Y, parts' `rotate` answers included). Refused as
+    /// `level_disassemble_structure` is, `Occupied` naming the first blocked cell.
+    pub(crate) fn level_land_structure(
+        &mut self,
+        level: mod_api::LevelRef,
+        structure: mod_api::StructureRef,
+    ) -> Result<(), mod_api::StructureRefusal> {
+        self.structure_level_in_place(level)?;
+        self.carrier_disassemble_at(
+            structure.uuid,
+            structure.generation,
+            [0; 3],
+            [1.0, 0.0, 0.0, 0.0],
+            true,
+        )
+        .map_err(structure_refusal)
+    }
+
+    /// Moves the pivot of `structure` to the world point `pivot` of where it stands now. The
+    /// placement is rewritten so no block moves: `t' = t + (c - c') - R (c - c')` keeps
+    /// `t + c + R(p - c)` for every local `p`; its interpolation restarts from there.
+    pub(crate) fn level_set_structure_pivot(
+        &mut self,
+        level: mod_api::LevelRef,
+        structure: mod_api::StructureRef,
+        pivot: [f64; 3],
+    ) -> Result<(), mod_api::StructureRefusal> {
+        use horizon_core::geometry::Vec3;
+        use mod_api::StructureRefusal as R;
+        let index = self.movable_structure(level, structure)?;
+        let before = self.live_structures[index].carrier.transform();
+        let local = before.to_local(Vec3::new(pivot[0], pivot[1], pivot[2]));
+        let shift = before.pivot().subtract(local);
+        let placement = RigidTransform::new(
+            before
+                .translation()
+                .add_vector(shift)
+                .subtract(before.rotation().rotate(shift)),
+            local,
+            before.rotation(),
+        )
+        .map_err(|_| R::Failed)?;
+        self.place_live_structure(index, placement)?;
+        self.live_structures[index].drawn_from = placement;
+        Ok(())
     }
 
     /// Moves `structure`, living in `level`, to `to` (the level in place) with its local origin

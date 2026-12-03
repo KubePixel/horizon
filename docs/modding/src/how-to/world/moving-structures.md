@@ -21,6 +21,22 @@ fn lift_and_drive(host: &mut dyn ServerHost, level: LevelRef) -> Result<(), Stru
     let _ = moved;
     Ok(())
 }
+
+// A bearing turns its contraption about the centre of the block in front of it: the pivot is a
+// world point, and the structure may stop at any angle and land at the nearest quarter turn.
+fn bearing(host: &mut dyn ServerHost, level: LevelRef) -> Result<(), StructureRefusal> {
+    let wheel = level.assemble_structure_with_pivot(
+        host,
+        &[[10, 64, 10], [11, 64, 10]],
+        [11.5, 64.5, 10.5],
+    )?;
+    level.rotate_structure(host, wheel, [0.0, 1.0, 0.0], 5.0)?;
+    // Later, about another point and with no block moved: the hub of another bearing.
+    level.set_structure_pivot(host, wheel, [10.5, 64.5, 10.5])?;
+    // Round its turn to the nearest quarter turn and land it there, states turned with it.
+    level.land_structure(host, wheel)?;
+    Ok(())
+}
 ```
 
 All the calls run on the server, in the level in place. A call that is refused moves nothing,
@@ -29,10 +45,13 @@ and the `StructureRefusal` says why.
 | Call | Meaning |
 | --- | --- |
 | `level.assemble_structure(host, cells) -> Result<StructureRef, _>` | Lifts the blocks at `cells` (sparse, any order) into a new structure. Its local origin is the cells' minimum corner. |
+| `level.assemble_structure_with_pivot(host, cells, pivot) -> Result<StructureRef, _>` | As `assemble_structure`, with the pivot at the world point `pivot` (the centre of a bearing's block, say) instead of the minimum corner. Rotation steps, the collision sweep, clients' interpolation and the saved record all go about it. |
+| `level.set_structure_pivot(host, structure, pivot) -> Result<(), _>` | Moves the pivot to the world point `pivot` of where the structure stands now. No block moves, whatever its turn. |
 | `level.move_structure(host, structure, delta) -> Result<f64, _>` | Sweeps it by `delta` (at most a block on each axis) until the blocks' real collision shapes meet a world block. Answers the fraction moved. |
 | `level.rotate_structure(host, structure, axis, degrees) -> Result<f64, _>` | Turns it by at most 5 degrees about `axis` through its pivot. A block in the way stops it partway. |
 | `level.transfer_structure(host, structure, to, origin) -> Result<StructureRef, _>` | Moves it to another level, or to another spot, unrotated, without landing it. Every cell it would sit in must hold air or a replaceable block. |
 | `level.disassemble_structure(host, structure, origin) -> Result<(), _>` | Lands its blocks with its origin at `origin`, unrotated, then runs the usual neighbour updates. The handle is spent. |
+| `level.land_structure(host, structure) -> Result<(), _>` | Lands it where it stands: its turn rounded to the nearest of the cube's 24 quarter turns about its pivot, each block in the cell holding its turned centre. A turn about Y turns block states as vanilla's `BlockState.rotate` does (every rotatable property, and the `rotate` of the block's Parts); a turn about a horizontal axis, where vanilla has no rule, turns `facing`, `axis` and the connection properties (`north`, `up`...) and leaves other properties as they were. Refused as `disassemble_structure` is, `Occupied` naming the first blocked cell; the structure then keeps flying. |
 | `level.structures(host) -> Option<Vec<StructureRef>>` | The structures living in this level, across saves. |
 | `level.structure_resident(host, structure) -> Option<bool>` | Whether every chunk column it covers is loaded. |
 | `level.clip_structures(host, from, to) -> Option<StructureHit>` | The nearest structure block a ray meets: the structure, the local cell, the face (in world space) and the point. World blocks are not looked at; compare with `level.clip`. |

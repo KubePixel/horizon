@@ -715,12 +715,17 @@ pub(crate) fn load_tag_lists(
     fn walk(dir: &Path, namespace: &str, raw: &mut HashMap<String, TagLayers>) -> Result<()> {
         for file in &horizon_world::json_folder::read(dir)?.files {
             let v: Value = serde_json::from_slice(file.bytes()?)?;
-            raw.insert(
-                format!("{namespace}:{}", file.name),
-                TagLayers::from_file(&v),
-            );
+            // A layer over the built-in `c` tags, which a file of the root merges with.
+            raw.entry(format!("{namespace}:{}", file.name))
+                .or_default()
+                .push(&v);
         }
         Ok(())
+    }
+    // NeoForge's convention (`c`) tags, built in: the lowest layer, which a content mod's own
+    // `data/c/tags` files and the packs' merge over.
+    for (id, file) in crate::convention_tags::layers(kind) {
+        raw.entry(id).or_default().push(&file);
     }
     // Vanilla's tags; with content mods also the convention (`c`) tags and the mods' own.
     for namespace in crate::content_namespaces::tag_namespaces(root) {

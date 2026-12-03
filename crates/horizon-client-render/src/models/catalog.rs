@@ -280,6 +280,31 @@ fn bake_form(
             let library = models.block_library(root, vec![model.clone()])?;
             bake_variant(sprites, &library, model, *turns, *uvlock)
         }
+        StandaloneModelForm::Retextured {
+            model,
+            turns,
+            uvlock,
+            textures,
+            ..
+        } => {
+            let library = models.block_library(root, vec![model.clone()])?;
+            // The overrides as a child model's `textures` decode: sprites namespaced, `#`
+            // references bare.
+            let slots: serde_json::Map<String, Value> = textures
+                .iter()
+                .map(|t| {
+                    (
+                        t.variable.trim_start_matches('#').to_owned(),
+                        Value::String(t.texture.clone()),
+                    )
+                })
+                .collect();
+            let child = horizon_assets::model::CuboidModel::from_json(
+                &serde_json::json!({ "textures": slots }).to_string(),
+            )?;
+            let resolved = library.resolve_with_textures(model, &child.textures)?;
+            bake_resolved(sprites, &resolved, *turns, *uvlock)
+        }
         StandaloneModelForm::Combined { parts, .. } => {
             let library = models.block_library(root, parts.clone())?;
             let mut combined = BakedModel {
@@ -300,6 +325,26 @@ fn bake_form(
             Ok(combined)
         }
     }
+}
+/// What a `Retextured` form bakes: its source, turns and override set in a canonical order, as
+/// the key its results share. None for any other form.
+fn retexture_key(form: &mod_api::StandaloneModelForm) -> Option<String> {
+    let mod_api::StandaloneModelForm::Retextured {
+        model,
+        turns,
+        uvlock,
+        textures,
+        ..
+    } = form
+    else {
+        return None;
+    };
+    // The last override of a variable wins, as a map's insert does when the child is built.
+    let set: std::collections::BTreeMap<_, _> = textures
+        .iter()
+        .map(|t| (t.variable.trim_start_matches('#'), t.texture.as_str()))
+        .collect();
+    Some(format!("{model}|{turns:?}|{uvlock}|{set:?}"))
 }
 /// The definitions a blockstate file holds, bottom first: the layers of a
 /// file the pack overlay stacked (`packs::BLOCKSTATE_LAYERS`), else the
@@ -630,16 +675,26 @@ impl StateModels {
         models: &crate::model_library::ParsedModels,
         forms: &[super::StandaloneFormRegistration],
     ) {
+        // Retextured forms by what they bake: the same set under another id shares the slot.
+        let mut retextured: std::collections::HashMap<String, u32> = Default::default();
         for entry in forms {
             let id = entry.form.id();
             if self.standalone.contains_key(id) {
                 continue;
             }
+            let set = retexture_key(&entry.form);
+            if let Some(slot) = set.as_ref().and_then(|set| retextured.get(set)) {
+                self.standalone.insert(id.to_owned(), *slot);
+                continue;
+            }
             let result = bake_form(root, sprites, models, &entry.form);
             match result {
                 Ok(model) => {
-                    self.standalone
-                        .insert(id.to_owned(), self.baked.len() as u32);
+                    let slot = self.baked.len() as u32;
+                    self.standalone.insert(id.to_owned(), slot);
+                    if let Some(set) = set {
+                        retextured.insert(set, slot);
+                    }
                     self.cull_flags.take();
                     self.baked.push((
                         Variant {

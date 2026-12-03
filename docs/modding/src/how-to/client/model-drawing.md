@@ -26,6 +26,29 @@ event.forms.push(StandaloneModelForm::Combined {
 });
 ```
 
+```rust,ignore
+// One water wheel model per wood: three variables swapped at bake time.
+for (wood, planks, log) in [("oak", "minecraft:block/oak_planks", "minecraft:block/oak_log"),
+                            ("birch", "minecraft:block/birch_planks", "minecraft:block/birch_log")] {
+    event.forms.push(StandaloneModelForm::Retextured {
+        id: format!("mymod:water_wheel_{wood}"),
+        model: "mymod:block/water_wheel".into(),
+        turns: [0, 0, 0],
+        uvlock: false,
+        textures: vec![
+            TextureOverride { variable: "planks".into(), texture: planks.into() },
+            TextureOverride { variable: "log".into(), texture: log.into() },
+        ],
+    });
+}
+```
+
+`Retextured` bakes the source with `textures` replaced as a child model's `textures` field would (the child's
+variables win, every `#reference` in the parent chain re-binds through them, a sprite joins the atlas as
+any model's does, and `"#other"` follows another variable of the same model), then turns it as `Rotated` does. Forms with the
+same source, turns, `uvlock` and override set (in any order) share one baked result under every id that names them. The result is an
+ordinary standalone model: draw it with `BlockEntityDrawContext::model` or a terrain draw's `ModelRef`.
+
 `turns` are negative quarter-turn counts, modulo four, applied X then Y then Z
 about the block centre, exactly as blockstate baking. UV locking uses the inverse
 face transformation during baking; rotating a draw pose is not equivalent. For a

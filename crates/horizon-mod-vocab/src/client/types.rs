@@ -740,13 +740,45 @@ pub enum StandaloneModelForm {
         /// Source model identifiers, in quad concatenation order.
         parts: Vec<String>,
     },
+    /// Bake one source model with some of its texture variables replaced, then turn it as
+    /// `Rotated` does: one water wheel model per wood, say. The overrides are the model's own
+    /// `textures` field as a child model would give it (the child's slots win, and every
+    /// `#reference` in the parent chain re-binds through them), so a sprite named in the
+    /// override joins the atlas as any model's does. Forms with the same source, turns,
+    /// `uvlock` and override set (in any order) share one baked result whatever their ids,
+    /// so a recipe's worth of retextured models costs one bake per distinct set.
+    Retextured {
+        /// Namespaced identifier used to resolve the resulting `ModelRef`.
+        id: String,
+        /// Source model identifier, not the result identifier.
+        model: String,
+        /// Quarter-turn counts in X, Y, Z order, modulo four.
+        turns: [u8; 3],
+        /// Keep textures aligned to the resulting face's world basis.
+        uvlock: bool,
+        /// The texture variables to replace; a variable the model lacks is added unused.
+        textures: Vec<TextureOverride>,
+    },
+}
+
+/// One texture variable of a model and what a [`StandaloneModelForm::Retextured`] binds it to.
+#[derive(Clone, Debug, PartialEq, Eq, horizon_mod_api_macros::Wire)]
+// exhaustive: mods build it with a struct literal
+pub struct TextureOverride {
+    /// The variable's name, with or without the leading `#` (`particle`, `#all`).
+    pub variable: String,
+    /// A sprite (`minecraft:block/oak_planks`, namespaced as a model's textures are) or a
+    /// `#variable` of the same model to follow.
+    pub texture: String,
 }
 
 impl StandaloneModelForm {
     /// The resulting model's identifier.
     pub fn id(&self) -> &str {
         match self {
-            Self::Rotated { id, .. } | Self::Combined { id, .. } => id,
+            Self::Rotated { id, .. } | Self::Combined { id, .. } | Self::Retextured { id, .. } => {
+                id
+            }
         }
     }
 }

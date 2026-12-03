@@ -1834,6 +1834,32 @@ pub trait LevelsBackendMut {
         cells: &[[i32; 3]],
     ) -> Result<StructureRef, StructureRefusal>;
     /// Side: server.
+    /// `level_assemble_structure` with the structure's pivot at the world point `pivot` instead
+    /// of the selection's minimum corner: a bearing turns its contraption about the centre of
+    /// the block in front of it, `[x + 0.5, y + 0.5, z + 0.5]`. Rotation steps, the collision
+    /// sweep, clients' interpolation and the saved record all go about that point; the point
+    /// needn't lie inside the structure. Refusals are `level_assemble_structure`'s, and
+    /// `Failed` for a non-finite `pivot`.
+    #[access(WorldOnly)]
+    fn level_assemble_structure_with_pivot(
+        &mut self,
+        level: LevelRef,
+        cells: &[[i32; 3]],
+        pivot: [f64; 3],
+    ) -> Result<StructureRef, StructureRefusal>;
+    /// Side: server.
+    /// Move the pivot of `structure`, which lives in this level (the level in place), to the
+    /// world point `pivot` of where it stands now: no block moves, whatever its turn, and
+    /// later `level_rotate_structure` calls turn it about the new point. Refusals are
+    /// `level_rotate_structure`'s, and `Failed` for a non-finite `pivot`.
+    #[access(WorldOnly)]
+    fn level_set_structure_pivot(
+        &mut self,
+        level: LevelRef,
+        structure: StructureRef,
+        pivot: [f64; 3],
+    ) -> Result<(), StructureRefusal>;
+    /// Side: server.
     /// Take the block in `structure`'s local cell `local` out of it for good, with its block
     /// entity, and answer its block id (`minecraft:chest`): what a mod breaking a carried block
     /// calls, reading the cell's data first (`level_structure_cell_data`) for what it drops. No
@@ -1864,7 +1890,8 @@ pub trait LevelsBackendMut {
     ) -> Result<(), StructureRefusal>;
     /// Side: server.
     /// Turn `structure`, which lives in this level (the level in place), by `degrees` (at most
-    /// 5) about `axis` through its pivot (its local origin), as far as it turns before its
+    /// 5) about `axis` through its pivot (its local origin unless assembled with a pivot or
+    /// moved by `level_set_structure_pivot`), as far as it turns before its
     /// blocks' real collision shapes meet a world block's; an obstacle the sweep would cross in
     /// the middle stops it even when both ends are clear. Answers the fraction of the angle it
     /// turned. Its residency tickets follow it and the level save keeps it. Refusals are whole,
@@ -1925,6 +1952,23 @@ pub trait LevelsBackendMut {
         level: LevelRef,
         structure: StructureRef,
         origin: [i32; 3],
+    ) -> Result<(), StructureRefusal>;
+    /// Side: server.
+    /// Land `structure` where it stands, turned or not: its rotation is rounded to the nearest
+    /// of the cube's 24 quarter turns about its pivot, and each block goes into the cell holding
+    /// its turned centre, with its state turned the same way. A turn about Y is vanilla's
+    /// `BlockState.rotate` (every rotatable property, and the `rotate` answer of the block's
+    /// parts); a turn about a horizontal axis, which vanilla has no rule for, turns `facing`,
+    /// `axis` and the connection properties and leaves other properties as they were. Every
+    /// landing cell must be loaded and hold air or a replaceable block without a block entity;
+    /// the block entities return from the structure, then the ordinary neighbour updates run, and
+    /// the handle is spent. Refusals are whole and `level_disassemble_structure`'s, `Occupied`
+    /// naming the first blocked cell; a cell outside the world's range is `TooLarge`.
+    #[access(WorldOnly)]
+    fn level_land_structure(
+        &mut self,
+        level: LevelRef,
+        structure: StructureRef,
     ) -> Result<(), StructureRefusal>;
 }
 /// The handles' client writes of the `levels` area, implemented by the game and reached through [`ClientBackendMut`].
