@@ -58,6 +58,14 @@ pub(super) fn registered() -> Option<&'static Registered> {
         .filter(|(rules, hiders)| !rules.is_empty() || !hiders.is_empty())
 }
 
+/// The declarative rules [`install`] kept (empty before it).
+pub fn installed_rules() -> Vec<FaceHidingRule> {
+    REGISTERED
+        .get()
+        .map(|(rules, _)| rules.clone())
+        .unwrap_or_default()
+}
+
 /// Whether a native hider is registered: the tables then need the game-prepared block states.
 pub fn has_native_hiders() -> bool {
     REGISTERED

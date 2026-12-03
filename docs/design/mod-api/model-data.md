@@ -194,7 +194,7 @@ with no block entity it is a no-op in v1 (see open questions).
   of [mesh-visibility.md](mesh-visibility.md).
 - Wasm: impure answers are native-only in v1. A wasm mod supplies `pure_by_state` answers as a sparse
   table (rows only for states with the bit, six bits per neighbour state), resolved on the client thread
-  like `PartTables`.
+  like `PartTables`. Built as `register_face_hiding` rules (slice 6); the native `FaceHider` is refused for wasm.
 
 ### 3.3 Aux light
 
@@ -282,8 +282,7 @@ crosses to wasm:
    neighbours like a block of emission 12; removal darkens; nothing is saved.
 8. **Dynamic tint list.** *Done* (`mesher/mod_tint.rs`, `mesher/dynamic_tint_tests.rs`). As built: `BlockTintSource::collect_dynamic_tint_values(state, metadata, level, pos, values)` with the gate `uses_dynamic_tint_values` (default false, so a source that does not use it is never called); the mesher's per-(block, tint index) ask fills the list and a face with tint index `i` takes `values[i]` when there is one, `color_in_world` otherwise; the level can read `model_data(pos)`. Native only, like the source itself. Tests: a leaf's face takes the value from its model data, a new capture changes it, a source that opts out is never asked. Original plan: `collect_dynamic_tint_values` over `ModLayer::Source` with model data. Test: a
    data change changes the face colour after the remesh.
-9. **Wasm adapters.** Wire for `ModelData` and the part methods, declarative selector and sparse face
-   table on wasm, coverage rows, refusal tests for worker callbacks.
+9. **Wasm adapters.** *Done* (`horizon-mod-wasm/tests/fixture/src/model_data.rs`, `game/modding/model_data_wasm_tests.rs`). As built: the adapters are generated from the declarations, so the work was the checks and the refusals. A compiled guest implements `register_model_properties`, `register_data_models` and `register_face_hiding` on its `Hooks`, answers `block_model_data` and `block_aux_light` as a `BlockEntityPart`, and calls `request_model_data_update` and `level_model_data` on the client host; the declarative table and the sparse face table are the same ones native mods use, evaluated by the mesher. Refused for wasm, by a `Not on wasm: <why>.` line the generator turns into a gated-out method and the reference shows: `register_model_selectors`, `register_face_hiders`, and `BlockTintSource::uses_dynamic_tint_values` / `collect_dynamic_tint_values` (a worker callback per block and tint index on every mesh would queue behind the mod group's one lock). The generator's coverage check fails the build if one of these loses its reason. Deviation: the design's "arbitrary worker tint on wasm" stays as it was before this work (`BlockTintSource`'s other methods already cross for wasm); only the new dynamic list is refused. Test: the fixture's pipe block, run in the game, shows a guest's data, aux light and models reaching the store and the catalog's selection, the face rule installed, and the client host calls crossing (needs `HORIZON_WASM_FIXTURE` and `HORIZON_WASM_STD`).
 10. **Optional: buffer-backed dynamic tints**, only with a measured case.
 
 Each slice that closes a row updates `neoforge-extensions.md` and recounts it
