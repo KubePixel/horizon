@@ -152,6 +152,8 @@ impl ModLayer {
 pub(super) struct ModTints {
     pub(super) layers: Vec<Box<[ModLayer]>>,
     pub(super) values: Option<ModTintValues>,
+    /// The states' face hiding (`register_face_hiding`), bound after the layers.
+    pub(super) face_hiding: super::face_hiding::FaceHiding,
 }
 
 /// API values prepared by the owning game before mesh tables are built.
@@ -181,7 +183,7 @@ impl MeshTables {
         let sources = has_custom_sources(by_block);
         // Section geometry reads the same values through its `level`.
         let values =
-            if sources || !self.section_geometry.is_empty() {
+            if sources || !self.section_geometry.is_empty() || super::face_hiding::has_native_hiders() {
                 Some(values.ok_or(
                     "a block tint source or section geometry needs game-prepared metadata",
                 )?)

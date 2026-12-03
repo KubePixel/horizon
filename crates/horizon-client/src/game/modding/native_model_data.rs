@@ -31,6 +31,11 @@ pub(super) fn register_model_properties(role: super::execution_role::ExecutionRo
     let mut selectors = mod_api::ModelSelectorRegistry::default();
     Game::native_register_model_selectors(&mod_api::RegistrationContext::new(), &mut selectors);
     model_data::install_selectors(selectors.into_selectors());
+    let mut rules = Vec::new();
+    Game::native_register_face_hiding(&mod_api::RegistrationContext::new(), &mut rules);
+    let mut hiders = mod_api::FaceHiderRegistry::default();
+    Game::native_register_face_hiders(&mod_api::RegistrationContext::new(), &mut hiders);
+    horizon_client::mesher::face_hiding::install(rules, hiders.into_hiders());
 }
 
 impl Game<'_> {

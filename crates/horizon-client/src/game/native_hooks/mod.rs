@@ -72,7 +72,7 @@ use mod_api::GameMode;
 use mod_api::GameTests;
 pub use mod_api::game::{PhantomSpawnResult, Shake, SleepProblem};
 use mod_api::{
-    self, Answered, BlockPlacement, BlockTintSources, ModelSelectors, CameraDrawContext, CauldronFluidContents,
+    self, Answered, BlockPlacement, BlockTintSources, FaceHiders, ModelSelectors, CameraDrawContext, CauldronFluidContents,
     CauldronInteractions, ClientAudioOptions, ClientChatOptions, ClientGraphicsOptions,
     ClientGuiOptions, ClientInputOptions, ClientMiningPrediction, ClientModifiers,
     ClientReloadListeners, ColorResolvers, CommandInvocation, EnchantmentDamageEffects,

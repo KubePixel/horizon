@@ -65,6 +65,7 @@ pub(super) const IMPORTS: &[&str] = &[
     "ColorResolvers",
     "BlockTintSources",
     "ModelSelectors",
+    "FaceHiders",
     "CauldronInteractions",
     "SectionGeometryRenderers",
     "SectionGeometryContext",
@@ -154,6 +155,7 @@ const EXPORTS: &[&str] = &[
     "BiomeColorResolver",
     "BlockTintSource",
     "ModelSelector",
+    "FaceHider",
     "Interaction",
     "SectionGeometry",
     "ParticleProvider",
@@ -204,6 +206,7 @@ const WORKERS: &[&str] = &[
     "StructurePiece",
     "BlockTintSource",
     "ModelSelector",
+    "FaceHider",
     "BiomeColorResolver",
     "SectionGeometry",
 ];

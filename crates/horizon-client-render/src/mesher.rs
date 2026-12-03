@@ -4,6 +4,7 @@
 //! cardinal shading, tint sources, block offsets; see `lighting`). Fluids
 //! follow `FluidRenderer` (see `fluid`).
 mod block_layers;
+pub mod face_hiding;
 pub use crate::render_geometry::Vertex;
 pub use block_layers::BlockLayerTable;
 pub use mod_api::client::mesher::TintSource;
@@ -925,6 +926,8 @@ fn visibility_rows(open: &[u16; 256]) -> u64 {
 #[cfg(test)]
 mod data_models_tests;
 #[cfg(test)]
+mod face_hiding_tests;
+#[cfg(test)]
 mod mod_geometry_tests;
 #[cfg(test)]
 mod mod_tint_tests;
@@ -1349,10 +1352,12 @@ impl MeshTables {
         };
         if let Some(registered) = mod_tint::registered() {
             tables.apply_tint_layers(assets.registry, registered, mod_tint_values)?;
-        } else if !tables.section_geometry.is_empty() {
-            tables.mod_tints.values =
-                Some(mod_tint_values.ok_or("section geometry needs game-prepared metadata")?);
+        } else if !tables.section_geometry.is_empty() || face_hiding::has_native_hiders() {
+            tables.mod_tints.values = Some(mod_tint_values.ok_or(
+                "section geometry or a face hider needs game-prepared metadata",
+            )?);
         }
+        tables.apply_registered_face_hiding(assets.registry);
         Ok(tables)
     }
     /// These tables with the colormaps of the Polytone block and fluid modifiers of the packs
@@ -1823,6 +1828,8 @@ pub struct MeshScratch {
     tints: TintScratch,
     /// The answers of data-driven model selection for the section being meshed.
     data_memo: crate::models::catalog::data_models::DataMemo,
+    /// The answers of native face hiders for the section being meshed.
+    face_memo: face_hiding::FaceMemo,
     pub(crate) better_grass_mode: horizon_optifine::better_grass::Mode,
 }
 impl MeshScratch {
@@ -2655,6 +2662,8 @@ impl Mesher<'_> {
         // some: a level without any pays this one test per section.
         let by_data = catalog.has_data_selectors() && !tints.model_data.is_empty();
         scratch.data_memo.clear();
+        scratch.face_memo.clear();
+        let hiding = &self.tables.mod_tints.face_hiding;
         for y in 0..16 {
             for z in 0..16 {
                 // The padded index of the row's x = 0 cell: `pi(x, y, z)` is
@@ -2789,6 +2798,21 @@ impl Mesher<'_> {
                                 _ => false,
                             };
                             if opaque_leaves || opaque_ice || culled_leaf {
+                                continue;
+                            }
+                            // `hidesNeighborFace`: the neighbour hides this face (mods only).
+                            if !hiding.is_empty()
+                                && hiding.hides(
+                                    self.tables,
+                                    &mut scratch.face_memo,
+                                    &mut tints,
+                                    self.nether_shading,
+                                    id,
+                                    neighbor,
+                                    d,
+                                    [world.x + dx, world.y + dy, world.z + dz],
+                                )
+                            {
                                 continue;
                             }
                             let show = (state.leaves && state.face[d as usize] == 0)

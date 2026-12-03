@@ -69,6 +69,7 @@ handler!(dyn ClientReloadListener, "ClientReloadListener");
 handler!(dyn BiomeColorResolver, "BiomeColorResolver");
 handler!(dyn BlockTintSource, "BlockTintSource");
 handler!(dyn ModelSelector, "ModelSelector");
+handler!(dyn FaceHider, "FaceHider");
 handler!(dyn Interaction, "Interaction");
 handler!(dyn SectionGeometry, "SectionGeometry");
 handler!(dyn ParticleProvider, "ParticleProvider");

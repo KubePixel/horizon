@@ -179,6 +179,87 @@ impl ModelSelectorRegistry {
     }
 }
 
+/// A block that hides faces of its neighbours, by block (`register_face_hiding`): the pure-by-state
+/// form of `hidesNeighborFace` and `supportsExternalFaceHiding`, evaluated by the mesher from a
+/// table, so wasm mods have it too.
+#[derive(Clone, Debug, PartialEq)]
+// exhaustive: a mod builds it with a literal
+#[derive(horizon_mod_api_macros::Wire)]
+pub struct FaceHidingRule {
+    /// The block's id (`mymod:glass`).
+    pub block: String,
+    /// The ids of the blocks whose face toward this block it hides (`mymod:glass` itself, for
+    /// connected glass). Empty: it hides none.
+    pub hides: Vec<String>,
+    /// Which of this block's sides hide: bit `n` is `Direction` number `n` (down 0, up 1, north 2,
+    /// south 3, west 4, east 5), the side of this block that touches the neighbour. 0x3F: all.
+    pub sides: u8,
+    /// `supportsExternalFaceHiding`: false, and no neighbour hides this block's own faces.
+    pub accepts_external: bool,
+}
+
+/// A native mod's own `hidesNeighborFace`, asked on the meshing workers while a section meshes
+/// (see `docs/design/mod-api/model-data.md`). It keeps no mutable state and gets no `Host`; a
+/// panic disables it, and the blocks it serves hide nothing.
+pub trait FaceHider: Send + Sync + 'static {
+    /// `hidesNeighborFace(level, pos, state, neighborState, dir)`: whether `state`, the block at
+    /// `pos`, hides the face that `neighbor_state` (the block at `pos` moved by `direction`) draws
+    /// toward it. Asked only when `neighbor_state` accepts external hiding.
+    fn hides_neighbor_face(
+        &self,
+        level: &dyn crate::BlockAndTintGetter,
+        pos: [i32; 3],
+        state: &crate::BlockState,
+        neighbor_state: &crate::BlockState,
+        direction: crate::Direction,
+    ) -> bool;
+    /// `supportsExternalFaceHiding(state)`: whether other blocks may hide the faces of `state`.
+    /// Asked once per state of the registered blocks when the mesh tables build.
+    fn supports_external_face_hiding(&self, state: &crate::BlockState) -> bool {
+        let _ = state;
+        true
+    }
+    /// True when [`Self::hides_neighbor_face`] depends only on the two states and the direction
+    /// (not on `level` or `pos`): the mesher then asks once per distinct triple and section.
+    fn pure_by_state(&self) -> bool {
+        false
+    }
+}
+
+/// The registry `register_face_hiders` hands out.
+pub trait FaceHiders {
+    /// Uses `hider` for the blocks `blocks` (ids). A later registration for a block replaces the
+    /// earlier one.
+    fn register(&mut self, blocks: Vec<String>, hider: std::sync::Arc<dyn FaceHider>);
+}
+
+// no wire: process-local callback storage.
+/// The game's [`FaceHiders`]: the registrations in order.
+#[derive(Default)]
+// exhaustive: its field is private; the game builds it
+pub struct FaceHiderRegistry {
+    registrations: Vec<(Vec<String>, std::sync::Arc<dyn FaceHider>)>,
+}
+
+impl FaceHiders for FaceHiderRegistry {
+    fn register(&mut self, blocks: Vec<String>, hider: std::sync::Arc<dyn FaceHider>) {
+        self.registrations.push((blocks, hider));
+    }
+}
+
+impl FaceHiderRegistry {
+    /// Each block's hider, the last registration for a block winning.
+    pub fn into_hiders(self) -> std::collections::BTreeMap<String, std::sync::Arc<dyn FaceHider>> {
+        let mut by_block = std::collections::BTreeMap::new();
+        for (blocks, hider) in self.registrations {
+            for block in blocks {
+                by_block.insert(block, hider.clone());
+            }
+        }
+        by_block
+    }
+}
+
 /// Why a [`ModelData`] or a property was refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 // no wire: a native-side refusal.
