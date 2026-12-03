@@ -16,10 +16,8 @@ struct Parts;
 #[mod_api::__subscriptions]
 impl Hooks for Parts {
     fn register(&self, r: &mut dyn Registrar, _: &mod_api::RegistrationContext) {
-        for item in ["minecraft:iron_sword"] {
-            let key = r.item_key(item);
-            r.item_part(key, Capped);
-        }
+        let key = r.item_key("minecraft:iron_sword");
+        r.item_part(key, Capped);
     }
 }
 

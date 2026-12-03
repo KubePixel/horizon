@@ -1959,7 +1959,7 @@ impl<R: RandomSource> Context<'_, R> {
                     let pct = 1. - (self.float(&f["damage"]) + base).clamp(0., 1.);
                     let wear = (pct * max as f32).floor() as i32;
                     stack.damage =
-                        crate::native_load_hooks::loot_set_damage(&stack, wear, max as i32);
+                        crate::native_load_hooks::loot_set_damage(&stack, wear, max);
                 }
             }
             "minecraft:enchant_randomly" => {
