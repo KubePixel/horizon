@@ -3,6 +3,7 @@
 use super::fluid::tesselate;
 use super::part_tables::{FluidTable, PartTables};
 use super::{Info, MeshTables, P, Padded, SectionMesh, Tint, mod_tint::ModTints, pi};
+use crate::model_data::{FluidAnswer, ModelDataRegion, ModelDataStore};
 use horizon_core::geometry::Direction;
 use horizon_world::fluid::{FluidKind, FluidState};
 
@@ -75,6 +76,12 @@ pub(super) fn tables(overlay: bool) -> MeshTables {
 /// The quads `tesselate` emits for the water cell, by the face they lie on (`Direction as
 /// usize`), as their sprite layers.
 fn faces(tables: &MeshTables, parts: &PartTables) -> [Vec<u16>; 6] {
+    faces_with(tables, parts, &ModelDataRegion::default())
+}
+
+/// [`faces`] with a mesh job's captured positional answers, read as the mesher reads them: only
+/// when the region holds some.
+fn faces_with(tables: &MeshTables, parts: &PartTables, data: &ModelDataRegion) -> [Vec<u16>; 6] {
     let mut pad = Padded {
         blocks: vec![AIR; P.pow(3)],
         light: vec![0xF0; P.pow(3)],
@@ -85,6 +92,7 @@ fn faces(tables: &MeshTables, parts: &PartTables) -> [Vec<u16>; 6] {
     tesselate(
         tables,
         parts,
+        data.has_fluid_answers().then_some((data, [0, 0, 0])),
         (false, false, true, false, false),
         &pad,
         || 0x3F76E4,
@@ -211,4 +219,87 @@ fn a_part_choosing_the_overlay_changes_the_sprite_of_that_side_only() {
         faces(&glass, &parts)[Direction::East as usize],
         [WATER_FLOW; 2]
     );
+}
+
+/// The captured region of a store holding the block beside the water's answers for water.
+fn region(overlay: bool, hidden: u8) -> ModelDataRegion {
+    let mut store = ModelDataStore::default();
+    let answer = FluidAnswer { overlay, hidden };
+    assert!(store.set_fluid((1, 0, 0), 0, &[(FluidKind::Water.tick_id() as u16, answer)]));
+    store.capture((0, 0, 0), 0)
+}
+
+#[test]
+fn a_block_answering_for_its_position_chooses_the_overlay_and_hides_the_face() {
+    let plain = tables(false);
+    let vanilla = faces(&plain, &PartTables::NONE);
+    // The block at the position asked for the overlay: that side alone changes.
+    let overlaid = faces_with(&plain, &PartTables::NONE, &region(true, 0));
+    assert_eq!(overlaid[Direction::East as usize], [WATER_OVERLAY]);
+    for side in Direction::ALL
+        .into_iter()
+        .filter(|&side| side != Direction::East)
+    {
+        assert_eq!(overlaid[side as usize], vanilla[side as usize], "{side:?}");
+    }
+    // It hid the face the fluid draws toward it.
+    let hidden = faces_with(
+        &plain,
+        &PartTables::NONE,
+        &region(false, 1 << Direction::East as u8),
+    );
+    assert!(hidden[Direction::East as usize].is_empty());
+    assert_eq!(
+        hidden[Direction::West as usize],
+        vanilla[Direction::West as usize]
+    );
+    // Its answer replaces the per-state table's: the table hides the face and turns the overlay
+    // on, the position says neither.
+    let parts = PartTables {
+        hidden_fluid_faces: beside_water(1 << Direction::East as u8),
+        fluid_overlay: beside_water(true),
+    };
+    assert!(faces(&plain, &parts)[Direction::East as usize].is_empty());
+    assert_eq!(faces_with(&plain, &parts, &region(false, 0)), vanilla);
+}
+
+#[test]
+fn positional_fluid_answers_are_copy_on_write_and_cost_nothing_when_absent() {
+    let mut store = ModelDataStore::default();
+    let held = store.capture((0, 0, 0), 0);
+    assert!(
+        !held.has_fluid_answers(),
+        "an empty store captures no answers"
+    );
+    let water = FluidKind::Water.tick_id() as u16;
+    let overlay = FluidAnswer {
+        overlay: true,
+        hidden: 0,
+    };
+    assert!(store.set_fluid((1, 0, 0), 0, &[(water, overlay)]));
+    assert!(
+        !store.set_fluid((1, 0, 0), 0, &[(water, overlay)]),
+        "equal answers are no change"
+    );
+    let captured = store.capture((0, 0, 0), 0);
+    assert_eq!(captured.fluid(1, 0, 0, water), Some(overlay));
+    assert_eq!(captured.fluid(2, 0, 0, water), None);
+    assert!(store.set_fluid((1, 0, 0), 0, &[]));
+    assert!(
+        !store.has_model_data(),
+        "an emptied section leaves no entry"
+    );
+    assert_eq!(
+        captured.fluid(1, 0, 0, water),
+        Some(overlay),
+        "a captured region keeps its answers"
+    );
+    assert_eq!(held.fluid(1, 0, 0, water), None);
+    assert!(store.set_tint_values((3, 0, 0), 0, &[0xFF0000, 0x00FF00]));
+    assert!(!store.set_tint_values((3, 0, 0), 0, &[0xFF0000, 0x00FF00]));
+    let tinted = store.capture((0, 0, 0), 0);
+    assert!(tinted.has_tint_values());
+    assert_eq!(tinted.tint_values(3, 0, 0), Some(&[0xFF0000, 0x00FF00][..]));
+    assert!(store.set_tint_values((3, 0, 0), 0, &[]));
+    assert!(!store.has_model_data());
 }

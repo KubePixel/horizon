@@ -88,13 +88,28 @@ pub fn cell(x: i32, y: i32, z: i32) -> u16 {
     (((y & 15) << 8) | ((z & 15) << 4) | (x & 15)) as u16
 }
 
+/// What the block at a position answered for one fluid (`should_display_fluid_overlay_at`,
+/// `should_hide_adjacent_fluid_face_at`): the answer replaces the per-state table's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FluidAnswer {
+    /// Whether the fluid's side toward the block uses the fluid's overlay sprite.
+    pub overlay: bool,
+    /// Bit `1 << direction` set when the block hides the face the fluid draws toward it,
+    /// `direction` pointing from the fluid to the block.
+    pub hidden: u8,
+}
+
 /// The model data of one section: sorted by cell, immutable.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct ModelDataSection {
     cells: Vec<(u16, ModelData)>,
     bytes: usize,
     /// Aux light (`block_aux_light`): the cells that give off extra block light, sorted, 1 to 15.
     aux: Vec<(u16, u8)>,
+    /// Positional fluid answers, sorted by (cell, `FluidKind::tick_id`).
+    fluid: Vec<(u16, u16, FluidAnswer)>,
+    /// Positional dynamic tint values (`block_dynamic_tint_values`), sorted by cell, non-empty lists.
+    tints: Vec<(u16, Arc<[u32]>)>,
 }
 
 impl ModelDataSection {
@@ -113,7 +128,17 @@ impl ModelDataSection {
 
     /// Whether no position holds data or aux light.
     pub fn is_empty(&self) -> bool {
-        self.cells.is_empty() && self.aux.is_empty()
+        self.cells.is_empty()
+            && self.aux.is_empty()
+            && self.fluid.is_empty()
+            && self.tints.is_empty()
+    }
+
+    /// The fluid answers of `cell`, by fluid id.
+    fn fluid_answers(&self, cell: u16) -> &[(u16, u16, FluidAnswer)] {
+        let lo = self.fluid.partition_point(|f| f.0 < cell);
+        let hi = self.fluid.partition_point(|f| f.0 <= cell);
+        &self.fluid[lo..hi]
     }
 
     /// The aux light level at `cell`.
@@ -136,19 +161,50 @@ pub struct ModelDataRegion {
     origin: SectionKey,
     /// The level's lowest block Y.
     min_y: i32,
+    /// Whether any captured section holds fluid answers or tint values, so the mesher tests one
+    /// flag per section instead of searching.
+    has_fluid: bool,
+    has_tints: bool,
 }
 
 impl ModelDataRegion {
-    /// The model data at block `(x, y, z)`, None outside the region or where none is set.
-    pub fn get(&self, x: i32, y: i32, z: i32) -> Option<&ModelData> {
+    fn section_at(&self, x: i32, y: i32, z: i32) -> Option<&ModelDataSection> {
         let (ox, oy, oz) = self.origin;
         let (dx, dy, dz) = ((x >> 4) - ox, ((y - self.min_y) >> 4) - oy, (z >> 4) - oz);
         if !(-1..=1).contains(&dx) || !(-1..=1).contains(&dy) || !(-1..=1).contains(&dz) {
             return None;
         }
-        self.sections[(dz + 1) as usize][(dx + 1) as usize][(dy + 1) as usize]
-            .as_ref()?
-            .get(cell(x, y, z))
+        self.sections[(dz + 1) as usize][(dx + 1) as usize][(dy + 1) as usize].as_deref()
+    }
+
+    /// The model data at block `(x, y, z)`, None outside the region or where none is set.
+    pub fn get(&self, x: i32, y: i32, z: i32) -> Option<&ModelData> {
+        self.section_at(x, y, z)?.get(cell(x, y, z))
+    }
+
+    /// Whether the region holds any positional fluid answer.
+    pub fn has_fluid_answers(&self) -> bool {
+        self.has_fluid
+    }
+
+    /// The block at `(x, y, z)`'s answer for the fluid with `FluidKind::tick_id` `fluid`, None
+    /// where the block gave none.
+    pub fn fluid(&self, x: i32, y: i32, z: i32, fluid: u16) -> Option<FluidAnswer> {
+        let answers = self.section_at(x, y, z)?.fluid_answers(cell(x, y, z));
+        answers.iter().find(|a| a.1 == fluid).map(|a| a.2)
+    }
+
+    /// Whether the region holds any positional tint values.
+    pub fn has_tint_values(&self) -> bool {
+        self.has_tints
+    }
+
+    /// The dynamic tint values the block at `(x, y, z)` gave, by tint index.
+    pub fn tint_values(&self, x: i32, y: i32, z: i32) -> Option<&[u32]> {
+        let section = self.section_at(x, y, z)?;
+        let cell = cell(x, y, z);
+        let i = section.tints.binary_search_by_key(&cell, |c| c.0).ok()?;
+        Some(&section.tints[i].1)
     }
 
     /// The section the region was captured for: chunk x, section height, chunk z.
@@ -219,6 +275,18 @@ impl ModelDataStore {
             .get(cell(x, y, z))
     }
 
+    /// Whether the block at `(x, y, z)` holds model data, aux light, fluid answers or tint values.
+    pub fn holds(&self, x: i32, y: i32, z: i32, min_y: i32) -> bool {
+        let Some(s) = self.sections.get(&(x >> 4, (y - min_y) >> 4, z >> 4)) else {
+            return false;
+        };
+        let cell = cell(x, y, z);
+        s.get(cell).is_some()
+            || s.aux(cell).is_some()
+            || !s.fluid_answers(cell).is_empty()
+            || s.tints.binary_search_by_key(&cell, |c| c.0).is_ok()
+    }
+
     /// Stores `data` at the block (None clears it) and says whether the stored value changed.
     /// Past [`MAX_SECTION_BYTES`] a section refuses the position's data (logged once) and the
     /// position is cleared instead.
@@ -236,11 +304,7 @@ impl ModelDataStore {
         if current == data.as_ref() {
             return false;
         }
-        let mut next = old.map_or_else(ModelDataSection::default, |s| ModelDataSection {
-            cells: s.cells.clone(),
-            bytes: s.bytes,
-            aux: s.aux.clone(),
-        });
+        let mut next = old.map_or_else(ModelDataSection::default, |s| (**s).clone());
         if let Some(Ok(i)) = at {
             next.bytes -= next.cells[i].1.encoded_len();
             next.cells.remove(i);
@@ -288,13 +352,10 @@ impl ModelDataStore {
         }
         let key = (x >> 4, (y - min_y) >> 4, z >> 4);
         let cell = cell(x, y, z);
-        let mut next = self.sections.get(&key).map_or_else(Default::default, |s| {
-            ModelDataSection {
-                cells: s.cells.clone(),
-                bytes: s.bytes,
-                aux: s.aux.clone(),
-            }
-        });
+        let mut next = self
+            .sections
+            .get(&key)
+            .map_or_else(Default::default, |s| (**s).clone());
         match (next.aux.binary_search_by_key(&cell, |c| c.0), level) {
             (Ok(i), Some(l)) => next.aux[i].1 = l,
             (Ok(i), None) => {
@@ -309,6 +370,79 @@ impl ModelDataStore {
             self.sections.insert(key, Arc::new(next));
         }
         true
+    }
+
+    /// Stores what the block at `(x, y, z)` answered for each fluid (sorted by fluid id; an empty
+    /// slice clears them) and says whether the stored answers changed.
+    pub fn set_fluid(
+        &mut self,
+        (x, y, z): (i32, i32, i32),
+        min_y: i32,
+        answers: &[(u16, FluidAnswer)],
+    ) -> bool {
+        let key = (x >> 4, (y - min_y) >> 4, z >> 4);
+        let cell = cell(x, y, z);
+        let same = self.sections.get(&key).map_or(answers.is_empty(), |s| {
+            let held = s.fluid_answers(cell);
+            held.len() == answers.len() && held.iter().zip(answers).all(|(h, a)| (h.1, h.2) == *a)
+        });
+        if same {
+            return false;
+        }
+        self.edit(key, |next| {
+            next.fluid.retain(|f| f.0 != cell);
+            let at = next.fluid.partition_point(|f| f.0 < cell);
+            next.fluid
+                .splice(at..at, answers.iter().map(|&(id, a)| (cell, id, a)));
+        });
+        true
+    }
+
+    /// Stores the dynamic tint values the block at `(x, y, z)` gave (empty clears them) and says
+    /// whether they changed.
+    pub fn set_tint_values(
+        &mut self,
+        (x, y, z): (i32, i32, i32),
+        min_y: i32,
+        values: &[u32],
+    ) -> bool {
+        let key = (x >> 4, (y - min_y) >> 4, z >> 4);
+        let cell = cell(x, y, z);
+        let held = self.sections.get(&key).and_then(|s| {
+            let i = s.tints.binary_search_by_key(&cell, |c| c.0).ok()?;
+            Some(&s.tints[i].1)
+        });
+        if held.map_or(&[][..], |h| &h[..]) == values {
+            return false;
+        }
+        self.edit(key, |next| {
+            match (
+                next.tints.binary_search_by_key(&cell, |c| c.0),
+                values.is_empty(),
+            ) {
+                (Ok(i), true) => {
+                    next.tints.remove(i);
+                }
+                (Ok(i), false) => next.tints[i].1 = values.into(),
+                (Err(i), false) => next.tints.insert(i, (cell, values.into())),
+                (Err(_), true) => {}
+            }
+        });
+        true
+    }
+
+    /// Rebuilds section `key` as a copy `f` edits, dropping it when nothing is left.
+    fn edit(&mut self, key: SectionKey, f: impl FnOnce(&mut ModelDataSection)) {
+        let mut next = self
+            .sections
+            .get(&key)
+            .map_or_else(Default::default, |s| (**s).clone());
+        f(&mut next);
+        if next.is_empty() {
+            self.sections.remove(&key);
+        } else {
+            self.sections.insert(key, Arc::new(next));
+        }
     }
 
     /// Drops every section of chunk column `(cx, cz)` (the chunk unloaded).
@@ -339,8 +473,13 @@ impl ModelDataStore {
         for dz in -1..=1 {
             for dx in -1..=1 {
                 for dy in -1..=1 {
+                    let section = self.section((key.0 + dx, key.1 + dy, key.2 + dz));
+                    if let Some(s) = &section {
+                        region.has_fluid |= !s.fluid.is_empty();
+                        region.has_tints |= !s.tints.is_empty();
+                    }
                     region.sections[(dz + 1) as usize][(dx + 1) as usize][(dy + 1) as usize] =
-                        self.section((key.0 + dx, key.1 + dy, key.2 + dz));
+                        section;
                 }
             }
         }

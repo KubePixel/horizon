@@ -218,6 +218,10 @@ pub(super) fn splits_north_east(nw: f32, ne: f32, sw: f32, se: f32) -> bool {
 pub(super) fn tesselate(
     tables: &MeshTables,
     parts: &PartTables,
+    // The positional answers of the blocks around (`should_display_fluid_overlay_at`,
+    // `should_hide_adjacent_fluid_face_at`) and the world position of the section's corner;
+    // None unless the job captured some.
+    positional: Option<(&crate::model_data::ModelDataRegion, [i32; 3])>,
     (nether, shader_pack_lighting, separate_ao, shader_pack, looks): (bool, bool, bool, bool, bool),
     pad: &Padded,
     water_color: impl FnOnce() -> u32,
@@ -245,7 +249,17 @@ pub(super) fn tesselate(
     let (down, up) = (neighbor(Direction::Down), neighbor(Direction::Up));
     // Empty with no part answering: vanilla's tests alone.
     let hides = !parts.hidden_fluid_faces.is_empty();
-    let hidden = |d: Direction| hides && parts.hides_fluid_face(neighbor_id(d), kind, d);
+    // A block's answer at its own position replaces the per-state table's for that fluid.
+    let fluid_id = kind.tick_id() as u16;
+    let asked = |d: Direction| {
+        let (region, [bx, by, bz]) = positional?;
+        let [nx, ny, nz] = d.normal();
+        region.fluid(bx + x + nx, by + y + ny, bz + z + nz, fluid_id)
+    };
+    let hidden = |d: Direction| match asked(d) {
+        Some(answer) => answer.hidden & 1 << d as u8 != 0,
+        None => hides && parts.hides_fluid_face(neighbor_id(d), kind, d),
+    };
     let should_render_side = |d: Direction| {
         let n = neighbor(d);
         !same(n) && n.face[d.opposite() as usize] != 1 && !occluded_by_self(me, d) && !hidden(d)
@@ -540,10 +554,12 @@ pub(super) fn tesselate(
         if occluded_by(d, h0.max(h1), face_state) {
             continue;
         }
+        let overlaid = match asked(d) {
+            Some(answer) => answer.overlay,
+            None => parts.fluid_overlay(neighbor_id(d), kind, face_state.overlay),
+        };
         let (layer, is_overlay) = match overlay {
-            Some(layer) if parts.fluid_overlay(neighbor_id(d), kind, face_state.overlay) => {
-                (layer, true)
-            }
+            Some(layer) if overlaid => (layer, true),
             _ => (flow, false),
         };
         // Vanilla's side is the up value times the side's; a shader pack's has no side factor.
@@ -666,6 +682,7 @@ mod tests {
             tesselate(
                 &tables,
                 &PartTables::NONE,
+                None,
                 (false, false, true, false, false),
                 &pad,
                 || 0x00FF00,
@@ -701,6 +718,7 @@ mod tests {
         tesselate(
             &tables,
             &PartTables::NONE,
+            None,
             (false, false, true, false, false),
             &pad,
             || 0x00FF00,
@@ -733,6 +751,7 @@ mod tests {
                 tesselate(
                     &tables,
                     &PartTables::NONE,
+                    None,
                     keys,
                     &pad,
                     || 0x3F76E4,
@@ -782,6 +801,7 @@ mod tests {
                 tesselate(
                     &tables,
                     &PartTables::NONE,
+                    None,
                     keys,
                     &pad,
                     || 0x3F76E4,

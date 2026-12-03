@@ -5,6 +5,21 @@
 use super::{BlockStateId, Game};
 use std::sync::Arc;
 
+/// The block-part hooks the tick-end pass of the model data store asks per position, beside
+/// `block_state_model_data`.
+pub(super) const POSITIONAL_HOOKS: [mod_api::HookId; 3] = [
+    mod_api::HookId::ShouldDisplayFluidOverlayAt,
+    mod_api::HookId::ShouldHideAdjacentFluidFaceAt,
+    mod_api::HookId::BlockDynamicTintValues,
+];
+
+/// Whether any part answers a positional hook.
+pub(super) fn positional_hooked() -> bool {
+    POSITIONAL_HOOKS
+        .iter()
+        .any(|&hook| mod_api::__private::has_scoped_hook(hook))
+}
+
 impl Game<'_> {
     /// Asks `native_block_render_visibility` again for every state, and the fluid-face parts
     /// for every state and fluid (`resolve_part_tables`), and, when the answers differ from
@@ -28,6 +43,22 @@ impl Game<'_> {
         if !hidden.contains(&true) {
             hidden = Arc::from([]);
         }
+        // The states a write or chunk load queues for the tick-end pass of the model data store.
+        let positional: Arc<[bool]> = if positional_hooked() {
+            (0..self.pack.assets.registry.len())
+                .map(|state| {
+                    POSITIONAL_HOOKS.iter().any(|&hook| {
+                        crate::game::api_values::block_state::block_listens(
+                            hook,
+                            BlockStateId(state as u32),
+                        )
+                    })
+                })
+                .collect()
+        } else {
+            Arc::from([])
+        };
+        self.world.positional = positional;
         let part_tables = self.resolve_part_tables();
         if hidden == self.pack.context.hidden_states
             && part_tables == *self.pack.context.part_tables

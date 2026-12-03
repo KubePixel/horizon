@@ -2671,6 +2671,12 @@ impl Mesher<'_> {
         scratch.data_memo.clear();
         scratch.face_memo.clear();
         let hiding = &self.tables.mod_tints.face_hiding;
+        // Positional fluid answers: cloned once per section, and only when the job has some.
+        let fluid_data = tints
+            .model_data
+            .has_fluid_answers()
+            .then(|| tints.model_data.clone());
+        let corner = [center.x * 16, base_y, center.z * 16];
         for y in 0..16 {
             for z in 0..16 {
                 // The padded index of the row's x = 0 cell: `pi(x, y, z)` is
@@ -2717,6 +2723,7 @@ impl Mesher<'_> {
                             fluid::tesselate(
                                 self.tables,
                                 self.part_tables,
+                                fluid_data.as_ref().map(|d| (d, corner)),
                                 shade,
                                 pad,
                                 || tints.water(x, y, z),

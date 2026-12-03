@@ -38,7 +38,64 @@ pub(super) fn register_model_properties(role: super::execution_role::ExecutionRo
     horizon_client::mesher::face_hiding::install(rules, hiders.into_hiders());
 }
 
+use mod_api::HookId;
+
 impl Game<'_> {
+    /// Asks the parts of the block at `pos` for their positional answers (the fluid overlay and
+    /// hidden faces for every fluid, the dynamic tint values), each starting from the per-state
+    /// answer the tables hold, and stores them; a block with no such part loses any it had.
+    fn ask_positional_answers(&mut self, pos: (i32, i32, i32)) {
+        use crate::game::api_values::block_state::block_listens;
+        use horizon_client::model_data::FluidAnswer;
+        let state = self.world.block(pos.0, pos.1, pos.2);
+        let block_pos = horizon_core::position::BlockPos::new(pos.0, pos.1, pos.2);
+        let overlay_at = block_listens(HookId::ShouldDisplayFluidOverlayAt, state);
+        let hide_at = block_listens(HookId::ShouldHideAdjacentFluidFaceAt, state);
+        let mut answers: Vec<(u16, FluidAnswer)> = Vec::new();
+        if overlay_at || hide_at {
+            let tables = &self.pack.context.part_tables;
+            let vanilla = self.pack.context.tables.vanilla_fluid_overlay(state.0);
+            for (id, fluid) in super::native_part_tables::asked_fluids()
+                .into_iter()
+                .enumerate()
+            {
+                let Some(fluid) = fluid else { continue };
+                let kind = horizon_world::fluid::FluidKind::from_tick_id(id as u32)
+                    .expect("asked fluids are real kinds");
+                let mut overlay = tables.fluid_overlay(state.0, kind, vanilla);
+                if overlay_at {
+                    self.native_should_display_fluid_overlay_at(
+                        state,
+                        block_pos,
+                        fluid,
+                        &mut overlay,
+                    );
+                }
+                let mut hidden = 0u8;
+                for direction in horizon_core::geometry::Direction::ALL {
+                    let mut face = tables.hides_fluid_face(state.0, kind, direction);
+                    if hide_at {
+                        self.native_should_hide_adjacent_fluid_face_at(
+                            state,
+                            block_pos,
+                            direction,
+                            fluid,
+                            &mut face,
+                        );
+                    }
+                    hidden |= u8::from(face) << direction as u8;
+                }
+                answers.push((id as u16, FluidAnswer { overlay, hidden }));
+            }
+        }
+        self.world.set_fluid_answers(pos, &answers);
+        let mut values = Vec::new();
+        if block_listens(HookId::BlockDynamicTintValues, state) {
+            self.native_block_dynamic_tint_values(state, block_pos, &mut values);
+        }
+        self.world.set_tint_values(pos, &values);
+    }
+
     /// `IBlockEntityExtension.requestModelDataUpdate`: ask the block entity at `pos` for its model
     /// data again at the end of the tick. Nothing is kept while no mod registered a property.
     pub(super) fn request_model_data_update(&mut self, pos: [i32; 3]) {
@@ -58,10 +115,11 @@ impl Game<'_> {
     }
 
     /// Queues `pos` for the tick-end pass; a no-op when no mod registered a model property or
-    /// answers `block_aux_light`.
+    /// answers `block_aux_light` or a positional hook.
     pub(in crate::game) fn request_model_data(&mut self, pos: (i32, i32, i32)) {
         if model_data::properties().is_some()
             || mod_api::__private::has_part_hook(mod_api::HookId::BlockAuxLight)
+            || super::native_render_visibility::positional_hooked()
         {
             self.world.model_data.request(pos);
         }
@@ -83,7 +141,8 @@ impl Game<'_> {
         let aux_hooked = mod_api::__private::has_part_hook(mod_api::HookId::BlockAuxLight);
         let block_hooked = registry.is_some()
             && mod_api::__private::has_scoped_hook(mod_api::HookId::BlockStateModelData);
-        if !data_hooked && !aux_hooked && registry.is_none() {
+        let positional = super::native_render_visibility::positional_hooked();
+        if !data_hooked && !aux_hooked && registry.is_none() && !positional {
             return;
         }
         for pos in requests {
@@ -131,6 +190,9 @@ impl Game<'_> {
                 );
                 entries.retain(|e| added.iter().all(|a| a.property != e.property));
                 entries.extend(added);
+            }
+            if positional {
+                self.ask_positional_answers(pos);
             }
             if aux_hooked || self.world.model_data.aux(x, y, z, self.world.layout().min_y()).is_some() {
                 self.world.set_aux_light(pos, aux);

@@ -74,7 +74,7 @@ impl Game<'_> {
 /// By [`FluidKind::tick_id`], each fluid as the tables ask about it: a source at amount 8, a
 /// flowing fluid at amount 7 and not falling (the answer may not depend on either). `None` for
 /// the empty fluid, which draws nothing and is never asked about.
-fn asked_fluids() -> Vec<Option<mod_api::FluidState>> {
+pub(super) fn asked_fluids() -> Vec<Option<mod_api::FluidState>> {
     let count = FluidKind::ALL.len() + 2 * mod_fluids().len();
     (0..count as u32)
         .map(|id| {
