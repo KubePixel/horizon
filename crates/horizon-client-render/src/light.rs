@@ -1070,7 +1070,10 @@ impl<S: std::hash::BuildHasher> LightWorld for HashMap<(i32, i32), Arc<Chunk>, S
     }
     fn aux_emission(&self, x: i32, y: i32, z: i32) -> Option<u8> {
         let chunk = self.get(&(x >> 4, z >> 4))?;
-        chunk.aux_emission.get(&chunk.dynamic_cell(x, y, z)?).copied()
+        chunk
+            .aux_emission
+            .get(&chunk.dynamic_cell(x, y, z)?)
+            .copied()
     }
     fn section(&self, cx: i32, s: usize, cz: i32) -> Option<&Arc<Section>> {
         self.get(&(cx, cz))

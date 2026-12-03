@@ -647,7 +647,10 @@ impl crate::light::LightWorld for ChunkMap {
         if chunk.aux_emission.is_empty() {
             return None;
         }
-        chunk.aux_emission.get(&chunk.dynamic_cell(x, y, z)?).copied()
+        chunk
+            .aux_emission
+            .get(&chunk.dynamic_cell(x, y, z)?)
+            .copied()
     }
 }
 

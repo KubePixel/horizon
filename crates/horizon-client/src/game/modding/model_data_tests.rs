@@ -7,9 +7,10 @@ use crate::game::native_entity_refs::tests::{run_fresh_cases, with_game_role};
 use horizon_client::containers::{BlockEntity, ModBlockEntity, ModBlockEntityFields};
 use horizon_client::model_data::{self, cell};
 use mod_api::{
-    BlockEntityPart, BlockModelDataEvent, BlockPart, BlockStateModelDataEvent, BlocksEvent, ClientHost, DataCondition,
-    DataModel, DataPart, Hooks, ModelEntry, ModelProperty, ModelPropertyType, ModelValue,
-    RegisterDataModelsEvent, RegisterModelPropertiesEvent, Registrar, RegistrationContext,
+    BlockEntityPart, BlockModelDataEvent, BlockPart, BlockStateModelDataEvent, BlocksEvent,
+    ClientHost, DataCondition, DataModel, DataPart, Hooks, ModelEntry, ModelProperty,
+    ModelPropertyType, ModelValue, RegisterDataModelsEvent, RegisterModelPropertiesEvent,
+    Registrar, RegistrationContext,
 };
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
