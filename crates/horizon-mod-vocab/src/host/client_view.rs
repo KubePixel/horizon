@@ -13,6 +13,20 @@ pub trait ClientViewHost {
 #[horizon_mod_api_macros::host_area]
 pub trait ClientViewClientHost {
     /// Side: client.
+    /// Store `value` under `key` in the calling mod's session data for this connection
+    /// (`IClientPacketListenerExtension.getSessionData`). It lives until the client leaves
+    /// the server or world, and no other mod can read it. False with no calling mod.
+    #[access(WorldOnly)]
+    fn client_session_set(&mut self, key: &str, value: Vec<u8>) -> bool;
+    /// Side: client.
+    /// The calling mod's session value under `key`, if set during this connection.
+    #[access(WorldOnly)]
+    fn client_session_get(&self, key: &str) -> Option<Vec<u8>>;
+    /// Side: client.
+    /// Remove the calling mod's session value under `key`; whether there was one.
+    #[access(WorldOnly)]
+    fn client_session_remove(&mut self, key: &str) -> bool;
+    /// Side: client.
     /// Read effective HUD visibility independently of first-person hands.
     #[access(ClientSetup)]
     fn hud_mode(&self) -> HudMode;

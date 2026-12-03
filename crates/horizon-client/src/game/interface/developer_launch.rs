@@ -97,6 +97,7 @@ impl Game<'_> {
                 horizon_client::lang::get("horizon.developer_offline.single_player").into(),
             );
         }
+        self.client_session_data.clear();
         self.connect_remote_session(address, name, local, cookies, lan, realm)
     }
 }

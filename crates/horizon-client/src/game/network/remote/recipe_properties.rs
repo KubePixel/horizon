@@ -5,6 +5,7 @@ impl Game<'_> {
     /// leaving a world, and on quitting the game from one. Once per
     /// connection, whichever way out runs first.
     pub(in crate::game) fn client_logging_out(&mut self) {
+        self.client_session_data.clear();
         let Some(remote) = self.remote.as_mut().filter(|r| !r.logged_out) else {
             return;
         };

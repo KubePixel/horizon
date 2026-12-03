@@ -87,3 +87,4 @@ horizon-client game::boats::drop_tests::a_captured_boat_keeps_its_item_drop lib 
 horizon-client game::native_living_flags::tests::a_block_part_decides_what_a_climbing_player_slides_down_as_scaffolding lib daily resources
 horizon-client game::bucket_pickup_sound_tests::a_block_part_sets_the_sound_a_bucket_plays_picking_up_from_it lib daily resources
 horizon-client game::create_item_entity_tests::an_item_part_spawns_its_own_mob_in_place_of_the_item_entity lib daily resources
+horizon-client game::client_session_data_tests::session_values_last_one_connection_and_belong_to_one_mod lib daily resources
