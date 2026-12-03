@@ -6,12 +6,11 @@ Generated: `python tools/neoforge_api_list.py`, then
 then the script again. The answers come from the port tool's tables (`crates/horizon-port-pack/src/events.rs`)
 and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neoforge-events.md) explains the routes.
 
-**385 answered, 4 not quite, 0 missing.**
+**386 answered, 3 not quite, 0 missing.**
 
 | Event | Status | Horizon |
 | --- | --- | --- |
 | `RegisterClientExtensionsEvent` | 🟡 not quite | fluid files (sprite, tint), register_fluid_models, compute_fog_color, render_fog, get_arm_pose, play_hit_sound, play_break_sound, add_hit_effects, add_destroy_effects, should_bob_as_entity, should_spread_as_entity, armor_layer_tint, armor_layer_texture, first_person_overlay, scope_overlay_texture, render_hand, item_tooltip (Text font), register_special_model_renderer, equipment assets (data), mob effect files (hidden_in_hud, hidden_in_inventory), effect_hud_icon, effect_inventory_icon, effect_inventory_text |
-| `RegisterCustomEnvironmentEffectRendererEvent` | 🟡 not quite | sky_environment, render_level_stage, render_fog |
 | `RegisterFeatureRenderersEvent` | 🟡 not quite | submit_custom_geometry, register_entity_renderers, block entity drawing parts |
 | `RegisterPictureInPictureRenderersEvent` | 🟡 not quite | DrawContext::entity, register_special_model_renderer, screen_render_post |
 | `AddAttributeTooltipsEvent` | ✅ hook | add_attribute_tooltips |
@@ -260,6 +259,7 @@ and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neo
 | `RegisterColorHandlersEvent.ItemTintSources` | ✅ hook | item_tint_source, register_item_tint_sources |
 | `RegisterCommandsEvent` | ✅ hook | register_commands |
 | `RegisterConditionalItemModelPropertyEvent` | ✅ hook | item_model_property |
+| `RegisterCustomEnvironmentEffectRendererEvent` | ✅ hook | register_environment_effect_renderers, render_environment_effect |
 | `RegisterDataMapTypesEvent` | ✅ hook | data_map_types |
 | `RegisterDebugEntriesEvent` | ✅ hook | debug_entry_lines, register_debug_entries |
 | `RegisterDebugRenderersEvent` | ✅ hook | debug_renderer_draw, register_debug_renderers |
