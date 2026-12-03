@@ -4,4 +4,5 @@
 mod no_hooks;
 
 mod events;
+mod forge_events;
 mod report_plain;

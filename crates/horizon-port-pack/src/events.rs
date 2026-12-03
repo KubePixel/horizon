@@ -121,6 +121,165 @@ const RENAMED: [(&str, &str); 22] = [
     ("RegisterShadersEvent", "RegisterRenderPipelinesEvent"),
 ];
 
+/// Forge 1.20.1's event and capability names, and the NeoForge 26.3 names that took their
+/// place. NeoForge forked Forge at 1.20.2 and renamed on its way to 1.21 and later; the sources
+/// are the NeoForge primers and changelogs of 20.2, 20.4, 20.5 and 21.0 to 21.4
+/// (docs.neoforged.net, "Migration primers"), and Forge's own 1.20.1 javadoc. Names that
+/// stayed the same (`LivingDeathEvent`, `PlayerInteractEvent.RightClickBlock`...) need no
+/// entry: the catalog has them. `TickEvent.<Kind>TickEvent` (with a `Phase` argument) became one
+/// event per kind with a `Pre` and a `Post`. `LivingHurtEvent` and `LivingAttackEvent` fired
+/// before damage was applied and are `LivingIncomingDamageEvent`; `LivingDamageEvent` is
+/// `LivingDamageEvent.Pre` and `.Post` (the catalog answers the parent with its phases).
+/// The rendering overlays became layers (`RenderGuiOverlayEvent` to `RenderGuiLayerEvent`).
+/// `LivingSetAttackTargetEvent` and `LivingAttackEvent` have no 1:1 successor and are
+/// answered by the nearest one. A name is looked up under its new one only when the catalog
+/// has no answer for it as written.
+const FORGE_RENAMED: [(&str, &str); 22] = [
+    ("TickEvent.ServerTickEvent", "ServerTickEvent"),
+    ("TickEvent.LevelTickEvent", "LevelTickEvent"),
+    ("TickEvent.WorldTickEvent", "LevelTickEvent"),
+    ("TickEvent.PlayerTickEvent", "PlayerTickEvent"),
+    ("TickEvent.ClientTickEvent", "ClientTickEvent"),
+    ("TickEvent.RenderTickEvent", "RenderFrameEvent"),
+    ("LivingEvent.LivingTickEvent", "EntityTickEvent"),
+    ("LivingEvent.LivingUpdateEvent", "EntityTickEvent"),
+    ("LivingHurtEvent", "LivingIncomingDamageEvent"),
+    ("LivingAttackEvent", "LivingIncomingDamageEvent"),
+    ("LivingSetAttackTargetEvent", "LivingChangeTargetEvent"),
+    ("RenderGuiOverlayEvent", "RenderGuiLayerEvent"),
+    ("RenderGameOverlayEvent", "RenderGuiLayerEvent"),
+    ("RegisterGuiOverlaysEvent", "RegisterGuiLayersEvent"),
+    (
+        "RegisterPayloadHandlerEvent",
+        "RegisterPayloadHandlersEvent",
+    ),
+    (
+        "SpawnPlacementRegisterEvent",
+        "RegisterSpawnPlacementsEvent",
+    ),
+    ("MobSpawnEvent.FinalizeSpawn", "FinalizeSpawnEvent"),
+    ("LivingSpawnEvent.SpecialSpawn", "FinalizeSpawnEvent"),
+    (
+        "CreativeModeTabEvent.BuildContents",
+        "BuildCreativeModeTabContentsEvent",
+    ),
+    ("PlayerEvent.ItemPickupEvent", "ItemEntityPickupEvent.Post"),
+    ("EntityItemPickupEvent", "ItemEntityPickupEvent.Pre"),
+    ("ServerChatEvent.Submitted", "ServerChatEvent"),
+];
+
+/// Forge names the mod API answers outside the hook catalog. Forge's `AttachCapabilitiesEvent`
+/// attached a provider to each block entity, entity, item stack or level as it was made;
+/// NeoForge 20.5 and later register a provider for a type
+/// (`RegisterCapabilitiesEvent`).
+const FORGE_API: [(&str, &str); 1] = [(
+    "AttachCapabilitiesEvent",
+    "Registrar::block_capability, Registrar::block_entity_capability (a provider per type, as NeoForge's RegisterCapabilitiesEvent; nothing is attached per object)",
+)];
+
+/// Forge classes a mod references that are not events, and what NeoForge 26.3 calls them
+/// (the part after `net/minecraftforge/` on the left). A class not here stays unmapped in
+/// [`forge_table`]. `ToolAction` became `ItemAbility` in NeoForge 21; `ForgeConfigSpec` is
+/// `ModConfigSpec`; `LazyOptional` is gone (capabilities return the object or null);
+/// `RegistryObject` is `DeferredHolder`; the item, fluid and energy handler types were
+/// replaced by 26.1's `ResourceHandler` and `EnergyHandler`.
+const FORGE_CLASSES: [(&str, &str); 31] = [
+    (
+        "common/MinecraftForge",
+        "net.neoforged.neoforge.common.NeoForge",
+    ),
+    (
+        "eventbus/api/SubscribeEvent",
+        "net.neoforged.bus.api.SubscribeEvent",
+    ),
+    ("eventbus/api/IEventBus", "net.neoforged.bus.api.IEventBus"),
+    (
+        "eventbus/api/EventPriority",
+        "net.neoforged.bus.api.EventPriority",
+    ),
+    ("eventbus/api/Event", "net.neoforged.bus.api.Event"),
+    ("fml/common/Mod", "net.neoforged.fml.common.Mod"),
+    (
+        "fml/ModLoadingContext",
+        "net.neoforged.fml.ModLoadingContext",
+    ),
+    ("fml/config/ModConfig", "net.neoforged.fml.config.ModConfig"),
+    ("fml/loading/FMLPaths", "net.neoforged.fml.loading.FMLPaths"),
+    (
+        "fml/loading/FMLLoader",
+        "net.neoforged.fml.loading.FMLLoader",
+    ),
+    ("api/distmarker/Dist", "net.neoforged.api.distmarker.Dist"),
+    (
+        "api/distmarker/OnlyIn",
+        "net.neoforged.api.distmarker.OnlyIn",
+    ),
+    (
+        "common/ForgeConfigSpec",
+        "net.neoforged.neoforge.common.ModConfigSpec",
+    ),
+    (
+        "common/ToolAction",
+        "net.neoforged.neoforge.common.ItemAbility",
+    ),
+    (
+        "common/ToolActions",
+        "net.neoforged.neoforge.common.ItemAbilities",
+    ),
+    ("common/Tags", "net.neoforged.neoforge.common.Tags"),
+    (
+        "registries/DeferredRegister",
+        "net.neoforged.neoforge.registries.DeferredRegister",
+    ),
+    (
+        "registries/RegistryObject",
+        "net.neoforged.neoforge.registries.DeferredHolder",
+    ),
+    (
+        "registries/ForgeRegistries",
+        "net.minecraft.core.registries.BuiltInRegistries or NeoForgeRegistries",
+    ),
+    (
+        "common/capabilities/Capability",
+        "net.neoforged.neoforge.capabilities.BlockCapability, EntityCapability or ItemCapability",
+    ),
+    (
+        "common/capabilities/ICapabilityProvider",
+        "the provider given to RegisterCapabilitiesEvent",
+    ),
+    (
+        "common/capabilities/ForgeCapabilities",
+        "net.neoforged.neoforge.capabilities.Capabilities",
+    ),
+    (
+        "common/capabilities/CapabilityManager",
+        "net.neoforged.neoforge.capabilities.Capabilities",
+    ),
+    (
+        "common/util/LazyOptional",
+        "no counterpart: a capability is the object or null",
+    ),
+    ("items/IItemHandler", "ResourceHandler<ItemResource>"),
+    ("items/ItemStackHandler", "ItemStacksResourceHandler"),
+    ("energy/IEnergyStorage", "EnergyHandler"),
+    (
+        "fluids/FluidStack",
+        "net.neoforged.neoforge.fluids.FluidStack",
+    ),
+    (
+        "fluids/capability/IFluidHandler",
+        "ResourceHandler<FluidResource>",
+    ),
+    (
+        "network/NetworkRegistry",
+        "RegisterPayloadHandlersEvent with CustomPacketPayload",
+    ),
+    (
+        "network/simple/SimpleChannel",
+        "RegisterPayloadHandlersEvent with CustomPacketPayload",
+    ),
+];
+
 /// Types nested in an event that listener-shaped code takes without being
 /// events. `RegisterEvent.register` takes a `Consumer<RegisterHelper<T>>`, so
 /// a mod's lambda for it reads as a listener of the helper. Each is answered
@@ -495,7 +654,7 @@ impl Catalog {
         if status != Status::Missing {
             return (status, None);
         }
-        for (old, new) in RENAMED.iter().chain(&HELPERS) {
+        for (old, new) in RENAMED.iter().chain(&HELPERS).chain(&FORGE_RENAMED) {
             if let Some(rest) = name.strip_prefix(old) {
                 let other = format!("{new}{rest}");
                 let status = self.answer(&other);
@@ -527,8 +686,15 @@ impl Catalog {
             let written = written.iter().map(|w| (*w).to_owned()).collect();
             return Status::Data(written);
         }
-        if let Some(what) = said(&API) {
+        if let Some(what) = said(&API).or_else(|| said(&FORGE_API)) {
             return Status::Api(what);
+        }
+        // An extension interface: its methods are answered one by one (the extension table).
+        if name.starts_with('I') && name.ends_with("Extension") && !name.contains('.') {
+            return Status::Api(
+                "the extension's methods, one by one (docs/design/mod-api/neoforge-extensions.md)"
+                    .into(),
+            );
         }
         if let Some((_, owners)) = PIECEWISE.iter().find(|(event, _)| *event == name) {
             return Status::Noted(owners.iter().map(|o| (*o).to_owned()).collect());
@@ -642,8 +808,14 @@ fn mentioned(label: &str) -> Vec<String> {
 /// as the catalog names them (`ServerTickEvent.Post`,
 /// `Capabilities.ItemHandler.BLOCK`). Jars inside the jar aren't opened.
 pub fn scan<R: Read + Seek>(jar: R) -> Result<BTreeSet<String>, String> {
+    scan_all(jar).map(|(names, _)| names)
+}
+
+/// [`scan`], and the Forge classes the jar names that are not events (`FORGE_CLASSES`).
+pub fn scan_all<R: Read + Seek>(jar: R) -> Result<(BTreeSet<String>, BTreeSet<String>), String> {
     let mut zip = crate::zip_intake::open(jar).map_err(|e| e.to_string())?;
     let mut names = BTreeSet::new();
+    let mut forge = BTreeSet::new();
     for i in 0..zip.len() {
         let mut entry = zip.by_index(i).map_err(|e| e.to_string())?;
         if !entry.name().is_ok_and(|n| n.ends_with(".class")) || entry.size() >= 1 << 24 {
@@ -661,9 +833,11 @@ pub fn scan<R: Read + Seek>(jar: R) -> Result<BTreeSet<String>, String> {
                     .map(|c| c.rsplit('/').next().unwrap_or(c).replace('$', ".")),
             );
             names.extend(class.capabilities);
+            names.extend(class.extensions);
+            forge.extend(class.forge);
         }
     }
-    Ok(names)
+    Ok((names, forge))
 }
 
 /// The report for the jar at `path`, or for every jar in the folder at
@@ -682,13 +856,14 @@ pub fn report(path: &Path, catalog: &str) -> Result<String, String> {
         vec![path.to_path_buf()]
     };
     let mut mods: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut forge_classes: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut unread = Vec::new();
     for jar_path in &jars {
         let names = fs::File::open(jar_path)
             .map_err(|e| e.to_string())
-            .and_then(|f| scan(BufReader::new(f)));
-        let names = match names {
-            Ok(names) => names,
+            .and_then(|f| scan_all(BufReader::new(f)));
+        let (names, forge) = match names {
+            Ok(found) => found,
             Err(e) if jars.len() == 1 => return Err(format!("{}: {e}", jar_path.display())),
             Err(_) => {
                 unread.push(jar_path.display().to_string());
@@ -703,13 +878,57 @@ pub fn report(path: &Path, catalog: &str) -> Result<String, String> {
                 let stem = jar_path.file_stem().unwrap_or_default();
                 stem.to_string_lossy().into_owned()
             });
+        forge_classes.entry(id.clone()).or_default().extend(forge);
         mods.entry(id).or_default().extend(names);
     }
     let mut out = table(&mods, &catalog);
+    out += &forge_table(&forge_classes);
     if !unread.is_empty() {
         out += &format!("\nNot read as jars: {}.\n", unread.join(", "));
     }
     Ok(out)
+}
+
+/// The Forge classes (`net/minecraftforge/...`, not events) the mods reference (mod id to
+/// binary names), with the NeoForge 26.3 name each has ([`FORGE_CLASSES`]) and the ones that
+/// stay unmapped. Empty when no mod names a Forge class.
+pub fn forge_table(mods: &BTreeMap<String, BTreeSet<String>>) -> String {
+    let mut users: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for (id, classes) in mods {
+        for c in classes {
+            users.entry(c).or_default().push(id);
+        }
+    }
+    if users.is_empty() {
+        return String::new();
+    }
+    let (mut mapped, mut unmapped) = (String::new(), String::new());
+    for (class, ids) in &users {
+        let short = class.strip_prefix("net/minecraftforge/").unwrap_or(class);
+        let some = ids[..ids.len().min(3)].join(", ");
+        match FORGE_CLASSES.iter().find(|(f, _)| *f == short) {
+            Some((_, neo)) => {
+                mapped += &format!(
+                    "| `{}` | {neo} | {} | {some} |\n",
+                    short.replace('/', "."),
+                    ids.len()
+                );
+            }
+            None => {
+                unmapped += &format!(
+                    "| `{}` | | {} | {some} |\n",
+                    short.replace('/', "."),
+                    ids.len()
+                );
+            }
+        }
+    }
+    format!(
+        "\nForge classes (not events) the mods reference: {} mapped to a NeoForge 26.3 name, {} unmapped.\n\n\
+         | Forge | NeoForge 26.3 | Mods | Used by |\n|---|---|---:|---|\n{mapped}{unmapped}",
+        mapped.lines().count(),
+        unmapped.lines().count(),
+    )
 }
 
 /// The ranked table over `mods` (mod id to the names it uses).

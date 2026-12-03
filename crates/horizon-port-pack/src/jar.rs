@@ -15,6 +15,12 @@ pub struct JarInfo {
     /// Required dependencies by mod id (loaders and `minecraft` left out).
     pub depends: Vec<String>,
     pub census: Census,
+    /// `forge`, `neoforge`, `fabric`, `quilt`, or `` when the jar says nothing ([`crate::source`]).
+    #[serde(default)]
+    pub loader: String,
+    /// The oldest Minecraft version the jar targets (`1.20.1`), `` when it names none.
+    #[serde(default)]
+    pub minecraft: String,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
@@ -161,6 +167,20 @@ fn read_inner(path: &Path, strict: bool) -> Result<(JarInfo, Option<JarLoader>),
         .collect::<Result<_, _>>()
         .map_err(|e| format!("{}: {e}", path.display()))?;
     info.census = census(&names);
+    let neoforge_toml = text(&mut zip, "META-INF/neoforge.mods.toml")?;
+    let mods_toml = text(&mut zip, "META-INF/mods.toml")?;
+    let fabric_json = text(&mut zip, "fabric.mod.json")?;
+    let quilt_json = text(&mut zip, "quilt.mod.json")?;
+    let pack_mcmeta = text(&mut zip, "pack.mcmeta")?;
+    let (flavor, mc) = crate::source::detect(&crate::source::Metadata {
+        neoforge_toml: neoforge_toml.as_deref(),
+        mods_toml: mods_toml.as_deref(),
+        fabric_json: fabric_json.as_deref(),
+        quilt_json: quilt_json.as_deref(),
+        pack_mcmeta: pack_mcmeta.as_deref(),
+    });
+    info.loader = flavor.name().to_owned();
+    info.minecraft = mc.map(|v| v.to_string()).unwrap_or_default();
     if info.mod_id.is_empty() {
         info.mod_id = path
             .file_stem()
@@ -299,6 +319,7 @@ pub fn mods_toml(text: &str) -> Result<JarInfo, String> {
         mod_id,
         depends,
         census: Census::default(),
+        ..JarInfo::default()
     })
 }
 
@@ -328,6 +349,7 @@ pub fn fabric(text: &str) -> Result<JarInfo, String> {
         license,
         depends,
         census: Census::default(),
+        ..JarInfo::default()
     })
 }
 

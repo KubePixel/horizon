@@ -1,9 +1,10 @@
 //! Step 4, carry-over: a jar's `assets/` and `data/` into a folder content
-//! mod (API 0.2) for local use. Files are copied, never code; recipes are
-//! upgraded from 1.21.1 to 26.3, item models get their `items/` client
+//! mod (API 0.2) for local use. Files are copied, never code; data made for
+//! 1.20.1 and later is upgraded step by step ([`crate::legacy`]) and then
+//! from 1.21.1 to 26.3, item models get their `items/` client
 //! definitions, and each blockstate gets a vanilla template guessed from its
 //! properties until the oracle's facts replace the guess.
-use crate::{jar::JarInfo, oracle::Facts};
+use crate::{jar::JarInfo, legacy, oracle::Facts, source::Mc};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
@@ -12,9 +13,21 @@ use std::{
     path::Path,
 };
 
-/// What `check` and the report say of a jar made for 1.20 or older that is not carried.
-pub const OLD_LAYOUT: &str =
-    "Made for Minecraft 1.20 or older: Horizon ports mods made for 1.21 and later.";
+/// What `check` and the report say of a jar made for a Minecraft version before 1.20 (the
+/// version is in the carry report's `source_minecraft`).
+pub const TOO_OLD: &str =
+    "Made for a Minecraft version before 1.20: Horizon ports mods made for 1.20.1 and later.";
+
+/// The Minecraft version `info` says the jar was made for: its metadata's, else 1.20.1 when
+/// its data folders are named as before 1.21 (`layout_old`), else `None` (1.21.1 or later
+/// as far as the carry can tell). A version before 1.20 is refused.
+pub fn source_version(info: &JarInfo, layout_old: bool) -> Result<Option<Mc>, String> {
+    match Mc::parse(&info.minecraft) {
+        Some(v) if !v.supported() => Err(format!("{TOO_OLD} (it targets {v})")),
+        Some(v) => Ok(Some(v)),
+        None => Ok(layout_old.then_some(Mc(1, 20, 1))),
+    }
+}
 
 /// The data folders 1.21 renamed to the singular, before and after: the tag folders in
 /// 24w19a, the others in 24w21a (pack format 45).
@@ -81,6 +94,24 @@ pub struct Report {
     /// folder names, their JSON as it was.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub old_layout: bool,
+    /// The oldest Minecraft version the jar targets ([`crate::source`]), as its metadata says.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_minecraft: Option<String>,
+    /// `forge`, `neoforge`, `fabric` or `quilt`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub source_loader: String,
+    /// The version steps the data went through ([`legacy::STEPS`]); always written, so a
+    /// report of an older build (which had none) is told apart.
+    pub legacy_steps: Vec<String>,
+    /// Data files a legacy step changed.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub legacy_upgraded: usize,
+    /// Forge tag files (`data/forge/tags/`) moved to the convention namespace (`data/c/tags/`).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub forge_tag_files: usize,
+    /// Files with something no step could convert, and what.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub legacy_unconverted: BTreeMap<String, String>,
     /// Data files moved from a folder 1.21 renamed to its new name ([`renamed_in_1_21`]).
     #[serde(skip_serializing_if = "is_zero")]
     pub folders_renamed: usize,
@@ -1264,13 +1295,26 @@ pub fn carry(
         .map_err(|e| format!("{}: {e}", jar.display()))?;
     // A 1.20 jar's data goes under 1.21's folder names. A file the jar also holds under
     // the new name keeps it, and the plural copy stays where it was, unread as in a 1.21 jar.
-    let old = old_layout(&names);
+    let layout_old = old_layout(&names);
+    let from = source_version(info, layout_old)?;
+    let forge = info.loader == "forge";
+    let old = layout_old || from.is_some_and(|v| v < Mc(1, 21, 0));
     report.old_layout = old;
+    report.source_minecraft = Some(info.minecraft.clone()).filter(|v| !v.is_empty());
+    report.source_loader = info.loader.clone();
+    if let Some(v) = from {
+        report.legacy_steps = legacy::steps_after(v)
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+    }
     let present: BTreeSet<&str> = names.iter().map(String::as_str).collect();
     let rename =
         |name: &str| renamed_in_1_21(name).filter(|new| old && !present.contains(new.as_str()));
     let mut blockstates: BTreeMap<String, Value> = BTreeMap::new();
     let mut item_models = BTreeSet::new();
+    // The item models that have `overrides`: 1.21.4's item definitions replace them.
+    let mut item_overrides: BTreeMap<String, Value> = BTreeMap::new();
     // Models another item model's `overrides` switch to (trim looks, a bow's pull): variants, not items.
     let mut model_overrides: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut convention = BTreeSet::new();
@@ -1299,6 +1343,15 @@ pub fn carry(
             Some(new) => (new, true),
             None => (name, false),
         };
+        // A Forge tag file adds to the convention tag NeoForge names it by.
+        let name =
+            match legacy::forge_path(&name).filter(|n| forge && !present.contains(n.as_str())) {
+                Some(new) => {
+                    report.forge_tag_files += 1;
+                    new
+                }
+                None => name,
+            };
         let Some(keep) = place(&name, &owned) else {
             continue;
         };
@@ -1312,6 +1365,26 @@ pub fn carry(
         let mut bytes = budget
             .read(&mut entry, declared, crate::entry::MAX_FILE)
             .map_err(|e| format!("{name}: {e}"))?;
+        // Data made for an older release, in the shape of 1.21.1's (before the checks below read it).
+        if keep
+            && let Some(from) = from
+            && name.starts_with("data/")
+            && name.ends_with(".json")
+            && let Some((_, _, rest)) = split(&name)
+            && let Some(kind) = legacy::kind_of(rest)
+            && let Some(mut v) = lenient_json(&bytes)
+        {
+            let mut notes = Vec::new();
+            if legacy::upgrade(kind, &mut v, from, forge, &mut notes) {
+                report.legacy_upgraded += 1;
+                bytes = serde_json::to_vec_pretty(&v).unwrap_or(bytes);
+            }
+            if !notes.is_empty() {
+                report
+                    .legacy_unconverted
+                    .insert(name.clone(), notes.join("; "));
+            }
+        }
         let unreadable = if keep {
             unreadable(&name, &mut bytes)
                 .or_else(|| crate::worldgen::java_carver(&name, &java_carvers))
@@ -1362,7 +1435,7 @@ pub fn carry(
                 && (rel.starts_with("models/") || rel.starts_with("blockstates/"))
                 && name.ends_with(".json")
                 && let Ok(mut model) = serde_json::from_slice::<Value>(&bytes)
-                && renamed_assets(&mut model)
+                && (renamed_assets(&mut model) | (forge && legacy::forge_model(&mut model)))
             {
                 bytes = serde_json::to_vec_pretty(&model).unwrap_or(bytes);
             }
@@ -1584,6 +1657,9 @@ pub fn carry(
             {
                 item_models.insert(m.to_owned());
                 let model: Value = serde_json::from_slice(&bytes).unwrap_or_default();
+                if model["overrides"].as_array().is_some_and(|o| !o.is_empty()) {
+                    item_overrides.insert(m.to_owned(), model.clone());
+                }
                 for o in model["overrides"].as_array().into_iter().flatten() {
                     // A target without a namespace is vanilla's, not the mod's.
                     let target = o["model"].as_str().and_then(|t| t.split_once(':'));
@@ -1638,8 +1714,19 @@ pub fn carry(
     for m in &item_models {
         let def = inside.join(format!("assets/{id}/items/{m}.json"));
         if !def.exists() {
-            let model =
-                json!({"model": {"type": "minecraft:model", "model": format!("{id}:item/{m}")}});
+            let mut notes = Vec::new();
+            let model = legacy::item_definition(
+                id,
+                m,
+                item_overrides.get(m).unwrap_or(&Value::Null),
+                &mut notes,
+            );
+            if !notes.is_empty() {
+                report.legacy_unconverted.insert(
+                    format!("assets/{id}/models/item/{m}.json"),
+                    notes.join("; "),
+                );
+            }
             write(&def, &serde_json::to_vec_pretty(&model).unwrap_or_default())?;
             report.item_definitions_added += 1;
         }
@@ -2471,14 +2558,21 @@ mod tests {
         };
         assert_eq!(pickaxe("block"), tag_1_21);
         assert_eq!(pickaxe("blocks"), tag_1_20);
-        // The 1.20 result is kept as it was, not counted as upgraded.
-        assert_eq!(report.recipes_upgraded, 1);
-        assert_eq!(report.recipes_kept, ["stone.json"]);
-        assert_eq!(report.recipes_old_result, 1);
+        // The 1.20 result is upgraded: `item` is `id`, the ingredient a bare id.
+        assert_eq!(report.recipes_upgraded, 2);
+        assert!(report.recipes_kept.is_empty(), "{:?}", report.recipes_kept);
+        assert_eq!(report.recipes_old_result, 0);
+        assert_eq!(report.legacy_upgraded, 1);
+        assert_eq!(report.legacy_steps.len(), 5);
+        assert!(report.legacy_unconverted.is_empty());
         let stone: Value =
             serde_json::from_slice(&fs::read(carried.join("example/recipe/stone.json")).unwrap())
                 .unwrap();
-        assert_eq!(stone, serde_json::from_slice::<Value>(old_recipe).unwrap());
+        assert_eq!(
+            stone,
+            json!({"type": "minecraft:crafting_shapeless", "ingredients": ["minecraft:stone"],
+                "result": {"id": "example:stone"}})
+        );
 
         let records = [Record {
             key: "example".into(),
@@ -2487,7 +2581,6 @@ mod tests {
             jar: Some(jar.clone()),
             ..Default::default()
         }];
-        // Even a green harness leaves it partial: it checks blocks and items only.
         let verdict = out.join("harness/result.json");
         fs::create_dir_all(verdict.parent().unwrap()).unwrap();
         fs::write(
@@ -2495,34 +2588,34 @@ mod tests {
             br#"{"checks":{"blocks":{"passed":1,"failed":0}}}"#,
         )
         .unwrap();
+        // Upgraded with nothing left over: as ported as a 1.21 jar, and says where it came from.
         let rows = report::build(&records, &work);
         let row = &rows[0];
-        assert_eq!(row.status, Status::Partial);
-        assert!(row.old_layout);
-        assert!(row.reason.contains("1.20 or older"), "{}", row.reason);
-        assert!(!row.reason.contains("  "), "{}", row.reason);
+        assert_eq!(row.status, Status::Ported, "{}", row.reason);
+        assert!(!row.old_layout);
         assert!(
             row.reason
-                .contains("(1 recipe result names `item`, which 26.3 skips; NBT"),
+                .contains("made for Minecraft 1.20.1: 5 data files moved"),
             "{}",
             row.reason
         );
-        let s = report::summary(&rows);
-        assert_eq!((s.needing, s.carried, s.partial, s.later), (1, 1, 1, 0));
+        assert!(!row.reason.contains("  "), "{}", row.reason);
 
-        // The recipe count is left out when no result names `item`, and plural past one.
+        // Something no step could convert makes it partial, and is counted.
         let report_file = out.join("carry-report.json");
         let carried_report: Value =
             serde_json::from_slice(&fs::read(&report_file).unwrap()).unwrap();
-        for (n, says) in [(0, "(NBT in loot"), (2, "(2 recipe results name `item`")] {
-            let mut c = carried_report.clone();
-            c["recipes_old_result"] = json!(n);
-            fs::write(&report_file, serde_json::to_vec(&c).unwrap()).unwrap();
-            let reason = &report::build(&records, &work)[0].reason;
-            assert!(reason.contains(says), "{reason}");
-        }
+        let mut c = carried_report.clone();
+        c["legacy_unconverted"] = json!({"data/example/recipe/stone.json": "NBT"});
+        fs::write(&report_file, serde_json::to_vec(&c).unwrap()).unwrap();
+        let row = report::build(&records, &work).pop().unwrap();
+        assert_eq!(row.status, Status::Partial);
+        assert!(
+            row.reason
+                .contains("1 files have something that could not be converted")
+        );
 
-        // An older build's report of the same jar carried nothing: not one Port can carry.
+        // An older build's report of the same jar did not upgrade the JSON: carry it again.
         fs::write(
             out.join("carry-report.json"),
             br#"{"old_layout":true,"copied":0}"#,
@@ -2530,9 +2623,241 @@ mod tests {
         .unwrap();
         let rows = report::build(&records, &work);
         assert_eq!(rows[0].status, Status::NotYet);
+        assert!(rows[0].old_layout);
         assert!(rows[0].plain.contains("1.20 or older"), "{}", rows[0].plain);
         let s = report::summary(&rows);
         assert_eq!((s.carried, s.ready, s.later), (0, 0, 1));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    fn jar_for(minecraft: &str, loader: &str) -> crate::jar::JarInfo {
+        crate::jar::JarInfo {
+            mod_id: "example".into(),
+            minecraft: minecraft.into(),
+            loader: loader.into(),
+            ..Default::default()
+        }
+    }
+
+    fn carry_with(jar: &Path, info: &crate::jar::JarInfo, out: &Path) -> Result<Report, String> {
+        let pack = Pack {
+            loaded: &|m| m != "nothere",
+            mods: &|_| false,
+        };
+        carry(jar, info, out, None, &|_| true, &pack, &BTreeMap::new())
+    }
+
+    fn read_json(path: &Path) -> Value {
+        serde_json::from_slice(
+            &fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display())),
+        )
+        .unwrap()
+    }
+
+    /// A jar made for a release before 1.20 is refused with its version; 1.20, 1.20.1 and
+    /// later are carried; the source release and loader are in the report.
+    #[test]
+    fn versions_before_1_20_are_refused_and_later_ones_carried() {
+        let dir = temp_dir("versions");
+        let jar = dir.join("a.jar");
+        write_jar(&jar, &[("data/example/recipe/a.json", b"{}")]);
+        let refused = carry_with(&jar, &jar_for("1.19.2", "forge"), &dir.join("o1")).unwrap_err();
+        assert!(refused.starts_with(TOO_OLD), "{refused}");
+        assert!(refused.contains("1.19.2"));
+        for (v, steps) in [
+            ("1.20", 5),
+            ("1.20.1", 5),
+            ("1.21.1", 3),
+            ("1.21.5", 0),
+            ("26.3", 0),
+        ] {
+            let out = dir.join(format!("o{v}"));
+            let report = carry_with(&jar, &jar_for(v, "neoforge"), &out).unwrap();
+            assert_eq!(report.source_minecraft.as_deref(), Some(v));
+            assert_eq!(report.source_loader, "neoforge");
+            assert_eq!(report.legacy_steps.len(), steps, "{v}");
+            // Whether the folders are old is the version's word, not only the layout's.
+            assert_eq!(report.old_layout, v.starts_with("1.20"), "{v}");
+            assert_eq!(
+                read_json(&out.join("carry-report.json"))["source_minecraft"],
+                v
+            );
+        }
+        // No version in the metadata: the layout decides, as before.
+        let report = carry_with(&jar, &jar_for("", ""), &dir.join("none")).unwrap();
+        assert_eq!(report.source_minecraft, None);
+        assert!(report.legacy_steps.is_empty());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A 1.20.1 Forge jar, end to end: metadata read from the jar, folders renamed, Forge
+    /// conditions, tags and ingredient types made NeoForge's, recipes, loot and advancements
+    /// upgraded through every step, item models given definitions; what cannot be converted is
+    /// listed.
+    #[test]
+    fn a_1_20_1_forge_jar_is_carried_and_upgraded_to_26_3() {
+        let dir = temp_dir("forge1201");
+        let jar = dir.join("ruby.jar");
+        let forge_toml = br#"modLoader = "javafml"
+loaderVersion = "[47,)"
+license = "MIT"
+[[mods]]
+modId = "example"
+version = "1.0"
+[[dependencies.example]]
+modId = "forge"
+mandatory = true
+versionRange = "[47.1.0,)"
+[[dependencies.example]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[1.20.1,1.21)"
+"#;
+        write_jar(
+            &jar,
+            &[
+                ("META-INF/mods.toml", forge_toml),
+                ("pack.mcmeta", br#"{"pack":{"pack_format":15}}"#),
+                (
+                    "assets/example/blockstates/ruby_block.json",
+                    br#"{"variants":{"":{"model":"example:block/ruby_block"}}}"#,
+                ),
+                (
+                    "assets/example/models/item/ruby.json",
+                    br#"{"parent":"item/generated","textures":{"layer0":"example:item/ruby"},
+                        "overrides":[{"predicate":{"custom_model_data":1},"model":"example:item/ruby_alt"},
+                                     {"predicate":{"pull":0.5},"model":"example:item/ruby_pull"}]}"#,
+                ),
+                (
+                    "assets/example/models/item/ruby_alt.json",
+                    br#"{"parent":"item/generated","textures":{"layer0":"example:item/ruby_alt"}}"#,
+                ),
+                (
+                    "assets/example/models/item/ruby_sword.json",
+                    br#"{"parent":"item/handheld","textures":{"layer0":"example:item/ruby_sword"}}"#,
+                ),
+                (
+                    "assets/example/models/block/special.json",
+                    br#"{"loader":"forge:obj","model":"example:models/special.obj"}"#,
+                ),
+                (
+                    "data/example/recipes/ruby_sword.json",
+                    br#"{"type":"minecraft:crafting_shaped","pattern":["R","S"],
+                        "conditions":[{"type":"forge:mod_loaded","modid":"example"}],
+                        "key":{"R":{"tag":"forge:gems/ruby"},"S":{"item":"minecraft:stick"}},
+                        "result":{"item":"example:ruby_sword","count":1,
+                                  "nbt":"{Enchantments:[{id:\"minecraft:sweeping\",lvl:2s}],Damage:1}"}}"#,
+                ),
+                (
+                    "data/example/recipes/off.json",
+                    br#"{"type":"minecraft:crafting_shapeless","ingredients":[{"item":"minecraft:stick"}],
+                        "conditions":[{"type":"forge:mod_loaded","modid":"nothere"}],
+                        "result":{"item":"example:ruby"}}"#,
+                ),
+                (
+                    "data/example/recipes/ruby_ingot.json",
+                    br#"{"type":"minecraft:smelting","ingredient":{"item":"example:ruby_ore"},
+                        "result":"example:ruby","experience":1.0,"cookingtime":200}"#,
+                ),
+                (
+                    "data/example/loot_tables/blocks/ruby_block.json",
+                    br#"{"type":"minecraft:block","pools":[{"rolls":1,"entries":[{"type":"minecraft:item",
+                        "name":"example:ruby_block","functions":[
+                          {"function":"minecraft:set_nbt","tag":"{Tier:3,BlockEntityTag:{x:1}}"}]}]}]}"#,
+                ),
+                (
+                    "data/example/advancements/ruby.json",
+                    br#"{"criteria":{"c":{"trigger":"minecraft:inventory_changed","conditions":{"items":[
+                        {"items":["example:ruby"],"nbt":"{Tier:3}"}]}}},
+                        "display":{"icon":{"item":"example:ruby"}}}"#,
+                ),
+                (
+                    "data/forge/tags/items/gems/ruby.json",
+                    br#"{"values":["example:ruby"]}"#,
+                ),
+                (
+                    "data/example/tags/items/gems.json",
+                    br##"{"values":["#forge:gems/ruby","minecraft:grass"]}"##,
+                ),
+            ],
+        );
+        let info = crate::jar::read(&jar).unwrap();
+        assert_eq!(
+            (info.loader.as_str(), info.minecraft.as_str()),
+            ("forge", "1.20.1")
+        );
+        let out = dir.join("out");
+        let report = carry_with(&jar, &info, &out).unwrap();
+        assert_eq!(report.source_loader, "forge");
+        assert_eq!(report.source_minecraft.as_deref(), Some("1.20.1"));
+        assert!(report.old_layout);
+        assert_eq!(report.forge_tag_files, 1);
+        assert_eq!(report.legacy_steps.len(), 5);
+        let data = out.join("carry/data");
+
+        let sword = read_json(&data.join("example/recipe/ruby_sword.json"));
+        // Its Forge condition passed (read as NeoForge's `mod_loaded`): 26.3 has no use for it.
+        assert!(sword.get("conditions").is_none() && sword.get("neoforge:conditions").is_none());
+        // The recipe whose mod is not there is left out.
+        assert_eq!(report.recipes_off, ["data/example/recipe/off.json"]);
+        assert!(!data.join("example/recipe/off.json").exists());
+        assert_eq!(sword["key"]["R"], "#c:gems/ruby");
+        assert_eq!(sword["key"]["S"], "minecraft:stick");
+        assert_eq!(sword["result"]["id"], "example:ruby_sword");
+        assert_eq!(
+            sword["result"]["components"]["minecraft:enchantments"],
+            json!({"minecraft:sweeping_edge": 2})
+        );
+        assert_eq!(sword["result"]["components"]["minecraft:damage"], 1);
+        let ingot = read_json(&data.join("example/recipe/ruby_ingot.json"));
+        assert_eq!(ingot["result"], json!({"id": "example:ruby"}));
+        assert_eq!(ingot["ingredient"], "example:ruby_ore");
+
+        let loot = read_json(&data.join("example/loot_table/blocks/ruby_block.json"));
+        let m = &loot["pools"][0]["entries"][0]["modifier"];
+        assert_eq!(m[0]["type"], "minecraft:set_custom_data");
+        let tag = crate::legacy::parse_snbt(m[0]["tag"].as_str().unwrap()).unwrap();
+        assert_eq!(tag, json!({"BlockEntityTag": {"x": 1}, "Tier": 3}));
+
+        let adv = read_json(&data.join("example/advancement/ruby.json"));
+        assert_eq!(adv["display"]["icon"]["id"], "example:ruby");
+        assert_eq!(
+            adv["criteria"]["c"]["conditions"]["items"][0]["components"]["minecraft:custom_data"],
+            json!({"Tier": 3})
+        );
+
+        // The Forge namespace's tag adds to the convention tag; the mod's own names it too.
+        assert_eq!(
+            read_json(&data.join("c/tags/item/gems/ruby.json")),
+            json!({"values": ["example:ruby"]})
+        );
+        assert_eq!(
+            read_json(&data.join("example/tags/item/gems.json")),
+            json!({"values": ["#c:gems/ruby", "minecraft:short_grass"]})
+        );
+        assert!(!data.join("forge").exists());
+
+        // Models: Forge loader to NeoForge's; the item with overrides gets a range dispatch.
+        let assets = out.join("carry/assets/example");
+        assert_eq!(
+            read_json(&assets.join("models/block/special.json"))["loader"],
+            "neoforge:obj"
+        );
+        let def = read_json(&assets.join("items/ruby.json"));
+        assert_eq!(def["model"]["type"], "minecraft:range_dispatch");
+        assert_eq!(
+            def["model"]["entries"][0]["model"]["model"],
+            "example:item/ruby_alt"
+        );
+
+        // What no step converts is listed, with why.
+        let notes: Vec<(&String, &String)> = report.legacy_unconverted.iter().collect();
+        assert_eq!(notes.len(), 2, "{notes:?}");
+        assert!(
+            report.legacy_unconverted["data/example/loot_table/blocks/ruby_block.json"]
+                .contains("BlockEntityTag")
+        );
+        assert!(report.legacy_unconverted["assets/example/models/item/ruby.json"].contains("pull"));
         fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -387,7 +387,7 @@ files (constant pool, superclass, declared methods; no decompiling) for what the
 take, then writes the verdict to `<out>/check.json`. **Works**: content only, and the code just
 registers it. **Partly**: the content ports, and the code features listed don't (block entities,
 menus, entities, blocks and items with behaviour of their own, recipe types, Mixins, game events).
-**Doesn't run**: nothing to port, or a jar made for 1.20 or older. Each mod class is followed up to
+**Doesn't run**: nothing to port, or a jar made for a release before 1.20. Each mod class is followed up to
 the first game class it extends; a block subclass that only overrides how it looks or is placed
 (`getStateForPlacement`, `rotate`...) is registration. Game classes are read by Mojang's names
 (26.1 and later, and NeoForge since 1.20.5); older Fabric jars name them in intermediary, so a
@@ -435,6 +435,26 @@ under their new ones, and the answer shows the new name. A rename is where a por
 promise that the event carries the same things: `RENAMED` in `events.rs` says which ones changed
 what they carry. `RegisterEvent.RegisterHelper` is the helper `RegisterEvent` hands a mod, so it
 gets `RegisterEvent`'s hooks.
+
+Forge 1.20.1 jars are read the same way: `@SubscribeEvent` is found under Forge's annotation too, and
+a name Forge used is looked up under the NeoForge 26.3 one that replaced it (`FORGE_RENAMED`, from
+the NeoForge 20.2 to 21.x primers): `TickEvent.PlayerTickEvent`, `.ServerTickEvent`, `.LevelTickEvent`
+and `.ClientTickEvent` are `PlayerTickEvent`... with their `Pre` and `Post`, `LivingHurtEvent` and
+`LivingAttackEvent` are `LivingIncomingDamageEvent`, `LivingSetAttackTargetEvent` is
+`LivingChangeTargetEvent`, `RenderGuiOverlayEvent` and `RegisterGuiOverlaysEvent` are
+`RenderGuiLayerEvent` and `RegisterGuiLayersEvent`, `SpawnPlacementRegisterEvent` is
+`RegisterSpawnPlacementsEvent`, and `AttachCapabilitiesEvent` is answered by the capability
+registrars (a provider per type, nothing attached per object). `ForgeCapabilities.ITEM_HANDLER`,
+`FLUID_HANDLER`, `FLUID_HANDLER_ITEM` and `ENERGY` are `Capabilities.ItemHandler.BLOCK` and the
+others (Forge asked one capability of blocks, entities and items alike). The extension interfaces
+`IForgeBlock`, `IForgeItem`... are NeoForge's `IBlockExtension`, `IItemExtension`... (also read when
+a NeoForge jar names them), answered method by method in
+`docs/design/mod-api/neoforge-extensions.md`. After the table, the report lists the other Forge
+classes the mods name (`net.minecraftforge...`, not events) with the NeoForge 26.3 name of those it
+knows (`MinecraftForge` is `NeoForge`, `ForgeConfigSpec` is `ModConfigSpec`, `ToolAction` is
+`ItemAbility`, `RegistryObject` is `DeferredHolder`, `LazyOptional` is gone, the handler types are
+`ResourceHandler` and `EnergyHandler`) and says which stay **unmapped**; an event with no known
+successor shows as `none`.
 
 The mod API answers are the registration events a `Registrar` method replaces
 (`RegisterKeyMappingsEvent`, `EntityAttributeCreationEvent` and `…ModificationEvent`,
@@ -943,17 +963,49 @@ left out (blocks with a class of their own are counted and named, since facts ca
 their extra code); **partial** with the failing checks, the blocks left out and what the
 templates miss; **not yet** with the API tier it waits for, or the dependency; **not needed**
 for libraries, performance mods, pack tooling and what Horizon has built in. Unclassified mods
-(the 20 CurseForge-only rows the reviewed table only guesses) count as not yet. A mod made for
-1.20 or older (its `recipes/` and `loot_tables/` folders named as before 1.21, which 26.3 does
-not read) is carried with its data files moved to 1.21's folder names (`recipe/`, `loot_table/`,
-`tags/block/`..., counted as `folders_renamed`); a file the jar also holds under the new name
-keeps that copy. Their JSON stays 1.20's: a recipe result naming its item as `item` (before
-1.20.5), which 26.3 skips, is kept as it is and counted as `recipes_old_result`, and NBT in loot
-functions, ingredients and predicates is not upgraded yet (#10262). In the game each such file
-fails alone and the rest load: those recipes are skipped, `set_nbt` and `copy_nbt` drop their item
-without the NBT, an advancement's NBT predicate matches any item, a template's block renamed since
-1.20 is air, and a 1.20 command in a function fails. Such a mod is partial whatever its harness
-says, with that in its reason. `check` still says it doesn't run.
+(the 20 CurseForge-only rows the reviewed table only guesses) count as not yet. Mods made for **Minecraft 1.20.1 up to 26.3** are carried (supported range: 1.20.1 → 26.3; a
+jar that says 1.20 is read as 1.20.1, they share pack format 15). The release comes from the jar's
+own metadata, never its code: the `minecraft` dependency's version range in `neoforge.mods.toml` /
+`mods.toml` / `fabric.mod.json` / `quilt.mod.json` (the oldest release the range names), else the
+`pack_format` of its `pack.mcmeta` (the data and resource pack tables of the wiki's "Pack format"
+page), else, for Forge, the FML `loaderVersion` (`[47,)` is 1.20.1). Forge (`mods.toml` depending on
+`forge`), NeoForge (`neoforge.mods.toml`, or 20.2 to 20.4's `mods.toml` depending on `neoforge`),
+Fabric and Quilt are told apart the same way. `JarInfo.minecraft` and `JarInfo.loader` hold both, and
+the carry report says them as `source_minecraft` and `source_loader`. A jar with no version in its
+metadata whose data folders are named as before 1.21 (`recipes/`, `loot_tables/`, `tags/blocks/`...)
+is taken for 1.20.1; one without either is taken for 1.21.1 or later, as before. A jar made for a
+release before 1.20 is not carried: `check` says "Made for a Minecraft version before 1.20" and
+names the release, and `carry` returns that as its error.
+
+A file made for an older release goes through the data format change of every release after it,
+one small tested step each (`crates/horizon-port-pack/src/legacy.rs`, `STEPS`; the steps a jar went
+through are `legacy_steps` in its carry report), and then through the 1.21.1 to 26.3 upgrades
+below:
+
+| Step | What changes |
+|---|---|
+| 1.20.3 | `minecraft:grass` is `minecraft:short_grass` (ids renamed by a release are renamed in every file) |
+| 1.20.5 | item components: a recipe result's `item` and `nbt` are `id` and `components` (cooking and stonecutting results, a bare id, become stacks); loot `set_nbt` is `set_components` plus `set_custom_data`, `copy_nbt` is `copy_custom_data`; item predicates in advancements, `match_tool` and entity equipment (`item`/`tag`/`nbt`/`durability`/`enchantments`/`stored_enchantments`/`potion`) are `items`, `components` and `predicates`; an advancement's `display.icon`; a nested loot table entry's `name` is `value`; `scute` and `sweeping` are `turtle_scute` and `sweeping_edge`; attribute operations are `add_value`... NBT keys (`Enchantments`, `Damage`, `display`, `Potion`, `AttributeModifiers`, `Trim`...) become their components, the rest `minecraft:custom_data` |
+| 1.21 | attribute modifiers are keyed by `id`, not `uuid` and `name`; loot targets `killer`... are `attacker`...; `enchant_randomly`'s `enchantments` is `options`; `looting_enchant` and `random_chance_with_looting` are `enchanted_count_increase` and `random_chance_with_enchanted_bonus`; the plural data folders are singular (`folders_renamed`, 13 folders, tags included) |
+| 1.21.2 | attribute ids lose `generic.`, `player.` and `zombie.`; `fire_resistant` is `damage_resistant`; ingredients are ids and `#tags` (`upgrade_recipe`) |
+| 1.21.4 | `custom_model_data` is `{"floats": [n]}`; `assets/<ns>/items/<id>.json` is written from `models/item/<id>.json` when absent, and the model's `custom_model_data` overrides become a `range_dispatch` |
+| 1.21.5 | components lose `show_in_tooltip` (hidden ones go to `minecraft:tooltip_display`); `enchantments`, `dyed_color`, `jukebox_playable` and `attribute_modifiers` are their plain values |
+
+A Forge jar also has its data read as NeoForge's: `conditions` (Forge 1.20.1) and `forge:conditions`
+are `neoforge:conditions` with `forge:mod_loaded`, `not`, `and`, `or`, `true`, `false`,
+`item_exists` and `tag_empty` under `neoforge:`; `forge:` convention tags (`forge:ingots/iron`,
+`forge:glass`, `forge:stone`...) are NeoForge 1.21's `c:` tags (`c:ingots/iron`, `c:glass_blocks`,
+`c:stones`), in recipes, tags and tag files (`data/forge/tags/...` is `data/c/tags/...`, counted as
+`forge_tag_files`); `forge:nbt` and `forge:partial_nbt` ingredients are `neoforge:components` ones;
+model files' `forge:` loaders and `forge_data` are `neoforge:`. Anything a step cannot convert is
+`legacy_unconverted` in the carry report, file by file with why, and makes the mod partial: NBT
+vanilla now reads from a component of its own (`BlockEntityTag`, `EntityTag`, `SkullOwner`,
+`Fireworks`, `HideFlags`...) stays in `minecraft:custom_data`, where the game does not read it;
+an NBT string that does not parse; item model overrides other than `custom_model_data` (`pull`,
+`damaged`...); `minecraft:food`'s 1.21.2 consumable fields; a `forge:` type NeoForge has no
+counterpart for. A Forge global loot modifier (`data/forge/loot_modifiers/`) goes to `outside/`
+with the other files outside the mod's namespaces. The steps work by the shape of what they find,
+so a file already in a newer shape passes through unchanged.
 
 Both files open with a plain headline for players, counted from the rows' own status, class and
 tier: how many of the mods that need porting came over (ported or partial, as content: blocks,

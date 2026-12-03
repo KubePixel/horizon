@@ -42,7 +42,7 @@ its answer comes.
 - **Partly**: the content ports; the row lists what doesn't: blocks with no vanilla block to copy, recipes of the
   mod's own types, block entities (machines, containers), menus, mobs and entities, blocks and items with behaviour
   of their own, worldgen written in Java, Mixins, the game events it reacts to.
-- **Doesn't run**: nothing to port (performance mods, libraries, everything in code), a jar made for 1.20 or older,
+- **Doesn't run**: nothing to port (performance mods, libraries, everything in code), a jar made for a release before 1.20 (1.20.1 up to 26.3 is carried),
   or a mod id with characters Horizon mods can't use (`fabric-api`). Never offered for install.
 
 The answer is kept in `mod-browser/checks-1/<checksum>/` under the game folder, with the carry when something

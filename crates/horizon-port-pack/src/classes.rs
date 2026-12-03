@@ -33,10 +33,62 @@ pub struct Class {
     /// The NeoForge capabilities whose fields it reads
     /// (`Capabilities.ItemHandler.BLOCK`).
     pub capabilities: BTreeSet<String>,
+    /// The NeoForge extension interfaces it names, as NeoForge calls them (`IBlockExtension`):
+    /// Forge's `IForgeBlock` and the others under `common/extensions/` ([`extension_name`]).
+    pub extensions: BTreeSet<String>,
+    /// The Forge classes (`net/minecraftforge/...`, outside the event packages, outermost
+    /// class only) the constant pool names.
+    pub forge: BTreeSet<String>,
 }
 
-/// The annotation on a NeoForge event listener method.
-const SUBSCRIBE_EVENT: &str = "Lnet/neoforged/bus/api/SubscribeEvent;";
+/// The annotations on an event listener method: NeoForge's and Forge's.
+const SUBSCRIBE_EVENT: [&str; 2] = [
+    "Lnet/neoforged/bus/api/SubscribeEvent;",
+    "Lnet/minecraftforge/eventbus/api/SubscribeEvent;",
+];
+
+/// Forge's extension interfaces (`net/minecraftforge/common/extensions/`) and the NeoForge
+/// ones (`net/neoforged/neoforge/common/extensions/`) that took their place.
+const FORGE_EXTENSIONS: [(&str, &str); 18] = [
+    ("IForgeBlock", "IBlockExtension"),
+    ("IForgeBlockState", "IBlockStateExtension"),
+    ("IForgeItem", "IItemExtension"),
+    ("IForgeItemStack", "IItemStackExtension"),
+    ("IForgeBlockEntity", "IBlockEntityExtension"),
+    ("IForgeEntity", "IEntityExtension"),
+    ("IForgeLivingEntity", "ILivingEntityExtension"),
+    ("IForgePlayer", "IPlayerExtension"),
+    ("IForgeFluidState", "IFluidStateExtension"),
+    ("IForgeAbstractMinecart", "IMinecartExtension"),
+    ("IForgeBakedModel", "IBakedModelExtension"),
+    ("IForgeShearable", "IShearable"),
+    ("IForgeMenuType", "IMenuTypeExtension"),
+    (
+        "IForgeDimensionSpecialEffects",
+        "IDimensionSpecialEffectsExtension",
+    ),
+    ("IForgeFriendlyByteBuf", "IFriendlyByteBufExtension"),
+    ("IForgePoseStack", "IPoseStackExtension"),
+    ("IForgeVertexConsumer", "IVertexConsumerExtension"),
+    ("IForgeBlockGetter", "IBlockGetterExtension"),
+];
+
+/// The NeoForge extension interface a class named in a constant pool is, or Forge's under
+/// its NeoForge name: `net/minecraftforge/common/extensions/IForgeItem` and
+/// `net/neoforged/neoforge/common/extensions/IItemExtension` are both `IItemExtension`.
+pub fn extension_name(class: &str) -> Option<String> {
+    if let Some(n) = class.strip_prefix("net/neoforged/neoforge/common/extensions/") {
+        return Some(n.split('$').next()?.to_owned()).filter(|n| !n.contains('/'));
+    }
+    let n = class
+        .strip_prefix("net/minecraftforge/common/extensions/")?
+        .split('$')
+        .next()?;
+    FORGE_EXTENSIONS
+        .iter()
+        .find(|(forge, _)| *forge == n)
+        .map(|(_, neo)| (*neo).to_owned())
+}
 
 /// The event a `(Lnet/neoforged/…Event;)V` descriptor takes as its only
 /// parameter: a class under `net/neoforged/` whose outermost name ends in
@@ -44,8 +96,8 @@ const SUBSCRIBE_EVENT: &str = "Lnet/neoforged/bus/api/SubscribeEvent;";
 fn one_event(descriptor: &str) -> Option<&str> {
     let class = descriptor.strip_prefix("(L")?.strip_suffix(";)V")?;
     let outer = class.rsplit('/').next()?.split('$').next()?;
-    (class.starts_with("net/neoforged/") && !class.contains(';') && outer.ends_with("Event"))
-        .then_some(class)
+    let loader = class.starts_with("net/neoforged/") || class.starts_with("net/minecraftforge/");
+    (loader && !class.contains(';') && outer.ends_with("Event")).then_some(class)
 }
 
 /// Whether a `RuntimeVisibleAnnotations` attribute names `annotation`
@@ -172,7 +224,9 @@ pub fn parse(bytes: &[u8]) -> Option<Class> {
                         .get(&attribute)
                         .is_some_and(|a| a == "RuntimeVisibleAnnotations")
                 {
-                    subscribes |= annotated(body, &utf8, SUBSCRIBE_EVENT).unwrap_or(false);
+                    subscribes |= SUBSCRIBE_EVENT
+                        .iter()
+                        .any(|a| annotated(body, &utf8, a).unwrap_or(false));
                 }
             }
             if subscribes && let Some(event) = utf8.get(&descriptor).and_then(|d| one_event(d)) {
@@ -187,7 +241,7 @@ pub fn parse(bytes: &[u8]) -> Option<Class> {
             }
         }
     }
-    let refs = class_of
+    let refs: BTreeSet<String> = class_of
         .values()
         .filter_map(|u| utf8.get(u))
         .filter(|s| !s.starts_with('['))
@@ -206,10 +260,29 @@ pub fn parse(bytes: &[u8]) -> Option<Class> {
         .iter()
         .filter_map(|&(class, name_and_type)| {
             let owner = class_name(class);
-            let kind = owner.strip_prefix("net/neoforged/neoforge/capabilities/Capabilities$")?;
             let field = utf8.get(name_of.get(&name_and_type)?)?;
+            // Forge's `ForgeCapabilities.ITEM_HANDLER` is NeoForge's `Capabilities.ItemHandler.BLOCK`
+            // (Forge asks one capability of blocks, entities and items alike).
+            if owner == "net/minecraftforge/common/capabilities/ForgeCapabilities" {
+                let (kind, side) = match field.as_str() {
+                    "ITEM_HANDLER" => ("ItemHandler", "BLOCK"),
+                    "FLUID_HANDLER" => ("FluidHandler", "BLOCK"),
+                    "FLUID_HANDLER_ITEM" => ("FluidHandler", "ITEM"),
+                    "ENERGY" => ("EnergyStorage", "BLOCK"),
+                    _ => return None,
+                };
+                return Some(format!("Capabilities.{kind}.{side}"));
+            }
+            let kind = owner.strip_prefix("net/neoforged/neoforge/capabilities/Capabilities$")?;
             Some(format!("Capabilities.{}.{field}", kind.replace('$', ".")))
         })
+        .collect();
+    let extensions = refs.iter().filter_map(|c| extension_name(c)).collect();
+    let forge = refs
+        .iter()
+        .filter(|c| c.starts_with("net/minecraftforge/") && !c.contains("/event/"))
+        .filter(|c| extension_name(c).is_none())
+        .map(|c| c.split('$').next().unwrap_or(c).to_owned())
         .collect();
     Some(Class {
         name,
@@ -220,6 +293,8 @@ pub fn parse(bytes: &[u8]) -> Option<Class> {
         mixin,
         listens,
         capabilities,
+        extensions,
+        forge,
     })
 }
 
