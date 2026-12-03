@@ -425,7 +425,15 @@ fn phantom_listener_can_increase_the_default_count() {
     let mut host = FakeHost::new();
     let mut count = Some(3);
     let mut result = None;
-    dispatch_player_spawn_phantoms(&mut host, 7, "Probe", [0; 3], &mut count, &mut result);
+    dispatch_player_spawn_phantoms(
+        &mut host,
+        7,
+        "Probe",
+        [0; 3],
+        [0.0; 3],
+        &mut count,
+        &mut result,
+    );
     assert_eq!(count, Some(5));
     assert!(result.is_none());
 }

@@ -37,7 +37,6 @@ struct FluidRays<'a, 'r> {
     world: &'a horizon_client::world::World,
     facts: &'a horizon_client::blocks::BlockFacts,
 }
-use horizon_world::world_ray::RayWorld as _;
 impl horizon_world::world_ray::RayWorld for FluidRays<'_, '_> {
     type Error = std::io::Error;
     type Block = BlockStateId;
