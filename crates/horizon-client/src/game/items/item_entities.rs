@@ -337,9 +337,8 @@ impl Game<'_> {
                 // the position checks when the rain level is too low.
                 let in_rain = self.weather_levels(1.0).0 > 0.2
                     && self.in_rain(item.position, item.bounds().max_position().y);
-                // `isBurning`: the item's own id and the loop's context, cloned only when asked.
-                let burn_context = mod_api::__private::has_scoped_hook(mod_api::HookId::IsBurning)
-                    .then(|| self.loop_context.clone());
+                // `isBurning`: the item's own id and the loop's context (three `Arc` bumps).
+                let burn_context = self.loop_context.clone();
                 let environment = item.environment_tick_with_burning(
                     &mut self.world,
                     self.res.facts(),
@@ -352,9 +351,7 @@ impl Game<'_> {
                     in_rain,
                     |world, damage| item_refuses!(self, item_id, saved, world, damage),
                     &mut |pos, state, burning| {
-                        if let Some(context) = &burn_context {
-                            crate::game::is_burning(context, item_id, pos, state, burning);
-                        }
+                        crate::game::is_burning(&burn_context, item_id, pos, state, burning);
                     },
                 );
                 let at = item.position;

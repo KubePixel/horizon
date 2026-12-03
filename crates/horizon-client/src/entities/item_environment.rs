@@ -27,7 +27,7 @@ impl ItemEntity {
     /// As `environment_tick`, allowing the caller to decide each actual damage attempt.
     pub fn environment_tick_with_hook(
         &mut self,
-        mut world: &mut World,
+        world: &mut World,
         facts: &BlockFacts,
         registry: &horizon_world::registry::BlockRegistry,
         can_be_hurt_by: &dyn Fn(&ItemStack, &str) -> bool,
