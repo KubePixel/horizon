@@ -12,11 +12,19 @@ static BOUNCES: AtomicU32 = AtomicU32::new(0);
 struct Extended;
 #[mod_api::horizon_part]
 impl mod_api::EntityPart for Extended {
-    fn can_start_swimming(&self, _: &dyn mod_api::Host, event: &mut mod_api::CanStartSwimmingEvent<'_>) {
+    fn can_start_swimming(
+        &self,
+        _: &dyn mod_api::Host,
+        event: &mut mod_api::CanStartSwimmingEvent<'_>,
+    ) {
         assert!(event.swims);
         event.swims = false;
     }
-    fn fluid_motion_scale(&self, _: &dyn mod_api::Host, event: &mut mod_api::FluidMotionScaleEvent<'_>) {
+    fn fluid_motion_scale(
+        &self,
+        _: &dyn mod_api::Host,
+        event: &mut mod_api::FluidMotionScaleEvent<'_>,
+    ) {
         assert_eq!(event.fluid, "minecraft:water");
         event.scale = 0.028;
     }
@@ -36,7 +44,10 @@ impl mod_api::EntityPart for Extended {
         _: &mut dyn mod_api::ServerHost,
         event: &mut mod_api::CopyAttachmentsFromEvent<'_>,
     ) {
-        COPIED.store(event.from * if event.was_death { -1 } else { 1 }, Ordering::SeqCst);
+        COPIED.store(
+            event.from * if event.was_death { -1 } else { 1 },
+            Ordering::SeqCst,
+        );
     }
     fn send_pairing_data(
         &self,
@@ -79,18 +90,29 @@ fn entity_parts_answer_the_extension_questions_for_their_type() {
         game.next_entity = game.next_entity.max(3);
         let pig = game.res.mob_types().get("minecraft:pig").unwrap().clone();
         let cow = game.res.mob_types().get("minecraft:cow").unwrap().clone();
-        game.mobs.push(Mob::new(1, pig, Vec3::new(0.5, 64.0, 0.5), 0.0));
-        game.mobs.push(Mob::new(2, cow, Vec3::new(2.5, 64.0, 0.5), 0.0));
+        game.mobs
+            .push(Mob::new(1, pig, Vec3::new(0.5, 64.0, 0.5), 0.0));
+        game.mobs
+            .push(Mob::new(2, cow, Vec3::new(2.5, 64.0, 0.5), 0.0));
         for m in &mut game.mobs {
             m.fluids.in_water = true;
         }
         game.sync_fluid_parts();
         let (pig, cow) = (&game.mobs[0].extra, &game.mobs[1].extra);
-        assert_eq!((pig.swim_ask, pig.fluid_scale_ask), (Some(false), Some(0.028)));
+        assert_eq!(
+            (pig.swim_ask, pig.fluid_scale_ask),
+            (Some(false), Some(0.028))
+        );
         assert_eq!((cow.swim_ask, cow.fluid_scale_ask), (None, None));
         let (a, b) = (game.entity(1).unwrap(), game.entity(2).unwrap());
-        assert_eq!(game.entity_classification(a), Some(mod_api::MobCategory::Monster));
-        assert_eq!(game.entity_classification(b), Some(mod_api::MobCategory::Creature));
+        assert_eq!(
+            game.entity_classification(a),
+            Some(mod_api::MobCategory::Monster)
+        );
+        assert_eq!(
+            game.entity_classification(b),
+            Some(mod_api::MobCategory::Creature)
+        );
         game.part_copy_attachments_from(1, "minecraft:pig", 7, true);
         assert_eq!(COPIED.load(Ordering::SeqCst), -7);
         game.part_copy_attachments_from(2, "minecraft:cow", 9, false);
@@ -121,7 +143,12 @@ fn an_entity_part_sets_the_bounce_its_type_takes_from_a_block() {
         game.world
             .chunks
             .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
-        let glass = game.pack.assets.registry.default_state("minecraft:glass").unwrap();
+        let glass = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:glass")
+            .unwrap();
         game.world.set(3, 64, 5, glass).unwrap();
         let mut player = PlayerMotion::new(game.motion, Vec3::new(3.5, 65.25, 5.5)).unwrap();
         player.velocity.y = -1.0;
@@ -138,7 +165,9 @@ fn an_entity_part_sets_the_bounce_its_type_takes_from_a_block() {
             tag_items: Some(game.res.items()),
             block_registries: Some(&game.pack.block_registries),
         };
-        world.controlled_simulation_tick(Default::default()).unwrap();
+        world
+            .controlled_simulation_tick(Default::default())
+            .unwrap();
         assert!(BOUNCES.load(Ordering::Relaxed) >= 1);
         assert!(player.velocity.y > 0.0, "bounced: {}", player.velocity.y);
     });

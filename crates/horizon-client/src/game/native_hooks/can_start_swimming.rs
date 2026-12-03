@@ -72,7 +72,11 @@ impl Game<'_> {
                     } else {
                         "minecraft:lava".to_owned()
                     };
-                    let own = if m.fluids.in_water { 0.014 } else { m.fluids.modded.scale };
+                    let own = if m.fluids.in_water {
+                        0.014
+                    } else {
+                        m.fluids.modded.scale
+                    };
                     let mut s = own;
                     self.native_fluid_motion_scale(kind, entity, &fluid, &mut s);
                     if s.is_finite() && s >= 0.0 && s != own {
