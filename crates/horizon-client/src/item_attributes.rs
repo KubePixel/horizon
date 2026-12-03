@@ -1,6 +1,7 @@
 //! The attribute modifiers an item stack grants (`ItemStack.getAttributeModifiers`):
 //! the stack's own `minecraft:attribute_modifiers` or its item's
-//! (`ItemStack::default_attribute_modifiers`), then the mods' answer to
+//! (`ItemStack::default_attribute_modifiers`), then the item parts' answer to
+//! `default_attribute_modifiers` (`getDefaultAttributeModifiers`) and the mods' answer to
 //! `item_attribute_modifier` (`ItemAttributeModifierEvent`). Every reader of a
 //! stack's modifiers goes through here.
 use horizon_items::item_data::ModifierRow;
@@ -28,7 +29,12 @@ pub fn attribute_modifiers_or<'a>(
 /// them, `rows` comes back as it was: borrowed, with nothing allocated for
 /// a stack that has no list of its own.
 fn modified<'a>(stack: &ItemStack, rows: Cow<'a, [ModifierRow]>) -> Cow<'a, [ModifierRow]> {
-    if !mod_api::__private::listened(mod_api::HookId::ItemAttributeModifier) {
+    if !mod_api::__private::listened(mod_api::HookId::ItemAttributeModifier)
+        && !mod_api::__private::item_listens(
+            mod_api::HookId::DefaultAttributeModifiers,
+            &stack.item,
+        )
+    {
         return rows;
     }
     // A row the API can't name (an unknown operation, a malformed slot group

@@ -54,11 +54,14 @@ pub fn can_freeze(m: &Mob, w: &MobWorld) -> bool {
     .any(|item| immune.is_some_and(|t| t.contains(item)))
 }
 
-/// The player's HEAD item belongs to vanilla's gaze disguise tag.
+/// The player's HEAD item hides them from a stare: it belongs to vanilla's gaze disguise tag, or
+/// its parts say so (`isGazeDisguise`, resolved per item into `crate::item_flags`).
 pub fn wears_gaze_disguise(head: Option<&str>, w: &MobWorld) -> bool {
     head.is_some_and(|item| {
-        w.items
-            .and_then(|items| items.item_tags.get("minecraft:gaze_disguise_equipment"))
-            .is_some_and(|tag| tag.contains(item))
+        crate::item_flags::gaze_disguise(item).unwrap_or_else(|| {
+            w.items
+                .and_then(|items| items.item_tags.get("minecraft:gaze_disguise_equipment"))
+                .is_some_and(|tag| tag.contains(item))
+        })
     })
 }

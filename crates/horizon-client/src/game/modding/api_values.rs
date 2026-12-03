@@ -490,11 +490,24 @@ pub(crate) fn install_stack_hooks() {
             }
         },
         attributes: |stack, value| {
-            if !mod_api::__private::listened(mod_api::HookId::ItemAttributeModifier) {
+            let parts = mod_api::__private::item_listens(
+                mod_api::HookId::DefaultAttributeModifiers,
+                &stack.item,
+            );
+            let event = mod_api::__private::listened(mod_api::HookId::ItemAttributeModifier);
+            if !parts && !event {
                 return;
             }
             if let Ok(stack) = stack.try_into_api() {
-                mod_api::item::item_attributes::native_item_attribute_modifier(&stack, value);
+                // `getDefaultAttributeModifiers` first, then `ItemAttributeModifierEvent`.
+                if parts {
+                    mod_api::item::item_attributes::native_default_attribute_modifiers(
+                        &stack, value,
+                    );
+                }
+                if event {
+                    mod_api::item::item_attributes::native_item_attribute_modifier(&stack, value);
+                }
             }
         },
     });

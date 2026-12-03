@@ -1,7 +1,23 @@
 use super::*;
 use crate::mobs::world::{test_player, with_resource_test_world};
 
-fn gaze_cases(replace_tag: bool) {
+/// `replace_tag`: the world's tag holds only the skull. `parts`: the shipped tag stays and the
+/// item parts' answers (`item_flags`, as `resolve_item_flags` stores them) make the same cases
+/// hold: the skull disguises, the pumpkin no longer does.
+/// The part answers are process-wide: one case at a time.
+static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn gaze_cases(replace_tag: bool, parts: bool) {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    if parts {
+        crate::item_flags::install_gaze_disguise(
+            [
+                ("minecraft:skeleton_skull".into(), true),
+                ("minecraft:carved_pumpkin".into(), false),
+            ]
+            .into(),
+        );
+    }
     mod_platform::testing::with_mods(Vec::new().into(), || {
         let root = std::env::var_os("HORIZON_TEST_RESOURCES").expect("prepared resources");
         assert!(with_resource_test_world(
@@ -12,7 +28,7 @@ fn gaze_cases(replace_tag: bool) {
             |_, _| {},
             |w, types| {
                 let mut items = w.items.unwrap().clone();
-                if replace_tag {
+                if replace_tag && !parts {
                     items.item_tags.insert(
                         "minecraft:gaze_disguise_equipment".into(),
                         ["minecraft:skeleton_skull".into()].into(),
@@ -69,16 +85,23 @@ fn gaze_cases(replace_tag: bool) {
             }
         ));
     });
+    crate::item_flags::clear();
 }
 
 #[test]
 #[ignore = "daily"]
 fn gaze_disguise_shipped_tag() {
-    gaze_cases(false);
+    gaze_cases(false, false);
 }
 
 #[test]
 #[ignore = "daily"]
 fn gaze_disguise_replaced_tag() {
-    gaze_cases(true);
+    gaze_cases(true, false);
+}
+
+#[test]
+#[ignore = "daily"]
+fn gaze_disguise_part_answers() {
+    gaze_cases(true, true);
 }

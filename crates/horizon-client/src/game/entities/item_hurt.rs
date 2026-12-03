@@ -76,8 +76,10 @@ impl Game<'_> {
         self.post_game_event("minecraft:entity_damage", [at.x, at.y, at.z], context);
         if self.dropped[index].health <= 0 {
             let contents = self.dropped[index].hurt(0).unwrap_or_default();
-            let gone = self.dropped.remove(index);
-            self.item_destroyed_by(&gone.stack, damage_type);
+            // `onDestroyed` hears the item entity while it is still in the level.
+            let (stack, id) = (self.dropped[index].stack.clone(), self.dropped[index].id);
+            self.item_destroyed_by(&stack, damage_type, id);
+            self.dropped.remove(index);
             self.spawn_destroyed_contents(contents.into_iter().map(|stack| (stack, at)).collect());
         }
         true

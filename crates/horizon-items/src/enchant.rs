@@ -201,6 +201,9 @@ pub struct Enchantments {
     /// The mods' `isPrimaryItemFor` answers resolved for this snapshot
     /// (`ItemPart::is_primary_item_for`).
     primary_answers: crate::primary_items::PrimaryAnswerTable,
+    /// The mods' `supportsEnchantment` answers resolved for this snapshot
+    /// (`ItemPart::supports_enchantment`), read by [`Enchantments::can_enchant`].
+    supported_answers: crate::primary_items::PrimaryAnswerTable,
 }
 
 fn string_list(v: &Value) -> Vec<String> {
@@ -498,12 +501,19 @@ impl Enchantments {
             props,
             lang,
             primary_answers: Default::default(),
+            supported_answers: Default::default(),
         })
     }
     /// The `isPrimaryItemFor` answers the server resolved for this snapshot when its parts
     /// installed ([`crate::primary_items`]); selection reads them.
     pub fn primary_answers(&self) -> &crate::primary_items::PrimaryAnswerTable {
         &self.primary_answers
+    }
+    /// The `supportsEnchantment` answers the game resolved for this snapshot when its parts
+    /// installed; [`Enchantments::can_enchant`] reads them (the table [`Self::primary_answers`]
+    /// is for `isPrimaryItemFor`).
+    pub fn supported_answers(&self) -> &crate::primary_items::PrimaryAnswerTable {
+        &self.supported_answers
     }
     pub fn get(&self, id: &str) -> Option<&Enchantment> {
         self.index.get(id).map(|&i| &self.list[i])
@@ -618,10 +628,13 @@ impl Enchantments {
             crate::properties::item_matches(spec, item, |tag| items.item_in_tag(tag, item))
         })
     }
-    /// `Enchantment.canEnchant` / `isSupportedItem`.
+    /// `Enchantment.canEnchant` / `isSupportedItem`, then the item parts' `supportsEnchantment`.
     pub fn can_enchant(&self, items: &Items, id: &str, item: &str) -> bool {
-        self.get(id)
-            .is_some_and(|e| Self::item_in(items, &e.supported, item))
+        self.get(id).is_some_and(|e| {
+            self.supported_answers
+                .answer(item, id)
+                .unwrap_or_else(|| Self::item_in(items, &e.supported, item))
+        })
     }
     /// `Enchantment.isPrimaryItem`.
     pub fn is_primary(&self, items: &Items, e: &Enchantment, item: &str) -> bool {
@@ -2069,6 +2082,7 @@ pub mod tests {
             props,
             lang: HashMap::new(),
             primary_answers: Default::default(),
+            supported_answers: Default::default(),
         }
     }
     pub fn sample_items() -> Items {

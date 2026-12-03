@@ -66,3 +66,8 @@ horizon-client game::native_hooks::client_extension_tests::an_item_part_poses_it
 horizon-client game::native_hooks::client_extension_tests::a_block_part_colours_the_fog_the_camera_is_inside lib daily resources
 horizon-client game::native_hooks::client_extension_tests::text_ellipsize_cuts_a_component_to_fit_beside_the_ellipsis lib daily resources
 horizon-client game::native_hooks::client_extension_tests::a_mod_key_answers_whether_it_is_active_and_its_context_can_change lib daily resources
+horizon-client game::item_part_plumbing_tests::a_part_sets_the_despawn_age_of_its_dropped_items lib daily resources
+horizon-client game::item_part_plumbing_tests::parts_decide_per_item_enchantment_support_and_mob_flags lib daily resources
+horizon-client game::item_part_plumbing_tests::a_part_edits_the_default_attribute_modifiers_before_the_event lib daily resources
+horizon-client game::native_hooks::fluid_draw::tests::a_fluid_part_appends_hover_text lib daily resources
+horizon-client-lib mobs::creaking::gaze_disguise_tests::gaze_disguise_part_answers lib daily resources

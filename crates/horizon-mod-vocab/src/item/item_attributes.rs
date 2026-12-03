@@ -15,3 +15,13 @@ use crate::*;
 pub fn native_item_attribute_modifier(stack: &ItemStack, modifiers: &mut ItemAttributeModifiers) {
     crate::dispatch_item_attribute_modifier(stack, modifiers);
 }
+
+/// `IItemExtension.getDefaultAttributeModifiers`: the parts of `stack`'s item edit `modifiers`
+/// before `item_attribute_modifier` does. Asked wherever the engine reads a stack's modifiers.
+#[inline(never)]
+pub fn native_default_attribute_modifiers(
+    stack: &ItemStack,
+    modifiers: &mut ItemAttributeModifiers,
+) {
+    crate::dispatch_default_attribute_modifiers(stack, modifiers);
+}

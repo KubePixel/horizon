@@ -203,7 +203,7 @@ impl<'w, 'r> BlockSpace<'w, 'r> {
                     .extra
                     .slot_stack(horizon_items::equipment::FEET)
                     .is_some_and(|stack| {
-                        stack.item.as_ref() == "minecraft:leather_boots" && stack.count > 0
+                        stack.count > 0 && crate::item_flags::walks_on_powder_snow(&stack.item)
                     }),
                 walkable_type: self.powder_walkable,
                 ..Default::default()
