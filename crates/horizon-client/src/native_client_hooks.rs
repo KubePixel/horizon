@@ -81,6 +81,22 @@ pub struct NativeClientHooks {
 
 static HOOKS: OnceLock<NativeClientHooks> = OnceLock::new();
 
+type SetDamage = fn(&LoopContext, &ItemStack, u32, i32) -> u32;
+static SET_DAMAGE: OnceLock<SetDamage> = OnceLock::new();
+
+/// Install the callback for a crafting result's damage write; a second one is ignored.
+pub fn install_set_damage(hook: SetDamage) {
+    let _ = SET_DAMAGE.set(hook);
+}
+
+/// `IItemExtension.setDamage` for a result about to store `damage` (inside `0..=max`) as the
+/// wear of `stack`: what the item's parts make of it, kept inside `0..=max`.
+pub(crate) fn set_damage(context: &LoopContext, stack: &ItemStack, damage: u32, max: i32) -> u32 {
+    SET_DAMAGE
+        .get()
+        .map_or(damage, |hook| hook(context, stack, damage, max))
+}
+
 #[cfg(test)]
 #[path = "native_client_hooks_tests.rs"]
 pub(crate) mod test_hooks;

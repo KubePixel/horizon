@@ -76,6 +76,22 @@ pub fn item_ability_default(item: &str, ability: &str, tags: &dyn LootTags) -> b
         .is_some_and(|hooks| (hooks.item_ability_default)(item, ability, tags))
 }
 
+type LootSetDamage = fn(&LootStack, i32, i32) -> i32;
+static LOOT_SET_DAMAGE: OnceLock<LootSetDamage> = OnceLock::new();
+
+/// Install the callback a loot function's damage write goes through; a second one is ignored.
+pub fn install_loot_set_damage(hook: LootSetDamage) {
+    let _ = LOOT_SET_DAMAGE.set(hook);
+}
+
+/// `IItemExtension.setDamage` for a loot function about to store `damage` (a value inside
+/// `0..=max`) as `stack`'s wear: what the item's parts make of it, kept inside `0..=max`.
+pub fn loot_set_damage(stack: &LootStack, damage: i32, max: i32) -> i32 {
+    LOOT_SET_DAMAGE
+        .get()
+        .map_or(damage, |hook| hook(stack, damage, max))
+}
+
 #[cfg(test)]
 #[path = "native_load_hook_fixtures.rs"]
 pub(crate) mod testing;

@@ -44,9 +44,23 @@ pub(crate) fn dispatch_loot_condition(
     mod_api::loot_callbacks::native_loot_condition(kind, data, &ctx, holds, &tags);
 }
 
-struct LootAbilityHost;
+pub(crate) struct LootAbilityHost;
 impl mod_api::Host for LootAbilityHost {}
 mod_api::impl_host_areas!(LootAbilityHost);
+
+/// `IItemExtension.setDamage` for a loot function's damage write: the item's parts may change
+/// `damage`, which stays inside `0..=max`.
+pub(crate) fn dispatch_loot_set_damage(stack: &engine::LootStack, damage: i32, max: i32) -> i32 {
+    if !mod_api::__private::item_listens(mod_api::HookId::SetDamage, &stack.item) {
+        return damage;
+    }
+    let Ok(api) = queried_stack(stack) else {
+        return damage;
+    };
+    let mut value = damage;
+    mod_api::dispatch_set_damage(&LootAbilityHost, &api, &mut value);
+    value.clamp(0, max.max(0))
+}
 
 pub(crate) fn dispatch_loot_ability(tool: &engine::LootStack, ability: &str, holds: &mut bool) {
     if !mod_api::__private::item_listens(mod_api::HookId::CanPerformAction, &tool.item) {

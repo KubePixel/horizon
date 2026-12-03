@@ -1105,6 +1105,22 @@ impl super::Game<'_> {
             Self::native_block_entity_update_tag(pos, &api, tag);
         }
     }
+    /// The data a mod block entity becomes when `tag` arrives; `None` keeps the engine's merge.
+    pub(in crate::game) fn api_block_entity_receive_tag(
+        pos: [i32; 3],
+        entity: &crate::containers::ModBlockEntity,
+        source: mod_api::BlockEntityDataSource,
+        tag: &horizon_core::nbt::Compound,
+    ) -> Option<horizon_core::nbt::Compound> {
+        if !mod_api::__private::has_part_hook(mod_api::HookId::BlockEntityReceiveTag) {
+            return None;
+        }
+        let mut data = None;
+        if let Ok(api) = entity.try_into_api() {
+            Self::native_block_entity_receive_tag(pos, &api, source, tag, &mut data);
+        }
+        data
+    }
     pub(in crate::game) fn api_block_entity_submit(
         &self,
         pos: [i32; 3],
@@ -2138,7 +2154,22 @@ fn install_registry_aliases() -> Result<(), Vec<String>> {
             errors.push(error);
         }
     }
-    if errors.is_empty() { Ok(()) } else { Err(errors) }
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+    // `IRegistryExtension.addCallback`: each sealed entry, in registration order.
+    for table in mod_api::__private::mod_registries() {
+        for (index, (_, id)) in table.entries.iter().enumerate() {
+            super::Game::native_registry_entry_sealed(
+                mod_api::__private::RegistryEntrySealedCall {
+                    registry: &table.name,
+                    id,
+                    index: index as u32,
+                },
+            );
+        }
+    }
+    Ok(())
 }
 
 /// Refuses the aliases of `registry` whose target `exists` not, whose old id is a real entry,
@@ -2218,7 +2249,9 @@ pub(crate) mod loot_values;
 #[path = "api_values/particle_values.rs"]
 mod particle_values;
 pub(in crate::game) use horizon_gameplay::api_values::package_snapshot::install_packages;
-pub(crate) use loot_values::{dispatch_loot_condition, dispatch_loot_function};
+pub(crate) use loot_values::{
+    dispatch_loot_condition, dispatch_loot_function, dispatch_loot_set_damage,
+};
 #[cfg(test)]
 #[path = "api_values/small_values.rs"]
 mod small_values;

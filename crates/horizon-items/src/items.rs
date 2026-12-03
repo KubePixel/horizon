@@ -2731,7 +2731,13 @@ impl<R: RandomSource> LootContext<'_, R> {
                         0.0
                     };
                     let remaining = (Self::number(&f["damage"], random) + base).clamp(0.0, 1.0);
-                    stack.damage = ((1.0 - remaining) * max as f32).floor() as u32;
+                    let wear = ((1.0 - remaining) * max as f32).floor() as i32;
+                    let wear = horizon_world::native_load_hooks::loot_set_damage(
+                        &loot_of(stack),
+                        wear,
+                        max as i32,
+                    );
+                    stack.damage = wear.max(0) as u32;
                 }
                 "minecraft:apply_bonus" => {
                     let level = self.bonus_level(f["enchantment"].as_str().unwrap_or(""), random);

@@ -1119,7 +1119,8 @@ impl Game<'_> {
                                 0.
                             };
                             let frac = (base + f).clamp(0., 1.);
-                            stack.damage = ((1. - frac) * max as f32).floor() as u32;
+                            let wear = ((1. - frac) * max as f32).floor() as u32;
+                            self.set_stack_damage(&mut stack, wear);
                         }
                     }
                     "minecraft:set_name" => {
