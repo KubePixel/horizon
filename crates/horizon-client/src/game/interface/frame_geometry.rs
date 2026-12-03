@@ -439,8 +439,24 @@ impl Game<'_> {
                 }
                 _ => ItemPose::Swing,
             };
-            let mut m = to_world
-                * horizon_client::first_person::item_pose(left, inverse_height, attack, pose);
+            // IClientItemExtensions.applyForgeHandTransform: the item's parts pose the hand, and
+            // may leave vanilla's own pose for the item out.
+            let (to_world, replaced) = self.item_hand_transform(
+                &stack,
+                hand,
+                a,
+                interpolated_pitch,
+                attack,
+                inverse_height,
+                u32::from(light & 15) << 4 | u32::from(light >> 4) << 20,
+                to_world,
+            );
+            let mut m = if replaced {
+                to_world
+            } else {
+                to_world
+                    * horizon_client::first_person::item_pose(left, inverse_height, attack, pose)
+            };
             // PvP & HUD's shield size (100% is vanilla's), toward the hand holding it.
             let shield_size = self.pvp_shield_size();
             if shield_size != 100 && &*stack.item == "minecraft:shield" {
@@ -465,7 +481,8 @@ impl Game<'_> {
             };
             let state = self.resolve_item_in_hand(&stack, context, Some(&owner), seed, cit_hand);
             // Combat feel Legacy: 1.8.9's pose for a flat item drawn with vanilla's display.
-            if self.pvp_legacy_look()
+            if !replaced
+                && self.pvp_legacy_look()
                 && !state.layers.is_empty()
                 && state
                     .layers

@@ -245,6 +245,8 @@ impl Game<'_> {
         color: [f32; 4],
     ) -> [f32; 4] {
         let mut rgb = [color[0], color[1], color[2]];
+        // IClientBlockExtensions.getFogColor of the block at the camera, then the global event.
+        self.block_fog_color(partial, camera, &mut rgb);
         self.native_compute_fog_color(partial, camera, fog_type, &mut rgb);
         if rgb.iter().all(|v| v.is_finite() && (0.0..=1.0).contains(v)) {
             [rgb[0], rgb[1], rgb[2], color[3]]
@@ -354,6 +356,23 @@ impl Game<'_> {
         let water = effects
             .water
             .then(|| (self.eye_brightness(eye), self.yaw, self.pitch));
+        // A mod's world fluid with an overlay of its own, around the eye, in place of water's.
+        let water_sprite = effects
+            .water
+            .then(|| {
+                let eye = eye.map(|c| c.floor() as i32);
+                let state = self.world.block(eye[0], eye[1], eye[2]);
+                let sprite = horizon_client::mod_content::fluid_screen_overlay(
+                    &self.res.facts().get(state).name,
+                )?;
+                // The atlas names its sprites without `minecraft:`.
+                Some(
+                    sprite
+                        .strip_prefix("minecraft:")
+                        .map_or(sprite.clone(), str::to_owned),
+                )
+            })
+            .flatten();
         // Hud.extractCameraOverlays; the spyglass scope (and its easing) is
         // drawn on the HUD by draw_spyglass.
         let fx = &self.screen_fx;
@@ -404,6 +423,7 @@ impl Game<'_> {
             partial,
             block_overlay,
             water,
+            water_sprite,
             on_fire: effects.on_fire,
             fire_lower: self.pvp_fire_lower(),
             gui_overlays: &gui_overlays,

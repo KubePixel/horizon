@@ -2034,6 +2034,24 @@ impl Font {
             .sum::<f32>()
             .ceil()
     }
+    /// `IFontExtension.ellipsize`: the text whole when it fits `max_width`, else its longest
+    /// start that fits beside "..." (styles kept) with the ellipsis after it.
+    pub fn ellipsize_text(&self, t: &Text, max_width: f32) -> Text {
+        let t = t.resolved().into_owned();
+        if self.width_text(&t) <= max_width {
+            return t;
+        }
+        let room = max_width - self.width("...");
+        let (mut used, mut end) = (0.0_f32, 0);
+        for (i, (c, s)) in t.chars().enumerate() {
+            used += self.advance(c, s);
+            if used > room {
+                break;
+            }
+            end = i + 1;
+        }
+        t.slice(0, end).append(Text::literal("..."))
+    }
     /// `Font.width(FormattedCharSequence)` of a sequence a component built
     /// with `FormattedCharSequence.forward`: every character is a glyph, a
     /// `§` included (`StringDecomposer.iterate`, not `iterateFormatted`).

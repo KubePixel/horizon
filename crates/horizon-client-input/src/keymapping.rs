@@ -287,6 +287,8 @@ pub struct ModKeys {
     by_id: HashMap<Box<str>, HashMap<Box<str>, usize>>,
     /// Every mapping is up with no clicks, so `release_all` has nothing to do.
     idle: bool,
+    /// Contexts a mod set after registration (`setKeyConflictContext`), kept across rebinding.
+    context_overrides: HashMap<(Box<str>, Box<str>), MappingContext>,
 }
 impl ModKeys {
     /// Binds the mappings, in registration order. A mapping keeps its held state
@@ -317,11 +319,16 @@ impl ModKeys {
                     .push(index);
                 Some(input)
             };
+            let context = self
+                .context_overrides
+                .get(&(binding.owner.into(), binding.id.into()))
+                .copied()
+                .unwrap_or(binding.context);
             let key = ModKey {
                 state: KeyState::plain(),
                 input,
                 modifiers: binding.modifiers,
-                context: binding.context,
+                context,
             };
             match self.keys.get_mut(index) {
                 Some(old) => {
@@ -423,6 +430,41 @@ impl ModKeys {
             key.state.is_down && key.active(held, screen_open)
         })
     }
+    /// `isConflictContextAndModifierActive` of mod `owner`'s mapping `id`.
+    pub fn is_active(&self, owner: &str, id: &str, held: u32, screen_open: bool) -> bool {
+        self.index(owner, id)
+            .is_some_and(|index| self.keys[index].active(held, screen_open))
+    }
+    /// `isActiveAndMatches(key)`: the mapping is bound to the key `input` names (a key or mouse
+    /// button name) and its context and modifiers are active.
+    pub fn is_active_and_matches(
+        &self,
+        owner: &str,
+        id: &str,
+        input: &str,
+        held: u32,
+        screen_open: bool,
+    ) -> bool {
+        self.index(owner, id).is_some_and(|index| {
+            let key = &self.keys[index];
+            key.input.as_deref() == Some(input) && key.active(held, screen_open)
+        })
+    }
+    /// The mapping's context now.
+    pub fn context(&self, owner: &str, id: &str) -> Option<MappingContext> {
+        Some(self.keys[self.index(owner, id)?].context)
+    }
+    /// `setKeyConflictContext`: false for an unregistered mapping. The context stays across
+    /// rebinding.
+    pub fn set_context(&mut self, owner: &str, id: &str, context: MappingContext) -> bool {
+        let Some(index) = self.index(owner, id) else {
+            return false;
+        };
+        self.keys[index].context = context;
+        self.context_overrides
+            .insert((owner.into(), id.into()), context);
+        true
+    }
     /// `consumeClick` of mod `owner`'s mapping `id`.
     pub fn consume_click(&mut self, owner: &str, id: &str) -> bool {
         self.index(owner, id)
@@ -472,6 +514,31 @@ mod tests {
             binding("grab", "key.mouse.left", 0, MappingContext::Universal),
         ]);
         keys
+    }
+    /// `isConflictContextAndModifierActive`, `isActiveAndMatches` and `setKeyConflictContext`.
+    #[test]
+    fn a_mappings_context_and_key_are_asked_and_the_context_can_change() {
+        let mut keys = keys();
+        // `boost` is in game with shift held: not active with a screen open or shift up.
+        assert!(keys.is_active("m", "boost", 1, false));
+        assert!(!keys.is_active("m", "boost", 1, true));
+        assert!(!keys.is_active("m", "boost", 0, false));
+        assert!(!keys.is_active("m", "nope", 0, false));
+        assert!(keys.is_active_and_matches("m", "boost", "key.keyboard.z", 1, false));
+        assert!(!keys.is_active_and_matches("m", "boost", "key.keyboard.x", 1, false));
+        assert!(!keys.is_active_and_matches("m", "boost", "key.keyboard.z", 0, false));
+        // A GUI context follows the screen, and survives a rebinding.
+        assert!(keys.set_context("m", "boost", MappingContext::Gui));
+        assert!(!keys.set_context("m", "nope", MappingContext::Gui));
+        assert!(keys.is_active("m", "boost", 1, true));
+        assert!(!keys.is_active("m", "boost", 1, false));
+        keys.bind([binding(
+            "boost",
+            "key.keyboard.z",
+            1,
+            MappingContext::InGame,
+        )]);
+        assert_eq!(keys.context("m", "boost"), Some(MappingContext::Gui));
     }
     /// A tap is one click, consumed once.
     #[test]

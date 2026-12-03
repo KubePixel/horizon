@@ -143,6 +143,7 @@ impl Game<'_> {
             count_text,
             bar,
             cooldown: self.cooldowns.percent(&cooldown, partial),
+            font: self.item_font(stack, "item_count"),
         };
         let draws = hud_overlays::item_decorations(0, 0, &decorations, &self.gui.atlas.font);
         hud_layout::paint_translated(batch, &self.gui.atlas, &draws, [x, y]);

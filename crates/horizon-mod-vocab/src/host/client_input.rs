@@ -35,6 +35,24 @@ pub trait ClientInputClientHost {
     #[access(ClientSetup)]
     fn consume_click(&mut self, mod_id: &str, id: &str) -> bool;
     /// Side: client.
+    /// `KeyMapping.isConflictContextAndModifierActive` for mod `mod_id`'s registered mapping `id`:
+    /// its conflict context's screens are showing (in game with none open, a GUI with one) and
+    /// every modifier its binding holds is down. False for an unregistered id.
+    #[access(ClientSetup)]
+    fn key_active(&self, mod_id: &str, id: &str) -> bool;
+    /// Side: client.
+    /// `KeyMapping.isActiveAndMatches(key)`: mapping `id` of mod `mod_id` is bound to the key or
+    /// mouse button `key` names (`key.keyboard.z`, `key.mouse.left`) and its conflict context
+    /// and modifiers are active, as `key_active` says. False for an unregistered id.
+    #[access(ClientSetup)]
+    fn key_active_and_matches(&self, mod_id: &str, id: &str, key: &str) -> bool;
+    /// Side: client.
+    /// `KeyMapping.setKeyConflictContext`: changes the screens mod `mod_id`'s registered mapping
+    /// `id` acts in and conflicts in, from now on (kept across rebinding). False for an
+    /// unregistered id.
+    #[access(ClientSetup)]
+    fn set_key_context(&mut self, mod_id: &str, id: &str, context: KeyConflictContext) -> bool;
+    /// Side: client.
     /// Playing, with nothing over the world: keys and zoom apply.
     #[access(ClientSetup)]
     fn playing(&self) -> bool;

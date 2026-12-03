@@ -1610,8 +1610,15 @@ impl Game<'_> {
         // `getTooltipLines`' own branch: a tooltip the stack doesn't hide.
         let shown = !nested && display.name_visible(creative);
         if shown {
-            let name =
+            let mut name =
                 horizon_client::item_tooltip::styled_name(stack, || self.stack_hover_name(stack));
+            // IClientItemExtensions.getFont: the name's own font, if it has one, wins.
+            if mod_callbacks && let Some(font) = self.item_font(stack, "tooltip") {
+                name = name.with_style(&horizon_client::text::Style {
+                    font: Some(font),
+                    ..Default::default()
+                });
+            }
             lines.push((name, color));
         }
         let translate = |k: &str| self.pack.names.display_get(k);

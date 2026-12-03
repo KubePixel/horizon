@@ -258,6 +258,7 @@ mod tests {
             sprite: sprite.map(Into::into),
             tint,
             fog: None,
+            screen_overlay: None,
             world: Some(WorldFluid::default()),
         }
     }

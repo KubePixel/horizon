@@ -336,7 +336,7 @@ n/a with the reason. A row with no route is Missing.
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `ellipsize(FormattedText, int)` | Partial | `ClientHost::text_width` (`host/client_text.rs`) | A mod measures text in the current language and fonts and can trim to a width itself; there is no ellipsize helper. |
+| `ellipsize(FormattedText, int)` | Covered | `ClientHost::text_ellipsize` (`host/client_text.rs`) | The component whole when it fits the width, else its longest start that fits beside "...", styles kept; measured with the client's active font like `text_width`. |
 
 ## `IKeyMappingExtension`
 
@@ -345,14 +345,14 @@ Mod keys are declared with `KeyRegistration` (`client/key_mapping.rs`) and liste
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
 | `getKey()` | Covered | `RegisteredKeyBind::key` | Current key or mouse button name for any vanilla, Horizon or mod binding. |
-| `isActiveAndMatches(InputConstants.Key)` | Partial | `ClientHost::is_down(mod_id, id)`, `consume_click` | Held / clicked state of a mod key; the conflict context and modifiers are already part of how the game resolves the press. A vanilla mapping reads `mapping(name).down` only. |
+| `isActiveAndMatches(InputConstants.Key)` | Covered | `ClientHost::key_active_and_matches(mod_id, id, key)` | The mod mapping is bound to the key or mouse button name and its conflict context and modifiers are active now (a screen open or closed, modifiers held). A vanilla mapping reads `mapping(name).down` only. |
 | `setToDefault()` | Covered | `ClientHost::set_keybind(owner, id, default_key, default_modifiers)` | The default is on `RegisteredKeyBind::default_key` and `default_modifiers`; a mod resets by writing them back. |
-| `setKeyConflictContext(IKeyConflictContext)` | Partial | `KeyRegistration::context` | Set at registration only; a registered mapping's context cannot be changed later. |
+| `setKeyConflictContext(IKeyConflictContext)` | Covered | `ClientHost::set_key_context(mod_id, id, context)`, `KeyRegistration::context` | Changes a registered mod mapping's context after registration; it is kept across rebinding and shown by `all_keybinds`. Controls' own conflict marks read the registered one. |
 | `getKeyConflictContext()` | Covered | `RegisteredKeyBind::context` | `Universal`, `InGame` or `Gui` (`KeyConflictContext`); NeoForge's `IKeyConflictContext` is a closed set here, not an interface mods implement. |
 | `getDefaultKeyModifier()` | Covered | `RegisteredKeyBind::default_modifiers` | Shift 1, control 2, alt 4; super is not bound. |
 | `getKeyModifier()` | Covered | `RegisteredKeyBind::modifiers` | Same encoding. |
 | `setKeyModifierAndCode(KeyModifier, InputConstants.Key)` | Covered | `ClientHost::set_keybind(owner, id, key, modifiers)` | Sets key and modifiers together. |
-| `isConflictContextAndModifierActive()` | Partial | `ClientHost::is_down`, `all_keybinds` | A mod can compare context and modifiers itself; the game does not expose its own "active now" answer. |
+| `isConflictContextAndModifierActive()` | Covered | `ClientHost::key_active(mod_id, id)` | The game's own "active now" answer for a mod mapping: its context's screens are showing and every modifier its binding holds is down. |
 | `hasKeyModifierConflict(KeyMapping)` | Covered | `RegisteredKeyBind::has_key_modifier_conflict(&other)` | Contexts overlap and one mapping's modifier set holds the other's key; compare two `all_keybinds` rows. |
 | `getDisplayName()` | Covered | `RegisteredKeyBind::label` | Already translated; a vanilla mapping gives the held key through `KeyMapping::label`. |
 
@@ -413,7 +413,7 @@ Routes follow `docs/modding/src/reference/neoforge-events.md` (`RegisterClientEx
 | `addDestroyEffects(BlockState, Level, BlockPos, ParticleEngine)` | Covered | `BlockPart::add_destroy_effects` | Break particles. |
 | `playHitSound(BlockState, Level, BlockPos, Direction, SoundManager)` | Covered | `BlockPart::play_hit_sound` (`hooks/play_hit_sound.rs`) | Returning `Flow::Cancel` handles the hit and suppresses the default. |
 | `playBreakSound(BlockState, Level, BlockPos)` | Covered | `BlockPart::play_break_sound` (`hooks/play_break_sound.rs`) | Same shape. |
-| `getFogColor(BlockState, LevelReader, BlockPos, Entity, Vector3d, float)` | Partial | `compute_fog_color` (`hooks/compute_fog_color.rs`), `state_at_viewpoint` | Global fog hook; a mod reads the camera block itself and answers when it matches, without the state, level and entity arguments. |
+| `getFogColor(BlockState, LevelReader, BlockPos, Entity, Vector3d, float)` | Covered | `BlockPart::block_fog_color` (`hooks/block_fog_color.rs`) | Asked of the parts of the block at the camera, with the state, its position, the camera entity's id, the partial tick and the fog RGB vanilla computed; runs before the global `compute_fog_color` listeners. The level is read through the host. |
 | `collectDynamicTintValues(BlockState, BlockAndTintGetter, BlockPos, IntList)` | Missing | — | Block tint sources (`register_block_tint_sources`) answer per state and position at mesh time, but there is no dynamic tint list that changes without a remesh (`docs/neoforge-parity.md`: "except dynamic tints"). |
 
 ## `IClientFluidTypeExtensions`
@@ -422,8 +422,8 @@ A fluid's still sprite and tint are in its fluid file; flowing and overlay sprit
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `getRenderOverlayTexture(Minecraft)` | Partial | `extract_block_screen_effect` (`Water`), `block_screen_effect_draw` | The submerged first-person overlay is cancelled or drawn by code through the `Water` effect; a mod does not name a texture for a fluid type. |
-| `extractOverlay(Minecraft, LocalPlayer, PlayerRenderState, BlockPos, float)` | Partial | `extract_block_screen_effect` (`Water`), `block_screen_effect_draw` | Same hooks; global, filtered by the state the camera is in. |
+| `getRenderOverlayTexture(Minecraft)` | Covered | fluid file `screen_overlay` (`FluidLook::screen_overlay`) | The atlas sprite drawn over the view in place of `misc/underwater` while the camera is inside the mod's world fluid; a sprite the atlas lacks keeps water's. |
+| `extractOverlay(Minecraft, LocalPlayer, PlayerRenderState, BlockPos, float)` | Partial | `extract_block_screen_effect` (`Water`), `block_screen_effect_draw` | A fluid names its overlay texture in `screen_overlay`; drawing something else is done by code through the global `Water` hooks, filtered by the state the camera is in, not asked of the fluid with the player's render state. |
 | `modifyFogColor(Camera, float, ClientLevel, int, float, Vector4f)` | Covered | `compute_fog_color` (`hooks/compute_fog_color.rs`) | Global listener, filtered with `camera_submersion`. |
 | `modifyFogRender(Camera, FogEnvironment, float, float, FogData)` | Covered | `render_fog` (`hooks/render_fog.rs`) | Global listener on the final fog (colour and distances). |
 
@@ -433,9 +433,9 @@ Routes follow `docs/modding/src/reference/neoforge-events.md` and the Client sec
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `getFont(ItemStack, IClientItemExtensions.FontContext)` | Partial | `item_tooltip` lines carrying a `Text` font, `ItemPart::item_decorations` | A mod sets the font on the text it draws; there is no per-item font override for vanilla's own tooltip name and count. |
+| `getFont(ItemStack, IClientItemExtensions.FontContext)` | Covered | `ItemPart::item_font` (`hooks/item_font.rs`) | Asked per stack for `item_count` (the count over every icon) and `tooltip` (the name line, unless the name sets its own font); the answer is a font id. The hotbar's selected-item name takes its font through `highlight_tip`'s text. |
 | `getArmPose(LivingEntity, InteractionHand, ItemStack)` | Covered | `get_arm_pose` (`hooks/get_arm_pose.rs`), `arm_pose_transform` | Replaces the humanoid pose for local and remote players and humanoid mobs; custom poses register through `ArmPosesRegistrar`. |
-| `applyForgeHandTransform(PoseStack, PlayerRenderState, HumanoidArm, ItemStack, float, float, float)` | Partial | `render_hand` (`hooks/render_hand.rs`) | Global first-person transform or draw-in-place, not asked of the item. |
+| `applyForgeHandTransform(PoseStack, PlayerRenderState, HumanoidArm, ItemStack, float, float, float)` | Covered | `ItemPart::apply_hand_transform` (`hooks/apply_hand_transform.rs`) | Asked of the parts of the held item as its first-person pose is built, with the hand, swing and equip progress; the part adds a translation, rotation and scale in the hands' view space and sets `replace_vanilla` to skip vanilla's equip, swing and use pose, as NeoForge's `true` does. Maps and the empty arm go through `render_hand`. |
 | `getHumanoidArmorModel(ItemStack, EquipmentClientInfo.LayerType, Model)` | Partial | `armor_model_submit` (`hooks/armor_model_submit.rs`) | An item part draws a worn piece's model itself (geometry through the draw context, posed on the wearer's humanoid parts) in place of the equipment-asset layer; no vanilla `Model` object is exposed or replaced, and screens' previews of the player show no armour for such a piece. |
 | `getGenericArmorModel(ItemStack, EquipmentClientInfo.LayerType, Model)` | Partial | `armor_model_submit` | Same hook; a mob's worn armour is drawn through it as a player's is. |
 | `setupModelAnimations(LivingEntity, ItemStack, EquipmentSlot, Model, float, float, float, float, float, float)` | Partial | `armor_model_submit` | The hook is handed the wearer's render state and its humanoid parts as vanilla posed them this frame; the part attaches its own geometry to them, there is no model to animate. |

@@ -2782,6 +2782,7 @@ mod tests {
                             sprite: None,
                             tint: None,
                             fog: None,
+                            screen_overlay: None,
                             world: Some(Default::default()),
                         },
                     ]);

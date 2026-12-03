@@ -48,7 +48,21 @@ impl Game<'_> {
     /// Every registered key mapping across Minecraft vanilla controls, Horizon built-ins,
     /// and loaded mods, with translated labels, current/default keys, modifiers, and conflict scenes.
     pub(in crate::game) fn all_keybinds(&self) -> Vec<mod_api::RegisteredKeyBind> {
-        build_all_keybinds(&self.settings)
+        let mut binds = build_all_keybinds(&self.settings);
+        // A context a mod set after registration (`set_key_context`).
+        for b in binds.iter_mut().filter(|b| !b.owner.is_empty()) {
+            b.context = match self.native_input.mappings.context(&b.owner, &b.id) {
+                Some(horizon_client::keymapping::MappingContext::InGame) => {
+                    mod_api::KeyConflictContext::InGame
+                }
+                Some(horizon_client::keymapping::MappingContext::Gui) => {
+                    mod_api::KeyConflictContext::Gui
+                }
+                Some(_) => mod_api::KeyConflictContext::Universal,
+                None => b.context,
+            };
+        }
+        binds
     }
     /// Rebinds a mapping (`owner == ""` for Vanilla/Horizon id; non-empty `owner` for a mod's
     /// registration id), saves settings, and syncs live bindings.

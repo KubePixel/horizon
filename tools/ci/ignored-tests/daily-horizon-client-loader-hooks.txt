@@ -61,3 +61,8 @@ horizon-client game::entity_lifecycle_parts_tests::an_entity_part_hears_its_type
 horizon-client game::player_destroy_fluid_tests::a_destroy_part_is_told_the_cells_fluid lib daily resources
 horizon-client game::entity_extension_parts_tests::entity_parts_answer_the_extension_questions_for_their_type lib daily resources
 horizon-client game::entity_extension_parts_tests::an_entity_part_sets_the_bounce_its_type_takes_from_a_block lib daily resources
+horizon-client game::native_hooks::client_extension_tests::an_item_part_names_the_font_of_the_items_texts lib daily resources
+horizon-client game::native_hooks::client_extension_tests::an_item_part_poses_its_held_hand_and_can_replace_vanillas_pose lib daily resources
+horizon-client game::native_hooks::client_extension_tests::a_block_part_colours_the_fog_the_camera_is_inside lib daily resources
+horizon-client game::native_hooks::client_extension_tests::text_ellipsize_cuts_a_component_to_fit_beside_the_ellipsis lib daily resources
+horizon-client game::native_hooks::client_extension_tests::a_mod_key_answers_whether_it_is_active_and_its_context_can_change lib daily resources
