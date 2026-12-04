@@ -347,7 +347,12 @@ mod sweep_tests {
                 );
                 game.world.set(1, 100, 0, stone).unwrap();
                 game.world.set(2, 100, 0, stone).unwrap();
-                let kind = game.res.mob_types().get("minecraft:zombie").unwrap().clone();
+                let kind = game
+                    .res
+                    .mob_types()
+                    .get("minecraft:zombie")
+                    .unwrap()
+                    .clone();
                 game.mobs.push(horizon_client::mobs::Mob::new(
                     12,
                     kind,
@@ -366,10 +371,7 @@ mod sweep_tests {
                 // The second block changed after the contact: dropped.
                 game.world.set(2, 100, 0, dirt).unwrap();
                 game.drain_entity_inside();
-                assert_eq!(
-                    *part.heard.lock().unwrap(),
-                    vec![(12, [1, 100, 0], true)]
-                );
+                assert_eq!(*part.heard.lock().unwrap(), vec![(12, [1, 100, 0], true)]);
             });
         });
     }

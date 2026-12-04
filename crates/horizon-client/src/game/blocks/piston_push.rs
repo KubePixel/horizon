@@ -419,7 +419,11 @@ impl Game<'_> {
     /// body, the ground flag is written, the move gate is asked. Returns the displacement made
     /// (zero for a cancelled move), None when the body is not movable here (dead, a spectator,
     /// a kind pistons ignore).
-    pub(in crate::game) fn move_by_self(&mut self, target: MoveWho, movement: Vec3) -> Option<Vec3> {
+    pub(in crate::game) fn move_by_self(
+        &mut self,
+        target: MoveWho,
+        movement: Vec3,
+    ) -> Option<Vec3> {
         let steps = self.push_step_heights();
         let body = self.push_body(target, None, &steps)?;
         let no_physics = match target {

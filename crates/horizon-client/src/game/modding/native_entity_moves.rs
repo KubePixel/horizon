@@ -262,7 +262,11 @@ impl Game<'_> {
     /// displacement made, zero for a move a listener of `entity_move` cancelled. None for a
     /// stale handle, a delta that isn't finite, a dead entity, a spectator and the kinds
     /// pistons ignore. A player is moved on the server and told its new position, as `/tp`.
-    pub(super) fn entity_move_by(&mut self, entity: EntityRef, delta: [f64; 3]) -> Option<[f64; 3]> {
+    pub(super) fn entity_move_by(
+        &mut self,
+        entity: EntityRef,
+        delta: [f64; 3],
+    ) -> Option<[f64; 3]> {
         if !delta.iter().all(|v| v.is_finite()) {
             return None;
         }
@@ -276,10 +280,11 @@ impl Game<'_> {
             _ => MoveWho::Entity(self.native_walk_entity(entity.id())?),
         };
         let moved = self.move_by_self(who, Vec3::new(delta[0], delta[1], delta[2]))?;
-        if matches!(who, MoveWho::Guest(_)) && moved != Vec3::ZERO {
-            if let Some(at) = self.target_position(t) {
-                self.teleport_to(t, at, None, true);
-            }
+        if matches!(who, MoveWho::Guest(_))
+            && moved != Vec3::ZERO
+            && let Some(at) = self.target_position(t)
+        {
+            self.teleport_to(t, at, None, true);
         }
         Some([moved.x, moved.y, moved.z])
     }
@@ -287,13 +292,12 @@ impl Game<'_> {
     /// player the game holds. False for a stale handle or a kind with none.
     pub(super) fn entity_set_on_ground(&mut self, entity: EntityRef, on_ground: bool) -> bool {
         match self.native_entity_target(entity) {
-            Some(t @ (Target::Player | Target::Guest(_))) => {
-                self.for_player(t, |g| {
+            Some(t @ (Target::Player | Target::Guest(_))) => self
+                .for_player(t, |g| {
                     g.player.as_mut().map(|p| p.ground.on_ground = on_ground)
                 })
                 .flatten()
-                .is_some()
-            }
+                .is_some(),
             Some(_) => {
                 let Some(h) = self.native_walk_entity(entity.id()) else {
                     return false;
@@ -385,7 +389,12 @@ mod tests {
                 game.world.set(x, 63, 1, stone).unwrap();
             }
             game.world.set(4, 64, 1, stone).unwrap();
-            let kind = game.res.mob_types().get("minecraft:zombie").unwrap().clone();
+            let kind = game
+                .res
+                .mob_types()
+                .get("minecraft:zombie")
+                .unwrap()
+                .clone();
             let mut mob = Mob::new(12, kind, Vec3::new(1.5, 64.0, 1.5), 0.0);
             mob.on_ground = true;
             game.mobs.push(mob);
