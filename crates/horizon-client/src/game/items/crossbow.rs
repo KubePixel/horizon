@@ -345,7 +345,7 @@ impl Game<'_> {
         }
     }
     /// `CrossbowItem.performShooting`.
-    fn shoot_crossbow(&mut self) {
+    pub(in crate::game) fn shoot_crossbow(&mut self) {
         let Some(eye) = self.eye_position() else {
             return;
         };

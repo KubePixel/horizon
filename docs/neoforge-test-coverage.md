@@ -19,14 +19,14 @@ A test is then evidence for a hook when that union names `fire_<hook>`, `native_
 - All 896 hooks also have a generated dispatch fixture (`crates/horizon-mod-api-gen/dispatch-tests`, stubs compile and dispatch); it is a baseline and not counted.
 - Remaining limits: reach is by name, not by type checking, so it over-approximates (a common helper name or a fixture type name shared by two files of a tree attributes both) and under-approximates when a helper lives outside the module tree, is named by a macro or constant, or a route is exercised only by a hook that the listener never names; a helper's assertion is credited to every test calling it even if that assertion is about another route; data fields and systems are matched by name patterns and are coarse; client vs server comes from the test body (`with_client_game`, `LoopSide::Client`, client-only crates), not from the hook. `python tools/neoforge_test_coverage.py --self-test` checks each resolution rule on synthetic snippets.
 
-Tests scanned: 22821 `#[test]` fns in 3867 files (2921 wasm, 19900 native, 5240 client-side).
+Tests scanned: 22828 `#[test]` fns in 3868 files (2921 wasm, 19907 native, 5240 client-side).
 
 ## Totals
 
 | Units | Count | behaviour | dispatch | none | behaviour % |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| hooks (all declared) | 922 | 653 | 128 | 141 | 71% |
-| NeoForge events | 379 | 298 | 43 | 38 | 79% |
+| hooks (all declared) | 922 | 662 | 128 | 132 | 72% |
+| NeoForge events | 379 | 302 | 42 | 35 | 80% |
 | extension rows (Covered) | 394 | 378 | 4 | 12 | 96% |
 | parity systems | 47 | 43 | 2 | 2 | 91% |
 
@@ -36,23 +36,23 @@ Events: 389 total, 10 "not needed" are excluded above. Extension rows: Covered r
 
 | Area | hooks | events | extension rows | systems |
 | --- | ---: | ---: | ---: | ---: |
-| commands | 1 | 3 | - | - |
-| menus | 8 | 3 | - | - |
-| block entities | 7 | - | - | - |
-| fluids | 8 | - | - | - |
-| networking | 1 | 4 | 4 | 1 |
-| registries | 14 | 8 | 3 | - |
-| lifecycle | 3 | 2 | - | - |
-| client rendering | 32 | 19 | 9 | - |
-| players | 17 | 7 | 1 | - |
-| living | 22 | 10 | 4 | - |
-| entities | 9 | 4 | 6 | - |
-| items | 16 | 5 | 38 | - |
-| blocks | 25 | 2 | 49 | - |
-| data | 5 | 1 | - | - |
-| world | 3 | 4 | - | - |
-| other | 37 | 5 | - | - |
-| total | 208 | 77 | 114 | 1 |
+| commands | - | - | - | - |
+| menus | - | - | - | - |
+| block entities | - | - | - | - |
+| fluids | - | - | - | - |
+| networking | - | - | - | - |
+| registries | - | - | - | - |
+| lifecycle | - | - | - | - |
+| client rendering | - | - | - | - |
+| players | - | - | - | - |
+| living | 5 | 3 | - | - |
+| entities | 4 | 1 | - | - |
+| items | - | - | - | - |
+| blocks | - | - | - | - |
+| data | - | - | - | - |
+| world | - | - | - | - |
+| other | - | - | - | - |
+| total | 9 | 4 | 0 | 0 |
 
 ### Regression list
 
@@ -62,8 +62,8 @@ Routes earlier versions of the tool wrongly reported as `none` / `dispatch`; eac
 
 | Units with behaviour evidence | native | wasm | client | server | native-only (no wasm at all) | wasm-only |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| hooks (all declared) | 549 | 329 | 502 | 372 | 280 | 141 |
-| NeoForge events | 260 | 182 | 220 | 206 | 94 | 47 |
+| hooks (all declared) | 558 | 329 | 502 | 381 | 289 | 141 |
+| NeoForge events | 264 | 182 | 220 | 210 | 97 | 47 |
 | extension rows (Covered) | 348 | 167 | 360 | 177 | 179 | 30 |
 | parity systems | 43 | 27 | 34 | 41 | 13 | 0 |
 
@@ -84,8 +84,8 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | lifecycle | 14/1/2 | 10/1/0 | - | 1/0/0 |
 | client rendering | 122/12/14 | 75/6/11 | 46/4/2 | 12/0/0 |
 | players | 53/29/36 | 30/12/4 | 6/0/3 | 1/0/0 |
-| living | 62/20/13 | 33/6/6 | 13/0/0 | 4/0/0 |
-| entities | 53/9/8 | 25/2/1 | 34/0/0 | - |
+| living | 67/20/8 | 36/5/4 | 13/0/0 | 4/0/0 |
+| entities | 57/9/4 | 26/2/0 | 34/0/0 | - |
 | items | 41/10/9 | 17/4/2 | 82/0/0 | 1/0/0 |
 | blocks | 55/6/18 | 9/1/3 | 120/0/4 | 0/0/1 |
 | data | 21/3/1 | 11/1/0 | 2/0/0 | 11/1/0 |
@@ -219,10 +219,10 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | `EntityRenderersEvent.AddLayers` | event | behaviour | behaviour | dispatch | 19 | register_entity_layers |
 | `EntityRenderersEvent.RegisterLayerDefinitions` | event | behaviour | behaviour | dispatch | 19 | register_layer_definitions |
 | `IFriendlyByteBufExtension.readArray(IntFunction<T[]>, StreamDecoder<? super FriendlyByteBuf, T>)` | extension | behaviour | behaviour | behaviour | 774 | list |
-| `IFriendlyByteBufExtension.readMap(StreamDecoder<? super FriendlyByteBuf, K>, BiFunction<FriendlyByteBuf, K, V>)` | extension | behaviour | behaviour | behaviour | 10123 | map |
+| `IFriendlyByteBufExtension.readMap(StreamDecoder<? super FriendlyByteBuf, K>, BiFunction<FriendlyByteBuf, K, V>)` | extension | behaviour | behaviour | behaviour | 10124 | map |
 | `IFriendlyByteBufExtension.writeArray(T[], StreamEncoder<? super FriendlyByteBuf, T>)` | extension | behaviour | behaviour | behaviour | 3156 | list,items |
 | `IFriendlyByteBufExtension.writeByte(byte)` | extension | behaviour | behaviour | behaviour | 184 | u8,i8 |
-| `IFriendlyByteBufExtension.writeMap(Map<K, V>, StreamEncoder<? super FriendlyByteBuf, K>, TriConsumer<FriendlyByteBuf, K, V>)` | extension | behaviour | behaviour | behaviour | 10123 | map |
+| `IFriendlyByteBufExtension.writeMap(Map<K, V>, StreamEncoder<? super FriendlyByteBuf, K>, TriConsumer<FriendlyByteBuf, K, V>)` | extension | behaviour | behaviour | behaviour | 10124 | map |
 | `IHolderExtension.getKey()` | extension | behaviour | behaviour | behaviour | 5291 | id |
 | `IHolderExtension.key()` | extension | behaviour | behaviour | behaviour | 5291 | id |
 | `IHolderExtension.keyOrNull()` | extension | behaviour | behaviour | behaviour | 5291 | id |
@@ -505,14 +505,11 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `BuildCreativeModeTabContentsEvent` | event | none | none | none | 0 | build_creative_mode_tab_contents |
 | `GetEquipmentDropChanceEvent` | event | none | none | none | 0 | get_equipment_drop_chance |
-| `LevelEvent.CreateSpawnPosition` | event | none | none | none | 0 | create_spawn_position |
 | `LivingGetProjectileEvent` | event | none | none | none | 0 | living_get_projectile |
-| `MobEffectEvent.Remove` | event | none | none | none | 0 | mob_effect_remove |
 | `TradeWithVillagerEvent` | event | none | none | none | 0 | trade_with_villager |
 | `LivingDrownEvent` | event | dispatch | none | dispatch | 1 | living_drown |
 | `LivingEvent.LivingJumpEvent` | event | dispatch | dispatch | dispatch | 2 | living_jump |
 | `LivingHealEvent` | event | dispatch | dispatch | dispatch | 248 | living_heal |
-| `MobEffectEvent.Added` | event | dispatch | dispatch | none | 1 | mob_effect_added,mob_effect_added_detail |
 | `PotionBrewEvent.Post` | event | dispatch | dispatch | none | 1 | potion_brew_post |
 | `PotionBrewEvent.Pre` | event | dispatch | dispatch | none | 1 | potion_brew_pre |
 | `AnimalTameEvent` | event | behaviour | dispatch | behaviour | 12 | animal_tame |
@@ -538,6 +535,7 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | `ILivingEntityExtension.sinkInFluid(type)` | extension | behaviour | behaviour | none | 9 | entity_fluid_vertical |
 | `IMobEffectExtension.getSortOrder(MobEffectInstance)` | extension | behaviour | behaviour | none | 3 | effect_sort_order |
 | `ItemAttributeModifierEvent` | event | behaviour | behaviour | behaviour | 42 | item_attribute_modifier |
+| `LevelEvent.CreateSpawnPosition` | event | behaviour | behaviour | none | 1 | create_spawn_position |
 | `LivingBreatheEvent` | event | behaviour | dispatch | behaviour | 10 | living_breathe |
 | `LivingChangeTargetEvent` | event | behaviour | behaviour | behaviour | 306 | living_change_target |
 | `LivingConversionEvent.Post` | event | behaviour | behaviour | behaviour | 38 | living_conversion_post |
@@ -558,7 +556,9 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | `LivingShieldBlockEvent` | event | behaviour | behaviour | behaviour | 29 | living_shield_block |
 | `LivingUseTotemEvent` | event | behaviour | behaviour | behaviour | 11 | living_use_totem |
 | `MobDespawnEvent` | event | behaviour | behaviour | behaviour | 11 | mob_despawn |
+| `MobEffectEvent.Added` | event | behaviour | behaviour | none | 2 | mob_effect_added,mob_effect_added_detail |
 | `MobEffectEvent.Applicable` | event | behaviour | behaviour | none | 2 | mob_effect_applicable |
+| `MobEffectEvent.Remove` | event | behaviour | behaviour | none | 1 | mob_effect_remove |
 | `MobSpawnEvent.PositionCheck` | event | behaviour | none | behaviour | 8 | mob_spawn_position_check |
 | `MobSpawnEvent.SpawnPlacementCheck` | event | behaviour | none | behaviour | 8 | mob_spawn_placement_check |
 | `MobSplitEvent` | event | behaviour | none | behaviour | 11 | mob_split |
@@ -570,9 +570,9 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 
 | Unit | Kind | Now | native | wasm | tests | Route |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `ArrowLooseEvent` | event | none | none | none | 0 | arrow_loose |
 | `ArrowNockEvent` | event | dispatch | none | dispatch | 1 | arrow_nock |
 | `EntityTeleportEvent.EnderEntity` | event | dispatch | none | dispatch | 1 | ender_entity_teleport |
+| `ArrowLooseEvent` | event | behaviour | behaviour | none | 1 | arrow_loose |
 | `AttackEntityEvent` | event | behaviour | behaviour | behaviour | 5 | attack_entity,client_attack_target |
 | `BabyEntitySpawnEvent` | event | behaviour | behaviour | behaviour | 37 | baby_entity_spawn |
 | `BlockEvent.EntityMultiPlaceEvent` | event | behaviour | behaviour | behaviour | 93 | entity_place |
@@ -671,8 +671,8 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | `IItemExtension.getEquipSound(stack)` | extension | behaviour | behaviour | behaviour | 781 | get_equip_sound |
 | `IItemExtension.getEquipmentSlot(stack)` | extension | behaviour | behaviour | behaviour | 37 | equippable_slot,equippable_slot,item_equippable_slot |
 | `IItemExtension.getHighlightTip(stack, name)` | extension | behaviour | behaviour | behaviour | 783 | highlight_tip |
-| `IItemExtension.getMaxDamage(stack)` | extension | behaviour | behaviour | behaviour | 2592 | stack_max_damage,max_damage,item |
-| `IItemExtension.getMaxStackSize(stack)` | extension | behaviour | behaviour | behaviour | 2911 | stack_max_stack_size,max_stack_size,item |
+| `IItemExtension.getMaxDamage(stack)` | extension | behaviour | behaviour | behaviour | 2593 | stack_max_damage,max_damage,item |
+| `IItemExtension.getMaxStackSize(stack)` | extension | behaviour | behaviour | behaviour | 2912 | stack_max_stack_size,max_stack_size,item |
 | `IItemExtension.getSweepHitBox(stack, player, target)` | extension | behaviour | behaviour | none | 1 | sweep_hit_box |
 | `IItemExtension.getXpRepairRatio(stack)` | extension | behaviour | behaviour | none | 11 | xp_repair_ratio |
 | `IItemExtension.hasCustomEntity(stack)` | extension | behaviour | behaviour | none | 1 | create_item_entity |
@@ -704,7 +704,7 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | `IItemStackExtension.doesSneakBypassUse(LevelReader, BlockPos, Player)` | extension | behaviour | behaviour | none | 1 | does_sneak_bypass_use |
 | `IItemStackExtension.getAllEnchantments(HolderLookup.RegistryLookup<Enchantment>)` | extension | behaviour | behaviour | behaviour | 31 | get_enchantment_level |
 | `IItemStackExtension.getAttributeModifiers()` | extension | behaviour | behaviour | behaviour | 80 | default_attribute_modifiers,item_attribute_modifier |
-| `IItemStackExtension.getCapability(ItemCapability<T, C>, C)` | extension | behaviour | behaviour | behaviour | 2391 | capability,item |
+| `IItemStackExtension.getCapability(ItemCapability<T, C>, C)` | extension | behaviour | behaviour | behaviour | 2392 | capability,item |
 | `IItemStackExtension.getCapability(ItemCapability<T, Void>)` | extension | behaviour | behaviour | behaviour | 144 | capability |
 | `IItemStackExtension.getEntityLifespan(Level)` | extension | behaviour | behaviour | none | 11 | item_lifespan |
 | `IItemStackExtension.getEquipmentSlot()` | extension | behaviour | behaviour | behaviour | 36 | equippable_slot,equippable_slot |
@@ -1049,7 +1049,7 @@ Systems marked `none` with 0 tests and "see events / extension units" are aggreg
 
 ## Ranked: untested or dispatch-only hooks
 
-269 of 922 hooks have no behaviour evidence (141 none, 128 dispatch-only). Ranked by strength, then by the number of NeoForge events/rows that name the hook. Top 150 here; every hook is in the TSV (`kind=hook`).
+260 of 922 hooks have no behaviour evidence (132 none, 128 dispatch-only). Ranked by strength, then by the number of NeoForge events/rows that name the hook. Top 150 here; every hook is in the TSV (`kind=hook`).
 
 | # | Hook | Now | Area | NeoForge rows naming it | Side |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -1060,151 +1060,151 @@ Systems marked `none` with 0 tests and "see events / extension units" are aggreg
 | 5 | `register_face_hiding` | none | registries | 2 | client |
 | 6 | `render_name_tag` | none | client rendering | 2 | client |
 | 7 | `add_section_geometry` | none | other | 1 | client |
-| 8 | `arrow_loose` | none | entities | 1 | server |
-| 9 | `build_creative_mode_tab_contents` | none | living | 1 | client |
-| 10 | `client_chat` | none | client rendering | 1 | client |
-| 11 | `client_disconnecting` | none | client rendering | 1 | client |
-| 12 | `client_level_load` | none | lifecycle | 1 | client |
-| 13 | `client_level_unload` | none | lifecycle | 1 | client |
-| 14 | `client_player_change_game_type` | none | client rendering | 1 | client |
-| 15 | `client_player_clone` | none | client rendering | 1 | client |
-| 16 | `client_player_logging_in` | none | client rendering | 1 | client |
-| 17 | `client_player_logging_out` | none | client rendering | 1 | client |
-| 18 | `compute_fov` | none | other | 1 | client |
-| 19 | `compute_fov_modifier` | none | other | 1 | client |
-| 20 | `configure_main_render_target` | none | client rendering | 1 | client |
-| 21 | `create_spawn_position` | none | living | 1 | server |
-| 22 | `debug_entry_lines` | none | other | 1 | client |
-| 23 | `difficulty_changed` | none | other | 1 | server |
-| 24 | `enchant_effect` | none | living | 1 | server |
-| 25 | `enchantment_level_set` | none | items | 1 | server |
-| 26 | `fluid_place_block` | none | fluids | 1 | server |
-| 27 | `get_equipment_drop_chance` | none | living | 1 | server |
-| 28 | `left_click_block` | none | blocks | 1 | server |
-| 29 | `left_click_empty` | none | other | 1 | client |
-| 30 | `living_get_projectile` | none | living | 1 | both |
-| 31 | `mob_effect_added` | none | living | 1 | server |
-| 32 | `mob_effect_remove` | none | living | 1 | server |
-| 33 | `mouse_button_post` | none | items | 1 | client |
-| 34 | `note_block_change` | none | blocks | 1 | server |
-| 35 | `permissions_changed` | none | commands | 1 | server |
-| 36 | `piston_post` | none | blocks | 1 | server |
-| 37 | `player_died` | none | players | 1 | server |
-| 38 | `player_enchant_item` | none | players | 1 | server |
-| 39 | `player_flyable_fall` | none | players | 1 | server |
-| 40 | `player_item_smithed` | none | players | 1 | server |
-| 41 | `player_xp_level_change` | none | players | 1 | server |
-| 42 | `register_color_resolvers` | none | registries | 1 | client |
-| 43 | `register_particle_groups` | none | registries | 1 | client |
-| 44 | `register_particle_providers` | none | registries | 1 | client |
-| 45 | `render_arm` | none | client rendering | 1 | client |
-| 46 | `render_gui_post` | none | client rendering | 1 | client |
-| 47 | `render_item_in_frame` | none | client rendering | 1 | client |
-| 48 | `right_click_empty` | none | other | 1 | client |
-| 49 | `screen_preedit_post` | none | client rendering | 1 | client |
-| 50 | `trade_with_villager` | none | living | 1 | server |
-| 51 | `anvil_damaged` | none | living | 0 | server |
-| 52 | `beacon_state_change` | none | blocks | 0 | server |
-| 53 | `block_break_progress_update` | none | blocks | 0 | server |
-| 54 | `block_cook` | none | blocks | 0 | server |
-| 55 | `block_damage_abort` | none | living | 0 | server |
-| 56 | `block_dispense_armor` | none | living | 0 | server |
-| 57 | `block_fade` | none | blocks | 0 | server |
-| 58 | `block_failed_dispense` | none | blocks | 0 | server |
-| 59 | `block_form` | none | blocks | 0 | server |
-| 60 | `block_ignite` | none | blocks | 0 | server |
-| 61 | `block_lock_check` | none | blocks | 0 | server |
-| 62 | `block_receive_game` | none | blocks | 0 | server |
-| 63 | `block_spread` | none | blocks | 0 | server |
-| 64 | `block_step_on` | none | blocks | 0 | server |
-| 65 | `brewing_complete` | none | items | 0 | server |
-| 66 | `brewing_start` | none | items | 0 | server |
-| 67 | `campfire_start` | none | blocks | 0 | server |
-| 68 | `cauldron_level_changed` | none | fluids | 0 | server |
-| 69 | `celestial_sky` | none | other | 0 | client |
-| 70 | `compost_item` | none | items | 0 | server |
-| 71 | `crafter_craft` | none | items | 0 | server |
-| 72 | `creative_slot` | none | menus | 0 | server |
-| 73 | `entity_enter_block` | none | entities | 0 | server |
-| 74 | `entity_shoot_bow` | none | entities | 0 | server |
-| 75 | `entity_toggle_glide` | none | entities | 0 | server |
-| 76 | `fluid_level_change` | none | fluids | 0 | server |
-| 77 | `furnace_burn` | none | other | 0 | server |
-| 78 | `furnace_extract` | none | other | 0 | server |
-| 79 | `furnace_start_smelt` | none | items | 0 | server |
-| 80 | `hanging_place` | none | other | 0 | server |
-| 81 | `has_analog_output` | none | other | 0 | server |
-| 82 | `hopper_pickup_item` | none | items | 0 | server |
-| 83 | `hurt_camera` | none | client rendering | 0 | client |
-| 84 | `is_signal_source` | none | other | 0 | server |
-| 85 | `item_despawn` | none | entities | 0 | server |
-| 86 | `leaves_decay` | none | other | 0 | server |
-| 87 | `menu_slot_take` | none | menus | 0 | server |
-| 88 | `moisture_change` | none | other | 0 | server |
-| 89 | `on_effect_added` | none | living | 0 | server |
-| 90 | `on_equip` | none | living | 0 | server |
-| 91 | `panel_event` | none | other | 0 | client |
-| 92 | `player_arm_swing` | none | players | 0 | server |
-| 93 | `player_attack_cooldown_reset` | none | players | 0 | server |
-| 94 | `player_bundle_item_select` | none | players | 0 | server |
-| 95 | `player_deep_sleep` | none | players | 0 | server |
-| 96 | `player_edit_book` | none | players | 0 | server |
-| 97 | `player_fish` | none | players | 0 | server |
-| 98 | `player_flower_pot_manipulate` | none | players | 0 | server |
-| 99 | `player_insert_lectern_book` | none | players | 0 | server |
-| 100 | `player_item_frame_change` | none | players | 0 | server |
-| 101 | `player_jump` | none | players | 0 | server |
-| 102 | `player_launch_projectile` | none | players | 0 | server |
-| 103 | `player_lectern_page_change` | none | players | 0 | server |
-| 104 | `player_level_change` | none | players | 0 | server |
-| 105 | `player_loom_pattern_select` | none | players | 0 | server |
-| 106 | `player_map_filled` | none | players | 0 | server |
-| 107 | `player_open_sign` | none | players | 0 | server |
-| 108 | `player_pick_item` | none | players | 0 | server |
-| 109 | `player_pickup_arrow` | none | players | 0 | server |
-| 110 | `player_pong` | none | players | 0 | server |
-| 111 | `player_ready_arrow` | none | players | 0 | server |
-| 112 | `player_recipe_book_click` | none | menus | 0 | server |
-| 113 | `player_recipe_book_settings_change` | none | menus | 0 | server |
-| 114 | `player_riptide` | none | players | 0 | server |
-| 115 | `player_shield_disable` | none | players | 0 | server |
-| 116 | `player_sprint` | none | players | 0 | server |
-| 117 | `player_stonecutter_recipe_select` | none | players | 0 | server |
-| 118 | `player_stop_using_item` | none | players | 0 | server |
-| 119 | `player_swap_with_equipment_slot` | none | menus | 0 | server |
-| 120 | `player_take_lectern_book` | none | players | 0 | server |
-| 121 | `player_teleport_end_gateway` | none | players | 0 | server |
-| 122 | `player_teleported` | none | players | 0 | server |
-| 123 | `player_totem` | none | players | 0 | server |
-| 124 | `player_trade` | none | players | 0 | server |
-| 125 | `player_unleash_entity` | none | players | 0 | server |
-| 126 | `prepare_item_enchant` | none | items | 0 | server |
-| 127 | `raid_spawn_wave` | none | entities | 0 | server |
-| 128 | `register_model_selectors` | none | registries | 0 | client |
-| 129 | `scheduled_task` | none | other | 0 | server |
-| 130 | `sculk_bloom` | none | other | 0 | server |
-| 131 | `shader_params` | none | client rendering | 0 | client |
-| 132 | `sign_changed` | none | other | 0 | server |
-| 133 | `spawn_change` | none | entities | 0 | server |
-| 134 | `sponge_absorb` | none | other | 0 | server |
-| 135 | `structure_grow` | none | blocks | 0 | server |
-| 136 | `thunder_change` | none | other | 0 | server |
-| 137 | `tnt_primed` | none | other | 0 | server |
-| 138 | `vault_change_state` | none | blocks | 0 | server |
-| 139 | `vault_loot` | none | data | 0 | server |
-| 140 | `vehicle_moved` | none | entities | 0 | server |
-| 141 | `whitelist_state_update` | none | blocks | 0 | server |
-| 142 | `get_enchantment_level_for` | dispatch | items | 3 | both |
-| 143 | `ender_entity_teleport` | dispatch | entities | 2 | server |
-| 144 | `farmland_trample` | dispatch | blocks | 2 | server |
-| 145 | `living_drown` | dispatch | living | 2 | server |
-| 146 | `mob_spawned` | dispatch | living | 2 | server |
-| 147 | `anvil_craft_post` | dispatch | items | 1 | server |
-| 148 | `anvil_craft_pre` | dispatch | items | 1 | server |
-| 149 | `arrow_nock` | dispatch | entities | 1 | server |
-| 150 | `calculate_player_turn` | dispatch | players | 1 | client |
+| 8 | `build_creative_mode_tab_contents` | none | living | 1 | client |
+| 9 | `client_chat` | none | client rendering | 1 | client |
+| 10 | `client_disconnecting` | none | client rendering | 1 | client |
+| 11 | `client_level_load` | none | lifecycle | 1 | client |
+| 12 | `client_level_unload` | none | lifecycle | 1 | client |
+| 13 | `client_player_change_game_type` | none | client rendering | 1 | client |
+| 14 | `client_player_clone` | none | client rendering | 1 | client |
+| 15 | `client_player_logging_in` | none | client rendering | 1 | client |
+| 16 | `client_player_logging_out` | none | client rendering | 1 | client |
+| 17 | `compute_fov` | none | other | 1 | client |
+| 18 | `compute_fov_modifier` | none | other | 1 | client |
+| 19 | `configure_main_render_target` | none | client rendering | 1 | client |
+| 20 | `debug_entry_lines` | none | other | 1 | client |
+| 21 | `difficulty_changed` | none | other | 1 | server |
+| 22 | `enchant_effect` | none | living | 1 | server |
+| 23 | `enchantment_level_set` | none | items | 1 | server |
+| 24 | `fluid_place_block` | none | fluids | 1 | server |
+| 25 | `get_equipment_drop_chance` | none | living | 1 | server |
+| 26 | `left_click_block` | none | blocks | 1 | server |
+| 27 | `left_click_empty` | none | other | 1 | client |
+| 28 | `living_get_projectile` | none | living | 1 | both |
+| 29 | `mouse_button_post` | none | items | 1 | client |
+| 30 | `note_block_change` | none | blocks | 1 | server |
+| 31 | `permissions_changed` | none | commands | 1 | server |
+| 32 | `piston_post` | none | blocks | 1 | server |
+| 33 | `player_died` | none | players | 1 | server |
+| 34 | `player_enchant_item` | none | players | 1 | server |
+| 35 | `player_flyable_fall` | none | players | 1 | server |
+| 36 | `player_item_smithed` | none | players | 1 | server |
+| 37 | `player_xp_level_change` | none | players | 1 | server |
+| 38 | `register_color_resolvers` | none | registries | 1 | client |
+| 39 | `register_particle_groups` | none | registries | 1 | client |
+| 40 | `register_particle_providers` | none | registries | 1 | client |
+| 41 | `render_arm` | none | client rendering | 1 | client |
+| 42 | `render_gui_post` | none | client rendering | 1 | client |
+| 43 | `render_item_in_frame` | none | client rendering | 1 | client |
+| 44 | `right_click_empty` | none | other | 1 | client |
+| 45 | `screen_preedit_post` | none | client rendering | 1 | client |
+| 46 | `trade_with_villager` | none | living | 1 | server |
+| 47 | `anvil_damaged` | none | living | 0 | server |
+| 48 | `beacon_state_change` | none | blocks | 0 | server |
+| 49 | `block_break_progress_update` | none | blocks | 0 | server |
+| 50 | `block_cook` | none | blocks | 0 | server |
+| 51 | `block_damage_abort` | none | living | 0 | server |
+| 52 | `block_dispense_armor` | none | living | 0 | server |
+| 53 | `block_fade` | none | blocks | 0 | server |
+| 54 | `block_failed_dispense` | none | blocks | 0 | server |
+| 55 | `block_form` | none | blocks | 0 | server |
+| 56 | `block_ignite` | none | blocks | 0 | server |
+| 57 | `block_lock_check` | none | blocks | 0 | server |
+| 58 | `block_receive_game` | none | blocks | 0 | server |
+| 59 | `block_spread` | none | blocks | 0 | server |
+| 60 | `block_step_on` | none | blocks | 0 | server |
+| 61 | `brewing_complete` | none | items | 0 | server |
+| 62 | `brewing_start` | none | items | 0 | server |
+| 63 | `campfire_start` | none | blocks | 0 | server |
+| 64 | `cauldron_level_changed` | none | fluids | 0 | server |
+| 65 | `celestial_sky` | none | other | 0 | client |
+| 66 | `compost_item` | none | items | 0 | server |
+| 67 | `crafter_craft` | none | items | 0 | server |
+| 68 | `creative_slot` | none | menus | 0 | server |
+| 69 | `entity_enter_block` | none | entities | 0 | server |
+| 70 | `entity_toggle_glide` | none | entities | 0 | server |
+| 71 | `fluid_level_change` | none | fluids | 0 | server |
+| 72 | `furnace_burn` | none | other | 0 | server |
+| 73 | `furnace_extract` | none | other | 0 | server |
+| 74 | `furnace_start_smelt` | none | items | 0 | server |
+| 75 | `hanging_place` | none | other | 0 | server |
+| 76 | `has_analog_output` | none | other | 0 | server |
+| 77 | `hopper_pickup_item` | none | items | 0 | server |
+| 78 | `hurt_camera` | none | client rendering | 0 | client |
+| 79 | `is_signal_source` | none | other | 0 | server |
+| 80 | `leaves_decay` | none | other | 0 | server |
+| 81 | `menu_slot_take` | none | menus | 0 | server |
+| 82 | `moisture_change` | none | other | 0 | server |
+| 83 | `panel_event` | none | other | 0 | client |
+| 84 | `player_arm_swing` | none | players | 0 | server |
+| 85 | `player_attack_cooldown_reset` | none | players | 0 | server |
+| 86 | `player_bundle_item_select` | none | players | 0 | server |
+| 87 | `player_deep_sleep` | none | players | 0 | server |
+| 88 | `player_edit_book` | none | players | 0 | server |
+| 89 | `player_fish` | none | players | 0 | server |
+| 90 | `player_flower_pot_manipulate` | none | players | 0 | server |
+| 91 | `player_insert_lectern_book` | none | players | 0 | server |
+| 92 | `player_item_frame_change` | none | players | 0 | server |
+| 93 | `player_jump` | none | players | 0 | server |
+| 94 | `player_launch_projectile` | none | players | 0 | server |
+| 95 | `player_lectern_page_change` | none | players | 0 | server |
+| 96 | `player_level_change` | none | players | 0 | server |
+| 97 | `player_loom_pattern_select` | none | players | 0 | server |
+| 98 | `player_map_filled` | none | players | 0 | server |
+| 99 | `player_open_sign` | none | players | 0 | server |
+| 100 | `player_pick_item` | none | players | 0 | server |
+| 101 | `player_pickup_arrow` | none | players | 0 | server |
+| 102 | `player_pong` | none | players | 0 | server |
+| 103 | `player_ready_arrow` | none | players | 0 | server |
+| 104 | `player_recipe_book_click` | none | menus | 0 | server |
+| 105 | `player_recipe_book_settings_change` | none | menus | 0 | server |
+| 106 | `player_riptide` | none | players | 0 | server |
+| 107 | `player_shield_disable` | none | players | 0 | server |
+| 108 | `player_sprint` | none | players | 0 | server |
+| 109 | `player_stonecutter_recipe_select` | none | players | 0 | server |
+| 110 | `player_stop_using_item` | none | players | 0 | server |
+| 111 | `player_swap_with_equipment_slot` | none | menus | 0 | server |
+| 112 | `player_take_lectern_book` | none | players | 0 | server |
+| 113 | `player_teleport_end_gateway` | none | players | 0 | server |
+| 114 | `player_teleported` | none | players | 0 | server |
+| 115 | `player_totem` | none | players | 0 | server |
+| 116 | `player_trade` | none | players | 0 | server |
+| 117 | `player_unleash_entity` | none | players | 0 | server |
+| 118 | `prepare_item_enchant` | none | items | 0 | server |
+| 119 | `raid_spawn_wave` | none | entities | 0 | server |
+| 120 | `register_model_selectors` | none | registries | 0 | client |
+| 121 | `scheduled_task` | none | other | 0 | server |
+| 122 | `sculk_bloom` | none | other | 0 | server |
+| 123 | `shader_params` | none | client rendering | 0 | client |
+| 124 | `sign_changed` | none | other | 0 | server |
+| 125 | `sponge_absorb` | none | other | 0 | server |
+| 126 | `structure_grow` | none | blocks | 0 | server |
+| 127 | `thunder_change` | none | other | 0 | server |
+| 128 | `tnt_primed` | none | other | 0 | server |
+| 129 | `vault_change_state` | none | blocks | 0 | server |
+| 130 | `vault_loot` | none | data | 0 | server |
+| 131 | `vehicle_moved` | none | entities | 0 | server |
+| 132 | `whitelist_state_update` | none | blocks | 0 | server |
+| 133 | `get_enchantment_level_for` | dispatch | items | 3 | both |
+| 134 | `ender_entity_teleport` | dispatch | entities | 2 | server |
+| 135 | `farmland_trample` | dispatch | blocks | 2 | server |
+| 136 | `living_drown` | dispatch | living | 2 | server |
+| 137 | `mob_spawned` | dispatch | living | 2 | server |
+| 138 | `anvil_craft_post` | dispatch | items | 1 | server |
+| 139 | `anvil_craft_pre` | dispatch | items | 1 | server |
+| 140 | `arrow_nock` | dispatch | entities | 1 | server |
+| 141 | `calculate_player_turn` | dispatch | players | 1 | client |
+| 142 | `camera_distance` | dispatch | client rendering | 1 | client |
+| 143 | `camera_shake` | dispatch | client rendering | 1 | client |
+| 144 | `can_player_sleep` | dispatch | players | 1 | server |
+| 145 | `chunk_load` | dispatch | world | 1 | server |
+| 146 | `chunk_unload` | dispatch | world | 1 | server |
+| 147 | `client_information_updated` | dispatch | client rendering | 1 | server |
+| 148 | `client_pause_change_post` | dispatch | client rendering | 1 | client |
+| 149 | `client_pause_change_pre` | dispatch | client rendering | 1 | client |
+| 150 | `client_started` | dispatch | client rendering | 1 | client |
 
-Weak hooks by area: commands 1 none + 1 dispatch, menus 7 none + 6 dispatch, block entities 1 none + 3 dispatch, fluids 3 none + 5 dispatch, networking 0 none + 2 dispatch, registries 6 none + 4 dispatch, lifecycle 2 none + 1 dispatch, client rendering 14 none + 12 dispatch, players 36 none + 29 dispatch, living 13 none + 20 dispatch, entities 8 none + 9 dispatch, items 9 none + 10 dispatch, blocks 18 none + 6 dispatch, data 1 none + 3 dispatch, world 0 none + 4 dispatch, other 22 none + 13 dispatch.
+Weak hooks by area: commands 1 none + 1 dispatch, menus 7 none + 6 dispatch, block entities 1 none + 3 dispatch, fluids 3 none + 5 dispatch, networking 0 none + 2 dispatch, registries 6 none + 4 dispatch, lifecycle 2 none + 1 dispatch, client rendering 14 none + 12 dispatch, players 36 none + 29 dispatch, living 8 none + 20 dispatch, entities 4 none + 9 dispatch, items 9 none + 10 dispatch, blocks 18 none + 6 dispatch, data 1 none + 3 dispatch, world 0 none + 4 dispatch, other 22 none + 13 dispatch.
 
 ## Work packages
 
@@ -1214,7 +1214,7 @@ Split of the untested and weak routes (hooks, host and Registrar methods that Ne
 | --- | ---: | ---: | ---: | ---: |
 | [blocks](design/mod-api/test-packages/blocks.md) | `crates/horizon-client/src/game/blocks/neoforge_coverage_blocks_tests.rs` | 24 | 24 | 0 |
 | [items](design/mod-api/test-packages/items.md) | `crates/horizon-client/src/game/items/neoforge_coverage_items_tests.rs` | 20 | 20 | 0 |
-| [entities](design/mod-api/test-packages/entities.md) | `crates/horizon-client/src/game/entities/neoforge_coverage_entities_tests.rs` | 51 | 51 | 0 |
+| [entities](design/mod-api/test-packages/entities.md) | `crates/horizon-client/src/game/entities/neoforge_coverage_entities_tests.rs` | 42 | 42 | 0 |
 | [players-and-menus](design/mod-api/test-packages/players-and-menus.md) | `crates/horizon-client/src/game/interface/neoforge_coverage_players_tests.rs` | 80 | 80 | 0 |
 | [world-and-fluids](design/mod-api/test-packages/world-and-fluids.md) | `crates/horizon-client/src/game/world/neoforge_coverage_world_tests.rs` | 20 | 20 | 0 |
 | [client-rendering](design/mod-api/test-packages/client-rendering.md) | `crates/horizon-client/src/game/interface/neoforge_coverage_client_tests.rs` | 27 | 27 | 0 |
@@ -1420,7 +1420,7 @@ Split of the untested and weak routes (hooks, host and Registrar methods that Ne
 | `launcher/tests/startup.rs` | `cli_settings_work_with_one_mib_process_stack` | the Windows launcher-processes job runs it by name |
 | `launcher/tests/startup.rs` | `hardware_probes_run_hidden_after_the_first_frame` | requires an interactive Windows desktop and graphics adapter |
 
-### Hooks whose doc claims behaviour no test checks (156)
+### Hooks whose doc claims behaviour no test checks (151)
 
 Hooks without behaviour evidence whose doc comment is longer than 160 characters (it describes engine behaviour: what is read where, what is dropped, what cancel does), longest doc first; top 60 shown with the first claim sentence.
 
