@@ -186,21 +186,22 @@ def make_server_edition(out: Path, tag: str, config: dict, folder: Path) -> None
             z.write(folder / name, f"{top}/{name}")
 
 
-def sdk_toolchain() -> str:
-    """The launcher builds mods with this exact Rust on Windows x64 (launcher/src/rust_toolchain.rs), so the SDK is
-    built with it too: a downloaded SDK must match the launcher's compiler and host."""
-    return (ROOT / "tools/ci/rust-version").read_text().strip() + "-x86_64-pc-windows-gnu"
-
-
 def build_sdk(commit: str, config: dict, args, folder: Path) -> list[Path]:
     """The SDK release `sdk-<commit>` for Windows x64 into `folder`, signed: what tools/prebuilt_game.py does per leg
-    (build, pack) and in the publish job (gather, api source, index, validate), for this one leg."""
-    toolchain = sdk_toolchain()
-    have = subprocess.run(["rustup", "toolchain", "list"], capture_output=True, text=True).stdout
-    if toolchain not in have:
-        sys.exit(f"the SDK needs the launcher's toolchain: rustup toolchain install {toolchain} --profile minimal")
-    env = {**os.environ, **config, "RUSTUP_TOOLCHAIN": toolchain,
-           "CARGO_TARGET_DIR": str(args.sdk_target_dir), "CARGO_BUILD_JOBS": args.jobs}
+    (build, pack) and in the publish job (gather, api source, index, validate), for this one leg.
+
+    It is built with the launcher's own toolchain folder (`rust/<rust>-x86_64-pc-windows-gnu` in the launcher's build
+    dir: bin/ and mingw64/, which a native build downloads once): a downloaded SDK must match the launcher's compiler
+    and host, and rustup's gnu toolchain has no `as`, so no dlltool that works."""
+    toolchain = args.sdk_toolchain
+    rust = (ROOT / "tools/ci/rust-version").read_text().strip()
+    if not toolchain or not (toolchain / "bin/rustc.exe").is_file() or not (toolchain / "mingw64/bin/gcc.exe").is_file():
+        sys.exit(f"--sdk-toolchain needs the launcher's rust/{rust}-x86_64-pc-windows-gnu folder (bin/rustc.exe and "
+                 "mingw64/bin/gcc.exe): run one native build with the fork launcher and it is downloaded")
+    env = {**os.environ, **config, "CARGO_TARGET_DIR": str(args.sdk_target_dir), "CARGO_BUILD_JOBS": args.jobs,
+           "PATH": os.pathsep.join([str(toolchain / "bin"), str(toolchain / "mingw64/bin"), os.environ["PATH"]])}
+    for name in ("RUSTUP_TOOLCHAIN", "RUSTUP_HOME"):
+        env.pop(name, None)
     prebuilt = [sys.executable, "tools/prebuilt_game.py"]
     work = args.out / f".sdk-{commit}"
     built = args.sdk_folder or work / "win-client"
@@ -297,6 +298,7 @@ def main() -> None:
     parser.add_argument("--skip-build", action="store_true", help="use the programs already in --target-dir")
     parser.add_argument("--minecraft-dir", help="the builder's own Minecraft folder, for compile-exporters")
     parser.add_argument("--wasm-std", type=Path, help="an existing horizon-wasm-std.wasm instead of building it")
+    parser.add_argument("--sdk-toolchain", type=Path, help="the launcher's rust/<rust>-x86_64-pc-windows-gnu folder")
     parser.add_argument("--sdk-only", action="store_true", help="build and sign only the SDK release")
     parser.add_argument("--no-sdk", action="store_true", help="do not build the native-mod SDK release")
     parser.add_argument("--sdk-folder", type=Path, help="a finished `prebuilt_game.py build` folder (client, windows-gnu)")
