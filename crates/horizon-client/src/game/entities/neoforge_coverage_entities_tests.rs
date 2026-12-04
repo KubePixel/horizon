@@ -337,6 +337,803 @@ fn a_content_effect_is_announced_as_added_and_as_started() {
     );
 }
 
+// ------------------------------------------------------------------ build_creative_mode_tab_contents
+
+struct TabProbe;
+#[mod_api::__subscriptions]
+impl Hooks for TabProbe {
+    fn build_creative_mode_tab_contents(
+        &self,
+        _: &mut dyn mod_api::ClientHost,
+        event: &mut mod_api::BuildCreativeModeTabContentsEvent<'_>,
+    ) {
+        if event.tab == "minecraft:ingredients" {
+            event.items.push(
+                mod_api::ItemStack::new(
+                    mod_api::__private::item_key("minecraft:diamond_pickaxe").unwrap(),
+                    1,
+                )
+                .unwrap(),
+            );
+        }
+    }
+}
+
+/// A mod's stack for the ingredients tab shows up in that tab (and only there, beside the
+/// pickaxe's own tools tab) once the creative screen builds its tabs.
+#[test]
+#[ignore = "daily"]
+fn a_mod_adds_a_stack_to_a_creative_tab() {
+    let mut tabs = Vec::new();
+    with_probe(TabProbe, |game| {
+        game.refresh_creative_tabs();
+        let pickaxe = ItemStack::new("minecraft:diamond_pickaxe", 1);
+        let headers = game.creative_screen.tab_headers();
+        tabs = game
+            .creative_screen
+            .tabs_containing(&pickaxe)
+            .into_iter()
+            .map(|i| headers[i].id.clone())
+            .collect();
+    });
+    assert!(tabs.contains(&"minecraft:ingredients".to_string()), "{tabs:?}");
+    assert!(tabs.contains(&"minecraft:tools_and_utilities".to_string()), "{tabs:?}");
+}
+
+// ------------------------------------------------------------------ anvil_damaged
+
+struct AnvilProbe(Arc<Mutex<Vec<(String, String)>>>);
+#[mod_api::__subscriptions]
+impl Hooks for AnvilProbe {
+    fn anvil_damaged(&self, _: &mut dyn ServerHost, event: &mut mod_api::AnvilDamagedEvent<'_>) {
+        self.0
+            .lock()
+            .unwrap()
+            .push((event.from.to_string(), event.to.to_string()));
+    }
+}
+
+/// Using an anvil outside creative sometimes wears it (12%): the block changes to the next stage
+/// and a listener hears the stage it left and the one it took.
+#[test]
+#[ignore = "daily"]
+fn a_worn_anvil_is_reported_with_both_stages() {
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let mut block = String::new();
+    with_probe(AnvilProbe(heard.clone()), |game| {
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let anvil = game.pack.assets.registry.default_state("minecraft:anvil").unwrap();
+        game.world.set(5, 64, 5, anvil).unwrap();
+        for _ in 0..500 {
+            if game.anvil_used([5, 64, 5], false) || heard.lock().unwrap().len() == 1 {
+                break;
+            }
+        }
+        block = game.res.facts().get(game.world.block(5, 64, 5)).name.to_string();
+    });
+    assert_eq!(block, "minecraft:chipped_anvil");
+    assert_eq!(
+        *heard.lock().unwrap(),
+        [("minecraft:anvil".to_string(), "minecraft:chipped_anvil".to_string())]
+    );
+}
+
+// ------------------------------------------------------------------ get_equipment_drop_chance
+
+struct DropChanceProbe(f32);
+#[mod_api::__subscriptions]
+impl Hooks for DropChanceProbe {
+    fn get_equipment_drop_chance(
+        &self,
+        _: &mut dyn ServerHost,
+        event: &mut mod_api::GetEquipmentDropChanceEvent<'_>,
+    ) {
+        if event.slot == mod_api::EquipmentSlot::MainHand {
+            event.chance = self.0;
+        }
+    }
+}
+
+/// A zombie holding a sword that its own drop chance would keep (0) drops it when a mod raises
+/// the chance above 1 for the main hand; with the chance left alone the sword stays with it.
+#[test]
+#[ignore = "daily"]
+fn a_mod_sets_the_chance_a_dying_mob_drops_its_held_item() {
+    crate::game::in_own_process(
+        "game::neoforge_coverage_entities_tests::a_mod_sets_the_chance_a_dying_mob_drops_its_held_item",
+        || {
+            for (chance, dropped) in [(2.0f32, true), (0.0, false)] {
+                let mut swords = 0;
+                with_probe(DropChanceProbe(chance), |game| {
+                    game.build_registries();
+                    game.load_server_loot();
+                    game.set_allow_commands(true);
+                    game.world
+                        .chunks
+                        .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+                    game.block_ticks
+                        .add_empty_chunk(horizon_core::position::ChunkPos::new(0, 0))
+                        .unwrap();
+                    assert!(game.run_command("summon zombie 8.5 100 8.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b}"));
+                    let i = game
+                        .mobs
+                        .iter()
+                        .position(|m| m.species() == horizon_client::mobs::Species::Zombie)
+                        .unwrap();
+                    game.mobs[i]
+                        .extra
+                        .set_main_hand(Some(Arc::from("minecraft:iron_sword")));
+                    game.mobs[i].extra.drop_chances = Some(Box::new([0.0; 8]));
+                    assert!(game.run_command("kill @e[type=zombie]"));
+                    swords = game
+                        .dropped
+                        .iter()
+                        .filter(|d| &*d.stack.item == "minecraft:iron_sword")
+                        .count();
+                });
+                assert_eq!(swords, usize::from(dropped), "chance {chance}");
+            }
+        },
+    );
+}
+
+// ------------------------------------------------------------------ living_get_projectile
+
+struct ProjectileProbe(Option<&'static str>);
+#[mod_api::__subscriptions]
+impl Hooks for ProjectileProbe {
+    fn living_get_projectile(
+        &self,
+        _: mod_api::HostSide<'_>,
+        event: &mut mod_api::LivingGetProjectileEvent<'_>,
+    ) {
+        *event.projectile = self.0.map(|item| {
+            mod_api::ItemStack::new(mod_api::__private::item_key(item).unwrap(), 1).unwrap()
+        });
+    }
+}
+
+/// A mod replacing a player's projectile: the bow draws the replacement (and leaves the quiver's
+/// arrows alone), and a mod that answers none leaves the bow with no ammunition at all.
+#[test]
+#[ignore = "daily"]
+fn a_mod_replaces_or_removes_the_ammunition_a_player_draws() {
+    crate::game::in_own_process(
+        "game::neoforge_coverage_entities_tests::a_mod_replaces_or_removes_the_ammunition_a_player_draws",
+        || {
+            for (answer, expect) in [
+                (Some("minecraft:spectral_arrow"), Some(("minecraft:spectral_arrow", None))),
+                (None, None),
+            ] {
+                let mut drawn = None;
+                let mut arrows = 0;
+                with_probe(ProjectileProbe(answer), |game| {
+                    creative_player(game);
+                    game.creative = false;
+                    game.inventory[9] = Some(ItemStack::new("minecraft:arrow", 4));
+                    let bow = ItemStack::new("minecraft:bow", 1);
+                    *game.held_mut() = Some(bow.clone());
+                    drawn = game
+                        .get_projectile(&bow)
+                        .map(|ammo| (ammo.stack.item.to_string(), ammo.slot));
+                    let before = game.creatures.projectiles.len();
+                    game.release_bow(&bow, 20);
+                    arrows = game.creatures.projectiles.len() - before;
+                    assert_eq!(game.inventory[9].as_ref().map(|s| s.count), Some(4));
+                });
+                assert_eq!(
+                    drawn,
+                    expect.map(|(item, slot): (&str, Option<usize>)| (item.to_string(), slot))
+                );
+                assert_eq!(arrows, usize::from(answer.is_some()));
+            }
+        },
+    );
+}
+
+// ------------------------------------------------------------------ block_dispense_armor
+
+struct ArmorProbe(Arc<Mutex<Vec<(String, String)>>>);
+#[mod_api::__subscriptions]
+impl Hooks for ArmorProbe {
+    fn block_dispense_armor(
+        &self,
+        _: &mut dyn ServerHost,
+        event: &mut mod_api::BlockDispenseArmorEvent<'_>,
+    ) {
+        self.0
+            .lock()
+            .unwrap()
+            .push((event.item.to_string(), event.target.to_string()));
+    }
+}
+
+/// A dispenser facing an armor stand puts a helmet on it: one helmet leaves the stack, the stand
+/// wears it, and a listener hears the item and the kind of target.
+#[test]
+#[ignore = "daily"]
+fn a_dispenser_dressing_an_armor_stand_is_reported() {
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let mut result = None;
+    with_probe(ArmorProbe(heard.clone()), |game| {
+        game.options.dedicated = Some(Vec::new());
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        game.armor_stands
+            .push(horizon_client::entities::ArmorStand::new(1, Vec3::new(6.5, 64.0, 5.5), 0.0));
+        let left = game
+            .dispense_item(
+                (5, 64, 5),
+                horizon_core::geometry::Direction::East,
+                ItemStack::new("minecraft:iron_helmet", 3),
+            )
+            .unwrap();
+        result = Some((
+            left.map(|s| s.count),
+            game.armor_stands[0].equipment.iter().flatten().count(),
+        ));
+    });
+    assert_eq!(result, Some((Some(2), 1)));
+    assert_eq!(
+        *heard.lock().unwrap(),
+        [("minecraft:iron_helmet".to_string(), "armor_stand".to_string())]
+    );
+}
+
+// ------------------------------------------------------------------ entity_shoot_bow (crossbow)
+
+/// A crossbow volley reports each arrow with the crossbow's power (3.15).
+#[test]
+#[ignore = "daily"]
+fn a_crossbow_shot_is_reported_with_its_power() {
+    let log = Arc::new(Mutex::new(BowLog::default()));
+    let probe = BowProbe {
+        cancel: false,
+        set_charge: None,
+        log: log.clone(),
+    };
+    let mut arrows = 0;
+    with_probe(probe, |game| {
+        creative_player(game);
+        let mut crossbow = ItemStack::new("minecraft:crossbow", 1);
+        crossbow.data_mut().charged = vec![ItemStack::new("minecraft:arrow", 1); 2];
+        *game.held_mut() = Some(crossbow);
+        let before = game.creatures.projectiles.len();
+        game.shoot_crossbow();
+        arrows = game.creatures.projectiles.len() - before;
+    });
+    assert_eq!(arrows, 2);
+    assert_eq!(log.lock().unwrap().shots, [3.15, 3.15]);
+}
+
+// ------------------------------------------------------------------ entity_enter_block
+
+struct EnterProbe(Arc<Mutex<Vec<(u32, String, [i32; 3], String)>>>);
+#[mod_api::__subscriptions]
+impl Hooks for EnterProbe {
+    fn entity_enter_block(
+        &self,
+        _: &mut dyn ServerHost,
+        event: &mut mod_api::EntityEnterBlockEvent<'_>,
+    ) {
+        self.0.lock().unwrap().push((
+            event.entity,
+            event.kind.to_string(),
+            event.pos,
+            event.block.to_string(),
+        ));
+    }
+}
+
+/// A bee that goes into a hive is stored there and gone from the level, and a listener hears the
+/// bee, the position and the block it entered; a full hive refuses it and nothing is reported.
+#[test]
+#[ignore = "daily"]
+fn a_bee_entering_a_hive_is_reported_once_stored() {
+    use horizon_client::{beehive::Beehive, containers::BlockEntity, mobs::Mob};
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let mut result = None;
+    with_probe(EnterProbe(heard.clone()), |game| {
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let hive = game.pack.assets.registry.default_state("minecraft:beehive").unwrap();
+        game.world.set(8, 64, 8, hive).unwrap();
+        game.world
+            .block_entities
+            .insert((8, 64, 8), BlockEntity::Beehive(Box::new(Beehive::default())));
+        let kind = game.res.mob_types().get("minecraft:bee").unwrap().clone();
+        game.mobs.push(Mob::new(42, kind, Vec3::new(8.0, 64.0, 8.0), 0.0));
+        game.bee_enter_hive(42, [8, 64, 8]);
+        let Some(BlockEntity::Beehive(h)) = game.world.block_entities.get(&(8, 64, 8)) else {
+            panic!("no hive");
+        };
+        result = Some((h.bees.len(), game.mobs.iter().any(|m| m.id == 42 && !m.removed)));
+    });
+    assert_eq!(result, Some((1, false)));
+    assert_eq!(
+        *heard.lock().unwrap(),
+        [(42, "minecraft:bee".to_string(), [8, 64, 8], "minecraft:beehive".to_string())]
+    );
+}
+
+// ------------------------------------------------------------------ block_shear_entity
+
+struct ShearProbe(Arc<Mutex<Vec<(u32, String)>>>);
+#[mod_api::__subscriptions]
+impl Hooks for ShearProbe {
+    fn block_shear_entity(
+        &self,
+        _: &mut dyn ServerHost,
+        event: &mut mod_api::BlockShearEntityEvent<'_>,
+    ) {
+        self.0.lock().unwrap().push((event.entity, event.kind.to_string()));
+    }
+}
+
+/// A dispenser's shears take the sheep's wool and the listener hears the sheep; a second try on
+/// the same (now sheared) sheep shears nothing and is not reported.
+#[test]
+#[ignore = "daily"]
+fn a_dispenser_shearing_a_sheep_is_reported_once() {
+    use horizon_client::mobs::Mob;
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let mut result = None;
+    with_probe(ShearProbe(heard.clone()), |game| {
+        game.options.dedicated = Some(Vec::new());
+        game.load_server_loot();
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let kind = game.res.mob_types().get("minecraft:sheep").unwrap().clone();
+        game.mobs.push(Mob::new(77, kind, Vec3::new(6.5, 64.0, 5.5), 0.0));
+        let first = game.shear_entity((6, 64, 5)).unwrap();
+        let wool = game
+            .dropped
+            .iter()
+            .filter(|d| d.stack.item.ends_with("_wool"))
+            .map(|d| u32::try_from(d.stack.count).unwrap())
+            .sum::<u32>();
+        let second = game.shear_entity((6, 64, 5)).unwrap();
+        result = Some((first, wool > 0, second));
+    });
+    assert_eq!(result, Some((true, true, false)));
+    assert_eq!(*heard.lock().unwrap(), [(77, "minecraft:sheep".to_string())]);
+}
+
+// ------------------------------------------------------------------ entity_drop_item, entity_breed, entity_break_door
+
+#[derive(Default)]
+struct MobLog {
+    drops: Vec<(u32, String, i32)>,
+    breeds: Vec<(u32, u32, Option<u32>)>,
+    doors: Vec<(u32, String, [i32; 3])>,
+}
+struct MobProbe(Arc<Mutex<MobLog>>);
+#[mod_api::__subscriptions]
+impl Hooks for MobProbe {
+    fn entity_drop_item(&self, _: &mut dyn ServerHost, event: &mut mod_api::EntityDropItemEvent<'_>) {
+        self.0
+            .lock()
+            .unwrap()
+            .drops
+            .push((event.entity, event.item.to_string(), event.count));
+    }
+    fn entity_breed(&self, _: &mut dyn ServerHost, event: &mut mod_api::EntityBreedEvent) {
+        self.0
+            .lock()
+            .unwrap()
+            .breeds
+            .push((event.parent, event.partner, event.child));
+    }
+    fn entity_break_door(&self, _: &mut dyn ServerHost, event: &mut mod_api::EntityBreakDoorEvent<'_>) {
+        self.0
+            .lock()
+            .unwrap()
+            .doors
+            .push((event.entity, event.kind.to_string(), event.pos));
+    }
+}
+
+fn push_mob(game: &mut Game<'_>, id: u32, kind: &str, at: [f64; 3]) {
+    let kind = game.res.mob_types().get(kind).unwrap().clone();
+    game.mobs.push(horizon_client::mobs::Mob::new(id, kind, Vec3::new(at[0], at[1], at[2]), 0.0));
+    game.next_entity = game.next_entity.max(id);
+}
+
+/// A mob drops a stack (a fox's berries, a goat's horn): the item entity appears at the mob's
+/// drop point, and a listener heard the item and count first.
+#[test]
+#[ignore = "daily"]
+fn a_mobs_dropped_stack_becomes_an_item_and_is_reported() {
+    use horizon_client::mobs::MobEvent;
+    let log = Arc::new(Mutex::new(MobLog::default()));
+    let mut result = None;
+    with_probe(MobProbe(log.clone()), |game| {
+        game.options.dedicated = Some(Vec::new());
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        push_mob(game, 60, "minecraft:fox", [8.5, 64.0, 8.5]);
+        game.handle_mob_events(vec![MobEvent::DropStack {
+            mob: 60,
+            stack: ItemStack::new("minecraft:sweet_berries", 3),
+            at: [8.5, 64.5, 8.5],
+        }])
+        .unwrap();
+        result = Some(
+            game.dropped
+                .iter()
+                .filter(|d| &*d.stack.item == "minecraft:sweet_berries")
+                .map(|d| d.stack.count)
+                .sum::<u32>(),
+        );
+    });
+    assert_eq!(result, Some(3));
+    assert_eq!(
+        log.lock().unwrap().drops,
+        [(60, "minecraft:sweet_berries".to_string(), 3)]
+    );
+}
+
+/// Two cows bred: a calf joins the level, and the listener hears the parents and the child's id.
+#[test]
+#[ignore = "daily"]
+fn a_breeding_adds_the_baby_and_reports_its_id() {
+    use horizon_client::mobs::{BreedExperience, MobEvent};
+    let log = Arc::new(Mutex::new(MobLog::default()));
+    let mut cows = (0, 0);
+    with_probe(MobProbe(log.clone()), |game| {
+        game.options.dedicated = Some(Vec::new());
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        push_mob(game, 61, "minecraft:cow", [8.5, 64.0, 8.5]);
+        push_mob(game, 62, "minecraft:cow", [9.5, 64.0, 8.5]);
+        let count = |g: &Game<'_>| {
+            g.mobs
+                .iter()
+                .filter(|m| m.species() == horizon_client::mobs::Species::Cow)
+                .count()
+        };
+        cows.0 = count(game);
+        game.handle_mob_events(vec![MobEvent::Breed {
+            parent: 61,
+            partner: 62,
+            equine: None,
+            parent_variant: None,
+            wolf_voice: None,
+            experience: BreedExperience::Deferred,
+        }])
+        .unwrap();
+        cows.1 = count(game);
+    });
+    assert_eq!(cows, (2, 3));
+    let log = log.lock().unwrap();
+    assert_eq!(log.breeds.len(), 1);
+    let (parent, partner, child) = log.breeds[0];
+    assert_eq!((parent, partner), (61, 62));
+    assert!(child.is_some_and(|id| id != 61 && id != 62));
+}
+
+/// A zombie breaking a door: the door block is gone and the listener hears who and where.
+#[test]
+#[ignore = "daily"]
+fn a_mob_breaking_a_door_removes_it_and_is_reported() {
+    use horizon_client::mobs::MobEvent;
+    let log = Arc::new(Mutex::new(MobLog::default()));
+    let mut left = String::new();
+    with_probe(MobProbe(log.clone()), |game| {
+        game.options.dedicated = Some(Vec::new());
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let door = game.pack.assets.registry.default_state("minecraft:oak_door").unwrap();
+        game.world.set(8, 64, 8, door).unwrap();
+        push_mob(game, 63, "minecraft:zombie", [8.5, 64.0, 9.5]);
+        game.handle_mob_events(vec![MobEvent::BreakDoor { mob: 63, pos: [8, 64, 8] }])
+            .unwrap();
+        left = game.res.facts().get(game.world.block(8, 64, 8)).name.to_string();
+    });
+    assert_eq!(left, "minecraft:air");
+    assert_eq!(
+        log.lock().unwrap().doors,
+        [(63, "minecraft:zombie".to_string(), [8, 64, 8])]
+    );
+}
+
+// ------------------------------------------------------------------ living_death_message
+
+struct MessageProbe {
+    drop_message: bool,
+    heard: Arc<Mutex<Vec<(u32, String)>>>,
+}
+#[mod_api::__subscriptions]
+impl Hooks for MessageProbe {
+    fn living_death_message(
+        &self,
+        _: &mut dyn ServerHost,
+        event: &mut mod_api::LivingDeathMessageEvent<'_>,
+    ) {
+        self.heard.lock().unwrap().push((event.entity, event.kind.to_string()));
+        if self.drop_message {
+            *event.message = None;
+        }
+    }
+}
+
+/// A tamed wolf dies and its owner (the player of this game) is told, unless a mod sets the
+/// message to none: the chat then gets nothing.
+#[test]
+#[ignore = "daily"]
+fn a_mod_can_silence_the_death_message_a_pet_sends_its_owner() {
+    for (drop_message, told) in [(false, 1usize), (true, 0)] {
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let mut chat = usize::MAX;
+        with_probe(
+            MessageProbe {
+                drop_message,
+                heard: heard.clone(),
+            },
+            |game| {
+                creative_player(game);
+                game.chat_capture = Some(Vec::new());
+                let owner = game.acting_player_uuid();
+                game.level.player_uuid = Some(owner);
+                push_mob(game, 70, "minecraft:wolf", [8.5, 64.0, 8.5]);
+                let i = game.mobs.len() - 1;
+                game.mobs[i].extra.tame = true;
+                game.mobs[i].extra.owner = Some(owner);
+                let wolf = game.mobs[i].clone();
+                game.tell_owner_pet_died(&wolf, None);
+                chat = game.chat_capture.as_ref().unwrap().len();
+            },
+        );
+        assert_eq!(chat, told, "drop_message {drop_message}");
+        assert_eq!(*heard.lock().unwrap(), [(70, "minecraft:wolf".to_string())]);
+    }
+}
+
+// ------------------------------------------------------------------ living_heal, living_heal_cause
+
+#[derive(Clone, Copy)]
+enum HealMode {
+    Leave,
+    Halve,
+    Cancel,
+}
+struct HealProbe {
+    mode: HealMode,
+    causes: Arc<Mutex<Vec<(String, f32)>>>,
+}
+#[mod_api::__subscriptions]
+impl Hooks for HealProbe {
+    fn living_heal(&self, _: &dyn mod_api::LoopContext, event: &mut mod_api::LivingHealEvent) -> Flow {
+        match self.mode {
+            HealMode::Leave => Flow::Continue,
+            HealMode::Halve => {
+                event.amount /= 2.0;
+                Flow::Continue
+            }
+            HealMode::Cancel => Flow::Cancel,
+        }
+    }
+    fn living_heal_cause(
+        &self,
+        _: &dyn mod_api::LoopContext,
+        event: &mut mod_api::LivingHealCauseEvent<'_>,
+    ) {
+        self.causes
+            .lock()
+            .unwrap()
+            .push((event.cause.to_string(), event.amount));
+    }
+}
+
+/// An instant-health effect heals the player: a mod halving the amount halves the heal, one
+/// cancelling it leaves the health alone and no cause is announced; left alone, the cause
+/// is "magic" with the full amount.
+#[test]
+#[ignore = "daily"]
+fn a_mod_changes_or_cancels_a_heal_and_hears_why_it_happened() {
+    crate::game::in_own_process(
+        "game::neoforge_coverage_entities_tests::a_mod_changes_or_cancels_a_heal_and_hears_why_it_happened",
+        heal_cases,
+    );
+}
+
+fn heal_cases() {
+    crate::entry::install_client_hooks();
+    for (mode, health, causes) in [
+        (HealMode::Leave, 14.0, vec![("magic".to_string(), 4.0)]),
+        (HealMode::Halve, 12.0, vec![("magic".to_string(), 2.0)]),
+        (HealMode::Cancel, 10.0, vec![]),
+    ] {
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let mut now = 0.0;
+        with_probe(
+            HealProbe {
+                mode,
+                causes: heard.clone(),
+            },
+            |game| {
+                creative_player(game);
+                game.player.as_mut().unwrap().set_health(10.0, false).unwrap();
+                game.apply_effect_action(horizon_client::effects::EffectAction::Heal(4.0));
+                now = game.player.as_ref().unwrap().health.health();
+            },
+        );
+        assert_eq!(now, health);
+        assert_eq!(*heard.lock().unwrap(), causes);
+    }
+}
+
+// ------------------------------------------------------------------ entities_unload
+
+struct UnloadProbe(Arc<Mutex<Vec<([i32; 2], usize)>>>);
+#[mod_api::__subscriptions]
+impl Hooks for UnloadProbe {
+    fn entities_unload(&self, _: &mut dyn ServerHost, event: &mut mod_api::EntitiesUnloadEvent<'_>) {
+        self.0.lock().unwrap().push((event.chunk, event.count));
+    }
+}
+
+/// A chunk unloading takes its cows with it (saved and gone from the level) and the listener
+/// hears the chunk and how many entities left.
+#[test]
+#[ignore = "daily"]
+fn unloading_a_chunk_removes_its_entities_and_reports_the_count() {
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let mut left = usize::MAX;
+    with_probe(UnloadProbe(heard.clone()), |game| {
+        let chunk = Arc::new(horizon_client::chunk::Chunk::empty(0, 0));
+        game.world.chunks.insert((0, 0), chunk.clone());
+        push_mob(game, 80, "minecraft:cow", [8.5, 64.0, 8.5]);
+        push_mob(game, 81, "minecraft:cow", [9.5, 64.0, 8.5]);
+        game.unload_entities(&[chunk]);
+        left = game.mobs.iter().filter(|m| !m.removed).count();
+    });
+    assert_eq!(left, 0);
+    assert_eq!(*heard.lock().unwrap(), [([0, 0], 2)]);
+}
+
+// ------------------------------------------------------------------ arrow_nock
+
+struct NockProbe {
+    cancel: bool,
+    heard: Arc<Mutex<Vec<(String, bool)>>>,
+}
+#[mod_api::__subscriptions]
+impl Hooks for NockProbe {
+    fn arrow_nock(&self, _: &mut dyn ServerHost, event: &mut mod_api::ArrowNockEvent<'_>) -> Flow {
+        let item = format!("{}", mod_api::__private::item_key_id(event.bow.item()).unwrap());
+        self.heard.lock().unwrap().push((item, event.has_ammo));
+        if self.cancel { Flow::Cancel } else { Flow::Continue }
+    }
+}
+
+/// Using a bow nocks it (the player starts drawing); a mod cancelling the nock keeps the bow
+/// from being drawn at all, and a survival player with no arrows is told `has_ammo` false.
+#[test]
+#[ignore = "daily"]
+fn a_mod_cancelling_the_nock_keeps_the_bow_from_being_drawn() {
+    // (cancel, creative, drawing afterwards, has_ammo heard)
+    for (cancel, creative, drawing, has_ammo) in [
+        (false, true, true, true),
+        (true, true, false, true),
+        (false, false, false, false),
+    ] {
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let mut now = None;
+        with_probe(
+            NockProbe {
+                cancel,
+                heard: heard.clone(),
+            },
+            |game| {
+                creative_player(game);
+                game.creative = creative;
+                *game.held_mut() = Some(ItemStack::new("minecraft:bow", 1));
+                game.use_hand(None).unwrap();
+                now = Some(game.using.is_some());
+            },
+        );
+        assert_eq!(now, Some(drawing), "cancel {cancel}, creative {creative}");
+        assert_eq!(
+            *heard.lock().unwrap(),
+            [("minecraft:bow".to_string(), has_ammo)]
+        );
+    }
+}
+
+// ------------------------------------------------------------------ animal_tame, entity_tame
+
+struct TameProbe {
+    cancel: bool,
+    tamed: Arc<Mutex<Vec<(u32, bool)>>>,
+}
+#[mod_api::__subscriptions]
+impl Hooks for TameProbe {
+    fn animal_tame(&self, _: &mut dyn ServerHost, _: &mut mod_api::AnimalTameEvent<'_>) -> Flow {
+        if self.cancel { Flow::Cancel } else { Flow::Continue }
+    }
+    fn entity_tame(&self, _: &mut dyn ServerHost, event: &mut mod_api::EntityTameEvent<'_>) {
+        self.tamed.lock().unwrap().push((event.entity, event.owner.is_some()));
+    }
+}
+
+/// A horse that runs around with a rider is tamed by them: it ends owned and `entity_tame` hears
+/// it; a mod cancelling `animal_tame` makes the roll fail, so the horse stays wild and nothing is
+/// reported.
+#[test]
+#[ignore = "daily"]
+fn a_mod_cancelling_animal_tame_leaves_the_horse_wild() {
+    use horizon_client::mobs::MobEvent;
+    for (cancel, tame) in [(false, true), (true, false)] {
+        let tamed = Arc::new(Mutex::new(Vec::new()));
+        let mut now = None;
+        with_probe(
+            TameProbe {
+                cancel,
+                tamed: tamed.clone(),
+            },
+            |game| {
+                creative_player(game);
+                push_mob(game, 90, "minecraft:horse", [8.5, 64.0, 8.5]);
+                game.mount_event(&MobEvent::Tamed { mob: 90 });
+                let horse = game.mobs.iter().find(|m| m.id == 90).unwrap();
+                now = Some((horse.extra.tame, horse.extra.owner.is_some()));
+            },
+        );
+        assert_eq!(now, Some((tame, tame)), "cancel {cancel}");
+        let expect: Vec<(u32, bool)> = if tame { vec![(90, true)] } else { vec![] };
+        assert_eq!(*tamed.lock().unwrap(), expect);
+    }
+}
+
+// ------------------------------------------------------------------ vehicle_create
+
+struct VehicleProbe(Arc<Mutex<Vec<(String, [f64; 3])>>>);
+#[mod_api::__subscriptions]
+impl Hooks for VehicleProbe {
+    fn vehicle_create(&self, _: &mut dyn ServerHost, event: &mut mod_api::VehicleCreateEvent<'_>) {
+        self.0.lock().unwrap().push((event.kind.to_string(), event.pos));
+    }
+}
+
+/// A dispenser facing a rail places a minecart on it: the cart exists in the level, one minecart
+/// leaves the stack, and the listener hears the kind and where it was made.
+#[test]
+#[ignore = "daily"]
+fn a_dispenser_placing_a_minecart_is_reported() {
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let mut result = None;
+    with_probe(VehicleProbe(heard.clone()), |game| {
+        game.options.dedicated = Some(Vec::new());
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let rail = game.pack.assets.registry.default_state("minecraft:rail").unwrap();
+        game.world.set(6, 64, 5, rail).unwrap();
+        let left = game
+            .dispense_item(
+                (5, 64, 5),
+                horizon_core::geometry::Direction::East,
+                ItemStack::new("minecraft:minecart", 2),
+            )
+            .unwrap();
+        result = Some((game.carts.len(), left.map(|s| s.count)));
+    });
+    assert_eq!(result, Some((1, Some(1))));
+    let heard = heard.lock().unwrap();
+    assert_eq!(heard.len(), 1);
+    assert_eq!(heard[0].0, "minecraft:minecart");
+    assert!((heard[0].1[0] - 6.5).abs() < 1.2 && (heard[0].1[2] - 5.5).abs() < 1.2, "{heard:?}");
+}
+
 // ------------------------------------------------------------------ item_despawn
 
 struct DespawnProbe(Arc<Mutex<Vec<(String, i32)>>>);
@@ -391,6 +1188,5 @@ fn an_item_reaching_its_lifetime_is_removed_and_reported() {
                 .count(),
         );
     });
-    assert_eq!(left, (1, 1), "only the old item went");
-    assert_eq!(*heard.lock().unwrap(), [("minecraft:stone".to_string(), 3)]);
+    assert_eq!(left, (1, 1), "only the old item went");    assert_eq!(*heard.lock().unwrap(), [("minecraft:stone".to_string(), 3)]);
 }
