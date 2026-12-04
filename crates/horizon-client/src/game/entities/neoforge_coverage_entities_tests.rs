@@ -255,7 +255,7 @@ impl Hooks for EquipProbe {
     fn on_equip(&self, _: &mut dyn ServerHost, event: &mut mod_api::OnEquipEvent<'_>) {
         let new = event
             .new
-            .map(|stack| format!("{}", mod_api::__private::item_key_id(stack.item()).unwrap()));
+            .map(|stack| mod_api::__private::item_key_id(stack.item()).unwrap().to_string());
         self.0.lock().unwrap().push((event.slot.to_string(), new));
     }
 }
@@ -721,7 +721,7 @@ impl Hooks for EnterProbe {
 #[test]
 #[ignore = "daily"]
 fn a_bee_entering_a_hive_is_reported_once_stored() {
-    use horizon_client::{beehive::Beehive, containers::BlockEntity, mobs::Mob};
+    use horizon_client::{containers::BlockEntity, mobs::Mob};
     let heard = Arc::new(Mutex::new(Vec::new()));
     let mut result = None;
     with_probe(EnterProbe(heard.clone()), |game| {
@@ -737,7 +737,7 @@ fn a_bee_entering_a_hive_is_reported_once_stored() {
         game.world.set(8, 64, 8, hive).unwrap();
         game.world.block_entities.insert(
             (8, 64, 8),
-            BlockEntity::Beehive(Box::new(Beehive::default())),
+            BlockEntity::Beehive(Box::default()),
         );
         let kind = game.res.mob_types().get("minecraft:bee").unwrap().clone();
         game.mobs
@@ -802,7 +802,7 @@ fn a_dispenser_shearing_a_sheep_is_reported_once() {
             .dropped
             .iter()
             .filter(|d| d.stack.item.ends_with("_wool"))
-            .map(|d| u32::try_from(d.stack.count).unwrap())
+            .map(|d| d.stack.count)
             .sum::<u32>();
         let second = game.shear_entity((6, 64, 5)).unwrap();
         result = Some((first, wool > 0, second));
@@ -1160,10 +1160,9 @@ struct NockProbe {
 #[mod_api::__subscriptions]
 impl Hooks for NockProbe {
     fn arrow_nock(&self, _: &mut dyn ServerHost, event: &mut mod_api::ArrowNockEvent<'_>) -> Flow {
-        let item = format!(
-            "{}",
-            mod_api::__private::item_key_id(event.bow.item()).unwrap()
-        );
+        let item = mod_api::__private::item_key_id(event.bow.item())
+            .unwrap()
+            .to_string();
         self.heard.lock().unwrap().push((item, event.has_ammo));
         if self.cancel {
             Flow::Cancel
