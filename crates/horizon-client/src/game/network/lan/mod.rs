@@ -2086,7 +2086,7 @@ impl Game<'_> {
     /// same event stream. Keep their side effects in one place so joins,
     /// departures, chat, and queued guest commands cannot drift apart. None when a native hook's
     /// command closed the hub.
-    fn lan_process_events(
+    pub(in crate::game) fn lan_process_events(
         &mut self,
         host: LanHost,
         events: impl IntoIterator<Item = HostEvent>,

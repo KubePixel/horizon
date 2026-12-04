@@ -935,7 +935,7 @@ impl Game<'_> {
     pub(super) fn init_remote_for_replay(&mut self) -> Result<()> {
         self.init_remote_for_replay_body()
     }
-    pub(super) fn leave_server(&mut self, reason: Option<Text>) -> Result<()> {
+    pub(in crate::game) fn leave_server(&mut self, reason: Option<Text>) -> Result<()> {
         self.leave_server_body(reason)
     }
     pub(super) fn leave_server_for_transfer(&mut self) -> Result<()> {
@@ -1537,7 +1537,7 @@ impl Game<'_> {
     pub(super) fn send_signed_chat_input(&mut self, message: &str) {
         self.send_signed_chat_input_body(message)
     }
-    pub(super) fn send_chat_from_screen(&mut self, message: &str) {
+    pub(in crate::game) fn send_chat_from_screen(&mut self, message: &str) {
         self.send_chat_from_screen_body(message)
     }
     pub(super) fn remote_drop(&mut self, all: bool) {
