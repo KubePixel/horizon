@@ -1096,11 +1096,16 @@ def authorize(commit: str) -> None:
         sys.exit(f"SDK publication refused: release-blocker issues {blockers} are open")
 
 
-def validate_release(dist: Path, commit: str) -> None:
-    """Check every compiled slice's exact identity and inventory before signing. Never execute archive contents."""
+def validate_release(dist: Path, commit: str, only: str | None = None) -> None:
+    """Check every compiled slice's exact identity and inventory before signing. Never execute archive contents.
+    `only` names one target for a partial release (the fork's Windows-only SDK): just that target's legs."""
     sys.path.insert(0, str(ROOT))
     from tools.ci.nightly import SDK_ARCHIVES, SDK_LEGS
 
+    if only:
+        SDK_LEGS = tuple(leg for leg in SDK_LEGS if leg[0] == only)
+        SDK_ARCHIVES = tuple(f"{kind}-{target}{side}.tar.xz" for target, side in SDK_LEGS
+                             for kind in ("runtime", "api", "engine")) + ("api-source.tar.xz", BUILD_DATA_ARCHIVE, SURFACE)
     expected = set(SDK_ARCHIVES) | {"sdk.json"}
     actual = {path.name for path in dist.iterdir()}
     if actual != expected or any(not path.is_file() or path.is_symlink() for path in dist.iterdir()):
@@ -1248,12 +1253,13 @@ def main() -> None:
     validate_parser = commands.add_parser("validate-release")
     validate_parser.add_argument("dist", type=Path)
     validate_parser.add_argument("commit")
+    validate_parser.add_argument("--only", help="a partial release holding just this target's legs")
     args = parser.parse_args()
     if args.command == "authorize":
         authorize(args.commit)
         return
     if args.command == "validate-release":
-        validate_release(args.dist.resolve(), args.commit)
+        validate_release(args.dist.resolve(), args.commit, args.only)
         return
     if args.command == "build":
         build(args.out.resolve(), args.server)

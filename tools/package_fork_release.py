@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds and lays out a fork release for Windows x64 (docs/fork-installer.md), locally, signed with the fork's key.
 
-    python tools/package_fork_release.py --tag v0.1.0-kubepixel.1 [--skip-build] [--minecraft-dir DIR]
+    python tools/package_fork_release.py --tag v0.1.0-kubepixel.1 [--skip-build] [--minecraft-dir DIR] [--no-sdk]
 
 Under <out>/<tag>/ (default E:\\Horizon\\release\\<tag>) it writes exactly what the launcher and `horizon-server
 update` install, plus the offline installer and the server edition:
@@ -12,6 +12,11 @@ update` install, plus the offline installer and the server edition:
     horizon-kubepixel-server-windows-x64.zip       install.ps1 and the same signed game release (dedicated servers)
     SHA256SUMS, SHA256SUMS.sig                     the three files above, signed for <tag> with the fork's key
     RELEASE.md                                     title, notes and the list of files to upload
+
+It also builds the native-mod SDK of HEAD for Windows x64 (`x86_64-pc-windows-gnu`, the launcher's toolchain) into
+<out>/sdk-<commit>/, the assets of a separate `sdk-<commit>` release, signed for `sdk-<commit>` with the same key
+(the launcher fetches only the slices a build needs: sdk.json, SHA256SUMS(.sig), runtime, api, engine, ...). The build
+takes about half an hour; --no-sdk skips it, --sdk-folder reuses a finished `prebuilt_game.py build` folder.
 
 No Mojang file goes in: the player's launcher (or `horizon-prepare`) prepares the resources from their own
 Minecraft. `compile-exporters` imports the builder's own jars into the checkout's ignored `.local/` only to compile
@@ -181,6 +186,53 @@ def make_server_edition(out: Path, tag: str, config: dict, folder: Path) -> None
             z.write(folder / name, f"{top}/{name}")
 
 
+def sdk_toolchain() -> str:
+    """The launcher builds mods with this exact Rust on Windows x64 (launcher/src/rust_toolchain.rs), so the SDK is
+    built with it too: a downloaded SDK must match the launcher's compiler and host."""
+    return (ROOT / "tools/ci/rust-version").read_text().strip() + "-x86_64-pc-windows-gnu"
+
+
+def build_sdk(commit: str, config: dict, args, folder: Path) -> list[Path]:
+    """The SDK release `sdk-<commit>` for Windows x64 into `folder`, signed: what tools/prebuilt_game.py does per leg
+    (build, pack) and in the publish job (gather, api source, index, validate), for this one leg."""
+    toolchain = sdk_toolchain()
+    have = subprocess.run(["rustup", "toolchain", "list"], capture_output=True, text=True).stdout
+    if toolchain not in have:
+        sys.exit(f"the SDK needs the launcher's toolchain: rustup toolchain install {toolchain} --profile minimal")
+    env = {**os.environ, **config, "RUSTUP_TOOLCHAIN": toolchain,
+           "CARGO_TARGET_DIR": str(args.sdk_target_dir), "CARGO_BUILD_JOBS": args.jobs}
+    prebuilt = [sys.executable, "tools/prebuilt_game.py"]
+    work = args.out / f".sdk-{commit}"
+    built = args.sdk_folder or work / "win-client"
+    if not args.sdk_folder:
+        shutil.rmtree(work, ignore_errors=True)
+        run([*prebuilt, "build", built], env=env)
+    leg = work / "leg"
+    shutil.rmtree(leg, ignore_errors=True)
+    run([*prebuilt, "pack", built, leg / "windows"], env=env)
+    shutil.rmtree(folder, ignore_errors=True)
+    run([*prebuilt, "gather", leg, folder], env=env)
+    source = work / "api-source"
+    run([sys.executable, "tools/sdk_api_source.py", "build", source], env=env)
+    run([sys.executable, "tools/sdk_api_source.py", "archive", source, folder / "api-source.tar.xz"], env=env)
+    run([*prebuilt, "index", folder], env=env)
+    run([*prebuilt, "validate-release", folder, commit, "--only", "x86_64-pc-windows-gnu"], env=env)
+    files = sorted(path for path in folder.iterdir() if path.is_file())
+    write_signed(folder, f"sdk-{commit}", files, args.key)
+    shutil.rmtree(work, ignore_errors=True)
+    return files
+
+
+def sdk_release(config: dict, args) -> None:
+    commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, check=True, capture_output=True,
+                            text=True).stdout.strip()
+    folder = args.sdk_out or args.out / f"sdk-{commit}"
+    build_sdk(commit, config, args, folder)
+    print(f"\nsdk-{commit}: upload these files as their own release (tag sdk-{commit}, pre-release, not latest):")
+    for path in sorted(folder.iterdir()):
+        print(f"  {path.name} ({path.stat().st_size / 1e6:.1f} MB)")
+
+
 def release_notes(folder: Path, tag: str, files) -> None:
     sums = (folder / "SHA256SUMS").read_text()
     uploads = "\n".join(f"- `{f.name}` ({f.stat().st_size / 1e6:.1f} MB)" for f in files)
@@ -245,6 +297,11 @@ def main() -> None:
     parser.add_argument("--skip-build", action="store_true", help="use the programs already in --target-dir")
     parser.add_argument("--minecraft-dir", help="the builder's own Minecraft folder, for compile-exporters")
     parser.add_argument("--wasm-std", type=Path, help="an existing horizon-wasm-std.wasm instead of building it")
+    parser.add_argument("--sdk-only", action="store_true", help="build and sign only the SDK release")
+    parser.add_argument("--no-sdk", action="store_true", help="do not build the native-mod SDK release")
+    parser.add_argument("--sdk-folder", type=Path, help="a finished `prebuilt_game.py build` folder (client, windows-gnu)")
+    parser.add_argument("--sdk-out", type=Path, help="where the SDK assets go (default <out>/sdk-<commit>)")
+    parser.add_argument("--sdk-target-dir", type=Path, default=Path("E:/Horizon/target-fork-sdk"))
     parser.add_argument("--jobs", default=os.environ.get("CARGO_BUILD_JOBS", "4"))
     args = parser.parse_args()
     tag = args.tag
@@ -253,6 +310,8 @@ def main() -> None:
     config = load_config()
     if not args.key.is_file():
         sys.exit(f"{args.key}: the fork's private release key is missing")
+    if args.sdk_only:
+        return sdk_release(config, args)
     folder = args.out / tag
     folder.mkdir(parents=True, exist_ok=True)
 
@@ -281,6 +340,14 @@ def main() -> None:
     write_signed(folder, tag, files, args.key)
     release_notes(folder, tag, files + [folder / "SHA256SUMS", folder / "SHA256SUMS.sig"])
     print(f"\n{tag}: {len(files)} archives signed in {folder}")
+    if not args.no_sdk:
+        commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, check=True, capture_output=True,
+                                text=True).stdout.strip()
+        sdk_folder = args.sdk_out or args.out / f"sdk-{commit}"
+        build_sdk(commit, config, args, sdk_folder)
+        print(f"\nsdk-{commit}: upload these files as their own release (tag sdk-{commit}, pre-release, not latest):")
+        for path in sorted(sdk_folder.iterdir()):
+            print(f"  {path.name} ({path.stat().st_size / 1e6:.1f} MB)")
 
 
 if __name__ == "__main__":
