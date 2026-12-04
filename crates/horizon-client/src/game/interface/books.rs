@@ -1257,21 +1257,7 @@ impl Game<'_> {
     /// lectern, so the screen closes (the server closes the menu once the
     /// book is gone; a server's client closes at once rather than wait).
     fn take_lectern_book(&mut self, key: (i32, i32, i32)) {
-        let before = match self.world.block_entities.get(&key) {
-            Some(BlockEntity::Lectern(l)) => l.book.clone(),
-            _ => None,
-        };
         self.lectern_button(key, 3);
-        if let (Some(book), Some(player), Some(name)) = (
-            before.filter(|_| {
-                matches!(self.world.block_entities.get(&key),
-                Some(BlockEntity::Lectern(l)) if l.book.is_none())
-            }),
-            self.lan_acting_uuid,
-            self.lan_acting_name.clone(),
-        ) {
-            self.native_player_take_lectern_book(player, &name, [key.0, key.1, key.2], &book.item);
-        }
         if self.may_build()
             && matches!(
                 self.book,
@@ -1408,12 +1394,24 @@ impl Game<'_> {
             return;
         };
         let (had, before) = (l.book.is_some(), l.page);
+        let taken = l.book.take();
         l.book = menu.slot(0).cloned();
         l.page = menu.data[0];
         if had && l.book.is_none() {
             self.set_lectern_powered(key, false);
             self.set_lectern_has_book(key, false, None);
             self.container_changed(key);
+            // PlayerTakeLecternBook, for the host's own screen and a guest's menu alike.
+            if let (Some(book), Some(player), Some(name)) =
+                (taken, self.lan_acting_uuid, self.lan_acting_name.clone())
+            {
+                self.native_player_take_lectern_book(
+                    player,
+                    &name,
+                    [key.0, key.1, key.2],
+                    &book.item,
+                );
+            }
         } else if menu.data[0] != before {
             self.set_lectern_powered(key, true);
             // LecternBlock` schedules a block tick to clear POWERED; the
