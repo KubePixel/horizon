@@ -2322,3 +2322,167 @@ fn a_thrown_experience_bottle_breaks_and_its_orbs_appear_where_it_lands() {
         assert_eq!(awarded, told[0], "the orbs hold what the bottle gave");
     });
 }
+
+/// `player_velocity`: a guest's jump is synced to their client as its new motion, and the mods
+/// hear the velocity that was sent, once; the guest's own motion holds the same upward speed.
+#[test]
+#[ignore = "daily"]
+fn a_guests_synced_motion_is_told_to_the_mods_as_sent() {
+    struct Listen(Arc<Mutex<Vec<f64>>>);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_velocity(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerVelocityEvent<'_>,
+        ) {
+            self.0.lock().unwrap().push(event.velocity[1]);
+        }
+    }
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    with_listener(Listen(heard.clone()), |game| {
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        game.guest_jump(12, [3.0, 64.0, 5.0], 0.0);
+        // The jump's motion is synced when the guest's velocity was marked, as a hurt marks it.
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .update_guest(12, |g| {
+                if let Some(body) = g.motion.as_mut() {
+                    body.health.sync_velocity = true;
+                }
+            })
+            .unwrap();
+        game.tick().unwrap();
+        let hub = &game.lan.as_ref().unwrap().hub;
+        let g = hub.guests.iter().find(|g| g.conn == 12).unwrap();
+        let motion = g.motion.as_ref().expect("the guest has a body");
+        let told = heard.lock().unwrap().clone();
+        assert_eq!(told, [motion.velocity.y], "the synced motion is the guest's motion");
+        assert!(told[0] > 0.0, "{told:?}");
+    });
+}
+
+/// `player_exp_cooldown_change`: a guest's pickup of an orb at their feet takes the orb and sets
+/// their pickup cooldown to two ticks, which the mods hear.
+#[test]
+#[ignore = "daily"]
+fn a_guests_orb_pickup_sets_the_xp_cooldown_and_tells_the_mods() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_exp_cooldown_change(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerExpCooldownChangeEvent<'_>,
+        ) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{} {}", event.name, event.ticks));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let at = game.lan.as_ref().unwrap().hub.guests[0].position;
+        let tag = horizon_core::nbt::Tag::compound([
+            ("UUID", horizon_core::nbt::Tag::IntArray(vec![0, 0, 0, 9])),
+            (
+                "Pos",
+                horizon_core::nbt::Tag::List(
+                    at.iter()
+                        .map(|v| horizon_core::nbt::Tag::Double(v.to_bits()))
+                        .collect(),
+                ),
+            ),
+            ("Value", horizon_core::nbt::Tag::Short(3)),
+            ("Age", horizon_core::nbt::Tag::Short(0)),
+            ("Health", horizon_core::nbt::Tag::Short(5)),
+            ("NoGravity", horizon_core::nbt::Tag::Byte(1)),
+        ]);
+        game.load_orb(tag, Some([0, 0, 0, 9]));
+        assert_eq!(game.orbs.len(), 1);
+        game.tick().unwrap();
+        assert!(game.orbs.is_empty(), "the guest took the orb");
+        let hub = &game.lan.as_ref().unwrap().hub;
+        assert_eq!(hub.guests[0].conn, 12);
+        assert_eq!(game.lan.as_ref().unwrap().play[&12].xp_delay, 2);
+        assert_eq!(*heard.lock().unwrap(), ["guest12 2"]);
+    });
+}
+
+/// `firework_explode`: a guest's rocket flies, and it explodes once its life is over; the mods
+/// hear the rocket and the bursts it had, and the rocket is gone.
+#[test]
+#[ignore = "daily"]
+fn a_guests_rocket_explodes_once_and_the_mods_hear_it() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn firework_explode(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::FireworkExplodeEvent,
+        ) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{} {}", event.entity, event.bursts));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let stone = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:stone")
+            .unwrap();
+        game.world.set(3, 63, 5, stone).unwrap();
+        let selected = game.lan.as_ref().unwrap().hub.guests[0].selected;
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .update_guest(12, |g| {
+                g.inventory[selected] = Some(horizon_client::items::ItemStack::new(
+                    "minecraft:firework_rocket",
+                    1,
+                ));
+            })
+            .unwrap();
+        // A rocket launches from a block it is used on (FireworkRocketItem.useOn); used in the
+        // air it does nothing unless the player is gliding.
+        game.lan_guest_packet(
+            12,
+            S::UseItemOn(play::UseItemOn {
+                hand: 0,
+                pos: [3, 63, 5],
+                face: 1,
+                cursor: [0.5, 1.0, 0.5],
+                inside: false,
+                world_border: false,
+                sequence: 1,
+            }),
+        );
+        game.tick().unwrap();
+        assert!(!game.rockets.is_empty(), "the rocket was launched");
+        for _ in 0..200 {
+            if game.rockets.is_empty() {
+                break;
+            }
+            game.tick().unwrap();
+        }
+        assert!(game.rockets.is_empty(), "the rocket exploded");
+        assert_eq!(heard.lock().unwrap().len(), 1, "one explosion, one report");
+    });
+}
