@@ -253,7 +253,9 @@ struct EquipProbe(Arc<Mutex<Vec<(String, Option<String>)>>>);
 #[mod_api::__subscriptions]
 impl Hooks for EquipProbe {
     fn on_equip(&self, _: &mut dyn ServerHost, event: &mut mod_api::OnEquipEvent<'_>) {
-        let new = event.new.map(|stack| format!("{}", mod_api::__private::item_key_id(stack.item()).unwrap()));
+        let new = event
+            .new
+            .map(|stack| format!("{}", mod_api::__private::item_key_id(stack.item()).unwrap()));
         self.0.lock().unwrap().push((event.slot.to_string(), new));
     }
 }
@@ -282,7 +284,10 @@ fn a_player_equipping_armour_is_heard_with_slot_and_item() {
     });
     assert_eq!(
         *heard.lock().unwrap(),
-        [("head".to_string(), Some("minecraft:iron_helmet".to_string()))]
+        [(
+            "head".to_string(),
+            Some("minecraft:iron_helmet".to_string())
+        )]
     );
     assert_eq!(sounds, ["minecraft:item.armor.equip_iron"]);
 }
@@ -301,7 +306,11 @@ impl Hooks for AddedProbe {
         self.0.lock().unwrap().order.push(("on", event.amplifier));
     }
     fn mob_effect_added(&self, _: &mut dyn ServerHost, event: &mut mod_api::MobEffectAddedEvent) {
-        self.0.lock().unwrap().order.push(("added", event.amplifier));
+        self.0
+            .lock()
+            .unwrap()
+            .order
+            .push(("added", event.amplifier));
     }
 }
 
@@ -376,8 +385,14 @@ fn a_mod_adds_a_stack_to_a_creative_tab() {
             .map(|i| headers[i].id.clone())
             .collect();
     });
-    assert!(tabs.contains(&"minecraft:ingredients".to_string()), "{tabs:?}");
-    assert!(tabs.contains(&"minecraft:tools_and_utilities".to_string()), "{tabs:?}");
+    assert!(
+        tabs.contains(&"minecraft:ingredients".to_string()),
+        "{tabs:?}"
+    );
+    assert!(
+        tabs.contains(&"minecraft:tools_and_utilities".to_string()),
+        "{tabs:?}"
+    );
 }
 
 // ------------------------------------------------------------------ anvil_damaged
@@ -404,25 +419,42 @@ fn a_worn_anvil_is_reported_with_both_stages() {
         game.world
             .chunks
             .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
-        let anvil = game.pack.assets.registry.default_state("minecraft:anvil").unwrap();
+        let anvil = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:anvil")
+            .unwrap();
         game.world.set(5, 64, 5, anvil).unwrap();
         for _ in 0..500 {
             if game.anvil_used([5, 64, 5], false) || heard.lock().unwrap().len() == 1 {
                 break;
             }
         }
-        block = game.res.facts().get(game.world.block(5, 64, 5)).name.to_string();
+        block = game
+            .res
+            .facts()
+            .get(game.world.block(5, 64, 5))
+            .name
+            .to_string();
     });
     assert_eq!(block, "minecraft:chipped_anvil");
     assert_eq!(
         *heard.lock().unwrap(),
-        [("minecraft:anvil".to_string(), "minecraft:chipped_anvil".to_string())]
+        [(
+            "minecraft:anvil".to_string(),
+            "minecraft:chipped_anvil".to_string()
+        )]
     );
 }
 
 // ------------------------------------------------------------------ get_equipment_drop_chance
 
-struct DropChanceProbe(f32);
+struct DropChanceProbe {
+    set: Option<f32>,
+    /// `(original_chance, preserved)` for the main hand, as the hook heard them.
+    heard: Arc<Mutex<Vec<(f32, bool)>>>,
+}
 #[mod_api::__subscriptions]
 impl Hooks for DropChanceProbe {
     fn get_equipment_drop_chance(
@@ -431,47 +463,96 @@ impl Hooks for DropChanceProbe {
         event: &mut mod_api::GetEquipmentDropChanceEvent<'_>,
     ) {
         if event.slot == mod_api::EquipmentSlot::MainHand {
-            event.chance = self.0;
+            self.heard
+                .lock()
+                .unwrap()
+                .push((event.original_chance, event.preserved));
+            if let Some(chance) = self.set {
+                event.chance = chance;
+            }
         }
     }
 }
 
-/// A zombie holding a sword that its own drop chance would keep (0) drops it when a mod raises
-/// the chance above 1 for the main hand; with the chance left alone the sword stays with it.
+/// A zombie holding an iron sword dies by `command`; `own_chance` is the sword's own drop chance
+/// (`None`: the default 8.5%) and `set` what a mod makes of it. The swords on the ground and
+/// what the hook heard.
+fn sword_after(
+    command: &str,
+    own_chance: Option<f32>,
+    set: Option<f32>,
+) -> (usize, Vec<(f32, bool)>) {
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let mut swords = 0;
+    with_probe(
+        DropChanceProbe {
+            set,
+            heard: heard.clone(),
+        },
+        |game| {
+            game.build_registries();
+            game.load_server_loot();
+            game.set_allow_commands(true);
+            game.world
+                .chunks
+                .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+            game.block_ticks
+                .add_empty_chunk(horizon_core::position::ChunkPos::new(0, 0))
+                .unwrap();
+            push_mob(game, 120, "minecraft:zombie", [8.5, 100.0, 8.5]);
+            let i = game.mobs.len() - 1;
+            game.mobs[i]
+                .extra
+                .set_main_hand(Some(Arc::from("minecraft:iron_sword")));
+            if let Some(chance) = own_chance {
+                game.mobs[i].extra.drop_chances = Some(Box::new([chance; 8]));
+            }
+            assert!(game.run_command(command));
+            game.tick_creature_entities().unwrap();
+            swords = game
+                .dropped
+                .iter()
+                .filter(|d| &*d.stack.item == "minecraft:iron_sword")
+                .count();
+        },
+    );
+    let heard = std::mem::take(&mut *heard.lock().unwrap());
+    (swords, heard)
+}
+
+/// `Mob.dropCustomDeathLoot`: a sword with a drop chance above 1 is preserved and drops on any
+/// death, `/kill` included (its generic_kill hit is a source like any other); the hook is asked
+/// first and its chance wins, so a mod setting 0 keeps even a preserved sword. A sword with the
+/// default chance drops only after a player kill, whatever chance a mod gives it (no player
+/// here).
 #[test]
 #[ignore = "daily"]
 fn a_mod_sets_the_chance_a_dying_mob_drops_its_held_item() {
     crate::game::in_own_process(
         "game::neoforge_coverage_entities_tests::a_mod_sets_the_chance_a_dying_mob_drops_its_held_item",
         || {
-            for (chance, dropped) in [(2.0f32, true), (0.0, false)] {
-                let mut swords = 0;
-                with_probe(DropChanceProbe(chance), |game| {
-                    game.build_registries();
-                    game.load_server_loot();
-                    game.set_allow_commands(true);
-                    game.world
-                        .chunks
-                        .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
-                    game.block_ticks
-                        .add_empty_chunk(horizon_core::position::ChunkPos::new(0, 0))
-                        .unwrap();
-                    push_mob(game, 120, "minecraft:zombie", [8.5, 100.0, 8.5]);
-                    let i = game.mobs.len() - 1;
-                    game.mobs[i]
-                        .extra
-                        .set_main_hand(Some(Arc::from("minecraft:iron_sword")));
-                    game.mobs[i].extra.drop_chances = Some(Box::new([0.0; 8]));
-                    assert!(game.run_command("damage @e[type=zombie] 100 minecraft:magic"));
-                    game.tick_creature_entities().unwrap();
-                    swords = game
-                        .dropped
-                        .iter()
-                        .filter(|d| &*d.stack.item == "minecraft:iron_sword")
-                        .count();
-                });
-                assert_eq!(swords, usize::from(dropped), "chance {chance}");
-            }
+            // Preserved by its own chance 2.0: dropped by /kill, the hook told so.
+            assert_eq!(
+                sword_after("kill @e[type=zombie]", Some(2.0), None),
+                (1, vec![(2.0, true)])
+            );
+            // The mod's chance replaces it: 0 keeps the sword, 2 still drops it.
+            assert_eq!(
+                sword_after("kill @e[type=zombie]", Some(2.0), Some(0.0)).0,
+                0
+            );
+            assert_eq!(
+                sword_after("kill @e[type=zombie]", Some(2.0), Some(2.0)).0,
+                1
+            );
+            // Not preserved and not killed by a player: a mod's 1.0 does not make it drop.
+            let (swords, heard) = sword_after(
+                "damage @e[type=zombie,limit=1] 100 minecraft:magic",
+                None,
+                Some(1.0),
+            );
+            assert_eq!(swords, 0);
+            assert_eq!(heard, vec![(0.085, false)]);
         },
     );
 }
@@ -501,7 +582,10 @@ fn a_mod_replaces_or_removes_the_ammunition_a_player_draws() {
         "game::neoforge_coverage_entities_tests::a_mod_replaces_or_removes_the_ammunition_a_player_draws",
         || {
             for (answer, expect) in [
-                (Some("minecraft:spectral_arrow"), Some(("minecraft:spectral_arrow", None))),
+                (
+                    Some("minecraft:spectral_arrow"),
+                    Some(("minecraft:spectral_arrow", None)),
+                ),
                 (None, None),
             ] {
                 let mut drawn = None;
@@ -560,7 +644,11 @@ fn a_dispenser_dressing_an_armor_stand_is_reported() {
             .chunks
             .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
         game.armor_stands
-            .push(horizon_client::entities::ArmorStand::new(1, Vec3::new(6.5, 64.0, 5.5), 0.0));
+            .push(horizon_client::entities::ArmorStand::new(
+                1,
+                Vec3::new(6.5, 64.0, 5.5),
+                0.0,
+            ));
         let left = game
             .dispense_item(
                 (5, 64, 5),
@@ -576,7 +664,10 @@ fn a_dispenser_dressing_an_armor_stand_is_reported() {
     assert_eq!(result, Some((Some(2), 1)));
     assert_eq!(
         *heard.lock().unwrap(),
-        [("minecraft:iron_helmet".to_string(), "armor_stand".to_string())]
+        [(
+            "minecraft:iron_helmet".to_string(),
+            "armor_stand".to_string()
+        )]
     );
 }
 
@@ -637,23 +728,38 @@ fn a_bee_entering_a_hive_is_reported_once_stored() {
         game.world
             .chunks
             .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
-        let hive = game.pack.assets.registry.default_state("minecraft:beehive").unwrap();
+        let hive = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:beehive")
+            .unwrap();
         game.world.set(8, 64, 8, hive).unwrap();
-        game.world
-            .block_entities
-            .insert((8, 64, 8), BlockEntity::Beehive(Box::new(Beehive::default())));
+        game.world.block_entities.insert(
+            (8, 64, 8),
+            BlockEntity::Beehive(Box::new(Beehive::default())),
+        );
         let kind = game.res.mob_types().get("minecraft:bee").unwrap().clone();
-        game.mobs.push(Mob::new(42, kind, Vec3::new(8.0, 64.0, 8.0), 0.0));
+        game.mobs
+            .push(Mob::new(42, kind, Vec3::new(8.0, 64.0, 8.0), 0.0));
         game.bee_enter_hive(42, [8, 64, 8]);
         let Some(BlockEntity::Beehive(h)) = game.world.block_entities.get(&(8, 64, 8)) else {
             panic!("no hive");
         };
-        result = Some((h.bees.len(), game.mobs.iter().any(|m| m.id == 42 && !m.removed)));
+        result = Some((
+            h.bees.len(),
+            game.mobs.iter().any(|m| m.id == 42 && !m.removed),
+        ));
     });
     assert_eq!(result, Some((1, false)));
     assert_eq!(
         *heard.lock().unwrap(),
-        [(42, "minecraft:bee".to_string(), [8, 64, 8], "minecraft:beehive".to_string())]
+        [(
+            42,
+            "minecraft:bee".to_string(),
+            [8, 64, 8],
+            "minecraft:beehive".to_string()
+        )]
     );
 }
 
@@ -667,7 +773,10 @@ impl Hooks for ShearProbe {
         _: &mut dyn ServerHost,
         event: &mut mod_api::BlockShearEntityEvent<'_>,
     ) {
-        self.0.lock().unwrap().push((event.entity, event.kind.to_string()));
+        self.0
+            .lock()
+            .unwrap()
+            .push((event.entity, event.kind.to_string()));
     }
 }
 
@@ -686,7 +795,8 @@ fn a_dispenser_shearing_a_sheep_is_reported_once() {
             .chunks
             .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
         let kind = game.res.mob_types().get("minecraft:sheep").unwrap().clone();
-        game.mobs.push(Mob::new(77, kind, Vec3::new(6.5, 64.0, 5.5), 0.0));
+        game.mobs
+            .push(Mob::new(77, kind, Vec3::new(6.5, 64.0, 5.5), 0.0));
         let first = game.shear_entity((6, 64, 5)).unwrap();
         let wool = game
             .dropped
@@ -698,7 +808,10 @@ fn a_dispenser_shearing_a_sheep_is_reported_once() {
         result = Some((first, wool > 0, second));
     });
     assert_eq!(result, Some((true, true, false)));
-    assert_eq!(*heard.lock().unwrap(), [(77, "minecraft:sheep".to_string())]);
+    assert_eq!(
+        *heard.lock().unwrap(),
+        [(77, "minecraft:sheep".to_string())]
+    );
 }
 
 // ------------------------------------------------------------------ entity_drop_item, entity_breed, entity_break_door
@@ -712,7 +825,11 @@ struct MobLog {
 struct MobProbe(Arc<Mutex<MobLog>>);
 #[mod_api::__subscriptions]
 impl Hooks for MobProbe {
-    fn entity_drop_item(&self, _: &mut dyn ServerHost, event: &mut mod_api::EntityDropItemEvent<'_>) {
+    fn entity_drop_item(
+        &self,
+        _: &mut dyn ServerHost,
+        event: &mut mod_api::EntityDropItemEvent<'_>,
+    ) {
         self.0
             .lock()
             .unwrap()
@@ -726,7 +843,11 @@ impl Hooks for MobProbe {
             .breeds
             .push((event.parent, event.partner, event.child));
     }
-    fn entity_break_door(&self, _: &mut dyn ServerHost, event: &mut mod_api::EntityBreakDoorEvent<'_>) {
+    fn entity_break_door(
+        &self,
+        _: &mut dyn ServerHost,
+        event: &mut mod_api::EntityBreakDoorEvent<'_>,
+    ) {
         self.0
             .lock()
             .unwrap()
@@ -737,7 +858,12 @@ impl Hooks for MobProbe {
 
 fn push_mob(game: &mut Game<'_>, id: u32, kind: &str, at: [f64; 3]) {
     let kind = game.res.mob_types().get(kind).unwrap().clone();
-    game.mobs.push(horizon_client::mobs::Mob::new(id, kind, Vec3::new(at[0], at[1], at[2]), 0.0));
+    game.mobs.push(horizon_client::mobs::Mob::new(
+        id,
+        kind,
+        Vec3::new(at[0], at[1], at[2]),
+        0.0,
+    ));
     game.next_entity = game.next_entity.max(id);
 }
 
@@ -828,12 +954,25 @@ fn a_mob_breaking_a_door_removes_it_and_is_reported() {
         game.world
             .chunks
             .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
-        let door = game.pack.assets.registry.default_state("minecraft:oak_door").unwrap();
+        let door = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:oak_door")
+            .unwrap();
         game.world.set(8, 64, 8, door).unwrap();
         push_mob(game, 63, "minecraft:zombie", [8.5, 64.0, 9.5]);
-        game.handle_mob_events(vec![MobEvent::BreakDoor { mob: 63, pos: [8, 64, 8] }])
-            .unwrap();
-        left = game.res.facts().get(game.world.block(8, 64, 8)).name.to_string();
+        game.handle_mob_events(vec![MobEvent::BreakDoor {
+            mob: 63,
+            pos: [8, 64, 8],
+        }])
+        .unwrap();
+        left = game
+            .res
+            .facts()
+            .get(game.world.block(8, 64, 8))
+            .name
+            .to_string();
     });
     assert_eq!(left, "minecraft:air");
     assert_eq!(
@@ -855,7 +994,10 @@ impl Hooks for MessageProbe {
         _: &mut dyn ServerHost,
         event: &mut mod_api::LivingDeathMessageEvent<'_>,
     ) {
-        self.heard.lock().unwrap().push((event.entity, event.kind.to_string()));
+        self.heard
+            .lock()
+            .unwrap()
+            .push((event.entity, event.kind.to_string()));
         if self.drop_message {
             *event.message = None;
         }
@@ -908,7 +1050,11 @@ struct HealProbe {
 }
 #[mod_api::__subscriptions]
 impl Hooks for HealProbe {
-    fn living_heal(&self, _: &dyn mod_api::LoopContext, event: &mut mod_api::LivingHealEvent) -> Flow {
+    fn living_heal(
+        &self,
+        _: &dyn mod_api::LoopContext,
+        event: &mut mod_api::LivingHealEvent,
+    ) -> Flow {
         match self.mode {
             HealMode::Leave => Flow::Continue,
             HealMode::Halve => {
@@ -958,7 +1104,11 @@ fn heal_cases() {
             },
             |game| {
                 creative_player(game);
-                game.player.as_mut().unwrap().set_health(10.0, false).unwrap();
+                game.player
+                    .as_mut()
+                    .unwrap()
+                    .set_health(10.0, false)
+                    .unwrap();
                 game.apply_effect_action(horizon_client::effects::EffectAction::Heal(4.0));
                 now = game.player.as_ref().unwrap().health.health();
             },
@@ -973,7 +1123,11 @@ fn heal_cases() {
 struct UnloadProbe(Arc<Mutex<Vec<([i32; 2], usize)>>>);
 #[mod_api::__subscriptions]
 impl Hooks for UnloadProbe {
-    fn entities_unload(&self, _: &mut dyn ServerHost, event: &mut mod_api::EntitiesUnloadEvent<'_>) {
+    fn entities_unload(
+        &self,
+        _: &mut dyn ServerHost,
+        event: &mut mod_api::EntitiesUnloadEvent<'_>,
+    ) {
         self.0.lock().unwrap().push((event.chunk, event.count));
     }
 }
@@ -1006,9 +1160,16 @@ struct NockProbe {
 #[mod_api::__subscriptions]
 impl Hooks for NockProbe {
     fn arrow_nock(&self, _: &mut dyn ServerHost, event: &mut mod_api::ArrowNockEvent<'_>) -> Flow {
-        let item = format!("{}", mod_api::__private::item_key_id(event.bow.item()).unwrap());
+        let item = format!(
+            "{}",
+            mod_api::__private::item_key_id(event.bow.item()).unwrap()
+        );
         self.heard.lock().unwrap().push((item, event.has_ammo));
-        if self.cancel { Flow::Cancel } else { Flow::Continue }
+        if self.cancel {
+            Flow::Cancel
+        } else {
+            Flow::Continue
+        }
     }
 }
 
@@ -1055,10 +1216,17 @@ struct TameProbe {
 #[mod_api::__subscriptions]
 impl Hooks for TameProbe {
     fn animal_tame(&self, _: &mut dyn ServerHost, _: &mut mod_api::AnimalTameEvent<'_>) -> Flow {
-        if self.cancel { Flow::Cancel } else { Flow::Continue }
+        if self.cancel {
+            Flow::Cancel
+        } else {
+            Flow::Continue
+        }
     }
     fn entity_tame(&self, _: &mut dyn ServerHost, event: &mut mod_api::EntityTameEvent<'_>) {
-        self.tamed.lock().unwrap().push((event.entity, event.owner.is_some()));
+        self.tamed
+            .lock()
+            .unwrap()
+            .push((event.entity, event.owner.is_some()));
     }
 }
 
@@ -1097,7 +1265,10 @@ struct VehicleProbe(Arc<Mutex<Vec<(String, [f64; 3])>>>);
 #[mod_api::__subscriptions]
 impl Hooks for VehicleProbe {
     fn vehicle_create(&self, _: &mut dyn ServerHost, event: &mut mod_api::VehicleCreateEvent<'_>) {
-        self.0.lock().unwrap().push((event.kind.to_string(), event.pos));
+        self.0
+            .lock()
+            .unwrap()
+            .push((event.kind.to_string(), event.pos));
     }
 }
 
@@ -1113,7 +1284,12 @@ fn a_dispenser_placing_a_minecart_is_reported() {
         game.world
             .chunks
             .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
-        let rail = game.pack.assets.registry.default_state("minecraft:rail").unwrap();
+        let rail = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:rail")
+            .unwrap();
         game.world.set(6, 64, 5, rail).unwrap();
         let left = game
             .dispense_item(
@@ -1128,7 +1304,10 @@ fn a_dispenser_placing_a_minecart_is_reported() {
     let heard = heard.lock().unwrap();
     assert_eq!(heard.len(), 1);
     assert_eq!(heard[0].0, "minecraft:minecart");
-    assert!((heard[0].1[0] - 6.5).abs() < 1.2 && (heard[0].1[2] - 5.5).abs() < 1.2, "{heard:?}");
+    assert!(
+        (heard[0].1[0] - 6.5).abs() < 1.2 && (heard[0].1[2] - 5.5).abs() < 1.2,
+        "{heard:?}"
+    );
 }
 
 // ------------------------------------------------------------------ living_drown
@@ -1260,9 +1439,11 @@ struct BrewProbe {
     seen: Arc<Mutex<Vec<(&'static str, Option<String>)>>>,
 }
 fn slot_zero(stacks: &[Option<mod_api::ItemStack>; 5]) -> Option<String> {
-    stacks[0]
-        .as_ref()
-        .map(|s| mod_api::__private::item_key_id(s.item()).unwrap().to_string())
+    stacks[0].as_ref().map(|s| {
+        mod_api::__private::item_key_id(s.item())
+            .unwrap()
+            .to_string()
+    })
 }
 #[mod_api::__subscriptions]
 impl Hooks for BrewProbe {
@@ -1271,11 +1452,25 @@ impl Hooks for BrewProbe {
         _: &mut dyn ServerHost,
         event: &mut mod_api::PotionBrewPreEvent<'_>,
     ) -> Flow {
-        self.seen.lock().unwrap().push(("pre", slot_zero(event.stacks)));
-        if self.cancel { Flow::Cancel } else { Flow::Continue }
+        self.seen
+            .lock()
+            .unwrap()
+            .push(("pre", slot_zero(event.stacks)));
+        if self.cancel {
+            Flow::Cancel
+        } else {
+            Flow::Continue
+        }
     }
-    fn potion_brew_post(&self, _: &mut dyn ServerHost, event: &mut mod_api::PotionBrewPostEvent<'_>) {
-        self.seen.lock().unwrap().push(("post", slot_zero(event.stacks)));
+    fn potion_brew_post(
+        &self,
+        _: &mut dyn ServerHost,
+        event: &mut mod_api::PotionBrewPostEvent<'_>,
+    ) {
+        self.seen
+            .lock()
+            .unwrap()
+            .push(("post", slot_zero(event.stacks)));
     }
 }
 
@@ -1324,7 +1519,10 @@ fn a_mod_can_cancel_a_brew_and_hears_the_result() {
                     .unwrap();
                 game.world.set(pos.0, pos.1, pos.2, state).unwrap();
                 let items = [
-                    Some(ItemStack::new("minecraft:splash_potion", 1).with_potion("minecraft:awkward")),
+                    Some(
+                        ItemStack::new("minecraft:splash_potion", 1)
+                            .with_potion("minecraft:awkward"),
+                    ),
                     None,
                     None,
                     Some(ItemStack::new("minecraft:dragon_breath", 2)),
@@ -1386,19 +1584,27 @@ fn a_stand_burnt_out_is_reported_with_its_damage_type_and_drops_its_equipment() 
         game.world
             .chunks
             .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
-        let mut stand = horizon_client::entities::ArmorStand::new(5, Vec3::new(8.5, 64.0, 8.5), 0.0);
+        let mut stand =
+            horizon_client::entities::ArmorStand::new(5, Vec3::new(8.5, 64.0, 8.5), 0.0);
         stand.equipment[5] = Some(ItemStack::new("minecraft:iron_helmet", 1));
         game.armor_stands.push(stand);
         game.break_armor_stand_by_anything(0, "minecraft:in_fire", 0);
         result = Some((
             game.armor_stands.len(),
-            game.dropped.iter().any(|d| &*d.stack.item == "minecraft:iron_helmet"),
+            game.dropped
+                .iter()
+                .any(|d| &*d.stack.item == "minecraft:iron_helmet"),
         ));
     });
     assert_eq!(result, Some((0, true)));
     assert_eq!(
         *heard.lock().unwrap(),
-        [(5, "minecraft:armor_stand".to_string(), "minecraft:in_fire".to_string(), 0)]
+        [(
+            5,
+            "minecraft:armor_stand".to_string(),
+            "minecraft:in_fire".to_string(),
+            0
+        )]
     );
 }
 
@@ -1437,7 +1643,11 @@ fn an_effect_given_to_the_player_is_reported_with_its_cause_and_newness() {
         use horizon_client::effects::EffectInstance;
         game.add_player_effect_by(EffectInstance::new("speed", 600, 1), "potion");
         game.add_player_effect_by(EffectInstance::new("speed", 1200, 2), "command");
-        level = game.potions.effects.get("speed").map(|e| (e.amplifier, e.duration));
+        level = game
+            .potions
+            .effects
+            .get("speed")
+            .map(|e| (e.amplifier, e.duration));
     });
     assert_eq!(level, Some((2, 1200)));
     let speed = "minecraft:speed".to_string();
@@ -1463,10 +1673,12 @@ impl Hooks for TradeProbe {
         let result = mod_api::__private::item_key_id(event.offer.result.item())
             .unwrap()
             .to_string();
-        self.0
-            .lock()
-            .unwrap()
-            .push((event.merchant, event.kind.to_string(), result, event.offer.uses));
+        self.0.lock().unwrap().push((
+            event.merchant,
+            event.kind.to_string(),
+            result,
+            event.offer.uses,
+        ));
     }
 }
 
@@ -1510,7 +1722,12 @@ fn a_trade_with_a_villager_is_reported_with_the_live_offer() {
     assert_eq!(uses, (0, 1));
     assert_eq!(
         *heard.lock().unwrap(),
-        [(95, "minecraft:villager".to_string(), "minecraft:bread".to_string(), 1)]
+        [(
+            95,
+            "minecraft:villager".to_string(),
+            "minecraft:bread".to_string(),
+            1
+        )]
     );
 }
 
@@ -1527,11 +1744,16 @@ impl Hooks for ManipulateProbe {
         _: &mut dyn ServerHost,
         event: &mut mod_api::ArmorStandManipulateEvent<'_>,
     ) -> Flow {
-        self.heard
-            .lock()
-            .unwrap()
-            .push((event.name.to_string(), event.stand_id, event.slot.to_string()));
-        if self.cancel { Flow::Cancel } else { Flow::Continue }
+        self.heard.lock().unwrap().push((
+            event.name.to_string(),
+            event.stand_id,
+            event.slot.to_string(),
+        ));
+        if self.cancel {
+            Flow::Cancel
+        } else {
+            Flow::Continue
+        }
     }
 }
 
@@ -1556,7 +1778,11 @@ fn a_mod_can_stop_a_player_dressing_an_armor_stand() {
                 game.lan_acting_uuid = Some(7);
                 game.lan_acting_name = Some("Dresser".to_string());
                 game.armor_stands
-                    .push(horizon_client::entities::ArmorStand::new(9, Vec3::new(10.5, 64.0, -2.25), 0.0));
+                    .push(horizon_client::entities::ArmorStand::new(
+                        9,
+                        Vec3::new(10.5, 64.0, -2.25),
+                        0.0,
+                    ));
                 *game.held_mut() = Some(ItemStack::new("minecraft:iron_helmet", 1));
                 game.interact_armor_stand(Some(crate::game::InteractTarget {
                     id: 9,
@@ -1602,7 +1828,11 @@ impl Hooks for LoopProbe {
         _: &dyn mod_api::LoopContext,
         _: &mut mod_api::LivingFallEvent<'_>,
     ) -> Flow {
-        if self.cancel_fall { Flow::Cancel } else { Flow::Continue }
+        if self.cancel_fall {
+            Flow::Cancel
+        } else {
+            Flow::Continue
+        }
     }
 }
 
@@ -1613,7 +1843,12 @@ fn run_player_loop(game: &mut Game<'_>, start_y: f64, warmup: u32, jump_ticks: u
     game.world
         .chunks
         .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
-    let stone = game.pack.assets.registry.default_state("minecraft:stone").unwrap();
+    let stone = game
+        .pack
+        .assets
+        .registry
+        .default_state("minecraft:stone")
+        .unwrap();
     for x in 3..=7 {
         for z in 3..=7 {
             game.world.set(x, 63, z, stone).unwrap();
@@ -1736,9 +1971,21 @@ fn a_raid_wave_puts_its_raiders_in_the_level_and_is_reported() {
             [8, 64, 8],
             2,
             &[
-                Spawn { kind: RaiderType::Pillager, leader: true, rider: None },
-                Spawn { kind: RaiderType::Vindicator, leader: false, rider: None },
-                Spawn { kind: RaiderType::Ravager, leader: false, rider: Some(RaiderType::Witch) },
+                Spawn {
+                    kind: RaiderType::Pillager,
+                    leader: true,
+                    rider: None,
+                },
+                Spawn {
+                    kind: RaiderType::Vindicator,
+                    leader: false,
+                    rider: None,
+                },
+                Spawn {
+                    kind: RaiderType::Ravager,
+                    leader: false,
+                    rider: Some(RaiderType::Witch),
+                },
             ],
         );
         kinds = game.mobs.iter().map(|m| m.kind.id.to_string()).collect();
@@ -1771,7 +2018,10 @@ impl Hooks for TargetProbe {
 #[test]
 #[ignore = "daily"]
 fn an_arrow_hitting_a_target_block_is_reported_with_the_power_it_gave() {
-    use horizon_client::{mobs::Who, projectiles::{Projectile, ProjectileKind}};
+    use horizon_client::{
+        mobs::Who,
+        projectiles::{Projectile, ProjectileKind},
+    };
     let heard = Arc::new(Mutex::new(Vec::new()));
     let mut power = String::new();
     with_probe(TargetProbe(heard.clone()), |game| {
@@ -1780,7 +2030,12 @@ fn an_arrow_hitting_a_target_block_is_reported_with_the_power_it_gave() {
         game.world
             .chunks
             .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
-        let target = game.pack.assets.registry.default_state("minecraft:target").unwrap();
+        let target = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:target")
+            .unwrap();
         game.world.set(8, 64, 8, target).unwrap();
         let mut arrow = Projectile::new(
             ProjectileKind::Arrow {
@@ -1799,7 +2054,13 @@ fn an_arrow_hitting_a_target_block_is_reported_with_the_power_it_gave() {
                 break;
             }
         }
-        let state = game.pack.assets.registry.state(game.world.block(8, 64, 8)).cloned().unwrap();
+        let state = game
+            .pack
+            .assets
+            .registry
+            .state(game.world.block(8, 64, 8))
+            .cloned()
+            .unwrap();
         power = state.properties.get("power").cloned().unwrap_or_default();
     });
     let heard = heard.lock().unwrap();
@@ -1863,5 +2124,6 @@ fn an_item_reaching_its_lifetime_is_removed_and_reported() {
                 .count(),
         );
     });
-    assert_eq!(left, (1, 1), "only the old item went");    assert_eq!(*heard.lock().unwrap(), [("minecraft:stone".to_string(), 3)]);
+    assert_eq!(left, (1, 1), "only the old item went");
+    assert_eq!(*heard.lock().unwrap(), [("minecraft:stone".to_string(), 3)]);
 }
