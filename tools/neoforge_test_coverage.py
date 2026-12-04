@@ -114,7 +114,7 @@ def crate_of(path):
 
 
 def test_only_file(path):
-    return bool(re.search(r'(_tests?\.rs|/tests?\.rs|/tests?/|/fixtures?/|wire_loopback|/examples/)$|(_tests?\.rs|/tests?/|/fixtures?/|wire_loopback/)', path))
+    return bool(re.search(r'(_tests?\.rs|/tests?\.rs|/tests?/|/fixtures?/|wire_loopback|/examples/)$|(_tests?\.rs|/tests?/|[/_]fixtures?/|wire_loopback/)', path))
 
 
 # ---------------------------------------------------------------- declarations
@@ -155,6 +155,132 @@ def loose_identifiers(files):
 ASSERT = re.compile(r'\b(?:assert|assert_eq|assert_ne|debug_assert\w*|assert_matches|assert_approx\w*|prop_assert\w*)!\s*\(')
 COUNTER = re.compile(r'(?<![a-z])(calls?|called|counts?|counter|fired|hits?|seen|heard|invoked|invocations?|logged?|trace)(?![a-z])')
 CLIENT = re.compile(r'with_client_game|client_game|ClientGame|LoopSide::Client|IntegratedClient|Side::Client')
+FN_DEF = re.compile(r'\bfn (\w+)\s*(?:<[^{};()]*>)?\s*\(')
+IMPL_DEF = re.compile(r'\bimpl\b[^{};]*?\{')
+SKIP_NAMES = {'new', 'default', 'fmt', 'from', 'into', 'clone', 'eq', 'hash', 'drop', 'deref', 'next', 'main',
+              'get', 'set', 'len', 'is_empty', 'name', 'id', 'tick', 'test'}
+HUB = 10  # an identifier named by more test regions than this is not followed from one file into another
+REACH_CAP = 1000
+
+
+class Body:
+    """Identifier-level summary of one fn body."""
+    __slots__ = ('ids', 'dots', 'fns', 'strs', 'asserts', 'client', 'wasm')
+
+    def __init__(self, body):
+        self.ids = set(re.findall(r'[A-Za-z_]\w*', body))
+        self.dots = set(re.findall(r'\.(\w+)\s*\(', body))
+        self.fns = set(re.findall(r'\bfn (\w+)', body))
+        self.strs = set(re.findall(r'"(\w+)"', body))
+        self.asserts = [body[a.start():a.start() + 240].split(';')[0].lower() for a in ASSERT.finditer(body)]
+        self.client = bool(CLIENT.search(body))
+        self.wasm = any(i.lower().startswith('wasm') or i == 'guest' for i in self.ids)
+
+
+class Fn:
+    __slots__ = ('name', 'owner', 'trait', 'file', 'body')
+
+
+def impl_ranges(region):
+    out = []
+    for m in IMPL_DEF.finditer(region):
+        head = region[m.start() + 4:m.end() - 1].split(' where ')[0]
+        trait = ' for ' in head
+        ty = head.split(' for ')[-1] if trait else re.sub(r'^\s*<[^>]*>', '', head)
+        t = re.search(r'\b([A-Z]\w*)', ty)
+        if t:
+            out.append((m.end() - 1, match_brace(region, m.end() - 1), t.group(1), trait))
+    return out
+
+
+def fn_defs(region, f):
+    """Every fn with a body in `region`: free fns, inherent and trait-impl methods (owner = the impl's type)."""
+    impls = impl_ranges(region)
+    out = []
+    for m in FN_DEF.finditer(region):
+        depth, i = 1, m.end()
+        while depth and i < len(region):  # the parameter list
+            depth += {'(': 1, ')': -1}.get(region[i], 0)
+            i += 1
+        j = i
+        while j < len(region) and region[j] not in '{;':
+            j += 1
+        if j >= len(region) or region[j] == ';' or region.count('[', i, j) != region.count(']', i, j):
+            continue
+        fn = Fn()
+        fn.name, fn.file = m.group(1), f
+        fn.body = Body(region[m.start(1):match_brace(region, j)])
+        inner = [r for r in impls if r[0] < m.start() < r[1]]
+        fn.owner, fn.trait = (inner[-1][2], inner[-1][3]) if inner else (None, False)
+        out.append(fn)
+    return out
+
+
+def dir_of(f):
+    return f.rsplit('/', 1)[0] if '/' in f else ''
+
+
+class Scope:
+    """Fns of the files of a module tree: the file's directory, its parent and its `test*` subdirectories."""
+
+    def __init__(self):
+        self.cache = {}
+        self.freq = Counter()  # identifier -> number of test regions naming it
+        self.fixture_names = defaultdict(list)
+        self.by_dir = defaultdict(lambda: (defaultdict(list), defaultdict(list)))  # dir -> (name -> fns, owner type -> fns)
+
+    def add(self, fn):
+        if re.search(r'[/_]fixtures?/', fn.file):  # part fixtures (`mod_platform::__private::part_tests::x_game_thread()`): visible tree-wide
+            self.fixture_names[fn.name].append(fn)
+        names, types = self.by_dir[dir_of(fn.file)]
+        if fn.owner is None or not fn.trait:
+            names[fn.name].append(fn)
+        if fn.owner:
+            types[fn.owner].append(fn)
+
+    def dirs(self, f):
+        d = dir_of(f)
+        if d not in self.cache:  # valid once every fn has been added
+            self.cache[d] = [k for k in (d, dir_of(d)) if k in self.by_dir] + \
+                [k for k in self.by_dir if k.startswith(d + '/') and k.split('/')[-1].startswith('test')]
+        return self.cache[d]
+
+    def resolve(self, f, tok):
+        """Fns that mention of identifier `tok` in a fn of file `f` can call. Same-file helpers by name; other files
+        only by a distinctive name (snake_case, 6+ chars) or an owner type (fixture structs)."""
+        out = []
+        hub_ok = self.freq[tok] <= HUB  # a name used in many files is shared test infrastructure: not followed across files
+        for d in self.dirs(f):
+            if d not in self.by_dir:
+                continue
+            names, types = self.by_dir[d]
+            if tok not in SKIP_NAMES:
+                out += [x for x in names.get(tok, ()) if x.file == f or ('_' in tok and len(tok) >= 6 and hub_ok)]
+            out += [x for x in types.get(tok, ()) if x.file == f or hub_ok]
+        if '_' in tok and len(tok) >= 6:
+            out += self.fixture_names.get(tok, ())
+        return out
+
+
+def expand(body, f, scope):
+    """The test body plus the bodies of every helper fn, fixture-type method and string-named child test it reaches.
+    A reached fn resolves its own mentions from its own file's tree (a fixture fn finds the fixture types beside it)."""
+    seen, work, toks = {}, [(body, f)], set()
+    bodies, extra = [body], set()
+    while work and len(seen) < REACH_CAP:
+        b, bf = work.pop(0)  # breadth first: nearest helpers win when the cap bites
+        for tok in (b.ids | b.strs):
+            if (tok, bf) in toks:
+                continue
+            toks.add((tok, bf))
+            for fn in scope.resolve(bf, tok):
+                if id(fn) not in seen:
+                    seen[id(fn)] = fn
+                    bodies.append(fn.body)
+                    work.append((fn.body, fn.file))
+                    if fn.owner:
+                        extra.add(fn.name)
+    return bodies, extra
 
 
 class Test:
@@ -162,13 +288,21 @@ class Test:
                  'client', 'file_listeners', 'machinery')
 
 
-def parse_tests(files):
-    tests = []
+def parse_tests(files, read=None):
+    read = read or (lambda f: (ROOT / f).read_text(encoding='utf-8', errors='ignore'))
+    scope, parsed = Scope(), []
     for f in files:
-        text = (ROOT / f).read_text(encoding='utf-8', errors='ignore')
-        if '#[test]' not in text and '#[tokio::test]' not in text:
+        text = read(f)
+        region = text if test_only_file(f) else text[text.find('#[cfg(test)]'):] if '#[cfg(test)]' in text else (text if '#[test]' in text else '')
+        if not region:
             continue
-        region = text if test_only_file(f) else text[text.find('#[cfg(test)]'):] if '#[cfg(test)]' in text else text
+        for fn in fn_defs(region, f):
+            scope.add(fn)
+        scope.freq.update(set(re.findall(r'[A-Za-z_]\w*', region)))
+        if '#[test]' in region or '#[tokio::test]' in region:
+            parsed.append((f, region))
+    tests = []
+    for f, region in parsed:
         crate = crate_of(f)
         plumbing = crate in PLUMBING
         file_fns = set(re.findall(r'\bfn (\w+)\s*\(\s*&(?:mut )?self', region))
@@ -178,21 +312,22 @@ def parse_tests(files):
             if not fm:
                 continue
             end = match_brace(region, fm.end() - 1)
-            body = region[fm.start(1):end]
+            own = Body(region[fm.start(1):end])
+            bodies, extra = expand(own, f, scope)
             before = region[max(0, m.start() - 400):m.start()]
             ig = re.findall(r'#\[ignore(?:\s*=\s*"([^"]*)")?\s*\]', before + region[m.end():fm.start(1)])
             t = Test()
             t.crate, t.file, t.name = crate, f, fm.group(1)
             t.ignore = (ig[-1] or 'bare') if ig else None
-            t.ids = set(re.findall(r'[A-Za-z_]\w*', body))
-            t.dots = set(re.findall(r'\.(\w+)\s*\(', body))
-            t.fns = set(re.findall(r'\bfn (\w+)', body))
-            t.strs = set(re.findall(r'"(\w+)"', body))
-            texts = [body[a.start():a.start() + 240].split(';')[0].lower() for a in ASSERT.finditer(body)]
+            t.ids = set().union(*(b.ids for b in bodies))
+            t.dots = set().union(*(b.dots for b in bodies))
+            t.fns = set().union(*(b.fns for b in bodies)) | extra
+            t.strs = set().union(*(b.strs for b in bodies))
+            texts = [x for b in bodies for x in b.asserts]
             t.asserts = len(texts)
             t.behavioural = (not plumbing) and any(not COUNTER.search(x) for x in texts)
-            t.wasm = wasm_file or any(i.lower().startswith('wasm') or i == 'guest' for i in t.ids)
-            t.client = bool(CLIENT.search(body)) or crate in ('horizon-client-render', 'horizon-client-input')
+            t.wasm = wasm_file or any(b.wasm for b in bodies)
+            t.client = any(b.client for b in bodies) or crate in ('horizon-client-render', 'horizon-client-input')
             t.file_listeners = file_fns
             t.machinery = bool(t.ids & MACHINERY)
             tests.append(t)
@@ -211,7 +346,13 @@ def route_refs(t, name, hook):
         return None
     if name in t.dots or name in t.fns or name in t.strs or ('_' in name and name in t.ids):
         return 'direct'
+    tail = name.split('_', 1)[-1]  # host method `entity_capture_drops` is called as the handle method `mob.capture_drops(game)`
+    if '_' in tail and len(tail) >= 8 and tail in t.dots:
+        return 'direct'
     return None
+
+
+NOEV = dict(strength='none', native='none', wasm='none', client='none', server='none', n=0, best=None, daily=False)
 
 
 class Index:
@@ -219,6 +360,7 @@ class Index:
         self.tests = tests
         self.hooks = hooks
         self.cache = {}
+        self.freq = Counter()  # identifier -> number of test regions naming it
         self.by_token = defaultdict(list)  # candidate narrowing: name -> tests mentioning it anywhere
         for i, t in enumerate(tests):
             for tok in t.ids | t.strs | t.dots:
@@ -232,6 +374,9 @@ class Index:
             return self.cache[key]
         cands = set(self.by_token.get(name, ())) | set(self.by_token.get('fire_' + name, ())) | \
             set(self.by_token.get('native_' + name, ())) | set(self.by_token.get(camel(name), ()))
+        tail = name.split('_', 1)[-1]  # see route_refs: host method `entity_x_y` called as `.x_y(`
+        if not hook and '_' in tail and len(tail) >= 8:
+            cands |= set(self.by_token.get(tail, ()))
         ev = []
         for i in sorted(cands):
             t = self.tests[i]
@@ -248,12 +393,19 @@ class Index:
         return ev
 
 
+def daily_only(ev):
+    """True when every test at the route's best strength is `#[ignore = "daily"]` (evidence exists but runs only daily)."""
+    top = max([STRENGTH[s] for s, t, h in ev], default=0)
+    tt = [t for s, t, h in ev if STRENGTH[s] == top]
+    return bool(tt) and all(t.ignore == 'daily' for t in tt)
+
+
 def summarize(ev):
     """Per-route summary dict from its evidence list."""
     best = lambda sel: max([STRENGTH[s] for s, t, h in ev if sel(t)], default=0)
     return dict(strength=NAMES[best(lambda t: True)], native=NAMES[best(lambda t: not t.wasm)],
                 wasm=NAMES[best(lambda t: t.wasm)], client=NAMES[best(lambda t: t.client)],
-                server=NAMES[best(lambda t: not t.client)], n=len(ev),
+                server=NAMES[best(lambda t: not t.client)], n=len(ev), daily=daily_only(ev),
                 best=next(((t.file, t.name) for s, t, h in sorted(ev, key=lambda e: -STRENGTH[e[0]])), None))
 
 
@@ -489,6 +641,7 @@ def main():
         for f in ('strength', 'native', 'wasm', 'client', 'server'):
             out[f] = NAMES[max([STRENGTH[s[f]] for s in sums], default=0)]
         out['n'] = sum(s['n'] for s in sums)
+        out['daily'] = bool(sums) and all(s['daily'] for s in sums if s['strength'] == out['strength'])
         out['best'] = next((s['best'] for s in sorted(sums, key=lambda s: -STRENGTH[s['strength']]) if s['best']), None)
         return out
 
@@ -514,7 +667,7 @@ def main():
             for x in named:
                 if x not in hooks:
                     problems['event_route_missing'].append(f"{e['id']}: `{x}`")
-        s = merge([route_summary(k, n) for k, n in rs]) if rs else dict(strength='none', native='none', wasm='none', client='none', server='none', n=0, best=None)
+        s = merge([route_summary(k, n) for k, n in rs]) if rs else NOEV
         a = area_of_name((rs[0][1] if rs else e['id']))
         if e['status'].startswith('not needed'):
             a = 'n/a'
@@ -525,7 +678,7 @@ def main():
     covered, all_rows = parse_extensions()
     for r in covered:
         rs = routes_of(r['route'], hooks, host, other)
-        s = merge([route_summary(k, n) for k, n in rs]) if rs else dict(strength='none', native='none', wasm='none', client='none', server='none', n=0, best=None)
+        s = merge([route_summary(k, n) for k, n in rs]) if rs else NOEV
         area = next((a for pat, a in EXTENSION_AREA if re.search(pat, r['iface'])), 'other')
         units.append(dict(kind='extension', id=f"{r['iface']}.{r['method']}", area=area, status='Covered', route=','.join(n for _, n in rs) or '-',
                           unresolved=not rs, side='', refs=rs, **s))
@@ -563,7 +716,7 @@ def main():
                     ms.append((s, t, 'name'))
             s = summarize(ms)
         else:
-            s = dict(strength='none', native='none', wasm='none', client='none', server='none', n=0, best=None)
+            s = NOEV
         units.append(dict(kind='system', id=r['id'], area=area_of_name(r['id']), status=r['status'], route=pat or 'see events / extension units',
                           unresolved=False, side='', refs=[], aggregate=pat is None, **s))
 
@@ -576,12 +729,12 @@ def md_table(head, rows):
 
 
 def write_tsv(units):
-    cols = ['kind', 'id', 'area', 'status', 'strength', 'native', 'wasm', 'client', 'server', 'n_tests', 'best_test', 'routes']
+    cols = ['kind', 'id', 'area', 'status', 'strength', 'native', 'wasm', 'client', 'server', 'n_tests', 'best_test', 'routes', 'daily_only']
     lines = ['\t'.join(cols)]
     for u in units:
         b = f"{u['best'][0]}::{u['best'][1]}" if u['best'] else ''
         lines.append('\t'.join([u['kind'], u['id'], u['area'], u['status'], u['strength'], u['native'], u['wasm'], u['client'],
-                                u['server'], str(u['n']), b, u['route']]).replace('\n', ' '))
+                                u['server'], str(u['n']), b, u['route'], 'daily' if u.get('daily') else '']).replace('\n', ' '))
     OUT_TSV.write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
 
@@ -640,7 +793,8 @@ def test_shape(h, kind):
     return '; '.join(bits) + '.'
 
 
-def write_packages(units, hooks, hook_units, tests):
+def write_packages(units, hooks, hook_units, tests, prev_pkg=None):
+    prev_pkg = prev_pkg or {}
     PKG_DIR.mkdir(parents=True, exist_ok=True)
     route_refs_map = defaultdict(list)  # (kind, name) -> NeoForge things
     for u in units:
@@ -669,11 +823,15 @@ def write_packages(units, hooks, hook_units, tests):
         items = [(k, v) for k, v in weak.items() if v[0] in areas]
         items.sort(key=lambda kv: (STRENGTH[kv[1][1]], -len(route_refs_map.get(kv[0], [])), kv[0][1]))
         main, backlog = items[:CAP], items[CAP:]
+        now_weak = {n for (k, n) in weak}
+        removed = sorted(n for n in prev_pkg.get(name, ()) if n not in now_weak)
         lines = [f'# Test package: {name}', '',
                  f'Generated by `python tools/neoforge_test_coverage.py` from [neoforge-test-coverage.md](../../../neoforge-test-coverage.md). '
                  f'Areas: {", ".join(areas)}. Add tests to **`{module}`** (new file; `*_tests.rs` files under `crates/horizon-client/src/game/` are '
                  f'auto-moduled by build.rs, see AGENTS.md); a package owns only this file, so packages do not conflict. If a unit fits an existing '
                  f'test file better, add there and say so.', '',
+                 f'**Removed since last run ({len(removed)}): now classified as behaviour, skip them.** ' +
+                 (', '.join(f'`{n}`' for n in removed) if removed else 'none') + '', '',
                  f'{len(items)} weak units ({len(main)} listed below ranked by strength then by how many NeoForge rows name them; '
                  f'{len(backlog)} more in the backlog). "none" means no test refers to it; "dispatch" means only a plumbing or counter-only test does.', '',
                  'Rules: assert the engine result of the mod answer, never only that the listener ran; one test per unit unless several share a setup; '
@@ -698,7 +856,45 @@ def write_packages(units, hooks, hook_units, tests):
 idx_global = None
 
 
-def write_md(files, hooks, host, other, tests, units, hook_units, problems, sizes):
+def read_prev_packages():
+    """{package: unit names listed in its previous file (table rows and backlog)}."""
+    out = {}
+    for name, _, _ in PACKAGES:
+        f = PKG_DIR / f'{name}.md'
+        names = set()
+        if f.exists():
+            text = f.read_text(encoding='utf-8')
+            names.update(re.findall(r'^\| \d+ \| `(\w+)`', text, re.M))
+            m = re.search(r'^## Backlog\n(.*)', text, re.M | re.S)
+            if m:
+                names.update(re.findall(r'`(\w+)`', m.group(1)))
+        out[name] = names
+    return out
+
+
+def read_prev_tsv():
+    if not OUT_TSV.exists():
+        return {}
+    rows = [l.split('\t') for l in OUT_TSV.read_text(encoding='utf-8').split('\n')[1:] if l]
+    return {(r[0], r[1]): (r[2], r[4]) for r in rows}
+
+
+REGRESSION = ['rail', 'is_sticky_block', 'is_slime_block', 'state_at_viewpoint', 'can_harvest_block', 'friction', 'block_bounciness', 'wire',
+              'block_relocatable', 'light_emission', 'ladder', 'on_stop_using', 'animal_armor_tick', 'glide_damage', 'entity_struck_by_lightning',
+              'living_use_totem', 'capture_drops']
+
+
+def regression(units):
+    """[(pattern, ok)]: ok when every hook (id) and extension row (route) containing the pattern is behaviour (and at least one exists)."""
+    out = []
+    for pat in REGRESSION:
+        us = [u for u in units if (u['kind'] == 'hook' and pat in u['id'].lower()) or (u['kind'] == 'extension' and pat in u['route'].lower())]
+        out.append((pat, bool(us) and all(u['strength'] == 'behaviour' for u in us)))
+    return out
+
+
+def write_md(files, hooks, host, other, tests, units, hook_units, problems, sizes, prev=None):
+    prev = prev or {}
     cats = [('hook', 'hooks (all declared)'), ('event', 'NeoForge events'), ('extension', 'extension rows (Covered)'),
             ('system', 'parity systems')]
     L = ['# NeoForge test coverage', '',
@@ -706,16 +902,28 @@ def write_md(files, hooks, host, other, tests, units, hook_units, problems, size
          '(static analysis of test sources, nothing is run). Machine-readable: [neoforge-test-coverage.tsv](neoforge-test-coverage.tsv). '
          'Work packages that close the gaps: [design/mod-api/test-packages/](design/mod-api/test-packages/).', '',
          '## How evidence is classified', '',
-         'A test is a `#[test]` fn, `#[ignore = "daily"]` ones included (flagged below when ignored for another reason). A test is evidence for a hook when its body or '
-         'test-only file region names `fire_<hook>`, `native_<hook>`, `HookId::<Hook>`, a listener `fn <hook>(&self ...)`, a `.<hook>(` call or `"<hook>"`; or when its file '
-         'defines the listener and installs mod parts (`via_file`, at most 6 listeners per file). Host and Registrar methods match on `.method(` calls.', '',
-         '- `behaviour`: engine-crate test, a mod listener (or the hook id) in play, and an assertion that is not only about a call counter.',
+         'A test is a `#[test]` fn, `#[ignore = "daily"]` ones included (they count; the TSV column `daily_only` marks units whose best evidence is only daily tests; '
+         'tests ignored for another reason are listed below). The scan covers every crate and `launcher`, native and wasm, client and server.', '',
+         '**Method.** Each file\'s test region (the whole file for `*_test(s).rs`, `tests/`, `fixtures/`; the part after `#[cfg(test)]` otherwise) is parsed into fns: free fns, '
+         'inherent methods and trait-impl methods (owner = the impl\'s type). A test is the union of its own body and everything it reaches:',
+         '- helper fns: an identifier naming a fn of the same file (any name but a few common ones such as `new`), or of another file of the same module tree '
+         '(the directory, its parent and its `test*` subdirectories) when the name is snake_case and 6+ chars; followed transitively (breadth first, cap 1000 fns per test; a name used by more than 10 test regions is shared infrastructure and is not followed across files);',
+         '- string-named child tests: `in_own_process("child_body", ...)` and similar reach the fn with that name; closures are part of the body anyway;',
+         '- fixture types: a test-only `struct X; impl BlockPart for X { fn friction(..) }` (any trait or inherent impl) belongs to every test that names `X`, directly or '
+         'through a reached helper; its methods count as the listeners that test installs (`fn <hook>` defined) and its bodies are scanned too.', '',
+         'A test is then evidence for a hook when that union names `fire_<hook>`, `native_<hook>`, `HookId::<Hook>`, defines the listener `fn <hook>`, calls `.<hook>(` '
+         'or contains `"<hook>"`; or when its file defines the listener `fn <hook>(&self ...)` and the test installs mod parts (`via_file`, at most 6 listeners per file). '
+         'Host and Registrar methods match on `.method(` calls.', '',
+         '- `behaviour`: engine-crate test, a mod listener (or the hook id) in play, and an assertion (in the test or a reached helper) that is not only about a call counter.',
          '- `dispatch`: the route is reached but the engine\'s behaviour is not asserted: wire-layout and wasm loopback tests, tests in mod-API plumbing crates '
          '(`horizon-mod-vocab/api/api-gen/wasm/package/...`), counter-only assertions, tests without assertions.',
          '- `none`: no test names the route. An event, row or system takes the best strength of its routes; a row naming no resolvable API is `none`.',
          '- All 896 hooks also have a generated dispatch fixture (`crates/horizon-mod-api-gen/dispatch-tests`, stubs compile and dispatch); it is a baseline and not counted.',
-         '- Limits: a hook exercised only through a generic helper that names no hook shows as `none`; data fields and systems are matched by name patterns and are coarse; '
-         'client vs server comes from the test body (`with_client_game`, `LoopSide::Client`, client-only crates), not from the hook.', '']
+         '- Remaining limits: reach is by name, not by type checking, so it over-approximates (a common helper name or a fixture type name shared by two files of a tree attributes '
+         'both) and under-approximates when a helper lives outside the module tree, is named by a macro or constant, or a route is exercised only by a hook that the listener never names; '
+         'a helper\'s assertion is credited to every test calling it even if that assertion is about another route; data fields and systems are matched by name patterns and are coarse; '
+         'client vs server comes from the test body (`with_client_game`, `LoopSide::Client`, client-only crates), not from the hook. `python tools/neoforge_test_coverage.py --self-test` '
+         'checks each resolution rule on synthetic snippets.', '']
     nt = len(tests)
     nwasm = sum(t.wasm for t in tests)
     L += [f'Tests scanned: {nt} `#[test]` fns in {len(set(t.file for t in tests))} files ({nwasm} wasm, {nt - nwasm} native, '
@@ -731,6 +939,14 @@ def write_md(files, hooks, host, other, tests, units, hook_units, problems, size
           f'Events: {sum(1 for u in units if u["kind"] == "event")} total, 10 "not needed" are excluded above. Extension rows: Covered rows of the page '
           f'({sum(1 for u in units if u["kind"] == "extension")} including the {sum(1 for u in units if u["kind"] == "extension" and u["id"].startswith("IBlockStateExtension"))} state mirrors). '
           f'Systems: parity rows that name a pattern; rows that only point at the event and extension tables are left out.', '']
+    if prev:
+        moved = Counter((u['kind'], u['area']) for u in units if (u['kind'], u['id']) in prev and prev[(u['kind'], u['id'])][1] != 'behaviour' and u['strength'] == 'behaviour')
+        L += ['### Moved to behaviour since the previous run (method change or new tests)', '']
+        rows = [(a, *[moved[(k, a)] or '-' for k, _ in cats]) for a in AREAS]
+        rows.append(('total', *[sum(moved[(k, a)] for a in AREAS) for k, _ in cats]))
+        L += [md_table(['Area', 'hooks', 'events', 'extension rows', 'systems'], rows), '']
+    L += ['### Regression list', '', 'Routes earlier versions of the tool wrongly reported as `none` / `dispatch`; each must be `behaviour`: ' +
+          ', '.join(f"`{k}` {'ok' if v else 'FAIL'}" for k, v in regression(units)) + '.', '']
     L += ['### Native vs wasm, client vs server', '']
     rows = []
     for k, label in cats:
@@ -813,12 +1029,69 @@ def write_md(files, hooks, host, other, tests, units, hook_units, problems, size
     OUT_MD.write_text('\n'.join(L) + '\n', encoding='utf-8')
 
 
+def self_test():
+    """Tiny synthetic Rust files, one per resolution rule. Fails with an AssertionError naming the rule."""
+    def run(files, hook):
+        tests = parse_tests(list(files), files.__getitem__)
+        ev = Index(tests, {hook: {}}).evidence(hook, True)
+        return summarize(ev)
+
+    d = 'crates/horizon-client/src/game/x/'
+    # (a)+(c) helper fn installs a fixture part; the test body names neither the part nor the hook
+    part = 'struct P; impl BlockPart for P { fn alpha_hook(&self) {} }\n'
+    r = run({d + 'a_tests.rs': part + 'fn setup() { with_mods(P); }\n#[test] fn t() { setup(); assert_eq!(w, 1); }\n'
+             '#[test] fn unrelated() { assert!(true); }\n'}, 'alpha_hook')
+    assert (r['strength'], r['n']) == ('behaviour', 1), ('helper + fixture type', r)
+    # a test that reaches neither the part nor a helper is not evidence
+    r = run({d + 'a_tests.rs': part + '#[test] fn unrelated() { assert!(true); }\n'}, 'alpha_hook')
+    assert r['strength'] == 'none', ('unreached fixture', r)
+    # (b) in_own_process names its child body by string; the child installs the part
+    r = run({d + 'b_tests.rs': 'struct Q; impl BlockPart for Q { fn beta_hook(&self) {} }\n'
+             'fn child_body() { with_mods(Q); }\n'
+             '#[test] fn parent() { in_own_process("child_body", || {}); assert_eq!(a, b); }\n'}, 'beta_hook')
+    assert r['strength'] == 'behaviour', ('in_own_process child', r)
+    # (c) fixture defined in another file of the module tree (`*_tests.rs` test-only region)
+    r = run({d + 'shared_tests.rs': 'pub struct S; impl BlockPart for S { fn gamma_hook(&self) {} }\n',
+             d + 'c_tests.rs': '#[test] fn t() { with_mods(S); assert_eq!(a, b); }\n'}, 'gamma_hook')
+    assert r['strength'] == 'behaviour', ('fixture in sibling file', r)
+    r = run({d + 'shared_tests.rs': 'pub struct S; impl BlockPart for S { fn gamma_hook(&self) {} }\n',
+             'crates/other/src/far_tests.rs': '#[test] fn t() { with_mods(S); assert_eq!(a, b); }\n'}, 'gamma_hook')
+    assert r['strength'] == 'none', ('fixture in an unrelated tree', r)
+    # helper that fires the engine path and asserts: the assertion of a reached helper counts
+    r = run({d + 'e_tests.rs': 'struct E; impl BlockPart for E { fn delta_hook(&self) {} }\n'
+             'fn check_world() { fire_delta_hook(); assert_eq!(world.value(), 3); }\n'
+             '#[test] fn t() { with_mods(E); check_world(); }\n'}, 'delta_hook')
+    assert r['strength'] == 'behaviour', ('assertion in helper', r)
+    # strength rule: counter-only assertions stay dispatch
+    r = run({d + 'f_tests.rs': 'struct F; impl BlockPart for F { fn eps_hook(&self) {} }\n'
+             '#[test] fn t() { with_mods(F); assert_eq!(calls, 1); }\n'}, 'eps_hook')
+    assert r['strength'] == 'dispatch', ('counter-only', r)
+    # plumbing crates never give behaviour
+    r = run({'crates/horizon-mod-wasm/src/g_tests.rs': 'struct G; impl BlockPart for G { fn zeta_hook(&self) {} }\n'
+             '#[test] fn t() { with_mods(G); assert_eq!(a, b); }\n'}, 'zeta_hook')
+    assert r['strength'] == 'dispatch', ('plumbing crate', r)
+    # (e) daily-ignored tests count and are flagged
+    r = run({d + 'h_tests.rs': 'struct H; impl BlockPart for H { fn eta_hook(&self) {} }\n'
+             '#[test]\n#[ignore = "daily"]\nfn t() { with_mods(H); assert_eq!(a, b); }\n'}, 'eta_hook')
+    assert (r['strength'], r['daily']) == ('behaviour', True), ('daily', r)
+    # fixture parts in a `*_fixtures/` dir of another crate are reached by their fn name from any test
+    r = run({'crates/horizon-mod-api/src/parts/x_fixtures/sticky_game_thread.rs':
+             'pub fn sticky_game_thread() { struct G; impl BlockPart for G { fn theta_hook(&self) {} } with_mods(G); }\n',
+             d + 'i_tests.rs': '#[test] fn t() { part_tests::sticky_game_thread(); assert_eq!(a, b); }\n'}, 'theta_hook')
+    assert r['strength'] == 'behaviour', ('fixture dir', r)
+    print('self-test ok')
+
+
 if __name__ == '__main__':
+    if '--self-test' in sys.argv:
+        self_test()
+        sys.exit(0)
+    prev, prev_pkg = read_prev_tsv(), read_prev_packages()
     files, hooks, host, other, tests, units, hook_units, problems, idx = main()
     idx_global = idx
     write_tsv(units)
-    sizes = write_packages(units, hooks, hook_units, tests)
-    write_md(files, hooks, host, other, tests, units, hook_units, problems, sizes)
+    sizes = write_packages(units, hooks, hook_units, tests, prev_pkg)
+    write_md(files, hooks, host, other, tests, units, hook_units, problems, sizes, prev)
     c = Counter((u['kind'], u['strength']) for u in units)
     print(f'{len(tests)} tests, {len(units)} units')
     for k in ('hook', 'event', 'extension', 'system'):
