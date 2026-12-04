@@ -427,7 +427,8 @@ def collect_build(messages: list[dict], label: str, by_directory: dict[Path, Cra
         digest = artifact.name.split(".")[0].rsplit("-", 1)[1]
         info = artifact.parent / f"{message['target']['name'].replace('-', '_')}-{digest}.d"
         for read in dep_info(info):
-            path = Path(os.path.normpath(workspace_root / read))
+            # Windows: a crate that canonicalizes a path leaves a verbatim (`\\?\`) read in the dep-info.
+            path = Path(os.path.normpath(workspace_root / read).removeprefix("\\\\?\\"))
             if out_dir is not None and path.parent == out_dir:
                 continue
             if not path.is_relative_to(workspace_root / crate.directory):

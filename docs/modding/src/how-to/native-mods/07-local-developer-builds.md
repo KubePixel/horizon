@@ -44,6 +44,12 @@ python3 tools/prebuilt_game.py build SDK_FOLDER            # add --server for a 
 HORIZON_LAUNCHER_DEVELOPER_SDK=SDK_FOLDER horizon-launcher native-build MODS --version DEVELOPER_TAG --trust-native-code
 ```
 
+On Windows build it with the launcher's own toolchain, since the SDK must match the launcher's compiler and host
+(`x86_64-pc-windows-gnu`): run `horizon-launcher rust install`, then put `rust/<rust>-x86_64-pc-windows-gnu/bin` and
+`mingw64/bin` of the launcher's build folder first on `PATH` for `prebuilt_game.py build`. rustup's own gnu toolchain
+has no working `dlltool`. The script reads the build script's output from Cargo's new build-folder layout
+(`<hash>/run/stdout`) as well as the old one (`<hash>/output`).
+
 The variable is read for developer bases only, and the folder is used where it is. It must be
 that commit's build for this computer, side and the launcher's Rust, as a downloaded SDK must;
 anything else is refused. Without it, the launcher uses the commit's SDK release when one is

@@ -620,7 +620,7 @@ def build(out: Path, server: bool) -> None:
     game = next(script for script in scripts if script["package_id"].split("#")[0].endswith("/horizon-client"))
     for manifest in BUILD_DATA:
         shutil.copy2(staged / manifest, out / manifest)
-    output = Path(game["out_dir"]).parent / "output"
+    output = script_output(Path(game["out_dir"]))
     link_args = executable_link_args(output)
     parts = None if server else official_link(artifacts, target_dir / host, target_dir / "official-link")
     sliced = slices(metadata, copied, api_route(out, link_args, parts))
@@ -680,6 +680,13 @@ def carry_patches(staged: Path, out: Path) -> dict:
             lines.append(f"{json.dumps(name)} = {{ path = {json.dumps(spec['path'])} }}")
     (out / "Cargo.toml").write_text("\n".join(lines) + "\n")
     return patches
+
+
+def script_output(out_dir: Path) -> Path:
+    """The build script's `cargo:` lines: `<hash>/output` in Cargo's old build-dir layout, `<hash>/run/stdout` in the
+    new one (Cargo 1.100's default), where `run/root-output` only names OUT_DIR."""
+    return next((path for path in (out_dir.parent / "run" / "stdout", out_dir.parent / "output") if path.is_file()),
+                out_dir.parent / "output")
 
 
 def executable_link_args(output: Path) -> list[str]:
@@ -1089,11 +1096,16 @@ def authorize(commit: str) -> None:
         sys.exit(f"SDK publication refused: release-blocker issues {blockers} are open")
 
 
-def validate_release(dist: Path, commit: str) -> None:
-    """Check every compiled slice's exact identity and inventory before signing. Never execute archive contents."""
+def validate_release(dist: Path, commit: str, only: str | None = None) -> None:
+    """Check every compiled slice's exact identity and inventory before signing. Never execute archive contents.
+    `only` names one target for a partial release (the fork's Windows-only SDK): just that target's legs."""
     sys.path.insert(0, str(ROOT))
     from tools.ci.nightly import SDK_ARCHIVES, SDK_LEGS
 
+    if only:
+        SDK_LEGS = tuple(leg for leg in SDK_LEGS if leg[0] == only)
+        SDK_ARCHIVES = tuple(f"{kind}-{target}{side}.tar.xz" for target, side in SDK_LEGS
+                             for kind in ("runtime", "api", "engine")) + ("api-source.tar.xz", BUILD_DATA_ARCHIVE, SURFACE)
     expected = set(SDK_ARCHIVES) | {"sdk.json"}
     actual = {path.name for path in dist.iterdir()}
     if actual != expected or any(not path.is_file() or path.is_symlink() for path in dist.iterdir()):
@@ -1241,12 +1253,13 @@ def main() -> None:
     validate_parser = commands.add_parser("validate-release")
     validate_parser.add_argument("dist", type=Path)
     validate_parser.add_argument("commit")
+    validate_parser.add_argument("--only", help="a partial release holding just this target's legs")
     args = parser.parse_args()
     if args.command == "authorize":
         authorize(args.commit)
         return
     if args.command == "validate-release":
-        validate_release(args.dist.resolve(), args.commit)
+        validate_release(args.dist.resolve(), args.commit, args.only)
         return
     if args.command == "build":
         build(args.out.resolve(), args.server)

@@ -24,10 +24,8 @@ resources on the player's PC from their own Minecraft 26.3 (`horizon-prepare`), 
 into the checkout's ignored `.local/` only to compile and link-check Horizon's exporter classes; only those classes
 (`exporters/`) ship.
 
-The native-mod SDK (`tools/prebuilt_game.py`, `sdk-<commit>` releases) is **not** in this release yet: it needs a
-Windows GNU build of the game as a dylib and a long build. Without it the launcher's native-mod builds say the SDK
-is unavailable; wasm and content mods are unaffected. A fork build reads SDK releases from its own repository
-(`https://github.com/KubePixel/horizon/releases/download/sdk-<commit>/`) and trusts the fork's key for them.
+The native-mod SDK is a separate release, `sdk-<commit>`, built from the same commit as the game
+([The native-mod SDK](#the-native-mod-sdk)): the launcher's native-mod builds say the SDK is unavailable until it is published.
 
 ## Fork configuration
 
@@ -91,6 +89,50 @@ edition and `RELEASE.md`. `--skip-build` reuses the programs already built.
 **Tags.** The launcher and `horizon-server update` read only game tags that start with `v` and a digit
 (`backend::is_game_tag`), so the fork's tags are `v0.1.0-kubepixel.1`, not `kubepixel-v0.1.0`. A pre-release suffix
 orders before the plain `v0.1.0`; a later fork release is `v0.1.0-kubepixel.2` or `v0.1.1`.
+
+## The native-mod SDK
+
+Native mods (`.hmod` files made by `horizon-mod-porter package`, or any `horizon-mod.toml` project) are built by the
+launcher against the prebuilt SDK of the game's exact commit. Windows x64 uses the launcher's own toolchain, Rust
+`tools/ci/rust-version` for `x86_64-pc-windows-gnu`, so the SDK is built with it too (`x86_64-pc-windows-gnu` is the
+target in its file names).
+
+```sh
+horizon-launcher rust install        # once: downloads rust/<rust>-x86_64-pc-windows-gnu (bin/, mingw64/) into the launcher's build dir
+python tools/package_fork_release.py --tag v0.1.0-kubepixel.1 --sdk-only \
+    --sdk-toolchain <launcher build dir>\rust\1.99.1-x86_64-pc-windows-gnu
+```
+
+Without `--sdk-only` the same command builds the release above and then the SDK; `--no-sdk` skips it, `--sdk-folder`
+reuses a finished `python tools/prebuilt_game.py build FOLDER`, `--sdk-out` picks the output folder (default
+`<out>\sdk-<commit>`), `--sdk-target-dir` the cargo target. It needs a clean checkout at the commit the game was
+built from (the SDK is the build of HEAD) and takes about 35 minutes.
+The script runs `prebuilt_game.py build`, `pack`, `gather`, `sdk_api_source.py build` and `archive`,
+`prebuilt_game.py index` and `validate-release --only x86_64-pc-windows-gnu` (the publish job's checks for this one
+target), then signs `SHA256SUMS` for the tag `sdk-<commit>` (not the game's tag) with the fork's key. The folder holds
+`runtime-`, `api-` and `engine-x86_64-pc-windows-gnu.tar.xz`, `api-source.tar.xz`, `build-data.tar.xz`, `surface.json`,
+`sdk.json`, `SHA256SUMS` and `SHA256SUMS.sig`. The launcher downloads only the slices a build needs.
+
+Publish it as its own GitHub release, tag `sdk-<commit>` (the commit's full lowercase SHA), **pre-release, not latest**
+(`horizon-server update` asks for `releases/latest`), with every file of that folder. Upstream's Linux and macOS
+legs are not built, so a fork SDK lists only the Windows x64 client slices: a build for another platform says the SDK
+is unavailable. A fork build reads SDK releases from its own repository
+(`https://github.com/KubePixel/horizon/releases/download/sdk-<commit>/`) and trusts the fork's key for them.
+
+Offline or before publishing, `HORIZON_SDK_BASE=<folder>` makes the launcher read `<folder>\sdk-<commit>\` instead of
+GitHub, with the same signature check.
+
+## Installing `.hmod` mods
+
+A ported mod is one `.hmod` file. With the fork launcher installed and an instance on the matching game build:
+
+```sh
+horizon-launcher native-build path\to\mod.hmod --instance <name> --trust-native-code
+```
+
+The launcher fetches the SDK of the instance's commit (checking `SHA256SUMS.sig` with the fork's key), builds the mod
+into a game executable and makes the instance play it. `--trust-native-code` is required: native mods run with the
+player's rights. The mod's `[native]` pin must be the game's commit (`horizon-mod-porter package CRATE --pin COMMIT`).
 
 ## The offline installer
 
