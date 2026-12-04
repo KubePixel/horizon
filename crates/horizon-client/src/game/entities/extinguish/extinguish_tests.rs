@@ -168,3 +168,73 @@ fn outside_the_border_a_cauldron_keeps_its_level_but_the_fire_goes_out() {
     assert_eq!(level.as_deref(), Some("3"), "it keeps its level");
     assert_eq!(heard(&game), 1, "the hiss still plays");
 }
+
+/// What a listener heard about cauldron level changes, and whether it refuses them.
+#[derive(Clone, Default)]
+struct CauldronProbe {
+    heard: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+struct CauldronListener(CauldronProbe);
+
+#[mod_api::__subscriptions]
+impl mod_api::Hooks for CauldronListener {
+    fn cauldron_level_changed(
+        &self,
+        _: &dyn mod_api::LevelHost,
+        event: &mut mod_api::CauldronLevelChangedEvent<'_>,
+    ) -> mod_api::Flow {
+        self.0.heard.lock().unwrap().push(format!(
+            "{:?} {} {} {}",
+            event.pos, event.from_level, event.to_level, event.reason
+        ));
+        if self.0.cancel.load(std::sync::atomic::Ordering::Relaxed) {
+            mod_api::Flow::Cancel
+        } else {
+            mod_api::Flow::Continue
+        }
+    }
+}
+
+/// `cauldron_level_changed` (extinguishing): a mod that cancels leaves the cauldron full while
+/// the fire still goes out; uncancelled, it drops a level, as vanilla's.
+#[test]
+#[ignore = "daily"]
+fn a_mod_cancels_a_burning_player_draining_a_cauldron() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let probe = CauldronProbe::default();
+    let mods: mod_api::Mods = vec![mod_api::ModEntry::new(
+        "coverage",
+        Box::new(CauldronListener(probe.clone())),
+    )]
+    .into();
+    crate::game::api_values::install_parts(&mods).unwrap();
+    mod_platform::testing::with_mods(mods, || {
+        let mut resources = None;
+        let Some(mut game) = server(&mut resources) else {
+            return;
+        };
+        let pos = [4, 64, 4];
+        let level = |game: &Game<'_>| {
+            game.pack
+                .assets
+                .registry
+                .state(game.world.block(pos[0], pos[1], pos[2]))
+                .and_then(|s| s.properties.get("level").cloned())
+        };
+        let water = state(&game, "minecraft:water_cauldron", "3");
+        game.world.set(pos[0], pos[1], pos[2], water).unwrap();
+        probe.cancel.store(true, Relaxed);
+        burn_in(&mut game, pos);
+        assert_eq!(level(&game).as_deref(), Some("3"), "the cancel keeps the level");
+        assert!(game.player.as_ref().unwrap().fire_ticks <= 0, "fire out");
+        assert_eq!(
+            std::mem::take(&mut *probe.heard.lock().unwrap()),
+            ["BlockPos { x: 4, y: 64, z: 4 } 3 2 extinguishing"]
+        );
+        probe.cancel.store(false, Relaxed);
+        burn_in(&mut game, pos);
+        assert_eq!(level(&game).as_deref(), Some("2"));
+    });
+}

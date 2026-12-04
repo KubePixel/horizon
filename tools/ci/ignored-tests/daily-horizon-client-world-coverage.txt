@@ -1,0 +1,12 @@
+# Daily rows for the world, fluid and bucket hook behaviour tests of the NeoForge test-coverage package.
+# PACKAGE TEST TARGET daily REASON; exact logical libtest identities, sorted.
+horizon-client game::extinguish::extinguish_tests::a_mod_cancels_a_burning_player_draining_a_cauldron lib daily resources
+horizon-client game::neoforge_coverage_world_tests::a_client_tells_its_levels_made_replaced_and_left lib daily resources
+horizon-client game::neoforge_coverage_world_tests::a_mod_cancels_a_flowing_fluid_changing_level lib daily resources
+horizon-client game::neoforge_coverage_world_tests::a_mod_cancels_a_guest_emptying_a_bucket lib daily resources
+horizon-client game::neoforge_coverage_world_tests::a_mod_cancels_a_guests_bucket_click_before_the_pour lib daily resources
+horizon-client game::neoforge_coverage_world_tests::a_mod_cancels_a_player_filling_a_bucket lib daily resources
+horizon-client game::neoforge_coverage_world_tests::a_mod_cancels_lava_turning_to_obsidian_beside_water lib daily resources
+horizon-client game::neoforge_coverage_world_tests::a_mod_hears_a_chunk_load_unload_and_a_level_save_in_a_real_world lib daily resources
+horizon-client game::neoforge_coverage_world_tests::a_mod_hears_a_player_catch_a_fish_in_a_bucket lib daily resources
+horizon-client game::neoforge_coverage_world_tests::a_mod_hears_a_timed_world_border_change_finish_once_at_its_final_size lib daily resources
