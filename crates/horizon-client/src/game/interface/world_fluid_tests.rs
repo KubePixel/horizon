@@ -315,6 +315,22 @@ fn pool(game: &mut super::Game<'_>, block: BlockStateId, x: i32, z: i32) {
 
 /// A game with the oily mod, a stone floor and the chunks around it, for `body`.
 fn with_oily(name: &str, flag: &str, body: impl FnOnce(&mut super::Game<'_>)) {
+    with_oily_role(
+        crate::game::execution_role::ExecutionRole::IntegratedServer,
+        name,
+        flag,
+        body,
+    )
+}
+
+/// [`with_oily`] for a game of `role`.
+fn with_oily_role(
+    role: crate::game::execution_role::ExecutionRole,
+    name: &str,
+    flag: &str,
+    body: impl FnOnce(&mut super::Game<'_>),
+) {
+    use crate::game::native_entity_refs::tests::with_game_role;
     if run_fresh_cases(name, flag, &["valid"]) {
         return;
     }
@@ -326,8 +342,10 @@ fn with_oily(name: &str, flag: &str, body: impl FnOnce(&mut super::Game<'_>)) {
         .unwrap()
         .prepared()
         .to_path_buf();
-    with_game_at(root, |game| {
-        game.options.dedicated = Some(Vec::new());
+    with_game_role(root, role, |game| {
+        if !role.is_client() {
+            game.options.dedicated = Some(Vec::new());
+        }
         for cx in -1..=1 {
             for cz in -1..=1 {
                 game.world
@@ -618,6 +636,114 @@ fn entities_in_a_mods_fluid_read_it_from_the_fluid_queries() {
             let dry = game.entity(301).unwrap();
             assert!(game.entity_fluid_heights(dry).unwrap().is_empty());
             assert_eq!(game.entity_eye_fluid(dry), Some(None));
+        },
+    );
+}
+
+/// The sounds of `bucket` kind played while `act` runs.
+fn bucket_sounds(game: &mut super::Game<'_>, act: impl FnOnce(&mut super::Game<'_>)) -> Vec<String> {
+    game.audio.capture = Some(Vec::new());
+    act(game);
+    game.audio
+        .capture
+        .take()
+        .unwrap()
+        .iter()
+        .map(|p| p.event.to_string())
+        .filter(|e| e.contains("bucket") || e.contains(".oil."))
+        .collect()
+}
+
+/// A multiplayer client's own predicted bucket pickup plays the fluid's fill sound: the mod
+/// fluid's `bucket_fill_sound`, water's and lava's own for the vanilla ones.
+#[test]
+#[ignore = "daily"]
+fn a_predicted_bucket_pickup_plays_the_fluids_fill_sound() {
+    use super::Hit;
+    with_oily_role(
+        crate::game::execution_role::ExecutionRole::Client,
+        "game::world_fluid_tests::a_predicted_bucket_pickup_plays_the_fluids_fill_sound",
+        "HORIZON_WORLD_FLUID_PREDICT_CHILD",
+        |game| {
+            let registry = game.pack.assets.registry;
+            let blocks = [
+                ("oily:oil", "oily:item.oil.fill"),
+                ("minecraft:water", "minecraft:item.bucket.fill"),
+                ("minecraft:lava", "minecraft:item.bucket.fill_lava"),
+            ];
+            for (i, (name, sound)) in blocks.into_iter().enumerate() {
+                let at = [4 + 2 * i as i32, 64, 4];
+                let state = registry.default_state(name).unwrap();
+                game.world.set(at[0], at[1], at[2], state).unwrap();
+                game.forced_hit = Some(Hit {
+                    pos: at,
+                    face: [0, 1, 0],
+                    point: [f64::from(at[0]) + 0.5, 65.0, 4.5],
+                    inside: false,
+                });
+                let stack = horizon_client::items::ItemStack::new("minecraft:bucket", 1);
+                let (picked, _, sounds) = game.remote_use_bucket_body(&stack);
+                assert!(picked, "{name}");
+                let heard: Vec<_> = sounds.iter().map(|s| s.1.to_string()).collect();
+                assert_eq!(heard, [sound], "{name}");
+            }
+        },
+    );
+}
+
+/// A dispenser filling an empty bucket plays the fluid's fill sound, and emptying one its empty
+/// sound: the mod fluid's, water's and lava's own for the vanilla ones.
+#[test]
+#[ignore = "daily"]
+fn a_dispenser_filling_or_emptying_a_bucket_plays_the_fluids_sound() {
+    use horizon_client::items::ItemStack;
+    use horizon_core::geometry::Direction;
+    with_oily(
+        "game::world_fluid_tests::a_dispenser_filling_or_emptying_a_bucket_plays_the_fluids_sound",
+        "HORIZON_WORLD_FLUID_DISPENSE_CHILD",
+        |game| {
+            game.native_lifecycle
+                .begin_open(mod_api::Authority::IntegratedServer);
+            let registry = game.pack.assets.registry;
+            let level = game.level("minecraft:overworld").unwrap();
+            let base = registry.default_state("minecraft:dispenser").unwrap();
+            let dispenser = game.with_props(base, &[("facing", "east")]).unwrap();
+            assert_eq!(
+                game.level_set_block(level, [10, 64, 10], dispenser, mod_api::BlockUpdateFlags::NONE),
+                Ok(true)
+            );
+            let dispense = |game: &mut super::Game<'_>, stack: ItemStack| {
+                game.dispense_item((10, 64, 10), Direction::East, stack).unwrap()
+            };
+            let cases = [
+                ("oily:oil", "oily:oil_bucket", "oily:item.oil.fill", "oily:item.oil.empty"),
+                (
+                    "minecraft:water",
+                    "minecraft:water_bucket",
+                    "minecraft:item.bucket.fill",
+                    "minecraft:item.bucket.empty",
+                ),
+                (
+                    "minecraft:lava",
+                    "minecraft:lava_bucket",
+                    "minecraft:item.bucket.fill_lava",
+                    "minecraft:item.bucket.empty_lava",
+                ),
+            ];
+            for (fluid, full, fill, empty) in cases {
+                let source = registry.default_state(fluid).unwrap();
+                game.world.set(11, 64, 10, source).unwrap();
+                let mut filled = None;
+                let heard = bucket_sounds(game, |game| {
+                    filled = dispense(game, ItemStack::new("minecraft:bucket", 1));
+                });
+                assert_eq!(filled.map(|s| s.item.to_string()).as_deref(), Some(full));
+                assert_eq!(heard, [fill], "{fluid} fills");
+                let heard = bucket_sounds(game, |game| {
+                    dispense(game, ItemStack::new(full, 1));
+                });
+                assert_eq!(heard, [empty], "{fluid} empties");
+            }
         },
     );
 }

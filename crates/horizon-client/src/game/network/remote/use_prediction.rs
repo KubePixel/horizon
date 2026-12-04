@@ -247,7 +247,7 @@ impl Game<'_> {
     /// the client's own. A fill into a waterloggable block changes nothing
     /// here: `SimpleWaterloggedBlock.placeLiquid` tests `isClientSide` and
     /// leaves the block update to the server.
-    pub(super) fn remote_use_bucket_body(
+    pub(in crate::game) fn remote_use_bucket_body(
         &mut self,
         stack: &ItemStack,
     ) -> (bool, Option<DryChanges>, Vec<DrySound>) {
@@ -269,15 +269,23 @@ impl Game<'_> {
             };
             let pos = horizon_core::position::BlockPos::new(hit.pos[0], hit.pos[1], hit.pos[2]);
             let creative = self.creative;
-            return self.with_level(|b, level, ticks| {
+            let before = self.world.block(hit.pos[0], hit.pos[1], hit.pos[2]);
+            let (picked, changes, mut sounds) = self.with_level(|b, level, ticks| {
                 let mut level = DryLevel::new(level);
-                let picked = b.bucket_pickup(&mut level, ticks, pos, creative).is_some();
+                let picked = b.bucket_pickup(&mut level, ticks, pos, creative);
                 (
                     picked,
                     Some(level.changed.into_iter().collect()),
                     std::mem::take(&mut level.sounds),
                 )
             });
+            // `BucketItem.use`: `getPickupSound(...).ifPresent(player::playSound)` runs on this
+            // client too: the fluid's `BUCKET_FILL` sound, else its pickup sound.
+            if let Some(filled) = picked {
+                let sound = self.bucket_fill_sound(filled, Some((before, hit.pos)));
+                sounds.push((pos, sound.into(), 1.0, 1.0));
+            }
+            return (picked.is_some(), changes, sounds);
         }
         let Some((content, sound, _)) = self.predicted_bucket_contents(stack) else {
             return (false, None, Vec::new());

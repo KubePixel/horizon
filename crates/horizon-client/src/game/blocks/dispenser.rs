@@ -1560,11 +1560,16 @@ impl Game<'_> {
         stack: ItemStack,
     ) -> Result<Dispensed> {
         let target = Self::pos_of(offset(pos, facing));
+        let before = self.world.block(target.x, target.y, target.z);
         let picked =
             self.with_level(|b, level, ticks| b.bucket_pickup(level, ticks, target, false));
         self.process_level_events()?;
         match picked {
             Some(filled) => {
+                // The fluid's `BUCKET_FILL` sound at the block it took from.
+                let at = [target.x, target.y, target.z];
+                let centre = at.map(|c| f64::from(c) + 0.5);
+                self.play_bucket_fill_sound_from(filled, centre, Some((before, at)));
                 self.post_block_game_event(
                     "minecraft:fluid_pickup",
                     [target.x, target.y, target.z],
