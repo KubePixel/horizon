@@ -1,0 +1,793 @@
+#!/usr/bin/env python3
+"""Measure how much of what Horizon answers from NeoForge is covered by tests.
+
+    python tools/neoforge_test_coverage.py
+
+Writes docs/neoforge-test-coverage.md, docs/neoforge-test-coverage.tsv and
+docs/design/mod-api/test-packages/<package>.md. Static analysis only: nothing is compiled or run.
+
+Units:  (a) the NeoForge events of docs/neoforge-events-coverage.md, with the routes (hooks, Registrar/Part/host
+methods) the row lists; (b) the `Covered` rows of docs/design/mod-api/neoforge-extensions.md (the 56 block-state
+rows mirror their block rows); (c) the systems of docs/neoforge-parity.md; plus every hook as its own unit.
+
+Evidence for a route (a hook, or any named API method): a `#[test]` fn (the whole `#[cfg(test)]` region of a file
+is scanned, so helpers outside the fn count) that
+  * refers to it: `fire_<h>`, `native_<h>`, `HookId::<H>`, `fn <h>(` (a test part's listener), `.<h>(` or
+    `"<h>"`; or sits in a file whose test code defines the listener `fn <h>(&self ...)` and installs mod parts
+    (`with_mods`, `install_parts`, `add_handler` ...), when that file defines at most 6 listeners (`via_file`).
+  * strength `behaviour`: an engine-crate test (not a mod-API plumbing crate), a mod listener or the hook id is
+    in play, and at least one assertion is not just about a call counter (`calls`, `count`, `fired`, `seen` ...).
+  * strength `dispatch`: anything else that refers to it: wire-layout, wasm loopback, plumbing crates, tests whose
+    only assertions count calls, tests without assertions. `none`: no test refers to it.
+Counts only the written evidence: a hook exercised by a generic test helper that names no hook is invisible.
+Native vs wasm: a test in crates/horizon-mod-wasm or mentioning `wasm`/`guest` is wasm. Client vs server: a test
+using a client game (`with_client_game`, `LoopSide::Client`, ...) or a client-only crate is client.
+"""
+import re
+import subprocess
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+EVENTS = ROOT / 'docs/neoforge-events-coverage.md'
+EXTENSIONS = ROOT / 'docs/design/mod-api/neoforge-extensions.md'
+PARITY = ROOT / 'docs/neoforge-parity.md'
+OUT_MD = ROOT / 'docs/neoforge-test-coverage.md'
+OUT_TSV = ROOT / 'docs/neoforge-test-coverage.tsv'
+PKG_DIR = ROOT / 'docs/design/mod-api/test-packages'
+
+PLUMBING = {'horizon-mod-vocab', 'horizon-mod-api', 'horizon-mod-api-gen', 'horizon-mod-wasm', 'horizon-mod-package',
+            'horizon-mod-surface', 'horizon-mod-runtime', 'horizon-mod-host', 'horizon-mod-registry',
+            'horizon-mod-deps', 'horizon-mod-source', 'horizon-mod-points', 'horizon-mod-render',
+            'horizon-mod-dimension-game', 'horizon-mod-api-macros', 'horizon-port-pack', 'horizon-guest-stack',
+            'cargo-horizon-mod', 'horizon-port-pack-cli'}
+MACHINERY = {'with_mods', 'install_parts', 'add_handler', 'mod_platform', 'with_game', 'with_client_game', 'HookId',
+             'Hooks', 'run_command', 'Registrar'}
+STRENGTH = {'none': 0, 'dispatch': 1, 'behaviour': 2}
+NAMES = ['none', 'dispatch', 'behaviour']
+
+# ---------------------------------------------------------------- source scanning
+
+SCAN = re.compile(r'//[^\n]*|/\*|b?r(#*)"|"|\'|\{|\}')
+
+
+def match_brace(s, i):
+    """Index of the `}` closing the `{` at s[i], skipping strings, chars and comments."""
+    depth, n = 0, len(s)
+    while i < n:
+        m = SCAN.search(s, i)
+        if not m:
+            return n
+        t = m.group(0)
+        i = m.end()
+        if t.startswith('//'):
+            continue
+        if t == '/*':
+            j = s.find('*/', i)
+            i = n if j < 0 else j + 2
+        elif t == '"' or t.endswith('"'):
+            close = '"' + (m.group(1) or '')
+            while True:
+                j = s.find(close, i)
+                if j < 0:
+                    return n
+                if not m.group(1) and t == '"':  # ordinary string: honour backslashes
+                    k = j - 1
+                    bs = 0
+                    while s[k] == '\\':
+                        bs += 1
+                        k -= 1
+                    if bs % 2:
+                        i = j + 1
+                        continue
+                i = j + len(close)
+                break
+        elif t == "'":
+            if s[i:i + 1] == '\\':
+                j = s.find("'", i + 1)
+                i = n if j < 0 else j + 1
+            elif s[i + 1:i + 2] == "'":
+                i += 2
+        elif t == '{':
+            depth += 1
+        else:
+            depth -= 1
+            if depth == 0:
+                return i - 1
+    return n
+
+
+def git_files():
+    out = subprocess.run(['git', 'ls-files', 'crates', 'launcher'], cwd=ROOT, capture_output=True, text=True,
+                         check=True).stdout
+    return [f for f in out.split('\n') if f.endswith('.rs')]
+
+
+def camel(snake):
+    return ''.join(p[:1].upper() + p[1:] for p in snake.split('_'))
+
+
+def crate_of(path):
+    p = path.split('/')
+    return p[1] if p[0] == 'crates' else p[0]
+
+
+def test_only_file(path):
+    return bool(re.search(r'(_tests?\.rs|/tests?\.rs|/tests?/|/fixtures?/|wire_loopback|/examples/)$|(_tests?\.rs|/tests?/|/fixtures?/|wire_loopback/)', path))
+
+
+# ---------------------------------------------------------------- declarations
+
+def declarations():
+    hooks = {}
+    d = ROOT / 'crates/horizon-mod-vocab/src/hooks'
+    for f in sorted(d.glob('*.rs')):
+        text = f.read_text(encoding='utf-8', errors='ignore')
+        prev = 0
+        for m in re.finditer(r'#\[hook\((.*?)\)\]\s*fn (\w+)\s*\(', text, re.S):
+            seg = text[prev:m.start()]
+            prev = m.end()
+            doc = ' '.join(l.strip()[3:].strip() for l in seg.split('\n') if l.strip().startswith('///'))
+            attrs = dict(re.findall(r'(\w+)\s*=\s*"([^"]*)"', m.group(1)))
+            attrs['cancellable'] = re.search(r'cancellable\s*=\s*true', m.group(1)) is not None
+            hooks[m.group(2)] = dict(name=m.group(2), doc=doc, file=f.name, **{k: v for k, v in attrs.items()})
+    host, other = {}, {}
+    for f in (ROOT / 'crates/horizon-mod-vocab/src').rglob('*.rs'):
+        rel = f.relative_to(ROOT / 'crates/horizon-mod-vocab/src').as_posix()
+        if rel.startswith('hooks/'):
+            continue
+        text = f.read_text(encoding='utf-8', errors='ignore')
+        for m in re.finditer(r'\bfn (\w+)\s*[<(]', text):
+            (host if rel.startswith('host/') else other).setdefault(m.group(1), rel)
+    return hooks, host, other
+
+
+def loose_identifiers(files):
+    ids = set()
+    for f in files:
+        ids.update(re.findall(r'[A-Za-z_]\w*', (ROOT / f).read_text(encoding='utf-8', errors='ignore')))
+    return ids
+
+
+# ---------------------------------------------------------------- tests
+
+ASSERT = re.compile(r'\b(?:assert|assert_eq|assert_ne|debug_assert\w*|assert_matches|assert_approx\w*|prop_assert\w*)!\s*\(')
+COUNTER = re.compile(r'(?<![a-z])(calls?|called|counts?|counter|fired|hits?|seen|heard|invoked|invocations?|logged?|trace)(?![a-z])')
+CLIENT = re.compile(r'with_client_game|client_game|ClientGame|LoopSide::Client|IntegratedClient|Side::Client')
+
+
+class Test:
+    __slots__ = ('crate', 'file', 'name', 'ignore', 'ids', 'dots', 'fns', 'strs', 'asserts', 'behavioural', 'wasm',
+                 'client', 'file_listeners', 'machinery')
+
+
+def parse_tests(files):
+    tests = []
+    for f in files:
+        text = (ROOT / f).read_text(encoding='utf-8', errors='ignore')
+        if '#[test]' not in text and '#[tokio::test]' not in text:
+            continue
+        region = text if test_only_file(f) else text[text.find('#[cfg(test)]'):] if '#[cfg(test)]' in text else text
+        crate = crate_of(f)
+        plumbing = crate in PLUMBING
+        file_fns = set(re.findall(r'\bfn (\w+)\s*\(\s*&(?:mut )?self', region))
+        wasm_file = 'wasm' in f.lower()
+        for m in re.finditer(r'#\[(?:test|tokio::test)\]', region):
+            fm = re.compile(r'\s*(?:#\[[^\n]*\]\s*)*(?:async\s+)?fn (\w+)\s*\([^)]*\)[^{;]*\{').match(region, m.end())
+            if not fm:
+                continue
+            end = match_brace(region, fm.end() - 1)
+            body = region[fm.start(1):end]
+            before = region[max(0, m.start() - 400):m.start()]
+            ig = re.findall(r'#\[ignore(?:\s*=\s*"([^"]*)")?\s*\]', before + region[m.end():fm.start(1)])
+            t = Test()
+            t.crate, t.file, t.name = crate, f, fm.group(1)
+            t.ignore = (ig[-1] or 'bare') if ig else None
+            t.ids = set(re.findall(r'[A-Za-z_]\w*', body))
+            t.dots = set(re.findall(r'\.(\w+)\s*\(', body))
+            t.fns = set(re.findall(r'\bfn (\w+)', body))
+            t.strs = set(re.findall(r'"(\w+)"', body))
+            texts = [body[a.start():a.start() + 240].split(';')[0].lower() for a in ASSERT.finditer(body)]
+            t.asserts = len(texts)
+            t.behavioural = (not plumbing) and any(not COUNTER.search(x) for x in texts)
+            t.wasm = wasm_file or any(i.lower().startswith('wasm') or i == 'guest' for i in t.ids)
+            t.client = bool(CLIENT.search(body)) or crate in ('horizon-client-render', 'horizon-client-input')
+            t.file_listeners = file_fns
+            t.machinery = bool(t.ids & MACHINERY)
+            tests.append(t)
+    return tests
+
+
+def route_refs(t, name, hook):
+    """None, 'direct' or 'via_file': how test `t` refers to the route `name`."""
+    if hook:
+        if ('fire_' + name in t.ids or 'native_' + name in t.ids or camel(name) in t.ids or name in t.fns
+                or ('_' in name and (name in t.ids or name in t.strs))
+                or ('_' not in name and t.machinery and (name in t.dots or name in t.strs))):
+            return 'direct'
+        if name in t.file_listeners and len(t.file_listeners) <= 6 and t.machinery:
+            return 'via_file'
+        return None
+    if name in t.dots or name in t.fns or name in t.strs or ('_' in name and name in t.ids):
+        return 'direct'
+    return None
+
+
+class Index:
+    def __init__(self, tests, hooks):
+        self.tests = tests
+        self.hooks = hooks
+        self.cache = {}
+        self.by_token = defaultdict(list)  # candidate narrowing: name -> tests mentioning it anywhere
+        for i, t in enumerate(tests):
+            for tok in t.ids | t.strs | t.dots:
+                self.by_token[tok].append(i)
+            for tok in t.file_listeners:
+                self.by_token[tok].append(i)
+
+    def evidence(self, name, hook):
+        key = (name, hook)
+        if key in self.cache:
+            return self.cache[key]
+        cands = set(self.by_token.get(name, ())) | set(self.by_token.get('fire_' + name, ())) | \
+            set(self.by_token.get('native_' + name, ())) | set(self.by_token.get(camel(name), ()))
+        ev = []
+        for i in sorted(cands):
+            t = self.tests[i]
+            how = route_refs(t, name, hook)
+            if not how:
+                continue
+            listener = (name in t.fns) or (how == 'via_file') or (hook and t.machinery and camel(name) in t.ids)
+            if t.behavioural and (not hook or listener):
+                s = 'behaviour'
+            else:
+                s = 'dispatch'
+            ev.append((s, t, how))
+        self.cache[key] = ev
+        return ev
+
+
+def summarize(ev):
+    """Per-route summary dict from its evidence list."""
+    best = lambda sel: max([STRENGTH[s] for s, t, h in ev if sel(t)], default=0)
+    return dict(strength=NAMES[best(lambda t: True)], native=NAMES[best(lambda t: not t.wasm)],
+                wasm=NAMES[best(lambda t: t.wasm)], client=NAMES[best(lambda t: t.client)],
+                server=NAMES[best(lambda t: not t.client)], n=len(ev),
+                best=next(((t.file, t.name) for s, t, h in sorted(ev, key=lambda e: -STRENGTH[e[0]])), None))
+
+
+# ---------------------------------------------------------------- areas
+
+AREAS = ['commands', 'menus', 'block entities', 'fluids', 'networking', 'registries', 'lifecycle', 'client rendering',
+         'players', 'living', 'entities', 'items', 'blocks', 'data', 'world', 'other']
+AREA_RULES = [
+    ('commands', r'command|permission'),
+    ('menus', r'menu|container|slot|recipe_book|inventory'),
+    ('block entities', r'block_entit|blockentit|_be_|^be_'),
+    ('fluids', r'fluid|bucket|cauldron'),
+    ('networking', r'payload|packet|network|connection|configuration|login|channel|rpc|handshake|mismatch|sync'),
+    ('registries', r'registr|declare_|alias|holder|register_'),
+    ('lifecycle', r'server_(starting|started|stopping|stopped|tick)|client_setup|common_setup|load_complete|reload_listener|mod_(construct|load)|imc|pack_finder|data_pack|tags_updated|resource_reload|load_phase|level_load|level_unload|level_save'),
+    ('client rendering', r'render|draw|model|gui|screen|tooltip|particle|shader|texture|sprite|overlay|camera|fog|key_mapping|^client|_client|tint|color|hud|font|animate|armor_layer|arm_pose|hit_effects|destroy_effects|landing_effects|running_effects'),
+    ('players', r'player|advancement|stat_|respawn|sleep|experience|xp|login|game_mode|gamemode|food|hunger'),
+    ('living', r'living|mob|damage|hurt|heal|effect|attribute|death|die|potion|target|breed|tame|zombie|villager|animal|knockback|jump|swim|equip|shield|totem|eat|armor'),
+    ('entities', r'entity|entities|projectile|arrow|minecart|boat|spawn|teleport|explosion|lead|leash|rider|mount|vehicle|trade'),
+    ('items', r'item|stack|anvil|enchant|tool|bow|craft|smelt|fuel|brew|grindstone|repair|dye|fishing|disenchant|use_|ability'),
+    ('blocks', r'block|neighbor|crop|farmland|portal|grow|fire|piston|redstone|note|bonemeal|sapling|dispenser|sound_type|friction|light|redstone|path_type|falling|lava|water|beacon|bell|door|rail|slab|stair|state'),
+    ('data', r'tag|recipe|loot|data_|condition|ingredient|component|attachment|capabilit|biome|structure|worldgen|datapack|map|config|decoration|trade'),
+    ('world', r'level|chunk|world|dimension|weather|time|gen|ticket|forced'),
+]
+EXTENSION_AREA = [
+    (r'IBlockEntityRenderer|IClient|IFont|IKeyMapping|IMinecraft|IModelProvider|IRenderState|ITexturedModel|IVertex|ItemModelGenerators|IItemProperties', 'client rendering'),
+    (r'IBlockEntityExtension', 'block entities'), (r'IBlockExtension|IBlockStateExtension|BlockItemExtension|IBlockGetter|IBaseRail|IFallable', 'blocks'),
+    (r'IItemExtension|IItemStack|ItemInstance|IDispensible|IEnchantment', 'items'), (r'IEntityExtension|IAbstractBoat', 'entities'),
+    (r'ILivingEntity|IMobEffect|IAttribute', 'living'), (r'IFluid|IBucketPickup', 'fluids'), (r'IMenu', 'menus'),
+    (r'IPlayer', 'players'), (r'Command', 'commands'), (r'Packet|IPlayerList|IServerChunkCache', 'networking'),
+    (r'Registry|IHolder|IFriendlyByteBuf', 'registries'), (r'Tag|DataComponent|IRecipeOutput|IAdvancementBuilder', 'data'),
+    (r'ILevel|IMinecraftServer', 'world'), (r'ITransformation', 'other'),
+]
+
+
+def area_of_name(text):
+    s = re.sub(r'(?<=[a-z0-9])(?=[A-Z])', '_', text).lower()
+    for area, pat in AREA_RULES:
+        if re.search(pat, s):
+            return area
+    return 'other'
+
+
+def area_of_hook(h):
+    scope = h.get('scope')
+    if scope == 'block_entity':
+        return 'block entities'
+    if scope == 'menu':
+        return 'menus'
+    return area_of_name(h['name'])
+
+
+# ---------------------------------------------------------------- unit parsing
+
+def split_cells(line):
+    return [c.strip() for c in line.strip().strip('|').split('|')]
+
+
+def parse_events():
+    rows = []
+    for line in EVENTS.read_text(encoding='utf-8').split('\n'):
+        if line.startswith('| `'):
+            c = split_cells(line)
+            rows.append(dict(id=c[0].strip('`'), status=re.sub(r'^\W+', '', c[1]), route=c[2] if len(c) > 2 else ''))
+    return rows
+
+
+def parse_extensions():
+    text = EXTENSIONS.read_text(encoding='utf-8')
+    rows, state_rows = [], set()
+    for iface, section in re.findall(r'^## `?(\w+)`?[^\n]*\n(.*?)(?=^## |\Z)', text, re.S | re.M):
+        for line in section.split('\n'):
+            m = re.match(r'^\| `([^`]+)` \| (Covered|Partial|Missing|n/a)\b[^|]* \| (.*)$', line)
+            if m:
+                cells = split_cells(line)
+                rows.append(dict(iface=iface, method=cells[0].strip('`'), verdict=cells[1], route=cells[2]))
+    covered = [r for r in rows if r['verdict'] == 'Covered']
+    sec = re.search(r'^## `IBlockStateExtension`\n(.*?)(?=^## )', text, re.S | re.M).group(1)
+    state_methods = {m.split('(')[0] for m in re.findall(r'^\| `([^`]+)` \|', sec, re.M)}  # the block-only rows
+    for r in list(covered):
+        if r['iface'] == 'IBlockExtension' and r['method'].split('(')[0] not in state_methods:
+            covered.append(dict(r, iface='IBlockStateExtension', mirrored=True))
+    return covered, rows
+
+
+def parse_parity():
+    rows, section = [], ''
+    for line in PARITY.read_text(encoding='utf-8').split('\n'):
+        if line.startswith('## '):
+            section = line[3:]
+        elif line.startswith('| ') and section in ('Core loader', 'Gameplay data and content', 'Client', 'Beyond NeoForge (needed by Create)'):
+            c = split_cells(line)
+            if len(c) >= 2 and not c[0].startswith(('NeoForge system', '---', 'System')):
+                rows.append(dict(id=c[0], route=c[1] if len(c) > 2 else '', status=c[-1], section=section))
+    return rows
+
+
+# Systems: regexes over `path::test_name` of a test (lowercased). None: covered by the events or extension units.
+SYSTEMS = [
+    (r'^Mod loading', r'mod_manifest|manifest|dependency_order|mod_deps|load_order|mod_package'),
+    (r'^Load phases', r'load_phase|common_setup|load_complete|imc|first_server_reload'),
+    (r'^Event bus', None), (r'^Built-in registries', r'registrar|register_(block|item|entity|menu|sound|particle|effect)|declare_(block|item)'),
+    (r'^Custom registries', r'mod_registr|declare_mod_registry|modregistry'),
+    (r'^Datapack registries', r'datapack_registr'), (r'^Config \(', r'mod_config|config_sync|configspec|mod_configs'),
+    (r'^Load conditions', r'load_condition|conditions?_'), (r'^Networking', r'payload'),
+    (r'^Configuration tasks', r'configuration_task|config_task'), (r'^Permissions', r'permission'),
+    (r'^Commands', r'register_commands|client_commands|command_argument'), (r'^Game tests', r'game_test|register_game_tests'),
+    (r'^Fake players', r'fake_player|fake_action'), (r'^Capabilities', r'capabilit'), (r'^Data attachments', r'attachment'),
+    (r'^Data maps', r'data_map'), (r'^Tags', r'/tags?[/_]|_tags?_|tag_'),
+    (r'^Recipes \(', r'recipe_serializer|crafting_recipe|recipe_kind|ingredient'), (r'^Recipe book categories', r'recipe_book_categor'),
+    (r'^Global loot modifiers', r'loot_modifier'), (r'^Biome modifiers', r'biome_modifier'),
+    (r'^Structure modifiers', r'structure_modifier|structure'), (r'^Worldgen', r'chunk_generator|biome_source|density_function|structure_type|dimension'),
+    (r'^Entity attributes', r'entity_attributes|spawn_placement'), (r'^Forced chunks', r'ticket_controller|forced_chunk'),
+    (r'^Item abilities', r'item_abilit'), (r'^Villager trades', r'trade|brewing|fuel'),
+    (r'^Custom stats', r'custom_stat|game_rule|creative_tab|sound_event'), (r'^Fluid types', r'fluid_type|fluid_file|fluid'),
+    (r'^Chunk data', r'chunk_data'), (r'^Extension methods', None),
+    (r'^GUI layers', r'gui_layer'), (r'^Key mappings', r'key_mapping'), (r'^Entity renderers', r'entity_render'),
+    (r'^Block entity renderers', r'block_entity_render|block_entity_draw'), (r'^Models', r'model_loader|standalone_model|bake_model|baking'),
+    (r'^`ModelData`', r'model_data'), (r'^Render pipelines', r'render_pipeline|shader_param'),
+    (r'^Particles', r'particle_provider|particle_group'), (r'^Item decorations', r'item_decoration|tooltip'),
+    (r'^Client extensions: effects', r'effect_hud|effect_icon|client_mob_effect|effect_visib'),
+    (r'^Client extensions: blocks', r'hit_effects|break_particles|destroy_effects|hit_sound|break_sound'),
+    (r'^Client extensions: items', r'arm_pose|bob_as_entity|spread_as_entity|scope_overlay|first_person|hand_transform'),
+    (r'^Client extensions: armour', r'armor_layer|armor_tint'), (r'^Client extensions: fluids', r'fluid_model|fluid.*fog'),
+    (r'^Map decoration', r'map_decoration'), (r'^Hidden neighbour', r'hides_neighbo|hidden_neighbo'),
+    (r'^Moving structures', r'moving_structure|structure_assembl|contraption|disassemble'),
+]
+
+
+def system_pattern(sid):
+    for head, pat in SYSTEMS:
+        if re.search(head, sid):
+            return True, pat
+    return False, None
+
+
+# ---------------------------------------------------------------- route extraction
+
+TYPE_SCOPE = {'BlockPart': 'block', 'ItemPart': 'item', 'BlockEntityPart': 'block_entity', 'MenuPart': 'menu',
+              'EntityPart': 'entity'}
+
+
+def routes_of(text, hooks, host, other):
+    """[(kind, name)] resolved from the backticked spans (and bare comma lists) of a route cell."""
+    names, seen = [], set()
+    spans = re.findall(r'`([^`]+)`', text)
+    if '`' not in text:
+        spans = re.findall(r'[A-Za-z_][\w:]*', text.split('(')[0].split(' (')[0])
+    for sp in spans:
+        for p in re.findall(r'hooks/(\w+)\.rs', sp):
+            names.append(p)
+        stripped = re.sub(r'hooks/\w+\.rs', '', sp)
+        for m in re.finditer(r'(?:\w+::)?([a-z_][a-z0-9_]*)', stripped):
+            if m.group(1) not in seen:
+                seen.add(m.group(1))
+                names.append(m.group(1))
+    out, seen2 = [], set()
+    for n in names:
+        if n in seen2:
+            continue
+        seen2.add(n)
+        if n in hooks:
+            out.append(('hook', n))
+        elif n in host:
+            out.append(('host', n))
+        elif n in other and len(n) > 4 and '_' in n:
+            out.append(('api', n))
+    return out
+
+
+# ---------------------------------------------------------------- main
+
+def pct(a, b):
+    return f'{100 * a / b:.0f}%' if b else '-'
+
+
+def tally(units, key='strength'):
+    c = Counter(u[key] for u in units)
+    return [c['behaviour'], c['dispatch'], c['none']]
+
+
+def main():
+    files = git_files()
+    hooks, host, other = declarations()
+    tests = parse_tests(files)
+    idx = Index(tests, hooks)
+    loose = loose_identifiers([f for f in files if f.startswith('crates/') and '/tests/' not in f]) if True else set()
+    summaries = {}
+
+    def route_summary(kind, name):
+        key = (kind, name)
+        if key not in summaries:
+            summaries[key] = summarize(idx.evidence(name, kind == 'hook'))
+        return summaries[key]
+
+    def merge(sums):
+        out = {}
+        for f in ('strength', 'native', 'wasm', 'client', 'server'):
+            out[f] = NAMES[max([STRENGTH[s[f]] for s in sums], default=0)]
+        out['n'] = sum(s['n'] for s in sums)
+        out['best'] = next((s['best'] for s in sorted(sums, key=lambda s: -STRENGTH[s['strength']]) if s['best']), None)
+        return out
+
+    units = []
+    problems = defaultdict(list)
+
+    # hooks
+    hook_units = {}
+    for n, h in hooks.items():
+        s = route_summary('hook', n)
+        u = dict(kind='hook', id=n, area=area_of_hook(h), status='', route=n, side=h.get('side', ''), refs=[], **s)
+        hook_units[n] = u
+        units.append(u)
+        if not (ROOT / f'crates/horizon-client/src/game/native_hooks/{n}.rs').exists() and h.get('target', '').count('native_hooks') and False:
+            pass
+
+    # events
+    for e in parse_events():
+        rs = routes_of(e['route'], hooks, host, other) if not e['status'].startswith('not needed') else []
+        unresolved = [] if e['status'].startswith('not needed') else rs == []
+        if e['status'].startswith('hook') or e['status'].startswith("another"):
+            named = [x.strip() for x in e['route'].split(',') if x.strip()]
+            for x in named:
+                if x not in hooks:
+                    problems['event_route_missing'].append(f"{e['id']}: `{x}`")
+        s = merge([route_summary(k, n) for k, n in rs]) if rs else dict(strength='none', native='none', wasm='none', client='none', server='none', n=0, best=None)
+        a = area_of_name((rs[0][1] if rs else e['id']))
+        if e['status'].startswith('not needed'):
+            a = 'n/a'
+        units.append(dict(kind='event', id=e['id'], area=a, status=e['status'], route=','.join(n for _, n in rs) or '-', unresolved=unresolved,
+                          side='', refs=rs, **s))
+
+    # extension rows
+    covered, all_rows = parse_extensions()
+    for r in covered:
+        rs = routes_of(r['route'], hooks, host, other)
+        s = merge([route_summary(k, n) for k, n in rs]) if rs else dict(strength='none', native='none', wasm='none', client='none', server='none', n=0, best=None)
+        area = next((a for pat, a in EXTENSION_AREA if re.search(pat, r['iface'])), 'other')
+        units.append(dict(kind='extension', id=f"{r['iface']}.{r['method']}", area=area, status='Covered', route=','.join(n for _, n in rs) or '-',
+                          unresolved=not rs, side='', refs=rs, **s))
+        if not r.get('mirrored'):
+            for sp in re.findall(r'`([^`]+)`', r['route']):
+                for ty, me in re.findall(r'\b(\w+Part)::(\w+)', sp):
+                    h = hooks.get(me)
+                    if h is None:
+                        if me not in other and me not in loose:
+                            problems['part_method_missing'].append(f"{r['iface']}.{r['method']}: `{ty}::{me}`")
+                    elif ty in TYPE_SCOPE and h.get('scope') != TYPE_SCOPE[ty]:
+                        problems['part_scope_mismatch'].append(f"{r['iface']}.{r['method']}: `{ty}::{me}` is declared with scope `{h.get('scope')}`")
+                for ty, me in re.findall(r'\b(Host)::(\w+)', sp):
+                    if me not in host and me not in other and me not in loose:
+                        problems['host_method_missing'].append(f"{r['iface']}.{r['method']}: `Host::{me}`")
+                for p in re.findall(r'hooks/(\w+)\.rs', sp):
+                    if p not in hooks:
+                        problems['hook_file_missing'].append(f"{r['iface']}.{r['method']}: `hooks/{p}.rs`")
+                for ident in re.findall(r'(?<![\w:.])([a-z]+(?:_[a-z0-9]+)+)(?![\w:])', sp):
+                    if ident not in loose and ident not in hooks and ident not in host:
+                        problems['identifier_missing'].append(f"{r['iface']}.{r['method']}: `{ident}`")
+            if not rs:
+                problems['no_resolved_route'].append(f"{r['iface']}.{r['method']}: {r['route'][:100]}")
+
+    # systems
+    for r in parse_parity():
+        mapped, pat = system_pattern(r['id'])
+        if not mapped:
+            problems['system_unmapped'].append(r['id'])
+        if pat:
+            ms = []
+            for t in tests:
+                if re.search(pat, (t.file + '::' + t.name).lower()):
+                    s = 'behaviour' if t.behavioural else 'dispatch'
+                    ms.append((s, t, 'name'))
+            s = summarize(ms)
+        else:
+            s = dict(strength='none', native='none', wasm='none', client='none', server='none', n=0, best=None)
+        units.append(dict(kind='system', id=r['id'], area=area_of_name(r['id']), status=r['status'], route=pat or 'see events / extension units',
+                          unresolved=False, side='', refs=[], aggregate=pat is None, **s))
+
+    return files, hooks, host, other, tests, units, hook_units, problems, idx
+
+
+def md_table(head, rows):
+    return '\n'.join(['| ' + ' | '.join(head) + ' |', '| ' + ' | '.join(['---'] + ['---:'] * (len(head) - 1)) + ' |'] +
+                     ['| ' + ' | '.join(map(str, r)) + ' |' for r in rows])
+
+
+def write_tsv(units):
+    cols = ['kind', 'id', 'area', 'status', 'strength', 'native', 'wasm', 'client', 'server', 'n_tests', 'best_test', 'routes']
+    lines = ['\t'.join(cols)]
+    for u in units:
+        b = f"{u['best'][0]}::{u['best'][1]}" if u['best'] else ''
+        lines.append('\t'.join([u['kind'], u['id'], u['area'], u['status'], u['strength'], u['native'], u['wasm'], u['client'],
+                                u['server'], str(u['n']), b, u['route']]).replace('\n', ' '))
+    OUT_TSV.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+
+
+def ignored_other(tests):
+    return sorted((t.file, t.name, t.ignore) for t in tests if t.ignore and t.ignore != 'daily')
+
+
+def doc_claims(hooks, hook_units):
+    pat = re.compile(r'[^.]*\b(vanilla|reads?|dropped|starts? (?:as|at)|falls? back|cancel|keeps?|restores?|blocks?|stops?|changes?)\b[^.]*\.', re.I)
+    out = []
+    for n, h in hooks.items():
+        u = hook_units[n]
+        if u['strength'] != 'behaviour' and len(h['doc']) > 160:
+            m = pat.search(h['doc'])
+            out.append((len(h['doc']), n, u['strength'], (m.group(0).strip() if m else h['doc'][:160])[:200]))
+    return sorted(out, reverse=True)
+
+
+# ---------------------------------------------------------------- packages
+
+PACKAGES = [
+    ('blocks', ['blocks'], 'crates/horizon-client/src/game/blocks/neoforge_coverage_blocks_tests.rs'),
+    ('items', ['items'], 'crates/horizon-client/src/game/items/neoforge_coverage_items_tests.rs'),
+    ('entities', ['entities', 'living'], 'crates/horizon-client/src/game/entities/neoforge_coverage_entities_tests.rs'),
+    ('players-and-menus', ['players', 'menus', 'commands'], 'crates/horizon-client/src/game/interface/neoforge_coverage_players_tests.rs'),
+    ('world-and-fluids', ['world', 'fluids', 'block entities', 'lifecycle'], 'crates/horizon-client/src/game/world/neoforge_coverage_world_tests.rs'),
+    ('client-rendering', ['client rendering'], 'crates/horizon-client/src/game/interface/neoforge_coverage_client_tests.rs'),
+    ('networking-and-registries', ['networking', 'registries'], 'crates/horizon-client/src/game/network/neoforge_coverage_network_tests.rs'),
+    ('data-and-other', ['data', 'other'], 'crates/horizon-client/src/game/modding/neoforge_coverage_data_tests.rs'),
+]
+CAP = 80
+
+
+def first_sentence(doc, n=230):
+    doc = re.sub(r'`', '', doc)
+    m = re.match(r'(.{20,}?[.;])(\s|$)', doc)
+    s = (m.group(1) if m else doc)
+    return s[:n] + ('...' if len(s) > n else '')
+
+
+def test_shape(h, kind):
+    if kind != 'hook':
+        return ('Call the method through a mod `Host` in `with_game` after installing a test mod; assert the world / player / '
+                'registry state it returns or changes, plus the refusal path (stale handle, wrong side).')
+    bits = []
+    scope = h.get('scope')
+    part = {'block': 'a BlockPart on a placed block', 'item': 'an ItemPart on a held stack', 'block_entity': 'a BlockEntityPart on a placed block entity',
+            'menu': 'a MenuPart on an opened menu', 'entity': 'an EntityPart on a spawned entity'}.get(scope)
+    bits.append(f'install {part}' if part else 'install a test mod with a global `Hooks` listener')
+    bits.append('trigger the vanilla action that reaches the hook (command / tick / player action)')
+    bits.append('assert the engine result of the listener\'s answer, not a call count')
+    if h.get('cancellable'):
+        bits.append('also assert the cancel path')
+    if h.get('side') == 'both':
+        bits.append('repeat on a client game')
+    return '; '.join(bits) + '.'
+
+
+def write_packages(units, hooks, hook_units, tests):
+    PKG_DIR.mkdir(parents=True, exist_ok=True)
+    route_refs_map = defaultdict(list)  # (kind, name) -> NeoForge things
+    for u in units:
+        if u['kind'] in ('event', 'extension'):
+            for k, n in u['refs']:
+                route_refs_map[(k, n)].append(u['id'])
+    weak = {}  # (kind,name) -> area, strength
+    for (k, n), refs in route_refs_map.items():
+        if k == 'hook':
+            u = hook_units[n]
+            if u['strength'] != 'behaviour':
+                weak[(k, n)] = (u['area'], u['strength'], u['n'])
+        else:
+            summ = summarize(idx_global.evidence(n, False))
+            if summ['strength'] != 'behaviour':
+                weak[(k, n)] = (area_of_name(n), summ['strength'], summ['n'])
+    for u in units:  # units with no resolved route at all
+        if u['kind'] in ('event', 'extension') and not u['refs'] and not u['status'].startswith('not needed') and u['strength'] == 'none':
+            weak[('row', u['id'])] = (u['area'], 'none', 0)
+    for h, hu in hook_units.items():  # hooks no NeoForge row names but that carry a neoforge label
+        if (('hook', h) not in weak and ('hook', h) not in route_refs_map and hooks[h].get('neoforge') and hu['strength'] != 'behaviour'):
+            weak[('hook', h)] = (hu['area'], hu['strength'], hu['n'])
+    sizes = []
+    unit_pkg = {}
+    for name, areas, module in PACKAGES:
+        items = [(k, v) for k, v in weak.items() if v[0] in areas]
+        items.sort(key=lambda kv: (STRENGTH[kv[1][1]], -len(route_refs_map.get(kv[0], [])), kv[0][1]))
+        main, backlog = items[:CAP], items[CAP:]
+        lines = [f'# Test package: {name}', '',
+                 f'Generated by `python tools/neoforge_test_coverage.py` from [neoforge-test-coverage.md](../../../neoforge-test-coverage.md). '
+                 f'Areas: {", ".join(areas)}. Add tests to **`{module}`** (new file; `*_tests.rs` files under `crates/horizon-client/src/game/` are '
+                 f'auto-moduled by build.rs, see AGENTS.md); a package owns only this file, so packages do not conflict. If a unit fits an existing '
+                 f'test file better, add there and say so.', '',
+                 f'{len(items)} weak units ({len(main)} listed below ranked by strength then by how many NeoForge rows name them; '
+                 f'{len(backlog)} more in the backlog). "none" means no test refers to it; "dispatch" means only a plumbing or counter-only test does.', '',
+                 'Rules: assert the engine result of the mod answer, never only that the listener ran; one test per unit unless several share a setup; '
+                 'mark tests needing prepared resources `#[ignore = "daily"]` and add the row to `tools/ci/ignored-tests/daily-*.txt`; '
+                 'for `both` side hooks also test the client game and the wasm route where a guest fixture exists.', '',
+                 '| # | Unit | Now | NeoForge semantic to assert | Referenced by | Test shape |', '| ---: | --- | --- | --- | --- | --- |']
+        for i, ((k, n), (a, s, c)) in enumerate(main, 1):
+            h = hooks.get(n)
+            sem = first_sentence(h['doc']) if h else ('Row not resolved to a named API: ' + n if k == 'row' else 'Host/Registrar method `%s`: assert its documented effect.' % n)
+            refs = route_refs_map.get((k, n), [])
+            refstr = ', '.join(refs[:3]) + (f' (+{len(refs) - 3})' if len(refs) > 3 else '')
+            shape = test_shape(h, 'hook') if h else test_shape(None, 'host')
+            lines.append(f'| {i} | `{n}` ({k}{", " + h.get("side", "") if h else ""}) | {s} | {sem.replace("|", "/")} | {refstr.replace("|", "/")} | {shape} |')
+            unit_pkg[(k, n)] = name
+        if backlog:
+            lines += ['', '## Backlog', '', 'Same rules; ranked as above. ' + ', '.join(f'`{n}`' for (k, n), v in backlog)]
+        (PKG_DIR / f'{name}.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+        sizes.append((name, module, len(items), len(main), len(backlog)))
+    return sizes
+
+
+idx_global = None
+
+
+def write_md(files, hooks, host, other, tests, units, hook_units, problems, sizes):
+    cats = [('hook', 'hooks (all declared)'), ('event', 'NeoForge events'), ('extension', 'extension rows (Covered)'),
+            ('system', 'parity systems')]
+    L = ['# NeoForge test coverage', '',
+         'What is tested of everything Horizon answers from NeoForge. Generated: `python tools/neoforge_test_coverage.py` '
+         '(static analysis of test sources, nothing is run). Machine-readable: [neoforge-test-coverage.tsv](neoforge-test-coverage.tsv). '
+         'Work packages that close the gaps: [design/mod-api/test-packages/](design/mod-api/test-packages/).', '',
+         '## How evidence is classified', '',
+         'A test is a `#[test]` fn, `#[ignore = "daily"]` ones included (flagged below when ignored for another reason). A test is evidence for a hook when its body or '
+         'test-only file region names `fire_<hook>`, `native_<hook>`, `HookId::<Hook>`, a listener `fn <hook>(&self ...)`, a `.<hook>(` call or `"<hook>"`; or when its file '
+         'defines the listener and installs mod parts (`via_file`, at most 6 listeners per file). Host and Registrar methods match on `.method(` calls.', '',
+         '- `behaviour`: engine-crate test, a mod listener (or the hook id) in play, and an assertion that is not only about a call counter.',
+         '- `dispatch`: the route is reached but the engine\'s behaviour is not asserted: wire-layout and wasm loopback tests, tests in mod-API plumbing crates '
+         '(`horizon-mod-vocab/api/api-gen/wasm/package/...`), counter-only assertions, tests without assertions.',
+         '- `none`: no test names the route. An event, row or system takes the best strength of its routes; a row naming no resolvable API is `none`.',
+         '- All 896 hooks also have a generated dispatch fixture (`crates/horizon-mod-api-gen/dispatch-tests`, stubs compile and dispatch); it is a baseline and not counted.',
+         '- Limits: a hook exercised only through a generic helper that names no hook shows as `none`; data fields and systems are matched by name patterns and are coarse; '
+         'client vs server comes from the test body (`with_client_game`, `LoopSide::Client`, client-only crates), not from the hook.', '']
+    nt = len(tests)
+    nwasm = sum(t.wasm for t in tests)
+    L += [f'Tests scanned: {nt} `#[test]` fns in {len(set(t.file for t in tests))} files ({nwasm} wasm, {nt - nwasm} native, '
+          f'{sum(t.client for t in tests)} client-side).', '']
+
+    L += ['## Totals', '']
+    rows = []
+    for k, label in cats:
+        us = [u for u in units if u['kind'] == k and not u['status'].startswith('not needed') and not u.get('aggregate')]
+        b, d, n = tally(us)
+        rows.append((label, len(us), b, d, n, pct(b, len(us))))
+    L += [md_table(['Units', 'Count', 'behaviour', 'dispatch', 'none', 'behaviour %'], rows), '',
+          f'Events: {sum(1 for u in units if u["kind"] == "event")} total, 10 "not needed" are excluded above. Extension rows: Covered rows of the page '
+          f'({sum(1 for u in units if u["kind"] == "extension")} including the {sum(1 for u in units if u["kind"] == "extension" and u["id"].startswith("IBlockStateExtension"))} state mirrors). '
+          f'Systems: parity rows that name a pattern; rows that only point at the event and extension tables are left out.', '']
+    L += ['### Native vs wasm, client vs server', '']
+    rows = []
+    for k, label in cats:
+        us = [u for u in units if u['kind'] == k and not u['status'].startswith('not needed') and not u.get('aggregate')]
+        rows.append((label, *[tally(us, f)[0] for f in ('native', 'wasm')], *[tally(us, f)[0] for f in ('client', 'server')],
+                     sum(1 for u in us if u['wasm'] == 'none' and u['native'] != 'none'), sum(1 for u in us if u['native'] == 'none' and u['wasm'] != 'none')))
+    L += [md_table(['Units with behaviour evidence', 'native', 'wasm', 'client', 'server', 'native-only (no wasm at all)', 'wasm-only'], rows), '']
+    both = [u for u in units if u['kind'] == 'hook' and u['side'] == 'both']
+    L += [f'Hooks declared `side = "both"`: {len(both)}; with a client-side test of any kind: {sum(1 for u in both if u["client"] != "none")}; '
+          f'with behaviour on the client: {sum(1 for u in both if u["client"] == "behaviour")}; server behaviour: {sum(1 for u in both if u["server"] == "behaviour")}.', '']
+
+    L += ['## By area', '', 'Counts are behaviour / dispatch / none. Hook areas come from the hook\'s scope and name keywords (heuristic, first matching rule); '
+          'extension rows from their interface; events from their first route.', '']
+    rows = []
+    for a in AREAS:
+        r = [a]
+        for k, _ in cats:
+            us = [u for u in units if u['kind'] == k and u['area'] == a and not u['status'].startswith('not needed') and not u.get('aggregate')]
+            r.append('/'.join(map(str, tally(us))) if us else '-')
+        rows.append(r)
+    L += [md_table(['Area', 'hooks', 'events', 'extension rows', 'systems'], rows), '']
+    for a in AREAS:
+        us = [u for u in units if u['area'] == a and u['kind'] != 'hook' and not u['status'].startswith('not needed') and not u.get('aggregate')]
+        if not us:
+            continue
+        L += [f'### {a}', '']
+        rows = [(f"`{u['id']}`", u['kind'], u['strength'], u['native'], u['wasm'], u['n'], u['route'][:70]) for u in sorted(us, key=lambda u: (STRENGTH[u['strength']], u['id']))]
+        L += [md_table(['Unit', 'Kind', 'Now', 'native', 'wasm', 'tests', 'Route'], rows), '']
+    # systems
+    L += ['### systems (parity)', '']
+    rows = [(u['id'][:80], u['status'], u['strength'], u['n']) for u in units if u['kind'] == 'system']
+    L += [md_table(['System', 'Parity', 'Now', 'Tests matched by name'], rows), '',
+          'Systems marked `none` with 0 tests and "see events / extension units" are aggregates of the event and extension rows (not counted in the totals).', '']
+
+    # ranked weak list
+    weak = [u for u in units if u['kind'] == 'hook' and u['strength'] != 'behaviour']
+    refcount = Counter()
+    for u in units:
+        if u['kind'] in ('event', 'extension'):
+            for k, n in u['refs']:
+                refcount[n] += 1
+    weak.sort(key=lambda u: (STRENGTH[u['strength']], -refcount[u['id']], u['id']))
+    L += ['## Ranked: untested or dispatch-only hooks', '',
+          f'{len(weak)} of {len(hook_units)} hooks have no behaviour evidence ({sum(1 for u in weak if u["strength"] == "none")} none, '
+          f'{sum(1 for u in weak if u["strength"] == "dispatch")} dispatch-only). Ranked by strength, then by the number of NeoForge events/rows that name the hook. '
+          f'Top 150 here; every hook is in the TSV (`kind=hook`).', '']
+    rows = [(i, f"`{u['id']}`", u['strength'], u['area'], refcount[u['id']], u['side']) for i, u in enumerate(weak[:150], 1)]
+    L += [md_table(['#', 'Hook', 'Now', 'Area', 'NeoForge rows naming it', 'Side'], rows), '']
+    byarea = Counter((u['area'], u['strength']) for u in weak)
+    L += ['Weak hooks by area: ' + ', '.join(f'{a} {byarea[(a, "none")]} none + {byarea[(a, "dispatch")]} dispatch' for a in AREAS if byarea[(a, 'none')] + byarea[(a, 'dispatch')]) + '.', '']
+
+    L += ['## Work packages', '', 'Split of the untested and weak routes (hooks, host and Registrar methods that NeoForge rows name, plus labelled hooks no row names) by area. '
+          'Each lists its units with the NeoForge semantic and a test shape.', '']
+    L += [md_table(['Package', 'Test module to add', 'Weak units', 'Listed', 'Backlog'],
+                   [(f'[{n}](design/mod-api/test-packages/{n}.md)', f'`{m}`', a, b, c) for n, m, a, b, c in sizes]), '']
+
+    # other lists
+    L += ['## Other findings', '']
+    ign = ignored_other(tests)
+    L += [f'### Tests ignored for reasons other than `daily` ({len(ign)})', '']
+    L += [md_table(['File', 'Test', 'Reason'], [(f'`{f}`', f'`{n}`', r[:100]) for f, n, r in ign]) if ign else 'None.', '']
+    claims = doc_claims(hooks, hook_units)
+    L += [f'### Hooks whose doc claims behaviour no test checks ({len(claims)})', '',
+          'Hooks without behaviour evidence whose doc comment is longer than 160 characters (it describes engine behaviour: what is read where, what is dropped, what cancel does), '
+          'longest doc first; top 60 shown with the first claim sentence.', '']
+    L += [md_table(['Hook', 'Now', 'Doc length', 'First claim'], [(f'`{n}`', s, ln, c.replace('|', '/')) for ln, n, s, c in claims[:60]]), '']
+    L += ['### Named APIs that do not exist in the code', '',
+          'Checked against `crates/horizon-mod-vocab` (hooks, host, parts) and every identifier in `crates/**.rs`. A `Part::method` also has to match the hook\'s declared scope.', '']
+    for key, label in [('event_route_missing', 'Event rows whose listed hook is not a declared hook'), ('part_method_missing', 'Part methods named but not found'),
+                       ('part_scope_mismatch', 'Part methods named on the wrong Part type'), ('host_method_missing', '`Host::method` named but not found'),
+                       ('hook_file_missing', '`hooks/<file>.rs` named but not found'), ('identifier_missing', 'snake_case identifiers named in a Covered row that appear nowhere in the code'),
+                       ('no_resolved_route', 'Covered rows whose Horizon cell names no hook, host or Part method (data fields, handles or prose)')]:
+        v = problems.get(key, [])
+        L += [f'**{label}: {len(v)}**', '']
+        if v:
+            L += [f'- {x}' for x in v[:80]] + ([f'- ... and {len(v) - 80} more'] if len(v) > 80 else []) + ['']
+    um = problems.get('system_unmapped', [])
+    if um:
+        L += ['**Parity rows with no test-name pattern in the script:** ' + '; '.join(um), '']
+    OUT_MD.write_text('\n'.join(L) + '\n', encoding='utf-8')
+
+
+if __name__ == '__main__':
+    files, hooks, host, other, tests, units, hook_units, problems, idx = main()
+    idx_global = idx
+    write_tsv(units)
+    sizes = write_packages(units, hooks, hook_units, tests)
+    write_md(files, hooks, host, other, tests, units, hook_units, problems, sizes)
+    c = Counter((u['kind'], u['strength']) for u in units)
+    print(f'{len(tests)} tests, {len(units)} units')
+    for k in ('hook', 'event', 'extension', 'system'):
+        print(k, {n: c[(k, n)] for n in NAMES})
+    for s in sizes:
+        print(s)
+    print({k: len(v) for k, v in problems.items()})
