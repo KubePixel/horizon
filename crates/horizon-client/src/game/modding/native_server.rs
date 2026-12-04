@@ -4445,6 +4445,9 @@ mod tests {
                         Some("typed give guest13 37 hello  typed world")
                     );
                     assert_eq!(raws[11].as_deref(), Some("typed opt 13"));
+                    // The listener locks this list for every command that follows: holding the
+                    // guard through them deadlocks the test thread.
+                    drop(raws);
                     assert_eq!(game.mod_command_raw(), None, "cleared after the listeners");
                     assert_eq!(first.argument("who"), Some(&Value::Player(other)));
                     assert_eq!(first.argument("amount"), Some(&Value::Integer(37)));

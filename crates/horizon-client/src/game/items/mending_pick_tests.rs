@@ -31,7 +31,9 @@ fn repair_with(
 ) -> (u32, u32) {
     mod_platform::testing::with_mods(mods, || {
         let mut result = None;
-        crate::game::native_entity_refs::tests::with_game(|game| {
+        // A guest of a dedicated server: only a server player's mending reaches `player_item_mend`.
+        crate::game::native_guest_turn_tests::with_guests(|game| {
+            game.options.dedicated = Some(Vec::new());
             let root = tempfile::tempdir().unwrap();
             let pack = root.path().join("datapacks/mending");
             std::fs::create_dir_all(&pack).unwrap();
@@ -54,6 +56,7 @@ fn repair_with(
                 .0;
             game.world_tables.as_mut().unwrap().stations.enchantments =
                 std::sync::Arc::new(table.clone());
+            game.as_guest(12, |game| {
             let mut stack = ItemStack::new(
                 if chest {
                     "minecraft:diamond_chestplate"
@@ -81,6 +84,8 @@ fn repair_with(
             .unwrap()
             .damage;
             result = Some((damage, remaining));
+            })
+            .unwrap();
         });
         result.unwrap()
     })
@@ -166,12 +171,23 @@ fn mending_pick_uses_hook_granted_enchantment() {
     });
 }
 
-struct ZeroRepair;
+/// Zeroes the repair; with `true` it also gives the orb back the experience vanilla spent on it
+/// (`experience` is the orb's value after the listeners, and `left = experience - spent`).
+struct ZeroRepair(bool);
 
 #[mod_api::__subscriptions]
 impl mod_api::Hooks for ZeroRepair {
-    fn player_item_mend(&self, _: &mut dyn mod_api::ServerHost, event: &mut mod_api::PlayerItemMendEvent<'_>) {
+    fn player_item_mend(
+        &self,
+        _: &mut dyn mod_api::ServerHost,
+        event: &mut mod_api::PlayerItemMendEvent<'_>,
+    ) {
+        // Vanilla spends 7 for the 14 points it would restore.
+        let spent = event.repair / 2;
         event.repair = 0;
+        if self.0 {
+            event.experience += spent;
+        }
     }
 }
 
@@ -180,11 +196,21 @@ impl mod_api::Hooks for ZeroRepair {
 #[test]
 #[ignore = "daily"]
 fn mending_stops_when_a_listener_zeroes_repair_without_spending_xp() {
-    let mods = vec![mod_api::ModEntry::new("zero_repair", Box::new(ZeroRepair))].into();
+    let mods = vec![mod_api::ModEntry::new("zero_repair", Box::new(ZeroRepair(true)))].into();
     let table = table("test:patch", &["any"], true);
     assert_eq!(
         repair_with("test:patch", false, &table, mods),
-        (20, 1),
+        (20, 7),
         "damage must stay and the unspent XP must be returned"
     );
+}
+
+/// `repair` and `experience` are independent (the hook's contract): zeroing only the repair
+/// still spends the orb's experience, and the walk ends all the same.
+#[test]
+#[ignore = "daily"]
+fn zeroing_only_the_repair_still_spends_the_orbs_experience() {
+    let mods = vec![mod_api::ModEntry::new("zero_repair", Box::new(ZeroRepair(false)))].into();
+    let table = table("test:patch", &["any"], true);
+    assert_eq!(repair_with("test:patch", false, &table, mods), (20, 0));
 }

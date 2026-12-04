@@ -9,7 +9,12 @@ pub trait Hooks {
     /// data slots its menu shows (`data`). It is out of the world during the
     /// call (the block entity at `pos` reads as a `Mod` with an empty id, and
     /// a save leaves it out); if the call removes or replaces it, `entity` is
-    /// dropped. Clients, the window's own in single player included, get
+    /// dropped. The host reaches its saved data in that call: `block_entity(level, pos)` answers
+    /// its own position, `data` there reads the tick's state (what the tick began with and the
+    /// host writes made since; the part's own edits to `event.entity` show at the tick's end),
+    /// and `merge_data` / `replace_data` change that state: kept when the tick ends, laid under
+    /// the part's own edit of the same key, and kept on an `Unchanged` reply (items stay the
+    /// part's: `Items` is refused). Clients, the window's own in single player included, get
     /// what `block_entity_update_tag` gives when its chunk is sent or
     /// its block changes.
     /// Each Part starts with `Changed` and sees the preceding accepted payload.
