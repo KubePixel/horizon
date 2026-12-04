@@ -34,15 +34,58 @@ const LEGACY: &str = include_str!("../legacy-releases.txt");
 /// An Ed25519 public key.
 pub type PublicKey = [u8; 32];
 
+/// The repository Horizon's own releases come from; its keys are `release-keys.txt`.
+pub const UPSTREAM_REPO: &str = "horizon-rust/horizon";
+
+/// The repository this build installs from. A fork build (docs/fork-installer.md) sets `HORIZON_FORK_REPO`
+/// (`owner/name`) and `HORIZON_FORK_RELEASE_KEYS` (its public keys, base64, comma-separated) at compile time;
+/// upstream builds set neither and keep [`UPSTREAM_REPO`].
+pub const REPO: &str = match option_env!("HORIZON_FORK_REPO") {
+    Some(repo) if !repo.is_empty() => repo,
+    _ => UPSTREAM_REPO,
+};
+
+/// What a fork build calls itself (window titles, the installer's name); "Horizon" upstream.
+pub const BRAND: &str = match option_env!("HORIZON_FORK_NAME") {
+    Some(name) if !name.is_empty() => name,
+    _ => "Horizon",
+};
+
+/// Whether this build is a fork's, not Horizon's own.
+pub const IS_FORK: bool = !const_eq(REPO, UPSTREAM_REPO);
+
+const FORK_KEYS: &str = match option_env!("HORIZON_FORK_RELEASE_KEYS") {
+    Some(keys) => keys,
+    None => "",
+};
+
+const fn const_eq(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
 /// The public keys built in: those in `release-keys.txt`. A file that doesn't parse gives none,
 /// so every download is refused rather than trusted (a test keeps the file valid).
 pub fn trusted_keys() -> Vec<PublicKey> {
-    trusted_keys_for("horizon-rust/horizon")
+    trusted_keys_for(REPO)
 }
 
 /// Repository-scoped release trust: `release-keys.txt` for horizon-rust/horizon. Any other repository has no
 /// trusted keys, so its downloads fail closed.
 pub fn trusted_keys_for(repository: &str) -> Vec<PublicKey> {
+    if IS_FORK && repository == REPO {
+        return parse_keys(&FORK_KEYS.replace(',', "\n")).unwrap_or_default();
+    }
     parse_keys(repository_keys(repository, KEYS)).unwrap_or_default()
 }
 
@@ -91,7 +134,7 @@ fn extra_sdk_keys() -> Vec<PublicKey> {
 
 fn repository_keys<'a>(repository: &str, keys: &'a str) -> &'a str {
     match repository {
-        "horizon-rust/horizon" => keys,
+        UPSTREAM_REPO => keys,
         _ => "",
     }
 }

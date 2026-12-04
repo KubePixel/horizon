@@ -647,7 +647,19 @@ pub fn tr_in(language: Language, en: &str) -> &str {
 
 /// `en` in the launcher's language.
 pub fn tr(en: &str) -> &str {
+    if horizon_release_sign::IS_FORK && en == "Horizon Launcher" {
+        return launcher_title();
+    }
     tr_in(current(), en)
+}
+
+/// What the window calls the launcher: a fork build never presents itself as the official project.
+pub fn launcher_title() -> &'static str {
+    if horizon_release_sign::IS_FORK {
+        horizon_release_sign::BRAND
+    } else {
+        "Horizon Launcher"
+    }
 }
 
 /// `en` in the launcher's language with its `{name}` holes filled.

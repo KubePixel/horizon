@@ -55,6 +55,7 @@ pub mod rust_toolchain;
 pub mod screenshots;
 pub mod server_list;
 pub mod servers;
+pub mod offline_payload;
 pub mod setup_args;
 pub mod shop;
 pub mod shortcut;

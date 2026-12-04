@@ -268,7 +268,15 @@ impl Base {
     /// folder; nothing, or an empty value, the default base.
     fn parse(value: Option<std::ffi::OsString>) -> Self {
         let Some(value) = value.filter(|value| !value.is_empty()) else {
-            return Self::Url(DEFAULT_BASE.into());
+            // A fork build reads its own repository's SDK releases, checked with its own keys.
+            return Self::Url(if horizon_release_sign::IS_FORK {
+                format!(
+                    "https://github.com/{}/releases/download",
+                    horizon_release_sign::REPO
+                )
+            } else {
+                DEFAULT_BASE.into()
+            });
         };
         match value.to_str() {
             Some(text) if text.starts_with("https://") || text.starts_with("http://") => {
