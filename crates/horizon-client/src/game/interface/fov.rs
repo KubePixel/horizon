@@ -110,7 +110,7 @@ impl Game<'_> {
     }
     /// `Camera.tick`: the eye height and the field-of-view modifier ease
     /// halfway toward the player's each tick.
-    pub(super) fn tick_fov(&mut self) {
+    pub(in crate::game) fn tick_fov(&mut self) {
         let first_person = self.camera_type.is_first_person();
         let effect = self.fov_effect_scale();
         let target = self.fov_player().map_or(1.0, |player| {
@@ -177,7 +177,7 @@ impl Game<'_> {
         }
     }
     /// `Camera.calculateFov` with `modifyFovBasedOnDeathOrFluid`.
-    pub(super) fn fov_degrees(&self, partial: f32, camera: [f64; 3]) -> f32 {
+    pub(in crate::game) fn fov_degrees(&self, partial: f32, camera: [f64; 3]) -> f32 {
         if self.studio.flying() {
             return self.studio.freecam.fov.clamp(1.0, 179.0);
         }

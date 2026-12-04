@@ -116,6 +116,10 @@ impl Hooks for Listener {
         self.0
             .say(format!("click {} {} {}", event.name, event.id, event.payload.is_some()))
     }
+    fn furnace_extract(&self, _: &mut dyn ServerHost, event: &mut mod_api::FurnaceExtractEvent<'_>) {
+        self.0
+            .say(format!("extract {} {:?} {} {}", event.name, event.pos, event.item, event.count));
+    }
     fn sculk_bloom(&self, _: &mut dyn ServerHost, event: &mut mod_api::SculkBloomEvent<'_>) {
         self.0.say(format!("bloom {} {:?}", event.dimension, event.pos));
     }
@@ -552,5 +556,218 @@ fn a_mod_cancels_a_guest_hanging_an_item_frame_and_none_is_placed() {
         use_frame(game);
         assert_eq!(probe.take().len(), 1);
         assert_eq!(game.item_frames.iter().count(), 1, "the uncancelled frame hangs");
+    });
+}
+
+/// A guest takes the output of a furnace with a click: the listener hears the guest's name, the
+/// furnace, the output item and how many were taken, and the furnace's output slot is empty.
+#[test]
+#[ignore = "daily"]
+fn a_mod_hears_a_guest_take_furnace_output_with_the_item_and_count() {
+    use horizon_protocol::packets::play::{self, Serverbound as S};
+    use std::collections::HashMap;
+    with_guest_probe(|game, probe| {
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+        let pos = (3, 63, 5);
+        let furnace_state = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:furnace")
+            .unwrap();
+        game.world.set(pos.0, pos.1, pos.2, furnace_state).unwrap();
+        game.world.block_entities.insert(
+            pos,
+            BlockEntity::Furnace(horizon_client::containers::Furnace {
+                kind: horizon_client::containers::FurnaceKind::Furnace,
+                items: [None, None, Some(ItemStack::new("minecraft:iron_ingot", 3))],
+                lit_remaining: 0,
+                lit_total: 0,
+                cooking_timer: 0,
+                cooking_total: 200,
+                speed: 1.0,
+                recipes_used: HashMap::new(),
+            }),
+        );
+        let name = game.command_guest(12).unwrap().name.clone();
+        game.lan_guest_packet(
+            12,
+            S::UseItemOn(play::UseItemOn {
+                hand: 0,
+                pos: [pos.0, pos.1, pos.2],
+                face: 1,
+                cursor: [0.5, 1.0, 0.5],
+                inside: false,
+                world_border: false,
+                sequence: 1,
+            }),
+        );
+        let window = game
+            .command_guest(12)
+            .and_then(|g| g.menu.as_ref().map(|m| m.window))
+            .expect("the furnace window opened");
+        game.lan_guest_packet(
+            12,
+            S::ContainerClick(play::ContainerClick {
+                container: window,
+                state: 0,
+                slot: 2,
+                button: 0,
+                input: 0,
+                changed: Vec::new(),
+                carried: None,
+            }),
+        );
+        let Some(BlockEntity::Furnace(f)) = game.world.block_entities.get(&pos) else {
+            panic!("no furnace");
+        };
+        assert!(f.items[2].is_none(), "the output slot is empty after the take");
+        let carried = game.command_guest(12).and_then(|g| g.carried.clone());
+        assert_eq!(carried, Some(ItemStack::new("minecraft:iron_ingot", 3)));
+        assert_eq!(
+            probe.take(),
+            [format!("extract {name} [3, 63, 5] minecraft:iron_ingot 3")]
+        );
+    });
+}
+
+/// What the client listener answers: a field of view, a frame rate limit and music layers,
+/// each set by the test and read by the engine on its next ask.
+#[derive(Clone, Default)]
+struct ClientPlan {
+    fov: Arc<Mutex<Option<f32>>>,
+    framerate: Arc<Mutex<Option<i32>>>,
+    music: Arc<Mutex<Vec<mod_api::MusicLayer>>>,
+    /// How many left clicks on empty space the listener heard.
+    left: Arc<Mutex<u32>>,
+}
+
+struct ClientListener(ClientPlan);
+
+#[mod_api::__subscriptions]
+impl Hooks for ClientListener {
+    fn compute_fov(&self, _: &dyn mod_api::ClientHost, event: &mut mod_api::ComputeFovEvent) {
+        if let Some(degrees) = *self.0.fov.lock().unwrap() {
+            event.degrees = degrees;
+        }
+    }
+    fn framerate_limit(
+        &self,
+        _: &dyn mod_api::ClientHost,
+        event: &mut mod_api::FramerateLimitEvent,
+    ) {
+        if let Some(limit) = *self.0.framerate.lock().unwrap() {
+            event.limit = limit;
+        }
+    }
+    fn left_click_empty(&self, _: &mut dyn mod_api::ClientHost, _: &mut mod_api::LeftClickEmptyEvent) {
+        *self.0.left.lock().unwrap() += 1;
+    }
+    fn music_layers(&self, _: &dyn mod_api::ClientHost, event: &mut mod_api::MusicLayersEvent<'_>) {
+        event.layers.extend(self.0.music.lock().unwrap().iter().cloned());
+    }
+}
+
+fn with_client_plan(plan: ClientPlan, test: impl FnOnce(&mut Game<'_>)) {
+    let mods: mod_api::Mods = vec![mod_api::ModEntry::new(
+        "coverage",
+        Box::new(ClientListener(plan)),
+    )]
+    .into();
+    crate::game::api_values::install_parts(&mods).unwrap();
+    mod_platform::testing::with_mods(mods, || {
+        crate::game::native_entity_refs::tests::with_client_game(test)
+    });
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_mod_sets_the_field_of_view_and_a_non_number_falls_back_to_vanilla() {
+    let plan = ClientPlan::default();
+    let handle = plan.clone();
+    with_client_plan(plan, |game| {
+        // The player's Field of View option, as the options file sets it.
+        game.settings.fov = 70.0;
+        // The camera's modifier eases to its target one client tick at a time.
+        for _ in 0..40 {
+            game.tick_fov();
+        }
+        let camera = [8.5, 64.0, 12.5];
+        let vanilla = game.fov_degrees(1.0, camera);
+        assert!(vanilla > 1.0 && vanilla < 179.0, "{vanilla}");
+        *handle.fov.lock().unwrap() = Some(60.0);
+        assert_eq!(game.fov_degrees(1.0, camera), 60.0);
+        // A field of view that is not a number is ignored and vanilla's stands.
+        *handle.fov.lock().unwrap() = Some(f32::NAN);
+        assert_eq!(game.fov_degrees(1.0, camera), vanilla);
+    });
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_mod_may_lower_the_frame_rate_limit_but_never_raise_it() {
+    let plan = ClientPlan::default();
+    let handle = plan.clone();
+    with_client_plan(plan, |game| {
+        let base = game.framerate_limit();
+        *handle.framerate.lock().unwrap() = Some(30);
+        assert_eq!(game.framerate_limit(), base.min(30));
+        *handle.framerate.lock().unwrap() = Some(10_000);
+        assert_eq!(game.framerate_limit(), base, "a raise is clamped to the limit");
+        // A mod answer below one is not a limit: the engine's own stands.
+        *handle.framerate.lock().unwrap() = Some(0);
+        assert_eq!(game.framerate_limit(), base);
+    });
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_mod_music_layer_fades_in_to_its_volume_and_out_when_it_is_dropped() {
+    use horizon_client::music::MusicLayers;
+    let plan = ClientPlan::default();
+    let handle = plan.clone();
+    with_client_plan(plan, |game| {
+        let sound = "minecraft:music.game";
+        *handle.music.lock().unwrap() = vec![mod_api::MusicLayer {
+            sound: sound.into(),
+            volume: 0.5,
+        }];
+        let playing = |game: &Game<'_>| {
+            game.music_layers
+                .playing()
+                .map(|(s, gain)| (s.to_owned(), gain))
+                .collect::<Vec<_>>()
+        };
+        game.tick_music();
+        // One tick is one fade step from silent.
+        assert_eq!(playing(game).len(), 1);
+        assert_eq!(playing(game)[0].0, sound);
+        assert!((playing(game)[0].1 - MusicLayers::FADE).abs() < 1.0E-6);
+        for _ in 0..50 {
+            game.tick_music();
+        }
+        assert_eq!(playing(game), [(sound.to_owned(), 0.5)]);
+        // A layer the mod no longer asks for fades out and stops.
+        handle.music.lock().unwrap().clear();
+        for _ in 0..50 {
+            game.tick_music();
+        }
+        assert!(playing(game).is_empty(), "{:?}", playing(game));
+    });
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_mod_hears_a_left_click_on_empty_space_and_the_miss_is_swung_as_vanilla() {
+    let plan = ClientPlan::default();
+    let handle = plan.clone();
+    with_client_plan(plan, |game| {
+        // No entity and no block in the crosshair: a miss, which vanilla swings at.
+        assert!(game.pick().is_none(), "the test player aims at nothing");
+        game.remote_start_attack();
+        assert_eq!(*handle.left.lock().unwrap(), 1);
+        assert_eq!(game.clicks.miss_time, 10, "a miss starts the miss cooldown");
     });
 }
