@@ -2348,6 +2348,15 @@ impl MotionWorld<'_, '_, '_> {
             );
             effects.absorb_step(staged);
             crate::block_contact::inside_written(state, p, writes);
+            crate::block_contact::inside_after(
+                crate::block_contact::Contact {
+                    entity: self.player.entity_id,
+                    kind: "minecraft:player",
+                    state,
+                    position: p,
+                },
+                precise,
+            );
         }
     }
 

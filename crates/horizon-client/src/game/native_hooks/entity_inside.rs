@@ -293,6 +293,89 @@ mod sweep_tests {
         (before, player.velocity.x, player.health.dead_or_dying())
     }
 
+    /// The part `entity_inside_after` tests install: it records what it hears.
+    #[derive(Clone, Default)]
+    struct AfterPart {
+        heard: std::sync::Arc<std::sync::Mutex<Vec<(u32, [i32; 3], bool)>>>,
+    }
+    #[mod_api::horizon_part]
+    impl mod_api::BlockPart for AfterPart {
+        fn entity_inside_after(
+            &self,
+            host: &mut dyn mod_api::ServerHost,
+            event: &mut mod_api::EntityInsideAfterEvent,
+        ) {
+            // The host is the writing one and the handle resolves on it.
+            assert!(event.entity.position(&*host).is_some());
+            self.heard.lock().unwrap().push((
+                event.entity.id(),
+                [event.pos.x, event.pos.y, event.pos.z],
+                event.precise,
+            ));
+        }
+    }
+    struct AfterMod(AfterPart);
+    #[mod_api::__subscriptions]
+    impl mod_api::Hooks for AfterMod {
+        fn register(&self, r: &mut dyn mod_api::Registrar, _: &mod_api::RegistrationContext) {
+            let stone = r.block_key("minecraft:stone");
+            r.block_part(stone, self.0.clone());
+        }
+    }
+
+    /// A part that only listens to `entity_inside_after` is told of a contact a sweep noted,
+    /// once the batch is drained, with the entity's handle; a contact whose block changed
+    /// meanwhile is dropped.
+    #[test]
+    #[ignore = "daily"]
+    fn a_part_is_told_again_after_the_sweep_with_the_entity() {
+        use horizon_client::block_contact::{Contact, inside_after};
+        let part = AfterPart::default();
+        let entry = |part: &AfterPart| {
+            mod_api::ModEntry::new("inside-after", Box::new(AfterMod(part.clone())))
+        };
+        crate::game::api_values::install_parts(&[entry(&part)]).unwrap();
+        let mods: mod_api::Mods = vec![entry(&part)].into();
+        mod_platform::testing::with_mods(mods, || {
+            crate::game::native_entity_refs::tests::with_game(|game| {
+                let _ = horizon_client::block_contact::HOOKS.set(super::BLOCK_CONTACT_HOOKS);
+                let state = |name| game.pack.assets.registry.default_state(name).unwrap();
+                let (stone, dirt) = (state("minecraft:stone"), state("minecraft:dirt"));
+                game.world.chunks.insert(
+                    (0, 0),
+                    std::sync::Arc::new(horizon_client::chunk::Chunk::empty(0, 0)),
+                );
+                game.world.set(1, 100, 0, stone).unwrap();
+                game.world.set(2, 100, 0, stone).unwrap();
+                let kind = game
+                    .res
+                    .mob_types()
+                    .get("minecraft:zombie")
+                    .unwrap()
+                    .clone();
+                game.mobs.push(horizon_client::mobs::Mob::new(
+                    12,
+                    kind,
+                    horizon_core::geometry::Vec3::new(0.5, 100.0, 0.5),
+                    0.0,
+                ));
+                let contact = |x| Contact {
+                    entity: 12,
+                    kind: "minecraft:zombie",
+                    state: stone,
+                    position: BlockPos::new(x, 100, 0),
+                };
+                inside_after(contact(1), true);
+                inside_after(contact(2), false);
+                assert!(part.heard.lock().unwrap().is_empty(), "nothing mid-walk");
+                // The second block changed after the contact: dropped.
+                game.world.set(2, 100, 0, dirt).unwrap();
+                game.drain_entity_inside();
+                assert_eq!(*part.heard.lock().unwrap(), vec![(12, [1, 100, 0], true)]);
+            });
+        });
+    }
+
     /// A listening part is told mid-walk, in walk order, and its typed writes reach
     /// the player in this tick: both pushes add, and the wither effect event lands
     /// for the server's `give_player_effect`, which runs before this tick's effect

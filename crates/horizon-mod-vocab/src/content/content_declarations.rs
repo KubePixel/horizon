@@ -30,6 +30,10 @@ pub struct BlockProperties {
     pub random_ticks: Option<RandomTicks>,
     /// How the block is drawn, whatever the template does (`BlockBehaviour.getRenderShape`).
     pub render_shape: Option<RenderShape>,
+    /// A different shape for some states: those whose own state property is one of the values
+    /// take `shape` instead of `render_shape` (a belt with casing drawn as a model while the
+    /// bare belt is a block entity's drawing).
+    pub render_shape_when: Option<RenderShapeWhen>,
     /// Vanilla's piston push reaction, or the template's when unset.
     pub push_reaction: Option<PushReaction>,
     /// `false`: the block occludes nothing, so its neighbours' faces are drawn and light passes
@@ -69,6 +73,19 @@ pub enum RenderShape {
     EntityblockAnimated,
     /// Declaration option.
     Invisible,
+}
+
+/// RenderShapeWhen in a load-time content declaration.
+#[derive(Clone, Debug, PartialEq)]
+// exhaustive: declaration drafts mirror the closed content schema and support record construction.
+#[derive(horizon_mod_api_macros::Wire)]
+pub struct RenderShapeWhen {
+    /// State property name.
+    pub property: String,
+    /// The values of `property` that take `shape`.
+    pub values: Vec<String>,
+    /// The shape those states are drawn with.
+    pub shape: RenderShape,
 }
 
 /// RandomTicks in a load-time content declaration.

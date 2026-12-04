@@ -1965,6 +1965,11 @@ impl<'a> Plan<'a> {
         if let Some(shape) = p.render_shape {
             row.set("render_shape", J::Str(shape.name().into()));
         }
+        if let Some(when) = &p.render_shape_when
+            && when.applies(combo)
+        {
+            row.set("render_shape", J::Str(when.shape.name().into()));
+        }
         if let Some(reaction) = p.push_reaction {
             row.set("push", J::Str(reaction.name().into()));
         }

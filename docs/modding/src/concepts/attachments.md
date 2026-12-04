@@ -51,6 +51,29 @@ identity: `Entity`, `Player`, `BlockEntity`, `Chunk` or `Level`. It is `Copy`, d
 anything loaded, and follows each handle's ordinary stale-world and unload rules. Unlike
 the storage-relative `Holder`, it carries the handle's world scope.
 
+## A raw compound on any entity (`getPersistentData`)
+
+An entity that needs a mod's own free-form data, such as an item entity carrying a processing
+counter, declares one attachment type whose value is a `Compound` and whose codec passes it
+through. It is saved with the entity (items, mobs, projectiles, every id `Holder::Entity` covers)
+and needs no per-field type. Players also have `player_persistent_data`.
+
+```rust,ignore
+static DATA: AttachmentType<Compound> = AttachmentType {
+    namespace: "example", name: "data", default: Compound::default,
+    codec: Some(AttachmentCodec {
+        encode: |data| Ok(data.clone()),
+        decode: |saved: &Compound| Ok(saved.clone()),
+    }),
+    copy_on_death: false,
+    sync: false,
+};
+// A read-modify-write of one key, in a server hook:
+let mut data = DATA.get(host, Holder::Entity(id))?;
+data.insert("processing".into(), Tag::Int(40));
+DATA.set(host, Holder::Entity(id), data)?;
+```
+
 ## Querying holders
 
 Import `AttachmentQueries` to use `host.query(&TYPE)` on either host side. The

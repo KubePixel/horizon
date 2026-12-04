@@ -19,6 +19,13 @@ pub fn push_reaction(
     }
 }
 
+fn render_shape(shape: &mod_api::RenderShape) -> engine::RenderShape {
+    match shape {
+        mod_api::RenderShape::Model => engine::RenderShape::Model,
+        mod_api::RenderShape::EntityblockAnimated => engine::RenderShape::EntityblockAnimated,
+        mod_api::RenderShape::Invisible => engine::RenderShape::Invisible,
+    }
+}
 impl TryIntoEngine<()> for mod_api::BlockProperties {
     type Engine = engine::BlockProperties;
     type Error = String;
@@ -39,12 +46,13 @@ impl TryIntoEngine<()> for mod_api::BlockProperties {
                     values: values.clone(),
                 },
             }),
-            render_shape: self.render_shape.as_ref().map(|v| match v {
-                mod_api::RenderShape::Model => engine::RenderShape::Model,
-                mod_api::RenderShape::EntityblockAnimated => {
-                    engine::RenderShape::EntityblockAnimated
+            render_shape: self.render_shape.as_ref().map(render_shape),
+            render_shape_when: self.render_shape_when.as_ref().map(|when| {
+                engine::RenderShapeWhen {
+                    property: when.property.clone(),
+                    values: when.values.clone(),
+                    shape: render_shape(&when.shape),
                 }
-                mod_api::RenderShape::Invisible => engine::RenderShape::Invisible,
             }),
             push_reaction: self
                 .push_reaction

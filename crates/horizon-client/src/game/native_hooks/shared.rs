@@ -1299,6 +1299,7 @@ impl Game<'_> {
             let (state, pos) = match &contact {
                 Pending::Landed(landed) => (landed.state, landed.position),
                 Pending::MinecartPass(pass) => (pass.state, pass.position),
+                Pending::InsideAfter(after) => (after.state, after.position),
                 Pending::InsideWritten(written) => (written.state, written.position),
             };
             let Some(level) = self.level(self.dim.id()) else {
@@ -1314,6 +1315,14 @@ impl Game<'_> {
                         .and_then(|id| self.entity(id))
                     {
                         self.native_minecart_pass(state, pos, entity);
+                    }
+                }
+                Pending::InsideAfter(after) => {
+                    if let Some(entity) = u32::try_from(after.entity)
+                        .ok()
+                        .and_then(|id| self.entity(id))
+                    {
+                        self.native_entity_inside_after(state, pos, entity, after.precise);
                     }
                 }
                 Pending::Landed(landed) => {
@@ -1667,10 +1676,22 @@ pub(super) const BLOCK_CONTACT_HOOKS: horizon_client::block_contact::Hooks =
                 [c.position.x, c.position.y, c.position.z],
             );
         },
-        any_inside: || mod_api::__private::has_scoped_hook(mod_api::HookId::EntityInside),
+        any_inside: || {
+            mod_api::__private::has_scoped_hook(mod_api::HookId::EntityInside)
+                || mod_api::__private::has_scoped_hook(mod_api::HookId::EntityInsideAfter)
+        },
         inside_listens: |state| {
             crate::game::api_values::block_state::block_listens(
                 mod_api::HookId::EntityInside,
+                state,
+            ) || crate::game::api_values::block_state::block_listens(
+                mod_api::HookId::EntityInsideAfter,
+                state,
+            )
+        },
+        after_listens: |state| {
+            crate::game::api_values::block_state::block_listens(
+                mod_api::HookId::EntityInsideAfter,
                 state,
             )
         },

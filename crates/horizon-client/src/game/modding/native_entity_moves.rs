@@ -7,6 +7,7 @@ use super::entity::{Entity as _, EntityHandle, with_entity_mut};
 use super::{
     Dim, Game,
     commands::{Target, entity_pitch},
+    move_gate::MoveWho,
     vehicle_teleport::TeleportMotion,
 };
 use horizon_core::geometry::Vec3;
@@ -256,6 +257,57 @@ impl Game<'_> {
         }
         true
     }
+    /// Moves the entity by `delta` as `Entity.move(MoverType.SELF, delta)` does: it stops at
+    /// walls and steps up, its ground flag follows, other entities are not pushed. Returns the
+    /// displacement made, zero for a move a listener of `entity_move` cancelled. None for a
+    /// stale handle, a delta that isn't finite, a dead entity, a spectator and the kinds
+    /// pistons ignore. A player is moved on the server and told its new position, as `/tp`.
+    pub(super) fn entity_move_by(
+        &mut self,
+        entity: EntityRef,
+        delta: [f64; 3],
+    ) -> Option<[f64; 3]> {
+        if !delta.iter().all(|v| v.is_finite()) {
+            return None;
+        }
+        let t = self.native_entity_target(entity)?;
+        let who = match t {
+            Target::Player => match self.lan_acting {
+                Some(conn) => MoveWho::Guest(conn),
+                None => MoveWho::Player,
+            },
+            Target::Guest(conn) => MoveWho::Guest(conn),
+            _ => MoveWho::Entity(self.native_walk_entity(entity.id())?),
+        };
+        let moved = self.move_by_self(who, Vec3::new(delta[0], delta[1], delta[2]))?;
+        if matches!(who, MoveWho::Guest(_))
+            && moved != Vec3::ZERO
+            && let Some(at) = self.target_position(t)
+        {
+            self.teleport_to(t, at, None, true);
+        }
+        Some([moved.x, moved.y, moved.z])
+    }
+    /// Sets the entity's ground flag (`Entity.setOnGround`): for the kinds that keep one and a
+    /// player the game holds. False for a stale handle or a kind with none.
+    pub(super) fn entity_set_on_ground(&mut self, entity: EntityRef, on_ground: bool) -> bool {
+        match self.native_entity_target(entity) {
+            Some(t @ (Target::Player | Target::Guest(_))) => self
+                .for_player(t, |g| {
+                    g.player.as_mut().map(|p| p.ground.on_ground = on_ground)
+                })
+                .flatten()
+                .is_some(),
+            Some(_) => {
+                let Some(h) = self.native_walk_entity(entity.id()) else {
+                    return false;
+                };
+                with_entity_mut!(self, h, e => e.set_on_ground(on_ground));
+                true
+            }
+            None => false,
+        }
+    }
     /// Sets a server player's velocity and tells their client
     /// (`ClientboundSetEntityMotionPacket` about themselves, as Paper's
     /// `Player.setVelocity`). False for a stale or unavailable player, an
@@ -314,6 +366,51 @@ impl Game<'_> {
 
 #[cfg(test)]
 mod tests {
+    /// `entity_move_by` stops a mob at a wall and answers the displacement it made.
+    #[test]
+    #[ignore = "daily"]
+    fn a_collision_aware_move_stops_a_mob_at_a_wall() {
+        use super::super::native_entity_refs::tests::with_game;
+        use horizon_client::mobs::Mob;
+        use horizon_core::geometry::Vec3;
+
+        with_game(|game| {
+            let stone = game
+                .pack
+                .assets
+                .registry
+                .default_state("minecraft:stone")
+                .unwrap();
+            game.world.chunks.insert(
+                (0, 0),
+                std::sync::Arc::new(horizon_client::chunk::Chunk::empty(0, 0)),
+            );
+            for x in 0..6 {
+                game.world.set(x, 63, 1, stone).unwrap();
+            }
+            game.world.set(4, 64, 1, stone).unwrap();
+            let kind = game
+                .res
+                .mob_types()
+                .get("minecraft:zombie")
+                .unwrap()
+                .clone();
+            let mut mob = Mob::new(12, kind, Vec3::new(1.5, 64.0, 1.5), 0.0);
+            mob.on_ground = true;
+            game.mobs.push(mob);
+            let entity = game.entity(12).unwrap();
+            // Free air: the whole move.
+            let free = entity.move_by(game, [0.5, 0.0, 0.0]).unwrap();
+            assert!((free[0] - 0.5).abs() < 1e-6, "{free:?}");
+            // The wall at x = 4: the zombie's box ends at 4 - 0.3 = 3.7 at the most.
+            let moved = entity.move_by(game, [5.0, 0.0, 0.0]).unwrap();
+            assert!(moved[0] > 1.0 && moved[0] < 1.8, "{moved:?}");
+            let at = entity.position(game).unwrap();
+            assert!(at[0] <= 3.7 + 1e-6, "{at:?}");
+            assert!(entity.set_on_ground(game, false));
+        });
+    }
+
     #[test]
     #[ignore = "daily"]
     fn moves_and_pushes_a_live_mob() {

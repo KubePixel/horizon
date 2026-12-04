@@ -152,6 +152,9 @@ pub struct BlockProperties {
     pub random_ticks: Option<RandomTicks>,
     /// How the block is drawn, whatever the template does (`BlockBehaviour.getRenderShape`).
     pub render_shape: Option<RenderShape>,
+    /// A different shape for the states whose own state property `property` is one of `values`
+    /// (`render_shape` or the template's for the others).
+    pub render_shape_when: Option<RenderShapeWhen>,
     /// Vanilla's piston push reaction, or the template's when unset.
     #[serde(default, deserialize_with = "deserialize_push_reaction")]
     pub push_reaction: Option<PushReaction>,
@@ -214,6 +217,25 @@ impl RenderShape {
             RenderShape::EntityblockAnimated => "ENTITYBLOCK_ANIMATED",
             RenderShape::Invisible => "INVISIBLE",
         }
+    }
+}
+
+/// The states of a block that are drawn with `shape`: those whose own state property `property`
+/// is one of `values`.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct RenderShapeWhen {
+    pub property: String,
+    pub values: Vec<String>,
+    pub shape: RenderShape,
+}
+
+impl RenderShapeWhen {
+    /// Whether a state takes the shape, `combo` being its values of the block's own state properties.
+    pub fn applies(&self, combo: &[(String, String)]) -> bool {
+        combo
+            .iter()
+            .any(|(name, value)| *name == self.property && self.values.contains(value))
     }
 }
 
@@ -1910,6 +1932,20 @@ fn check_block(file: &Block) -> Result<(), String> {
             ));
         }
     }
+    if let Some(when) = &p.render_shape_when {
+        let declared = file
+            .state_properties
+            .get(&when.property)
+            .map(StateProperty::values);
+        if declared.is_none_or(|all| {
+            when.values.is_empty() || when.values.iter().any(|v| !all.contains(&v.as_str()))
+        }) {
+            return Err(format!(
+                "render_shape_when needs values of the block's own state property {:?} (state_properties)",
+                when.property
+            ));
+        }
+    }
     let finite = |v: Option<f32>| v.is_none_or(f32::is_finite);
     if !finite(p.hardness) || !finite(p.explosion_resistance) || !finite(p.friction) {
         return Err("hardness, explosion_resistance and friction are numbers".into());
@@ -3273,6 +3309,37 @@ capabilities = ["registries"]
         // Only vanilla's constants, as written there.
         for bad in [r#""animated""#, r#""model""#, "1"] {
             assert!(block(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn blocks_pick_the_states_with_their_own_render_shape() {
+        let own = r#""state_properties": {"casing": {"type": "boolean"}}"#;
+        let block = |when: &str| {
+            let text = format!(
+                r#"{{"template": "minecraft:stone", {own}, "properties": {{"render_shape": "ENTITYBLOCK_ANIMATED", "render_shape_when": {when}}}}}"#
+            );
+            let files: &[(&str, &[u8])] = &[("data/ruby/horizon/block/belt.json", text.as_bytes())];
+            hmod("render-shape-when", MANIFEST_TEXT, files)
+        };
+        let when = block(r#"{"property": "casing", "values": ["true"], "shape": "MODEL"}"#)
+            .unwrap()
+            .blocks[0]
+            .properties
+            .render_shape_when
+            .clone()
+            .unwrap();
+        let state = |v: &str| [("casing".to_owned(), v.to_owned())];
+        assert!(when.applies(&state("true")) && !when.applies(&state("false")));
+        assert_eq!(when.shape, RenderShape::Model);
+        // Not the block's own property, no values, or a value it doesn't have.
+        for bad in [
+            r#"{"property": "age", "values": ["0"], "shape": "MODEL"}"#,
+            r#"{"property": "casing", "values": [], "shape": "MODEL"}"#,
+            r#"{"property": "casing", "values": ["maybe"], "shape": "MODEL"}"#,
+        ] {
+            let e = block(bad).err().unwrap();
+            assert!(e.contains("render_shape_when"), "{bad}: {e}");
         }
     }
 

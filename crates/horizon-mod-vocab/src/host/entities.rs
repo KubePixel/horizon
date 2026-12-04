@@ -885,6 +885,22 @@ pub trait EntitiesBackendMut {
     #[access(WorldOnly)]
     fn entity_push(&mut self, entity: EntityRef, delta: [f64; 3]) -> bool;
     /// Side: server.
+    /// Moves the entity by `delta` as `Entity.move(MoverType.SELF, delta)` does, for any entity
+    /// the game simulates and for players on the server: the move stops at walls and steps
+    /// up, the ground flag follows it, `entity_move` listeners are asked first (cause: the
+    /// entity itself), and other entities are not pushed. Returns the displacement made, which
+    /// is zero for a cancelled move. None for a stale handle, a delta that isn't finite, a dead
+    /// entity, a spectator, and kinds a piston ignores. A player is moved on the server and
+    /// told its new position as `entity_teleport_to` tells it.
+    #[access(WorldOnly)]
+    fn entity_move_by(&mut self, entity: EntityRef, delta: [f64; 3]) -> Option<[f64; 3]>;
+    /// Side: server.
+    /// Sets the entity's ground flag (`Entity.setOnGround`) for the kinds that keep one and for
+    /// players on the server. False for a stale handle or a kind with no flag. A move
+    /// (`entity_move_by`) writes the flag itself; this is for a mod that carries an entity.
+    #[access(WorldOnly)]
+    fn entity_set_on_ground(&mut self, entity: EntityRef, on_ground: bool) -> bool;
+    /// Side: server.
     /// Sets the player's collision exclusions, boxes of its own level
     /// (`[min_x, min_y, min_z, max_x, max_y, max_z]`) in which that level's blocks don't stop it:
     /// the part of a block's collision shape inside a box doesn't collide, a block sharing volume

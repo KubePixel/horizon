@@ -9,7 +9,9 @@ pub trait Hooks {
     /// neighbour or piston flag, as `affect_neighbors_after_removal` is. The level host writes
     /// and schedules ticks (`&mut dyn LevelWriteHost`); a write to `pos` itself is a new
     /// `setBlock` inside the old one and wins over `new_state` only if it changes the block
-    /// again, so a part should write elsewhere (the lantern clearing its lights). A panicking part is
+    /// again, so a part should write elsewhere (the lantern clearing its lights). The removed
+    /// block entity's data is not in the event: `pre_remove_side_effects` is told of the entity
+    /// just before, and a part that needs its contents here keeps them from there. A panicking part is
     /// contained. With no part on the state, one table lookup per removal. Diverges from
     /// upstream: a notice, not a veto.
     #[hook(

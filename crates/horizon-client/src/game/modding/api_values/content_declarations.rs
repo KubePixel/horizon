@@ -351,6 +351,11 @@ mod tests {
                     values: vec!["true".into()],
                 }),
                 render_shape: Some(mod_api::RenderShape::Invisible),
+                render_shape_when: Some(mod_api::RenderShapeWhen {
+                    property: "powered".into(),
+                    values: vec!["true".into()],
+                    shape: mod_api::RenderShape::Model,
+                }),
                 push_reaction: Some(mod_api::PushReaction::Popped),
                 occludes: Some(false),
                 destroy_overlay: Some(false),
@@ -381,6 +386,11 @@ mod tests {
                     values: vec!["true".into()]
                 }),
                 render_shape: Some(engine::RenderShape::Invisible),
+                render_shape_when: Some(engine::RenderShapeWhen {
+                    property: "powered".into(),
+                    values: vec!["true".into()],
+                    shape: engine::RenderShape::Model,
+                }),
                 push_reaction: Some(engine::PushReaction::Popped),
                 occludes: Some(false),
                 destroy_overlay: Some(false),
