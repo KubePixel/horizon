@@ -21,6 +21,8 @@ struct Probe {
     cancel: Arc<AtomicBool>,
     /// Only a line starting with this is cancelled ("" for every hook).
     only: Arc<Mutex<&'static str>>,
+    /// The note a note block change is rewritten to, when set.
+    note: Arc<Mutex<Option<i32>>>,
 }
 
 impl Probe {
@@ -163,6 +165,42 @@ impl Hooks for Listener {
         event: &mut mod_api::FarmlandTrampleEvent,
     ) -> Flow {
         self.0.say(format!("trample {:?}", event.pos))
+    }
+    fn note_block_change(
+        &self,
+        _: &dyn LevelHost,
+        event: &mut mod_api::NoteBlockChangeEvent<'_>,
+    ) -> Flow {
+        let flow = self.0.say(format!(
+            "note {:?} {} {}",
+            event.context.pos, event.context.old_note, event.new_note
+        ));
+        if let Some(note) = *self.0.note.lock().unwrap() {
+            event.new_note = note;
+        }
+        flow
+    }
+    fn beacon_state_change(
+        &self,
+        _: &mut dyn mod_api::ServerHost,
+        event: &mut mod_api::BeaconStateChangeEvent<'_>,
+    ) {
+        self.0
+            .say(format!("beacon {:?} {}", event.pos, event.active));
+    }
+    fn block_lock_check(
+        &self,
+        _: &mut dyn mod_api::ServerHost,
+        event: &mut mod_api::BlockLockCheckEvent<'_>,
+    ) -> Flow {
+        self.0.say(format!("lock {:?}", event.pos))
+    }
+    fn block_receive_game(
+        &self,
+        _: &mut dyn mod_api::ServerHost,
+        event: &mut mod_api::BlockReceiveGameEvent<'_>,
+    ) -> Flow {
+        self.0.say(format!("receive {:?} {}", event.pos, event.event))
     }
     fn lightning_strike(
         &self,
@@ -564,7 +602,11 @@ fn a_mod_hears_a_dispenser_fail_and_the_item_stays() {
         game.dispense_item((3, 64, 3), Direction::East, flint())
             .unwrap();
         assert_eq!(block_at(game, [4, 64, 3]), "minecraft:fire");
-        assert!(probe.take().is_empty());
+        // The only thing the mod hears is the ignition itself.
+        assert_eq!(
+            probe.take(),
+            ["ignite BlockPos { x: 4, y: 64, z: 3 } flint_and_steel"]
+        );
     });
 }
 
@@ -892,4 +934,137 @@ fn a_mod_cancels_a_player_trampling_farmland() {
             assert_eq!(land(game), "minecraft:dirt");
         },
     );
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_mod_rewrites_and_cancels_a_players_note_block_tuning() {
+    with_probe(|game, probe| {
+        command(game, "setblock 5 64 5 minecraft:note_block");
+        let hit = crate::game::hit::Hit {
+            inside: false,
+            pos: [5, 64, 5],
+            face: [0, 1, 0],
+            point: [5.5, 65.0, 5.5],
+        };
+        let note = |game: &Game<'_>| {
+            let state = game.world.block(5, 64, 5);
+            game.pack.assets.registry.state(state).unwrap().properties["note"].clone()
+        };
+        // Vanilla cycles the note by one.
+        game.use_hand(Some(&hit)).unwrap();
+        assert_eq!(note(game), "1");
+        assert_eq!(probe.take().len(), 1);
+        // The mod picks the note.
+        *probe.note.lock().unwrap() = Some(7);
+        game.use_hand(Some(&hit)).unwrap();
+        assert_eq!(note(game), "7");
+        // The mod cancels: the note stays.
+        *probe.note.lock().unwrap() = None;
+        probe.take();
+        probe.cancels(true);
+        game.use_hand(Some(&hit)).unwrap();
+        assert_eq!(note(game), "7");
+        assert_eq!(probe.take().len(), 1);
+    });
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_mod_hears_a_beacon_turn_on_and_off() {
+    with_probe(|game, probe| {
+        command(game, "fill 7 63 7 9 63 9 minecraft:iron_block");
+        command(game, "setblock 8 64 8 minecraft:beacon");
+        let key = (8, 64, 8);
+        game.world.block_entities.insert(
+            key,
+            horizon_client::containers::BlockEntity::Beacon(Box::default()),
+        );
+        let levels = |game: &Game<'_>| match game.world.block_entities.get(&key) {
+            Some(horizon_client::containers::BlockEntity::Beacon(b)) => b.levels,
+            _ => panic!("no beacon"),
+        };
+        // A check of the beam, then the pyramid is counted on a multiple of 80 ticks.
+        game.world.game_time = 80;
+        for _ in 0..3 {
+            game.tick_beacon_at(key);
+        }
+        assert_eq!(levels(game), 1);
+        assert_eq!(probe.take(), ["beacon [8, 64, 8] true"]);
+        command(game, "fill 7 63 7 9 63 9 minecraft:air");
+        for _ in 0..3 {
+            game.tick_beacon_at(key);
+        }
+        assert_eq!(levels(game), 0);
+        assert_eq!(probe.take(), ["beacon [8, 64, 8] false"]);
+    });
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_mod_locks_a_container_against_a_guest() {
+    let probe = Probe::default();
+    let mods: mod_api::Mods = vec![mod_api::ModEntry::new(
+        "coverage",
+        Box::new(Listener(probe.clone())),
+    )]
+    .into();
+    mod_platform::testing::with_mods(mods, || {
+        let mut game = hosted_digger();
+        let level = game.level("minecraft:overworld").unwrap();
+        let chest = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:chest")
+            .unwrap();
+        game.level_set_block(
+            level,
+            [0, 64, 0],
+            chest,
+            mod_api::BlockUpdateFlags::NEIGHBORS,
+        )
+        .unwrap();
+        assert_eq!(game.open_block_menu(1, (0, 64, 0)), crate::game::lan_actions::MenuOpen::Opened);
+        game.guest_close_all(1);
+        probe.take();
+        probe.cancels(true);
+        assert_eq!(
+            game.open_block_menu(1, (0, 64, 0)),
+            crate::game::lan_actions::MenuOpen::Refused
+        );
+        assert_eq!(probe.take(), ["lock [0, 64, 0]"]);
+    });
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_mod_cancels_a_sculk_sensor_hearing_a_vibration() {
+    with_probe(|game, probe| {
+        game.sculk_prepare();
+        command(game, "setblock 5 64 5 minecraft:sculk_sensor");
+        game.sculk_sync_index();
+        let phase = |game: &Game<'_>| {
+            let state = game.world.block(5, 64, 5);
+            game.pack.assets.registry.state(state).unwrap().properties["sculk_sensor_phase"]
+                .clone()
+        };
+        assert_eq!(phase(game), "inactive");
+        let shake = |game: &mut Game<'_>| {
+            let context = game.who_context(None, None);
+            game.post_game_event("minecraft:block_place", [5.5, 66.5, 5.5], context);
+            for _ in 0..40 {
+                game.world.game_time += 1;
+                game.tick_sculk_entities();
+                game.tick_sculk_blocks().unwrap();
+            }
+        };
+        probe.cancels(true);
+        shake(game);
+        assert!(!probe.take().is_empty(), "the mod was told");
+        assert_eq!(phase(game), "inactive");
+        probe.cancels(false);
+        shake(game);
+        assert!(probe.take().iter().any(|line| line.starts_with("receive")));
+    });
 }
