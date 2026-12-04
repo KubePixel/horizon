@@ -148,6 +148,7 @@ const EXPORTS: &[&str] = &[
     "ItemPart",
     "MenuPart",
     "FluidPart",
+    "MobEffectPart",
     "ServerReloadListener",
     "LoadCondition",
     "GameTestFunction",
@@ -282,6 +283,7 @@ pub(super) const SUBSCRIBED: &[(&str, &str)] = &[
     ("ItemPart", "item_subscribed"),
     ("MenuPart", "menu_subscribed"),
     ("FluidPart", "fluid_subscribed"),
+    ("MobEffectPart", "mob_effect_subscribed"),
 ];
 
 /// One trait method as it crosses.

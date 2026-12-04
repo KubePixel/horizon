@@ -60,6 +60,7 @@ handler!(dyn BlockEntityPart, "BlockEntityPart");
 handler!(dyn ItemPart, "ItemPart");
 handler!(dyn MenuPart, "MenuPart");
 handler!(dyn FluidPart, "FluidPart");
+handler!(dyn MobEffectPart, "MobEffectPart");
 handler!(dyn crate::PermissionHandler, "PermissionHandler");
 handler!(dyn crate::PermissionResolver, "PermissionResolver");
 handler!(dyn ServerReloadListener, "ServerReloadListener");

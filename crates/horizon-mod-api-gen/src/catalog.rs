@@ -66,6 +66,7 @@ pub enum PartKind {
     Item,
     Menu,
     Fluid,
+    MobEffect,
     Entity,
 }
 

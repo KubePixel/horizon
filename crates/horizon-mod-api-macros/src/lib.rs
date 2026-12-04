@@ -130,6 +130,7 @@ fn expand(mut implementation: ItemImpl, export: bool) -> TokenStream {
         "ItemPart" => Some("item_subscribed"),
         "MenuPart" => Some("menu_subscribed"),
         "FluidPart" => Some("fluid_subscribed"),
+        "MobEffectPart" => Some("mob_effect_subscribed"),
         "EntityPart" => Some("entity_subscribed"),
         _ => {
             return syn::Error::new_spanned(name, "expected a hook or part trait")

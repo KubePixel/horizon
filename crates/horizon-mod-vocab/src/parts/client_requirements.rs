@@ -38,6 +38,9 @@ impl Installed {
             .chain(mine(owner, keys.fluids.values().flatten(), |p| {
                 p.fluid_subscribed()
             }))
+            .chain(mine(owner, keys.mob_effects.values().flatten(), |p| {
+                p.mob_effect_subscribed()
+            }))
             .chain(mine(owner, keys.entities.values().flatten(), |p| {
                 p.entity_subscribed()
             }));

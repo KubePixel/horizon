@@ -158,3 +158,5 @@ horizon-client game::loop_lane_parts_tests::a_part_overrides_whether_an_entity_s
 horizon-client game::world_fluid_tests::a_predicted_bucket_pickup_plays_the_fluids_fill_sound lib daily resources
 horizon-client game::world_fluid_tests::a_dispenser_filling_or_emptying_a_bucket_plays_the_fluids_sound lib daily resources
 horizon-client game::native_hooks::client_extension_tests::a_mod_registers_client_extensions_for_an_item_a_block_and_a_fluid lib daily resources
+horizon-client game::native_hooks::client_extension_parts_tests::a_fluid_part_and_a_mob_effect_part_act_only_for_their_key lib daily resources
+horizon-client game::world_fluid_tests::a_part_lets_a_mob_swim_in_a_mod_fluid_that_does_not_declare_it lib daily resources

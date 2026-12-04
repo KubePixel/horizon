@@ -6,11 +6,10 @@ Generated: `python tools/neoforge_api_list.py`, then
 then the script again. The answers come from the port tool's tables (`crates/horizon-port-pack/src/events.rs`)
 and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neoforge-events.md) explains the routes.
 
-**388 answered, 1 not quite, 0 missing.**
+**389 answered, 0 not quite, 0 missing.**
 
 | Event | Status | Horizon |
 | --- | --- | --- |
-| `RegisterClientExtensionsEvent` | 🟡 not quite | fluid files (sprite, tint), register_fluid_models, compute_fog_color, render_fog, get_arm_pose, play_hit_sound, play_break_sound, add_hit_effects, add_destroy_effects, should_bob_as_entity, should_spread_as_entity, armor_layer_tint, armor_layer_texture, first_person_overlay, scope_overlay_texture, render_hand, item_tooltip (Text font), register_special_model_renderer, equipment assets (data), mob effect files (hidden_in_hud, hidden_in_inventory), effect_hud_icon, effect_inventory_icon, effect_inventory_text |
 | `AddAttributeTooltipsEvent` | ✅ hook | add_attribute_tooltips |
 | `AddClientReloadListenersEvent` | ✅ hook | add_client_reload_listeners |
 | `AddPackFindersEvent` | ✅ hook | data_pack_files, add_pack_finders |
@@ -379,6 +378,7 @@ and the hooks' `neoforge` labels; [neoforge-events.md](modding/src/reference/neo
 | `RegisterBlockModelsEvent` | ✅ mod API | register_model_loaders (a model's loader, with bake_model_loader) and register_block_state_models (a blockstate's definition type) |
 | `RegisterCapabilitiesEvent` | ✅ mod API | Registrar::block_capability, Registrar::block_entity_capability |
 | `RegisterCauldronInteractionEvent.Dispatcher` | ✅ mod API | register_cauldron_interaction's CauldronInteractions::register (the block is the dispatcher) |
+| `RegisterClientExtensionsEvent` | ✅ mod API | Registrar::register_client_extensions (ClientExtensions: item, block, fluid and mob effect parts) |
 | `RegisterClientPayloadHandlersEvent` | ✅ mod API | payload_handlers (a payload's client handler) |
 | `RegisterConfigurationTasksEvent` | ✅ mod API | Registrar::register_configuration_task |
 | `RegisterGameRuleCategoryEvent` | ✅ mod API | Registrar::game_rule_category |

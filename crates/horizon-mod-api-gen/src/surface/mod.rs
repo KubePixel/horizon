@@ -1476,6 +1476,7 @@ fn hook_records(hooks: &[catalog::Hook], types: &[Type], notes: &mut Vec<String>
             catalog::PartKind::Item => "item",
             catalog::PartKind::Menu => "menu",
             catalog::PartKind::Fluid => "fluid",
+            catalog::PartKind::MobEffect => "mob_effect",
             catalog::PartKind::Entity => "entity",
         };
         out.push(Hook::new(

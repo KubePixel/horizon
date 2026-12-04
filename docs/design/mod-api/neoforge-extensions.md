@@ -405,7 +405,7 @@ Mod keys are declared with `KeyRegistration` (`client/key_mapping.rs`) and liste
 
 ## `IClientBlockExtensions`
 
-Routes follow `docs/modding/src/reference/neoforge-events.md` (`RegisterClientExtensionsEvent`).
+Routes follow `docs/modding/src/reference/neoforge-events.md` (`RegisterClientExtensionsEvent`: `Registrar::register_client_extensions`).
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
@@ -424,8 +424,8 @@ A fluid's still sprite and tint are in its fluid file; flowing and overlay sprit
 | --- | --- | --- | --- |
 | `getRenderOverlayTexture(Minecraft)` | Covered | fluid file `screen_overlay` (`FluidLook::screen_overlay`) | The atlas sprite drawn over the view in place of `misc/underwater` while the camera is inside the mod's world fluid; a sprite the atlas lacks keeps water's. |
 | `extractOverlay(Minecraft, LocalPlayer, PlayerRenderState, BlockPos, float)` | Covered | `extract_block_screen_effect` (`Water`), `block_screen_effect_draw` | A fluid names its overlay texture in `screen_overlay`; drawing something else is done by code through the global `Water` hooks (`extract_block_screen_effect`, `block_screen_effect_draw`), filtered by the state the camera is in, so a mod draws the overlay for its own fluid at the moment NeoForge asks. The hook is global rather than asked of the fluid, and is handed Horizon's draw context in place of `Minecraft`, `LocalPlayer` and the player's render state. |
-| `modifyFogColor(Camera, float, ClientLevel, int, float, Vector4f)` | Covered | `compute_fog_color` (`hooks/compute_fog_color.rs`) | Global listener, filtered with `camera_submersion`. |
-| `modifyFogRender(Camera, FogEnvironment, float, float, FogData)` | Covered | `render_fog` (`hooks/render_fog.rs`) | Global listener on the final fog (colour and distances). |
+| `modifyFogColor(Camera, float, ClientLevel, int, float, Vector4f)` | Covered | `FluidPart::fluid_fog_color` (`hooks/fluid_fog_color.rs`), `compute_fog_color` (`hooks/compute_fog_color.rs`) | The part is asked only while the camera is in its fluid, after `block_fog_color` and before the global listener (filtered with `camera_submersion`). |
+| `modifyFogRender(Camera, FogEnvironment, float, float, FogData)` | Covered | `FluidPart::fluid_render_fog` (`hooks/fluid_render_fog.rs`), `render_fog` (`hooks/render_fog.rs`) | The part is asked only while the camera is in its fluid, before the global listener on the final fog (colour and distances). |
 
 ## `IClientItemExtensions`
 
@@ -455,9 +455,9 @@ Visibility is effect-file data; the drawing is code.
 | --- | --- | --- | --- |
 | `isVisibleInInventory(MobEffectInstance)` | Covered | mob effect file `MobEffect::hidden_in_inventory` | Static per effect, not per instance. |
 | `isVisibleInGui(MobEffectInstance)` | Covered | mob effect file `MobEffect::hidden_in_hud` | Static per effect, not per instance. |
-| `extractInventoryIcon(MobEffectInstance, AbstractContainerScreen<?>, GuiGraphicsExtractor, int, int, int, int, int)` | Covered | `effect_inventory_icon` (`hooks/effect_inventory_icon.rs`) | — |
-| `extractInventoryText(MobEffectInstance, AbstractContainerScreen<?>, GuiGraphicsExtractor, int, int, int, int)` | Covered | `effect_inventory_text` (`hooks/effect_inventory_text.rs`) | — |
-| `extractHudIcon(MobEffectInstance, Hud, GuiGraphicsExtractor, int, int, int, int, int)` | Covered | `effect_hud_icon` (`hooks/effect_hud_icon.rs`) | — |
+| `extractInventoryIcon(MobEffectInstance, AbstractContainerScreen<?>, GuiGraphicsExtractor, int, int, int, int, int)` | Covered | `MobEffectPart::mob_effect_inventory_icon` (`hooks/mob_effect_inventory_icon.rs`), `effect_inventory_icon` (`hooks/effect_inventory_icon.rs`) | The part is asked for its effect only, before the global hook. |
+| `extractInventoryText(MobEffectInstance, AbstractContainerScreen<?>, GuiGraphicsExtractor, int, int, int, int)` | Covered | `MobEffectPart::mob_effect_inventory_text` (`hooks/mob_effect_inventory_text.rs`), `effect_inventory_text` (`hooks/effect_inventory_text.rs`) | The part is asked for its effect only, before the global hook. |
+| `extractHudIcon(MobEffectInstance, Hud, GuiGraphicsExtractor, int, int, int, int, int)` | Covered | `MobEffectPart::mob_effect_hud_icon` (`hooks/mob_effect_hud_icon.rs`), `effect_hud_icon` (`hooks/effect_hud_icon.rs`) | The part is asked for its effect only, before the global hook. |
 
 ## `IAbstractBoatExtension`
 
