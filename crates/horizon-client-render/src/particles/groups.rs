@@ -24,6 +24,11 @@ pub(super) fn registered() -> &'static [ParticleGroup] {
     REGISTERED.get().map_or(&[], Vec::as_slice)
 }
 
+/// The groups [`register_particle_groups`] kept (none before).
+pub fn registered_particle_groups() -> &'static [ParticleGroup] {
+    registered()
+}
+
 fn checked(groups: Vec<ParticleGroup>) -> Vec<ParticleGroup> {
     let mut kept: Vec<ParticleGroup> = Vec::new();
     for group in groups {

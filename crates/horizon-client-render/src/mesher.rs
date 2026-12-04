@@ -43,7 +43,7 @@ pub use mod_geometry::{has_section_geometry, register_section_geometry};
 use mod_tint::ModLayer;
 pub use mod_tint::{
     ModTintValues, has_custom_block_tint_sources, register_block_tint_sources,
-    register_color_resolvers,
+    register_color_resolvers, registered_color_resolver_count,
 };
 #[cfg(test)]
 pub(crate) use sides::sort_tinted;

@@ -45,6 +45,11 @@ pub fn register_color_resolvers(resolvers: Arc<[Arc<dyn BiomeColorResolver>]>) -
         .is_ok()
 }
 
+/// How many colour resolvers [`register_color_resolvers`] kept; 0 before it.
+pub fn registered_color_resolver_count() -> usize {
+    RESOLVERS.get().map_or(0, |r| r.len())
+}
+
 pub(super) fn resolver_exists(index: u32) -> bool {
     RESOLVERS.get().is_some_and(|r| (index as usize) < r.len())
 }

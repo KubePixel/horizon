@@ -121,6 +121,11 @@ pub fn register(pipelines: Vec<RenderPipeline>) {
     }
 }
 
+/// The ids of the pipelines [`register`] published, in slot order.
+pub fn registered_pipeline_ids() -> Vec<Identifier> {
+    registered().iter().map(|p| p.id.clone()).collect()
+}
+
 /// The registered pipelines; none until registration publishes them.
 fn registered() -> &'static [RenderPipeline] {
     REGISTERED.get().map_or(&[], Vec::as_slice)

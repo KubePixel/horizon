@@ -384,20 +384,10 @@ pub(super) fn gameplay_tables(
             // in the live attribute map's catalog — the one record the mob
             // logic and the attribute sync read (arismoko/horizon#1493) — built from the
             // template's row, as the type's content row is.
-            for declaration in mod_api::__private::entity_attribute_declarations() {
-                motion.attributes = std::sync::Arc::new(
-                    motion
-                        .attributes
-                        .with_entity_row(
-                            &declaration.id,
-                            &declaration.template,
-                            &declaration.attributes,
-                        )
-                        .map_err(|error| {
-                            format!("mod entity attributes of {}: {error}", declaration.id)
-                        })?,
-                );
-            }
+            motion.attributes = std::sync::Arc::new(with_mod_entity_rows(
+                &motion.attributes,
+                mod_api::__private::entity_attribute_declarations(),
+            )?);
             // arismoko/horizon#846: then the attributes mods add to existing types
             // (`EntityAttributeModificationEvent`, fired after the creation
             // event), on the same catalog rows.
@@ -496,6 +486,25 @@ pub(super) fn with_mod_widened_bounds(
     catalog
         .with_widened_bounds(&asks)
         .map_err(|error| format!("mod attribute bounds: {error}"))
+}
+
+/// The catalog with the attribute sets mods declared for their entity types
+/// (`EntityAttributeCreationEvent`), each built from its template's row.
+pub(in crate::game) fn with_mod_entity_rows(
+    catalog: &horizon_world::attributes::entity::Catalog,
+    declarations: &[mod_api::__private::EntityAttributeDeclaration],
+) -> std::result::Result<horizon_world::attributes::entity::Catalog, String> {
+    let mut catalog = catalog.clone();
+    for declaration in declarations {
+        catalog = catalog
+            .with_entity_row(
+                &declaration.id,
+                &declaration.template,
+                &declaration.attributes,
+            )
+            .map_err(|error| format!("mod entity attributes of {}: {error}", declaration.id))?;
+    }
+    Ok(catalog)
 }
 
 /// The catalog with the attributes mods add to existing entity types
