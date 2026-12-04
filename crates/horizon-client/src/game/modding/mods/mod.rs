@@ -2172,12 +2172,9 @@ mod tests {
         assert!(collect_key_mappings(ExecutionRole::DedicatedServer, &declared).is_empty());
     }
 
-    mod inventory {
-        include!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/src/game/modding/mods/mod_inventory_tests.rs"
-        ));
-    }
+    // A module file, not an `include!`: the ignored-test inventory follows `#[path]` only.
+    #[path = "../mod_inventory_tests.rs"]
+    mod inventory;
 
     const BUILT: &[BuiltMod] = &[BuiltMod {
         id: "machine_sample",

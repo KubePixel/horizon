@@ -110,8 +110,8 @@ fn with_parts(test: impl FnOnce(&mut Game<'_>, &Answers)) {
     mod_platform::testing::with_mods(mods.clone(), || {
         crate::game::api_values::install_parts(&mods).unwrap();
         crate::game::native_entity_refs::tests::with_game(|game| {
+            // `with_game` resolved the parts at open: asking again would double every count.
             game.options.dedicated = Some(Vec::new());
-            game.resolve_parts().unwrap();
             test(game, &answers);
             // The resources may be shared with the next test's game: retire the answers.
             game.clear_world_parts();

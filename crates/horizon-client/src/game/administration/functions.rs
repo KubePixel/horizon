@@ -417,7 +417,7 @@ impl Game<'_> {
         // `ReloadableServerRegistries.reload`: the candidate's registry references bind and
         // validate before anything is published, so a refusal keeps the live library, tables
         // and timer queue.
-        if let Err(error) = stack.validate() {
+        if let Err(error) = stack.validate(self.mods.load_condition_candidate.as_ref()) {
             if self.fns.loaded {
                 log::error!("Failed to execute reload");
             } else {
@@ -485,7 +485,7 @@ impl Game<'_> {
     /// have to compile (`CommandFunction.fromLines`).
     pub(super) fn admit_store(&mut self, mut store: DataStore, stack: &PackStack) {
         // The predicate evaluator reads a `#tag` holder list as the bound tag's entries.
-        if let Ok(tags) = stack.validate() {
+        if let Ok(tags) = stack.validate(self.mods.load_condition_candidate.as_ref()) {
             tags.expand_predicates(&mut store.predicates);
         }
         // The candidate's named predicates/modifiers must also be available to
@@ -1570,7 +1570,7 @@ impl Game<'_> {
         );
         stack.enabled =
             datapack::selected_ids(stack.packs.iter().map(Arc::as_ref), &self.fns.enabled);
-        if let Err(error) = stack.validate() {
+        if let Err(error) = stack.validate(None) {
             log::error!("Failed to execute reload");
             self.fns.enabled = previous_enabled;
             self.cmds.vanilla_disabled = previous_vanilla_disabled;

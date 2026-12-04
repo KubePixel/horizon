@@ -42,9 +42,9 @@ pub trait KeysHost {
     #[access(WorldOnly)]
     fn registry_entry_in_tag(&self, entry: &RegistryEntry, tag: &str) -> Option<bool>;
     /// Side: both.
-    /// Resolve a live typed key's load-owned slot, never its protocol numeric id.
-    // hidden: RegistryEntry narrowing transports a host-issued opaque key.
-    #[doc(hidden)]
+    /// Resolve a live typed key's load-owned slot, never its protocol numeric id. What
+    /// `RegistryEntry::as_block_key` and its siblings call, so it crosses to a wasm guest too:
+    /// a method hidden from the surface has no wire import, and the guest would panic on it.
     #[access(WorldOnly)]
     fn registry_entry_key_slot(&self, entry: &RegistryEntry) -> Option<u32>;
     /// Side: both.

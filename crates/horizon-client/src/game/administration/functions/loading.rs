@@ -19,7 +19,14 @@ impl PackStack {
     /// candidate is published (`/reload`, `/datapack`, a world's first open). A refusal leaves the
     /// previous library, content tables and timer queue live. The resolved predicate tags are kept
     /// for `admit_store`, which hands them to the predicate evaluator.
-    pub(super) fn validate(&self) -> Result<&registry_graph::BoundTags, ReloadStageError> {
+    ///
+    /// A file whose `neoforge:conditions` fail is not a registry entry (`ConditionalOps`), so it
+    /// is not bound or validated: `conditions` is the candidate's view, or vanilla's built-ins
+    /// when none was staged (a registered handler is never run for this pass).
+    pub(super) fn validate(
+        &self,
+        conditions: Option<&horizon_world::conditions::LoadConditions>,
+    ) -> Result<&registry_graph::BoundTags, ReloadStageError> {
         if let Some(tags) = self.tags.get() {
             return Ok(tags);
         }
@@ -28,7 +35,15 @@ impl PackStack {
             .iter()
             .chain(self.enabled_packs())
             .collect::<Vec<_>>();
-        match registry_graph::check(&packs) {
+        let vanilla;
+        let conditions = match conditions.filter(|view| !view.has_registered()) {
+            Some(view) => view,
+            None => {
+                vanilla = horizon_world::conditions::LoadConditions::vanilla();
+                &vanilla
+            }
+        };
+        match registry_graph::check(&packs, conditions) {
             Ok(tags) => Ok(self.tags.get_or_init(|| tags)),
             Err(error) => {
                 report_failure(&error);

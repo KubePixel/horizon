@@ -144,7 +144,7 @@ impl Game<'_> {
     }
 
     /// ServerPlayerGameMode.incrementDestroyProgress, including the first hit.
-    pub(super) fn guest_dig_feedback(&mut self, conn: u32) {
+    pub(in crate::game) fn guest_dig_feedback(&mut self, conn: u32) {
         let Some(host) = self.lan.as_mut() else {
             return;
         };

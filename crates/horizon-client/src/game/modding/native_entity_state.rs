@@ -1530,9 +1530,22 @@ mod tests {
     }
 }
 
+/// `with_game` with a mod present: without any, a join is never announced and its entity never
+/// gets its id (`flush_joins` returns early).
+#[cfg(test)]
+fn with_a_mod_present(test: impl FnOnce(&mut crate::game::Game<'_>)) {
+    struct Present;
+    #[mod_api::__subscriptions]
+    impl mod_api::Hooks for Present {}
+    mod_platform::testing::with_mods(
+        vec![mod_api::ModEntry::new("present", Box::new(Present))].into(),
+        || super::native_entity_refs::tests::with_game(test),
+    );
+}
+
 #[cfg(test)]
 mod detonate_tests {
-    use super::super::native_entity_refs::tests::with_game;
+    use super::with_a_mod_present as with_game;
     use horizon_core::geometry::Vec3;
     use horizon_client::mobs::Mob;
 
@@ -1578,7 +1591,7 @@ mod detonate_tests {
 
 #[cfg(test)]
 mod fuse_tests {
-    use super::super::native_entity_refs::tests::with_game;
+    use super::with_a_mod_present as with_game;
     use horizon_core::geometry::Vec3;
 
     #[test]
