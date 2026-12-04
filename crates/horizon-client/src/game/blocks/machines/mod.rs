@@ -3815,8 +3815,12 @@ mod stack_size_tests {
         let mods: Mods = vec![ModEntry::new("testmod", Box::new(TestMod))].into();
         mod_api::testing::with_parts_scope(|| {
             mod_platform::testing::with_mods(mods.clone(), || {
-                let mut game = server_game();
+                // Parts registration replaces the block metadata snapshot a game's registry
+                // keeps: register first, as `with_game` does, then load the game.
                 install_parts(&mods).unwrap();
+                let mut game = server_game();
+                // The game resolves its parts when a world opens; this fixture opens none.
+                game.resolve_parts().unwrap();
                 let pos = (2, 4, 3);
                 let state = game
                     .pack

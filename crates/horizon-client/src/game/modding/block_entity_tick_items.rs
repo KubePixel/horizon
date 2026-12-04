@@ -17,6 +17,15 @@ pub(super) struct Key {
     pub keeps_contents: bool,
 }
 
+/// The block entity whose tick runs, moved here for the call.
+pub(super) struct TickSelf {
+    pub pos: (i32, i32, i32),
+    pub entity: horizon_client::containers::ModBlockEntity,
+    /// The saved compound before the host's first write to the entity in this tick: what the
+    /// part's own edits are told apart from the host's by.
+    pub start: Option<horizon_core::nbt::Compound>,
+}
+
 #[derive(Clone)]
 pub(super) struct Proposal {
     pub id: u32,

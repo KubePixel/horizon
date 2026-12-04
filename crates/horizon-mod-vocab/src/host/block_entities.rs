@@ -6,14 +6,18 @@ use crate::*;
 pub trait BlockEntitiesHost {
     /// Side: both.
     /// Find a block entity in a loaded chunk of an open level, or on a client in
-    /// the level it shows. An entity taken out for its tick cannot be read in that tick.
+    /// the level it shows. The entity whose own tick is running is found too, and the handle reads
+    /// and writes its saved data on the tick's state: `block_entity_data` sees what the tick began
+    /// with and the writes the host made since, `block_entity_merge_data` and
+    /// `block_entity_replace_data` change that state and are kept when the tick ends (the part's
+    /// own edits of the same keys of its `ModBlockEntity` win; items are the part's alone).
+    /// Its other reads and writes find nothing in that tick.
     #[access(WorldOnly)]
     fn block_entity(&self, level: LevelRef, pos: [i32; 3]) -> Option<BlockEntityRef>;
     /// Side: both.
     /// The handle [`BlockEntitiesHost::block_entity`] gives, and also for a block entity
     /// out of the world for its own tick, whose identity and attachments stay in place
     /// meanwhile: what its Part state (`BlockEntityPartState`) checks a handle against.
-    /// Its data reads still find nothing during that tick.
     #[access(WorldOnly)]
     fn block_entity_identity(&self, level: LevelRef, pos: [i32; 3]) -> Option<BlockEntityRef>;
 }
