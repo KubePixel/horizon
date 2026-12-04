@@ -1,0 +1,8 @@
+# Daily rows for the data and other behaviour tests of the NeoForge test-coverage package.
+# PACKAGE TEST TARGET daily REASON; exact logical libtest identities, sorted.
+horizon-client game::neoforge_coverage_data_tests::a_mod_cancels_farmland_drying_one_step lib daily resources
+horizon-client game::neoforge_coverage_data_tests::a_mod_cancels_leaves_decaying_at_distance_seven lib daily resources
+horizon-client game::neoforge_coverage_data_tests::a_mod_cancels_a_thunder_change_and_the_sky_stays_clear lib daily resources
+horizon-client game::neoforge_coverage_data_tests::a_mod_cancels_tnt_being_primed_by_a_redstone_signal lib daily resources
+horizon-client game::neoforge_coverage_data_tests::a_mod_hears_a_sponge_absorb_water_and_the_sponge_turns_wet lib daily resources
+horizon-client game::neoforge_coverage_data_tests::a_mod_hears_the_difficulty_change_and_not_a_repeat lib daily resources
