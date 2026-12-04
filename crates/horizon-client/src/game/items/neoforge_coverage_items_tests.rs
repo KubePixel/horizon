@@ -110,7 +110,10 @@ const STAND: (i32, i32, i32) = (8, 64, 8);
 
 /// A stand at `STAND` with `items` (three bottles, ingredient, fuel) and `fuel` uses left.
 fn brewing_stand(game: &mut Game<'_>, items: [Option<ItemStack>; 5], fuel: i32, brew_time: i32) {
-    let ingredient = items[3].as_ref().filter(|_| brew_time > 0).map(|s| s.item.clone());
+    let ingredient = items[3]
+        .as_ref()
+        .filter(|_| brew_time > 0)
+        .map(|s| s.item.clone());
     empty_chunk(game);
     put_block(game, STAND, "minecraft:brewing_stand");
     game.world.block_entities.insert(
@@ -844,8 +847,7 @@ fn clicks(cancel_pre: bool) -> Vec<String> {
             );
         }
     });
-    let log = heard.lock().unwrap().clone();
-    log
+    heard.lock().unwrap().clone()
 }
 
 /// `InputEvent.MouseButton.Post`: a button the game accepted finishes dispatch and the listener
@@ -882,9 +884,7 @@ struct Bars;
 #[mod_api::horizon_part]
 impl mod_api::ItemPart for Bars {
     fn item_bar(&self, _: &dyn mod_api::ClientHost, event: &mut mod_api::ItemBarEvent<'_>) {
-        if mod_api::__private::item_key_id(event.stack.item()).as_deref()
-            == Some("minecraft:diamond_sword")
-        {
+        if mod_api::__private::item_key_id(event.stack.item()) == Some("minecraft:diamond_sword") {
             *event.bar = None;
         } else {
             *event.bar = Some((13, 0x0000_ff00));
