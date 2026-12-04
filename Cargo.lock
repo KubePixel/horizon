@@ -1939,6 +1939,7 @@ dependencies = [
  "horizon-anticheat",
  "horizon-assets",
  "horizon-bench",
+ "horizon-bots",
  "horizon-client-core",
  "horizon-client-input",
  "horizon-client-render",
