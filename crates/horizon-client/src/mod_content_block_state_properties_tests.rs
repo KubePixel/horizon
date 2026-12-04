@@ -367,3 +367,47 @@ fn named_definitions_follow_the_block_state_fanout() {
     }
     fs::remove_dir_all(base.parent().unwrap()).unwrap();
 }
+
+/// `render_shape_when` gives another render shape to the states whose own property is one of its
+/// values; the rest keep the declared `render_shape`, in the gameplay rows the client reads.
+#[test]
+fn render_shape_when_applies_to_the_states_of_its_property_only() {
+    let declaration = r#"{"template":"minecraft:test","item":false,
+      "state_properties":{"casing":{"type":"boolean"}},
+      "properties":{"render_shape":"MODEL",
+        "render_shape_when":{"property":"casing","values":["true"],"shape":"ENTITYBLOCK_ANIMATED"}}}"#;
+    let (base, mods) = block_base("render-shape-when", &[declaration]);
+    let plan = Plan::new(&base, &mods).unwrap();
+    let mut facts: J =
+        serde_json::from_str(&fs::read_to_string(base.join("facts.json")).unwrap()).unwrap();
+    plan.json("facts.json", &mut facts).unwrap();
+    let mut gameplay: J =
+        serde_json::from_str(&fs::read_to_string(base.join("gameplay-facts.json")).unwrap())
+            .unwrap();
+    plan.json("gameplay-facts.json", &mut gameplay).unwrap();
+    let (Some(J::Arr(states)), Some(J::Arr(rows))) = (facts.get("states"), gameplay.get("states"))
+    else {
+        panic!("no states")
+    };
+    // Two template states times the two casings, after the template's.
+    assert_eq!(states.len(), 2 + 4);
+    for (state, row) in states.iter().zip(rows).skip(2) {
+        let J::Arr(state) = state else {
+            panic!("not a state")
+        };
+        let Some(J::Obj(state)) = state.get(4) else {
+            panic!("no state")
+        };
+        let Some((_, J::Obj(properties))) = state.iter().find(|(k, _)| k == "properties") else {
+            panic!("no properties")
+        };
+        let casing = properties.iter().find(|(k, _)| k == "casing").map(|(_, v)| v);
+        let expected = if casing == Some(&J::Str("true".into())) {
+            "ENTITYBLOCK_ANIMATED"
+        } else {
+            "MODEL"
+        };
+        assert_eq!(row.get("render_shape"), Some(&J::Str(expected.into())), "{casing:?}");
+    }
+    fs::remove_dir_all(base.parent().unwrap()).unwrap();
+}

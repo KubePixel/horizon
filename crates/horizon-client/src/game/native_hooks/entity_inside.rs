@@ -376,6 +376,64 @@ mod sweep_tests {
         });
     }
 
+    /// The player's sweep and the item's note each contact for `entity_inside_after` through the
+    /// production fire; once the batch drains, the part is told of each, with the entity's own id,
+    /// in walk order. (The mob's sweep is proved in `mobs::ai`, which cannot reach the game.)
+    #[test]
+    #[ignore = "daily"]
+    fn the_players_and_the_items_sweeps_tell_the_part_after_the_batch() {
+        let part = AfterPart::default();
+        let entry = |part: &AfterPart| {
+            mod_api::ModEntry::new("inside-after-sweeps", Box::new(AfterMod(part.clone())))
+        };
+        crate::game::api_values::install_parts(&[entry(&part)]).unwrap();
+        let mods: mod_api::Mods = vec![entry(&part)].into();
+        mod_platform::testing::with_mods(mods, || {
+            crate::game::native_entity_refs::tests::with_game(|game| {
+                let _ = horizon_client::block_contact::HOOKS.set(super::BLOCK_CONTACT_HOOKS);
+                // The player: a move through two stone blocks.
+                let _ = sweep_game_player(game);
+                assert!(part.heard.lock().unwrap().is_empty(), "nothing mid-walk");
+                // The fixture's player id is not a handle the server resolves, so the notes
+                // themselves are read here, as the batch end would drain them.
+                let player = game.player.as_ref().unwrap().entity_id;
+                let noted: Vec<_> = horizon_client::block_contact::take_pending()
+                    .into_iter()
+                    .filter_map(|pending| match pending {
+                        horizon_client::block_contact::Pending::InsideAfter(after) => Some((
+                            after.entity,
+                            [after.position.x, after.position.y, after.position.z],
+                            after.precise,
+                        )),
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(
+                    noted,
+                    vec![(player, [1, 100, 0], true), (player, [2, 100, 0], true)],
+                    "the player"
+                );
+                // The item: the same blocks.
+                let mut item = item_at_blocks(game);
+                horizon_client::block_contact::in_level(Some("minecraft:overworld"), || {
+                    game.sweep_item_inside(&mut item);
+                });
+                assert!(part.heard.lock().unwrap().is_empty(), "nothing mid-walk");
+                let told: Vec<_> = horizon_client::block_contact::take_pending()
+                    .into_iter()
+                    .filter_map(|pending| match pending {
+                        horizon_client::block_contact::Pending::InsideAfter(after) => Some((
+                            after.entity as u32,
+                            [after.position.x, after.position.y, after.position.z],
+                        )),
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(told, vec![(7, [1, 100, 0]), (7, [2, 100, 0])], "the item");
+            });
+        });
+    }
+
     /// A listening part is told mid-walk, in walk order, and its typed writes reach
     /// the player in this tick: both pushes add, and the wither effect event lands
     /// for the server's `give_player_effect`, which runs before this tick's effect

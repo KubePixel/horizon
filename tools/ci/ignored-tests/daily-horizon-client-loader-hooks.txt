@@ -108,6 +108,7 @@ horizon-client game::native_feature_renderers::tests::a_feature_type_is_drawn_on
 horizon-client game::native_hooks::bubble_column_direction_tests::a_block_part_decides_the_direction_of_the_bubble_column_over_it lib daily resources
 horizon-client game::native_hooks::collision_extends_vertically_tests::a_block_part_decides_whether_a_block_reaches_above_its_cell lib daily resources
 horizon-client game::set_damage_tests::an_item_part_replaces_the_damage_the_engine_stores lib daily resources
+horizon-client game::set_damage_command_tests::set_damage_part_caps_item_modify_loot_and_repair_results lib daily resources
 horizon-client game::attribute_modifier_format_tests::a_mod_formats_an_attribute_line_in_the_tooltip lib daily resources
 horizon-client game::component_tooltip_tests::a_components_own_tooltip_lines_are_asked_for_one_stack lib daily resources
 horizon-client game::perspective::preview_tests::the_inventory_preview_runs_a_worn_armor_model_of_a_mod lib daily resources
@@ -124,3 +125,8 @@ horizon-client game::native_hooks::base::screen_open_tests::a_client_only_mod_sc
 horizon-client game::native_hooks::entity_inside::sweep_tests::a_part_is_told_again_after_the_sweep_with_the_entity lib daily resources
 horizon-client game::native_entity_moves::tests::a_collision_aware_move_stops_a_mob_at_a_wall lib daily resources
 horizon-client game::natural_spawning::tests::chunk_generation_packs_ask_the_position_check lib daily resources
+horizon-client game::registry_seal_all_tests::a_mod_is_told_every_entry_of_a_vanilla_registry_baked_and_cleared lib daily resources
+horizon-client game::entity_tag_selector_tests::entity_type_tags_in_selectors_follow_nested_and_convention_tags lib daily resources
+horizon-client game::native_hooks::entity_inside::sweep_tests::the_players_and_the_items_sweeps_tell_the_part_after_the_batch lib daily resources
+horizon-client game::native_entity_move_by_tests::entity_move_by_moves_mobs_and_guests_and_stops_at_a_wall lib daily resources
+horizon-client game::block_entity_tick_self_tests::a_part_reads_and_writes_its_own_data_through_the_host_during_its_tick lib daily resources
