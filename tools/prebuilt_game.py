@@ -620,7 +620,7 @@ def build(out: Path, server: bool) -> None:
     game = next(script for script in scripts if script["package_id"].split("#")[0].endswith("/horizon-client"))
     for manifest in BUILD_DATA:
         shutil.copy2(staged / manifest, out / manifest)
-    output = Path(game["out_dir"]).parent / "output"
+    output = script_output(Path(game["out_dir"]))
     link_args = executable_link_args(output)
     parts = None if server else official_link(artifacts, target_dir / host, target_dir / "official-link")
     sliced = slices(metadata, copied, api_route(out, link_args, parts))
@@ -680,6 +680,13 @@ def carry_patches(staged: Path, out: Path) -> dict:
             lines.append(f"{json.dumps(name)} = {{ path = {json.dumps(spec['path'])} }}")
     (out / "Cargo.toml").write_text("\n".join(lines) + "\n")
     return patches
+
+
+def script_output(out_dir: Path) -> Path:
+    """The build script's `cargo:` lines: `<hash>/output` in Cargo's old build-dir layout, `<hash>/run/stdout` in the
+    new one (Cargo 1.100's default), where `run/root-output` only names OUT_DIR."""
+    return next((path for path in (out_dir.parent / "run" / "stdout", out_dir.parent / "output") if path.is_file()),
+                out_dir.parent / "output")
 
 
 def executable_link_args(output: Path) -> list[str]:
