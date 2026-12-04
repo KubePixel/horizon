@@ -1054,7 +1054,7 @@ fn a_mod_locks_a_container_against_a_guest() {
 }
 
 #[test]
-#[ignore = "wip: the sensor never hears the posted game event in this fixture (ticket or listener setup unresolved)"]
+#[ignore = "daily"]
 fn a_mod_cancels_a_sculk_sensor_hearing_a_vibration() {
     with_probe(|game, probe| {
         // The setup of `vibration_source_tests`: the sensor joins the level's own index, and a
@@ -1085,8 +1085,16 @@ fn a_mod_cancels_a_sculk_sensor_hearing_a_vibration() {
             game.pack.assets.registry.state(state).unwrap().properties["sculk_sensor_phase"].clone()
         };
         assert_eq!(phase(game), "inactive");
-        let shake = |game: &mut Game<'_>| {
-            command(game, "damage 00000064-0000-0000-0000-000000000001 1");
+        // A second pig, as a pig just hurt is invulnerable for a while.
+        command(
+            game,
+            "summon pig 5.5 100 9.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:10f,UUID:[I;100,0,0,2]}",
+        );
+        let shake = |game: &mut Game<'_>, pig: u8| {
+            command(
+                game,
+                &format!("damage 00000064-0000-0000-0000-00000000000{pig} 1"),
+            );
             for _ in 0..40 {
                 game.world.game_time += 1;
                 // A sensor ticks in a lit chunk the player's tickets keep ticking.
@@ -1101,12 +1109,13 @@ fn a_mod_cancels_a_sculk_sensor_hearing_a_vibration() {
             }
         };
         probe.cancels(true);
-        shake(game);
+        shake(game, 1);
         assert!(!probe.take().is_empty(), "the mod was told");
         assert_eq!(phase(game), "inactive");
         probe.cancels(false);
-        shake(game);
+        shake(game, 2);
         assert!(probe.take().iter().any(|line| line.starts_with("receive")));
+        assert_eq!(phase(game), "active");
     });
 }
 

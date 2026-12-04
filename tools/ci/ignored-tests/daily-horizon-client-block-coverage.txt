@@ -6,6 +6,7 @@ horizon-client game::neoforge_coverage_blocks_tests::a_mod_cancels_a_coral_block
 horizon-client game::neoforge_coverage_blocks_tests::a_mod_cancels_a_guests_left_click_and_the_block_stays lib daily resources
 horizon-client game::neoforge_coverage_blocks_tests::a_mod_cancels_a_lightning_bolt lib daily resources
 horizon-client game::neoforge_coverage_blocks_tests::a_mod_cancels_a_player_trampling_farmland lib daily resources
+horizon-client game::neoforge_coverage_blocks_tests::a_mod_cancels_a_sculk_sensor_hearing_a_vibration lib daily resources
 horizon-client game::neoforge_coverage_blocks_tests::a_mod_cancels_fire_burning_a_block_away lib daily resources
 horizon-client game::neoforge_coverage_blocks_tests::a_mod_cancels_fire_igniting_in_place_of_a_burned_block lib daily resources
 horizon-client game::neoforge_coverage_blocks_tests::a_mod_cancels_water_flowing_into_a_cell lib daily resources
