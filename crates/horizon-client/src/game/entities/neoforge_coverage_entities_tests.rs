@@ -2234,3 +2234,557 @@ fn an_item_reaching_its_lifetime_is_removed_and_reported() {
     assert_eq!(left, (1, 1), "only the old item went");
     assert_eq!(*heard.lock().unwrap(), [("minecraft:stone".to_string(), 3)]);
 }
+
+// ------------------------------------------------------------------ ender_entity_teleport
+
+struct EnderProbe {
+    cancel: bool,
+    /// Where the listener sends each enderman's teleport, when set.
+    retarget: Option<[f64; 3]>,
+    heard: Arc<Mutex<Vec<u32>>>,
+}
+#[mod_api::__subscriptions]
+impl Hooks for EnderProbe {
+    fn ender_entity_teleport(
+        &self,
+        _: &dyn mod_api::LoopContext,
+        event: &mut mod_api::EnderEntityTeleportEvent<'_>,
+    ) -> Flow {
+        self.heard.lock().unwrap().push(event.entity);
+        if let Some(to) = self.retarget {
+            *event.target = to;
+        }
+        if self.cancel {
+            Flow::Cancel
+        } else {
+            Flow::Continue
+        }
+    }
+}
+
+/// A stone floor at y 3 over the 5 by 5 chunks around (0, 0): an enderman's teleport lands on it.
+fn floored_world(game: &mut Game<'_>) {
+    for cx in -2..=2 {
+        for cz in -2..=2 {
+            game.world
+                .chunks
+                .insert((cx, cz), Arc::new(horizon_client::chunk::Chunk::empty(cx, cz)));
+            game.block_ticks
+                .add_empty_chunk(horizon_core::position::ChunkPos::new(cx, cz))
+                .unwrap();
+        }
+    }
+    let stone = game.pack.assets.registry.default_state("minecraft:stone").unwrap();
+    for x in -32..48 {
+        for z in -32..48 {
+            game.world.set(x, 3, z, stone).unwrap();
+        }
+    }
+}
+
+fn enderman_at(game: &mut Game<'_>, id: u32, at: [f64; 3], seed: i64) {
+    use horizon_core::random::RandomSource;
+    let kind = game.res.mob_types().get("minecraft:enderman").unwrap().clone();
+    let mut mob = horizon_client::mobs::Mob::new(id, kind, Vec3::new(at[0], at[1], at[2]), 0.0);
+    mob.random.set_seed(seed);
+    mob.persistent = true;
+    game.mobs.push(mob);
+}
+
+/// The start of ring enderman `id` (ids 500 to 511), on a ring of radius 2.5 round (8.5, 8.5).
+fn ring_start(id: u32) -> Vec3 {
+    let angle = f64::from(id - 500) * std::f64::consts::TAU / 12.0;
+    Vec3::new(8.5 + 2.5 * angle.cos(), 4.0, 8.5 + 2.5 * angle.sin())
+}
+
+/// A blast of radius 4 at (8.5, 4, 8.5) hurts a ring of 12 endermen. Returns each one's final
+/// position and every enderman id the listener heard.
+fn blast_the_ring(cancel: bool, retarget: Option<[f64; 3]>) -> (Vec<(u32, Vec3)>, Vec<u32>) {
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let mut ended = Vec::new();
+    let probe = EnderProbe {
+        cancel,
+        retarget,
+        heard: heard.clone(),
+    };
+    crate::entry::install_client_hooks();
+    with_probe(probe, |game| {
+        floored_world(game);
+        for k in 0..12u32 {
+            let at = ring_start(500 + k);
+            enderman_at(game, 500 + k, [at.x, at.y, at.z], 900 + i64::from(k));
+        }
+        game.server_explode(
+            [8.5, 4.0, 8.5],
+            4.0,
+            crate::game::explosion::BlockInteraction::Keep,
+            false,
+        )
+        .unwrap();
+        ended = game
+            .mobs
+            .iter()
+            .filter(|m| m.id >= 500)
+            .map(|m| (m.id, m.position))
+            .collect();
+    });
+    let heard = heard.lock().unwrap().clone();
+    (ended, heard)
+}
+
+/// How far each ring enderman went from where it started.
+fn distances_moved(ended: &[(u32, Vec3)]) -> Vec<f64> {
+    ended
+        .iter()
+        .map(|(id, at)| at.distance(ring_start(*id)))
+        .collect()
+}
+
+/// `EntityTeleportEvent.EnderEntity` in `Enderman.teleport`, reached by the teleports a blast
+/// causes: a mod that cancels keeps every hurt enderman where the blast left it, and without a
+/// cancel the same blast moves them.
+#[test]
+#[ignore = "daily"]
+fn a_mod_cancelling_an_endermans_teleport_keeps_it_where_the_blast_hurt_it() {
+    let (cancelled, heard) = blast_the_ring(true, None);
+    assert!(!heard.is_empty(), "the listener never heard a teleport");
+    let moved = distances_moved(&cancelled).iter().filter(|d| **d > 3.0).count();
+    assert_eq!(moved, 0, "a cancelled teleport moved an enderman");
+    let (free, heard) = blast_the_ring(false, None);
+    assert!(!heard.is_empty(), "the listener never heard a teleport");
+    let moved = distances_moved(&free).iter().filter(|d| **d > 3.0).count();
+    assert!(moved > 0, "no enderman teleported without a cancel");
+}
+
+/// A listener's `target` replaces the spot an enderman teleports to: each enderman the blast
+/// sends away stands on the spot the mod named.
+#[test]
+#[ignore = "daily"]
+fn a_mod_can_send_a_blasted_enderman_to_the_spot_it_names() {
+    let spot = Vec3::new(20.5, 4.0, 20.5);
+    let (ended, heard) = blast_the_ring(false, Some([spot.x, spot.y, spot.z]));
+    assert!(!heard.is_empty(), "the listener never heard a teleport");
+    let sent: Vec<_> = ended
+        .iter()
+        .filter(|(id, at)| at.distance(ring_start(*id)) > 3.0)
+        .collect();
+    assert!(!sent.is_empty(), "no enderman teleported");
+    for (id, at) in sent {
+        assert!(
+            at.distance(spot) < 0.01,
+            "enderman {id} stands at {at:?}, not at the named spot"
+        );
+    }
+}
+
+// ------------------------------------------------------------------ entity_outline
+
+/// Runs `test` in a client game whose only mod is `hooks`.
+fn with_client_probe(hooks: impl Hooks + 'static, test: impl FnOnce(&mut Game<'_>)) {
+    let mods: mod_api::Mods = vec![mod_api::ModEntry::new("coverage", Box::new(hooks))].into();
+    mod_platform::testing::with_mods(mods, || {
+        crate::game::native_entity_refs::tests::with_client_game(test)
+    });
+}
+
+/// Sets the outline of every entity the client draws to `answer`.
+struct OutlineProbe(Option<u32>);
+#[mod_api::__subscriptions]
+impl Hooks for OutlineProbe {
+    fn entity_outline(
+        &self,
+        _: &dyn mod_api::ClientHost,
+        event: &mut mod_api::EntityOutlineEvent<'_>,
+    ) {
+        *event.outline = self.0;
+    }
+}
+
+/// A mod gives a plain cow an outline in its own colour (vanilla draws none for a cow that does
+/// not glow); with no mod the cow has no outline.
+#[test]
+#[ignore = "daily"]
+fn a_mod_makes_a_plain_cow_glow_in_its_own_colour() {
+    let mut modded = None;
+    with_client_probe(OutlineProbe(Some(0x0A_0B_0C)), |game| {
+        push_mob(game, 90, "minecraft:cow", [8.5, 64.0, 8.5]);
+        modded = game.mob_outline(&game.mobs[0]);
+    });
+    let mut plain = Some(0);
+    crate::game::native_entity_refs::tests::with_client_game(|game| {
+        push_mob(game, 90, "minecraft:cow", [8.5, 64.0, 8.5]);
+        plain = game.mob_outline(&game.mobs[0]);
+    });
+    assert_eq!(modded, Some(0x0A_0B_0C));
+    assert_eq!(plain, None);
+}
+
+/// A glowing cow is outlined in white without a mod (`Entity.getTeamColor`); a mod that sets its
+/// outline to nothing takes the outline away.
+#[test]
+#[ignore = "daily"]
+fn a_mod_takes_the_outline_off_a_glowing_cow() {
+    let mut vanilla = None;
+    crate::game::native_entity_refs::tests::with_client_game(|game| {
+        push_mob(game, 91, "minecraft:cow", [8.5, 64.0, 8.5]);
+        game.mobs[0].glowing = true;
+        vanilla = game.mob_outline(&game.mobs[0]);
+    });
+    let mut taken = Some(0);
+    with_client_probe(OutlineProbe(None), |game| {
+        push_mob(game, 91, "minecraft:cow", [8.5, 64.0, 8.5]);
+        game.mobs[0].glowing = true;
+        taken = game.mob_outline(&game.mobs[0]);
+    });
+    assert_eq!(vanilla, Some(0xFF_FFFF));
+    assert_eq!(taken, None);
+}
+
+// ------------------------------------------------------------------ entity_portal
+
+struct PortalEntryProbe(Arc<Mutex<Vec<(String, u32, [i32; 3])>>>);
+#[mod_api::__subscriptions]
+impl Hooks for PortalEntryProbe {
+    fn entity_portal(&self, _: &mut dyn ServerHost, event: &mut mod_api::EntityPortalEvent<'_>) {
+        self.0
+            .lock()
+            .unwrap()
+            .push((event.dimension.to_string(), event.entity, event.pos));
+    }
+}
+
+/// A zombie standing in a nether portal finishes its wait and leaves the level through it: the
+/// listener hears the dimension, the zombie and the portal block it entered by. A zombie on stone
+/// beside it does not leave and is not heard.
+#[test]
+#[ignore = "daily"]
+fn a_mob_leaving_through_a_nether_portal_is_reported_with_its_portal_block() {
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let mut in_level = Vec::new();
+    with_probe(PortalEntryProbe(heard.clone()), |game| {
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let registry = game.pack.assets.registry;
+        let stone = registry.default_state("minecraft:stone").unwrap();
+        let portal = registry.default_state("minecraft:nether_portal").unwrap();
+        game.world.set(8, 63, 8, stone).unwrap();
+        game.world.set(8, 64, 8, portal).unwrap();
+        game.world.set(8, 65, 8, portal).unwrap();
+        game.world.set(12, 63, 12, stone).unwrap();
+        game.player = Some(PlayerMotion::new(game.motion, Vec3::new(8.5, 65.0, 8.5)).unwrap());
+        game.load_ticking_neighbourhood(0, 0);
+        let zombie = game.res.mob_types().get("minecraft:zombie").unwrap().clone();
+        game.mobs.push(horizon_client::mobs::Mob::new(
+            1,
+            zombie.clone(),
+            Vec3::new(8.5, 64.0, 8.5),
+            0.0,
+        ));
+        game.mobs.push(horizon_client::mobs::Mob::new(
+            2,
+            zombie,
+            Vec3::new(12.5, 64.0, 12.5),
+            0.0,
+        ));
+        game.update_chunk_tickets();
+        for _ in 0..3 {
+            game.handle_entity_portals();
+            game.find_entity_portals();
+        }
+        in_level = game.mobs.iter().map(|m| m.id).collect();
+    });
+    assert!(!in_level.contains(&1), "the zombie in the portal stayed");
+    assert!(in_level.contains(&2), "the zombie on stone left");
+    assert_eq!(
+        *heard.lock().unwrap(),
+        [("minecraft:overworld".to_string(), 1, [8, 64, 8])]
+    );
+}
+
+// ------------------------------------------------------------------ entities_load
+
+struct LoadProbe(Arc<Mutex<Vec<(String, [i32; 2], usize)>>>);
+#[mod_api::__subscriptions]
+impl Hooks for LoadProbe {
+    fn entities_load(&self, _: &mut dyn ServerHost, event: &mut mod_api::EntitiesLoadEvent<'_>) {
+        self.0
+            .lock()
+            .unwrap()
+            .push((event.dimension.to_string(), event.chunk, event.count));
+    }
+}
+
+/// The entities saved in a chunk that finished loading join the level, and the listener hears the
+/// chunk and how many came in.
+#[test]
+#[ignore = "daily"]
+fn a_chunk_finishing_its_load_adds_its_saved_entities_and_reports_them() {
+    use horizon_core::nbt::Tag;
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let mut kinds = Vec::new();
+    with_probe(LoadProbe(heard.clone()), |game| {
+        let saved = Tag::compound([
+            ("id", Tag::String("minecraft:zombie".into())),
+            (
+                "Pos",
+                Tag::List(
+                    [8.5f64, 64.0, 4.5]
+                        .map(|v| Tag::Double(v.to_bits()))
+                        .to_vec(),
+                ),
+            ),
+            ("UUID", Tag::IntArray(vec![91, 0, 0, 1])),
+            ("PersistenceRequired", Tag::Byte(1)),
+        ]);
+        game.world.queue_entity_nbt((0, 0), vec![saved]);
+        game.spawn_loaded_entities();
+        kinds = game.mobs.iter().map(|m| m.kind.id.to_string()).collect();
+    });
+    assert_eq!(kinds, ["minecraft:zombie"]);
+    assert_eq!(
+        *heard.lock().unwrap(),
+        [("minecraft:overworld".to_string(), [0, 0], 1)]
+    );
+}
+
+// ------------------------------------------------------------------ block_damage_abort, entity_toggle_glide
+
+/// A hosted world with one survival guest, `Digger` (uuid 1, connection 1), beside (0, 100, 0).
+fn hosted_guest(on_ground: bool) -> Game<'static> {
+    use horizon_client::lan::{Joined, NetConfig, PlayerSender, guest::Guest, hub::HubConfig};
+    let mut game = crate::game::native_machines::tests::server_game();
+    game.world
+        .chunks
+        .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+    game.lan_host(
+        crate::game::lan::LanSettings {
+            port: 0,
+            guest_commands: true,
+            force_game_mode: false,
+        },
+        NetConfig {
+            listen: false,
+            announce: false,
+            ..NetConfig::loopback(0, "coverage-guest".into(), 2)
+        },
+        HubConfig {
+            default_game_mode: 0,
+            guest_commands: true,
+            force_game_mode: false,
+            hardcore: false,
+            view_distance: 2,
+            simulation_distance: 2,
+            dimension: "minecraft:overworld".into(),
+            allow_flight: false,
+            seed: 0,
+            max_players: 2,
+            integrated: false,
+            levels: Default::default(),
+            level_seeds: Default::default(),
+        },
+    )
+    .unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::mem::forget(rx);
+    let mut guest = Guest::new(
+        Joined {
+            conn: 1,
+            uuid: 1,
+            name: "Digger".into(),
+            properties: Vec::new(),
+            info: horizon_protocol::packets::configuration::ClientInformation::new(2),
+            brand: "vanilla".into(),
+            sender: PlayerSender::new(tx, Arc::default()),
+            latency: Arc::new(std::sync::atomic::AtomicI32::new(0)),
+            address: "127.0.0.1:25565".parse().unwrap(),
+            expected: false,
+        },
+        1,
+        [0.5, 100.0, 0.5],
+        2,
+    );
+    guest.placed = true;
+    guest.loaded = true;
+    guest.dimension = "minecraft:overworld".into();
+    guest.on_ground = on_ground;
+    game.lan.as_mut().unwrap().hub.guests.push(guest);
+    game
+}
+
+/// Runs `test` in a hosted guest world whose only mod is `hooks`.
+fn with_guest_probe(
+    hooks: impl Hooks + 'static,
+    on_ground: bool,
+    test: impl FnOnce(&mut Game<'static>),
+) {
+    let mods: mod_api::Mods = vec![mod_api::ModEntry::new("coverage", Box::new(hooks))].into();
+    mod_platform::testing::with_mods(mods, || {
+        let mut game = hosted_guest(on_ground);
+        test(&mut game);
+    });
+}
+
+struct AbortProbe(Arc<Mutex<Vec<(u128, String, [i32; 3])>>>);
+#[mod_api::__subscriptions]
+impl Hooks for AbortProbe {
+    fn block_damage_abort(
+        &self,
+        _: &mut dyn ServerHost,
+        event: &mut mod_api::BlockDamageAbortEvent<'_>,
+    ) {
+        self.0
+            .lock()
+            .unwrap()
+            .push((event.player, event.name.to_string(), event.pos));
+    }
+}
+
+/// `ServerPlayerGameMode.abortDestroyBlock`: a survival guest that starts digging stone and then
+/// lets go leaves the stone in place, and the listener hears the guest and the block it stopped.
+#[test]
+#[ignore = "daily"]
+fn a_guest_abandoning_a_dig_is_reported_and_the_block_stays() {
+    use horizon_protocol::packets::play::{self, Serverbound as S};
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let mut block = None;
+    with_guest_probe(AbortProbe(heard.clone()), true, |game| {
+        let pos = [0, 100, 0];
+        let stone = game.pack.assets.registry.default_state("minecraft:stone").unwrap();
+        game.world.set(pos[0], pos[1], pos[2], stone).unwrap();
+        game.lan_guest_packet(
+            1,
+            S::PlayerAction(play::PlayerAction {
+                action: 0,
+                pos,
+                direction: 1,
+                sequence: 1,
+            }),
+        );
+        game.lan_guest_packet(
+            1,
+            S::PlayerAction(play::PlayerAction {
+                action: 2,
+                pos,
+                direction: 1,
+                sequence: 2,
+            }),
+        );
+        block = Some((game.world.block(pos[0], pos[1], pos[2]), stone));
+    });
+    let (now, stone) = block.unwrap();
+    assert_eq!(now, stone, "an abandoned dig broke the block");
+    assert_eq!(
+        *heard.lock().unwrap(),
+        [(1, "Digger".to_string(), [0, 100, 0])]
+    );
+}
+
+struct GlideProbe(Arc<Mutex<Vec<(u128, String, bool)>>>);
+#[mod_api::__subscriptions]
+impl Hooks for GlideProbe {
+    fn entity_toggle_glide(
+        &self,
+        _: &mut dyn ServerHost,
+        event: &mut mod_api::EntityToggleGlideEvent<'_>,
+    ) {
+        self.0
+            .lock()
+            .unwrap()
+            .push((event.player, event.name.to_string(), event.gliding));
+    }
+}
+
+/// `Player.tryToStartFallFlying`: a guest in the air with an elytra worn starts gliding, and the
+/// listener hears the change after it is applied. Without a glider nothing changes or is heard.
+#[test]
+#[ignore = "daily"]
+fn a_guest_with_a_glider_on_starts_gliding_and_the_change_is_reported() {
+    use horizon_protocol::packets::play::{self, Serverbound as S};
+    let start = |game: &mut Game<'static>| {
+        game.lan_guest_packet(
+            1,
+            S::PlayerCommand(play::PlayerCommand {
+                id: 1,
+                action: 6,
+                data: 0,
+            }),
+        );
+        game.lan.as_ref().unwrap().hub.guests[0].fall_flying
+    };
+    let worn = Arc::new(Mutex::new(Vec::new()));
+    let mut gliding = false;
+    with_guest_probe(GlideProbe(worn.clone()), false, |game| {
+        game.lan.as_mut().unwrap().hub.guests.update(0, |g| {
+            g.armor[1] = Some(ItemStack::new("minecraft:elytra", 1));
+        });
+        gliding = start(game);
+    });
+    assert!(gliding, "the guest with a glider did not start gliding");
+    assert_eq!(*worn.lock().unwrap(), [(1, "Digger".to_string(), true)]);
+    let bare = Arc::new(Mutex::new(Vec::new()));
+    let mut gliding = true;
+    with_guest_probe(GlideProbe(bare.clone()), false, |game| {
+        gliding = start(game);
+    });
+    assert!(!gliding, "a guest with no glider started gliding");
+    assert!(bare.lock().unwrap().is_empty());
+}
+
+// ------------------------------------------------------------------ vehicle_moved
+
+struct VehicleMoveProbe(Arc<Mutex<Vec<(Option<u128>, String, [f64; 3], [f64; 3])>>>);
+#[mod_api::__subscriptions]
+impl Hooks for VehicleMoveProbe {
+    fn vehicle_moved(&self, _: &mut dyn ServerHost, event: &mut mod_api::VehicleMovedEvent<'_>) {
+        self.0.lock().unwrap().push((
+            event.player,
+            event.kind.to_string(),
+            event.from,
+            event.to,
+        ));
+    }
+}
+
+/// `VehicleMoveEvent`: a boat a guest rides is watched from the tick it is ridden. The tick after
+/// the boat moves, the listener hears its kind, the rider, where it was and where the tick left it.
+#[test]
+#[ignore = "daily"]
+fn a_guest_riding_a_boat_hears_it_move_once_a_tick() {
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let mut after = None;
+    with_guest_probe(VehicleMoveProbe(heard.clone()), true, |game| {
+        game.set_allow_commands(true);
+        let stone = game.pack.assets.registry.default_state("minecraft:stone").unwrap();
+        for x in 6..=11 {
+            for z in 6..=11 {
+                game.world.set(x, 99, z, stone).unwrap();
+            }
+        }
+        game.block_ticks.add_empty_chunk(horizon_core::position::ChunkPos::new(0, 0)).unwrap();
+        assert!(game.run_command("forceload add 0 0"));
+        game.boats.push(super::boats::Boat::new(70, "oak".into(), Vec3::new(8.5, 100.0, 8.5), 0.0));
+        let boat = game.boats[0].id;
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .guests
+            .update(0, |g| g.vehicle = Some(boat));
+        // The first tick takes the boat as the watched vehicle; nothing has moved yet.
+        game.tick_world(true).unwrap();
+        assert!(heard.lock().unwrap().is_empty());
+        game.boats.update(0, |b| b.position.x += 1.0);
+        game.tick_world(true).unwrap();
+        after = Some(game.boats[0].position);
+    });
+    let heard = heard.lock().unwrap();
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    let (player, kind, from, to) = &heard[0];
+    assert_eq!(*player, Some(1));
+    assert_eq!(kind, "minecraft:oak_boat");
+    assert_eq!(*from, [8.5, 100.0, 8.5]);
+    let after = after.unwrap();
+    assert_eq!(*to, [after.x, after.y, after.z]);
+    assert!(to[0] > from[0], "{from:?} to {to:?}");
+}
