@@ -248,11 +248,18 @@ thread_local! {
 }
 #[cfg(test)]
 fn test_archetype_items() {
-    let tag = |name: &str, item: &str| (format!("minecraft:sulfur_cube_archetype/{name}"), item);
-    let tags: HashMap<_, _> = [tag("explosive", "minecraft:tnt"), tag("hot", "minecraft:magma_block")]
-        .into_iter()
-        .map(|(name, item)| (name, HashSet::from([item.to_owned()])))
-        .collect();
+    let tags: HashMap<String, HashSet<String>> = [
+        ("explosive", "minecraft:tnt"),
+        ("hot", "minecraft:magma_block"),
+    ]
+    .into_iter()
+    .map(|(name, item)| {
+        (
+            format!("minecraft:sulfur_cube_archetype/{name}"),
+            HashSet::from([item.to_owned()]),
+        )
+    })
+    .collect();
     TEST_ITEMS.with_borrow_mut(|items| *items = Some(archetype_sets(&tags)));
 }
 /// The items of each archetype's tag, in registry order.
