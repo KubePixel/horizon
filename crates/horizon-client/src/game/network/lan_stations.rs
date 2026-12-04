@@ -811,6 +811,25 @@ impl Game<'_> {
             }
             return;
         }
+        // A mod menu with no block (`player_open_mod_menu`): the same checks, then the mods'
+        // `menu_button_clicked`; with the menu's window open, nothing else takes the id.
+        let blockless = self.lan.as_ref().and_then(|host| {
+            let g = host.hub.guest(conn)?;
+            let menu = g
+                .menu
+                .as_ref()
+                .filter(|m| {
+                    m.window == window && m.slots == horizon_client::lan::menu::Slots::Native
+                })?;
+            let valid = !g.spectator() && menu.still_valid(&host.hub.loop_context, &self.world, g);
+            Some((menu.registry_id.to_string(), g.uuid, valid))
+        });
+        if let Some((menu, uuid, valid)) = blockless {
+            if valid {
+                self.native_menu_button_clicked(&menu, uuid, window, id);
+            }
+            return;
+        }
         // LecternMenu's page buttons and Take Book.
         if self.lan_lectern_op(conn, window, |menu, env| {
             menu.button(env, id);

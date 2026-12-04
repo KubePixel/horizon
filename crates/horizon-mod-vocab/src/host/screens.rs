@@ -76,6 +76,13 @@ pub trait ScreensClientHost {
     #[access(WorldOnly)]
     fn mod_screen_open(&mut self, mod_id: &str) -> bool;
     /// Side: client.
+    /// Makes mod `mod_id`'s own screen, while it is open, pause a single-player game as the pause
+    /// menu does (`Screen.isPauseScreen`; `false` is the default, how it opens). It does not pause
+    /// a published or split-screen game, as vanilla's pause does not. The setting ends with the
+    /// screen. False when that mod's screen is not the open one.
+    #[access(WorldOnly)]
+    fn mod_screen_set_pauses(&mut self, mod_id: &str, pauses: bool) -> bool;
+    /// Side: client.
     /// Closes mod `mod_id`'s own screen, if it is open.
     #[access(WorldOnly)]
     fn mod_screen_close(&mut self, mod_id: &str);

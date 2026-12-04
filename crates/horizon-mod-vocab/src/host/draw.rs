@@ -279,6 +279,37 @@ pub trait DrawContext {
     ) -> Result<(), TextFormError> {
         unimplemented!("DrawContext::widget_button")
     }
+    /// A tick box with its label, as the game's screens draw one (`Checkbox`): the
+    /// `widget/checkbox` sprite (`_selected` when `checked`, `_highlighted` when `highlighted`),
+    /// `label` to its right, greyed when not `active`, and recorded for the narrator and a
+    /// controller's focus. `rect` is `[x, y, w, h]` in GUI pixels (the box is 17 square at its
+    /// left). What [`crate::client::widgets::Widgets`] draws its checkboxes with.
+    /// Refuses text deeper than 512 component nodes before applying any changes.
+    fn widget_checkbox(
+        &mut self,
+        rect: [f32; 4],
+        label: &Text,
+        checked: bool,
+        active: bool,
+        highlighted: bool,
+    ) -> Result<(), TextFormError> {
+        unimplemented!("DrawContext::widget_checkbox")
+    }
+    /// A slider as the game's screens draw one (`AbstractSliderButton`): its track, a handle at
+    /// `position` (0 to 1) and `label` centred, recorded for the narrator and a controller's
+    /// focus. `rect` is `[x, y, w, h]` in GUI pixels (vanilla's are 20 high). What
+    /// [`crate::client::widgets::Widgets`] draws its sliders with.
+    /// Refuses text deeper than 512 component nodes before applying any changes.
+    fn widget_slider(
+        &mut self,
+        rect: [f32; 4],
+        label: &Text,
+        position: f32,
+        active: bool,
+        highlighted: bool,
+    ) -> Result<(), TextFormError> {
+        unimplemented!("DrawContext::widget_slider")
+    }
     /// A text field as the game's screens draw one (`EditBox`): its text from the first
     /// character `field.scroll` shows, scrolled on to keep the cursor in view, the selection
     /// highlighted, the caret, the suggestion, the `widget/text_field` sprite when bordered, and

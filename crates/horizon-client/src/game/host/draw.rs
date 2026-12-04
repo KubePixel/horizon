@@ -266,6 +266,46 @@ impl DrawContext for GameDrawContext<'_, '_> {
             .native_widget_button(&mut *self.surface, rect, &label, active, highlighted);
         Ok(())
     }
+    fn widget_checkbox(
+        &mut self,
+        rect: [f32; 4],
+        label: &Text,
+        checked: bool,
+        active: bool,
+        highlighted: bool,
+    ) -> Result<(), mod_api::text::TextFormError> {
+        let label = label.try_into_engine(&())?;
+        let rect = self.translated_rect(rect);
+        self.game.native_widget_checkbox(
+            &mut *self.surface,
+            rect,
+            &label,
+            checked,
+            active,
+            highlighted,
+        );
+        Ok(())
+    }
+    fn widget_slider(
+        &mut self,
+        rect: [f32; 4],
+        label: &Text,
+        position: f32,
+        active: bool,
+        highlighted: bool,
+    ) -> Result<(), mod_api::text::TextFormError> {
+        let label = label.try_into_engine(&())?;
+        let rect = self.translated_rect(rect);
+        self.game.native_widget_slider(
+            &mut *self.surface,
+            rect,
+            &label,
+            position,
+            active,
+            highlighted,
+        );
+        Ok(())
+    }
     fn widget_text_field(&mut self, field: &TextFieldView) -> TextFieldLayout {
         let rect = self.translated_rect(field.rect);
         self.game

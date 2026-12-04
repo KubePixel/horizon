@@ -201,6 +201,33 @@ impl Game<'_> {
             Err(MenuItemsRefusal::NotOpen)
         }
     }
+    /// Data slot `id` of the player's open blockless mod menu `window`, sent to the client.
+    pub(super) fn menu_set_data(&mut self, uuid: u128, window: i32, id: u16, value: i16) -> bool {
+        use horizon_protocol::packets::play::{self, Clientbound as C};
+        let Some(conn) = self.native_conn(uuid) else {
+            return false;
+        };
+        let Some(host) = self.lan.as_ref() else {
+            return false;
+        };
+        let Some(menu) = host.hub.guest(conn).and_then(|g| g.menu.as_ref()).filter(|m| {
+            m.window == window && m.slots == horizon_client::lan::menu::Slots::Native
+        }) else {
+            return false;
+        };
+        if !menu.mod_type.is_some_and(|t| usize::from(id) < t.data_slots) {
+            return false;
+        }
+        host.hub.send_to(
+            conn,
+            &C::ContainerSetData(play::ContainerSetData {
+                container: window,
+                id: id as i16,
+                value,
+            }),
+        );
+        true
+    }
     /// Closes the player's native menu (a `native_menu_closed` follows).
     pub(super) fn close_menu(&mut self, uuid: u128) {
         if let Some(conn) = self.native_conn(uuid)

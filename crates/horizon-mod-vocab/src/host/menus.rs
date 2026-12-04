@@ -40,6 +40,16 @@ pub trait MenusServerHost {
     #[access(WorldOnly)]
     fn close_menu(&mut self, uuid: u128);
     /// Side: server.
+    /// Sets data slot `id` of the mod menu type menu the player has open as window `window`
+    /// (`ContainerData.set`, sent as `ContainerSetData`): the data slots of a menu
+    /// `PlayerRef::open_mod_menu` opened, which has no block entity to hold them. A block's
+    /// menu keeps its block entity's `data`. The value is 16-bit on the network, as vanilla's.
+    /// The client's `screen_data` reads it. False, and nothing sent, for a player not here, a
+    /// window that is not their open blockless mod menu, an `id` past the type's `data_slots`,
+    /// or a client that is not Horizon's.
+    #[access(WorldOnly)]
+    fn menu_set_data(&mut self, uuid: u128, window: i32, id: u16, value: i16) -> bool;
+    /// Side: server.
     /// Replaces everything the player's open `open_menu` menu `window` shows with `items` (by
     /// slot, padded with empty ones, extra ones dropped, as `open_menu` takes them) and sends
     /// it at once as one `ClientboundContainerSetContentPacket`
@@ -71,6 +81,12 @@ pub trait MenusClientHost {
     /// screen is excluded: its tab slots cannot be addressed by normal menu clicks.
     #[access(WorldOnly)]
     fn screen_menu(&self) -> Option<MenuRef>;
+    /// Side: client.
+    /// The data slots (`ContainerData`) of the open mod screen's menu as the server sent them,
+    /// in slot order and 0 for one not sent yet; the block entity's `data` for a block's menu,
+    /// `menu_set_data`'s values for a menu with no block. None when no mod screen is open.
+    #[access(ClientSetup)]
+    fn screen_data(&self) -> Option<Vec<i32>>;
 }
 /// The handles' reads of the `menus` area, implemented by the game and reached through [`Backend`].
 // hidden: a handle's backend, reached through `Backend`; mods call the handle, never this trait

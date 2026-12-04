@@ -3190,6 +3190,10 @@ impl Game<'_> {
             .as_mut()
             .is_some_and(|s| s.set_data(window, id, value))
     }
+    /// The open mod screen's data slots as the server sent them.
+    pub(in crate::game) fn screen_data(&self) -> Option<Vec<i32>> {
+        self.shown_native_screen().map(|s| s.data.clone())
+    }
     /// Where the open mod screen puts container slot `slot`.
     pub(super) fn native_screen_slot(&self, slot: usize) -> Option<(f32, f32)> {
         let s = self.shown_native_screen()?;
@@ -3219,11 +3223,26 @@ impl Game<'_> {
     }
     /// The first row of the player's inventory on the open mod screen.
     pub(super) fn native_screen_inventory_y(&self) -> Option<f32> {
-        self.shown_native_screen().map(|s| s.screen.inventory_y)
+        use horizon_client::containers::ModPlayerInventory::At;
+        let s = self.shown_native_screen()?;
+        Some(match self.native_screen_inventory_place() {
+            At(_, y) => y,
+            _ => s.screen.inventory_y,
+        })
+    }
+    /// Whether the open mod screen's menu type shows no player inventory.
+    pub(super) fn native_screen_inventory_hidden(&self) -> bool {
+        self.native_screen_inventory_place()
+            == horizon_client::containers::ModPlayerInventory::Hidden
     }
     /// The open mod screen's inventory's left column.
     pub(super) fn native_screen_inventory_x(&self) -> Option<f32> {
-        self.shown_native_screen().map(|s| s.screen.inventory_x)
+        use horizon_client::containers::ModPlayerInventory::At;
+        let s = self.shown_native_screen()?;
+        Some(match self.native_screen_inventory_place() {
+            At(x, _) => x,
+            _ => s.screen.inventory_x,
+        })
     }
     /// The open mod screen's width.
     pub(super) fn native_screen_width(&self) -> Option<f32> {
@@ -3249,7 +3268,8 @@ impl Game<'_> {
                 rgba(198, 198, 198, 255),
             );
             let container = self.native_screen_slots().unwrap_or_default();
-            for i in (0..36).chain(container) {
+            let inventory = if self.native_screen_inventory_hidden() { 0 } else { 36 };
+            for i in (0..inventory).chain(container) {
                 let (x, y) = self.slot_position(i);
                 let (x, y) = (ox + x - 1.0, oy + y - 1.0);
                 batch.fill(atlas, x, y, 18.0, 18.0, rgba(55, 55, 55, 255));
@@ -3282,9 +3302,13 @@ impl Game<'_> {
         if let Some(title) = self.remote_menu_title() {
             batch.text_styled(atlas, &title, ox + 8.0, oy + 6.0, grey, false);
         }
+        if self.native_screen_inventory_hidden() {
+            return true;
+        }
         let inventory = self.translate_with_fallback("container.inventory", "Inventory");
-        let label_y = oy + s.screen.inventory_y - 11.0;
-        batch.text(atlas, &inventory, ox + 8.0, label_y, grey, false);
+        let label_y = oy + self.native_screen_inventory_y().unwrap_or(s.screen.inventory_y) - 11.0;
+        let label_x = ox + self.native_screen_inventory_x().unwrap_or(8.0);
+        batch.text(atlas, &inventory, label_x, label_y, grey, false);
         true
     }
     /// Puts back a mod block entity taken out for a call, unless the call

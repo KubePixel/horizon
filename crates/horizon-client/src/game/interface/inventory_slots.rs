@@ -651,9 +651,8 @@ impl Game<'_> {
         {
             return n;
         }
-        let inventory = 36;
         if let Some(shown) = self.native_screen_slot_count() {
-            return inventory + shown;
+            return if self.native_screen_inventory_hidden() { 0 } else { 36 } + shown;
         }
         let container = match self.container_kind() {
             Some(BlockEntity::Chest(_)) => self.open_container_size(),
@@ -696,7 +695,7 @@ impl Game<'_> {
                 self.craft_size * self.craft_size + 1 + if self.craft_size == 2 { 5 } else { 0 }
             }
         };
-        inventory + container
+        36 + container
     }
     /// 300.. are the open container's slots.
     pub(super) fn slots(&self) -> Vec<usize> {
@@ -709,11 +708,16 @@ impl Game<'_> {
         if let Some(v) = self.station_slots().or_else(|| self.mount_slots()) {
             return v;
         }
-        let mut v: Vec<usize> = (0..36).collect();
         if let Some(shown) = self.native_screen_slots() {
+            let mut v: Vec<usize> = if self.native_screen_inventory_hidden() {
+                Vec::new()
+            } else {
+                (0..36).collect()
+            };
             v.extend(shown);
             return v;
         }
+        let mut v: Vec<usize> = (0..36).collect();
         match self.container_kind() {
             Some(BlockEntity::Chest(_)) => {
                 v.extend((0..self.open_container_size()).map(|i| 300 + i))

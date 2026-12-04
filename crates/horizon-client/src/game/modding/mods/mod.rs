@@ -1422,6 +1422,17 @@ fn register_menu_types(
     use horizon_client::containers;
     let menus = horizon_client::mod_content::menu_types(mods);
     menu_books::validate_registered(&menus)?;
+    for m in &menus {
+        use horizon_mod_package::content::MenuPlayerInventory as Declared;
+        containers::set_mod_menu_player_inventory(
+            &m.id,
+            match m.player_inventory {
+                None | Some(Declared::Shown(true)) => containers::ModPlayerInventory::Screen,
+                Some(Declared::Shown(false)) => containers::ModPlayerInventory::Hidden,
+                Some(Declared::At { x, y }) => containers::ModPlayerInventory::At(x as f32, y as f32),
+            },
+        );
+    }
     let set = containers::register_mod_menu_types(menus.iter().map(|m| {
         let results = m.results.iter().map(|&r| usize::from(r)).collect();
         let crafting = m.crafting.map(|c| containers::ModCrafting {

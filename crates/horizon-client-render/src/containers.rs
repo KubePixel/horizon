@@ -105,6 +105,39 @@ pub fn mod_menu_type(id: &str) -> Option<&'static ModMenuType> {
     mod_menu_types().iter().find(|m| m.id == id)
 }
 
+/// Where a content mod's menu type shows the player's inventory
+/// (`player_inventory` in its declaration).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum ModPlayerInventory {
+    /// The mod screen's own place (`Screen::inventory_x`, `inventory_y`).
+    #[default]
+    Screen,
+    /// No player inventory: the menu has its container slots only, and the
+    /// 36 inventory slots stay in its list but hold no click or shift-click.
+    Hidden,
+    /// The left column and first row, in GUI pixels from the screen's top left.
+    At(f32, f32),
+}
+
+static MOD_MENU_INVENTORIES: std::sync::Mutex<Vec<(String, ModPlayerInventory)>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// Sets where menu type `id` shows the player's inventory; a side table, so
+/// [`ModMenuType`] and its registration keep their shape.
+pub fn set_mod_menu_player_inventory(id: &str, place: ModPlayerInventory) {
+    let mut all = MOD_MENU_INVENTORIES.lock().unwrap_or_else(|e| e.into_inner());
+    all.retain(|(known, _)| known != id);
+    all.push((id.to_owned(), place));
+}
+
+/// Where menu type `id` shows the player's inventory.
+pub fn mod_menu_player_inventory(id: &str) -> ModPlayerInventory {
+    let all = MOD_MENU_INVENTORIES.lock().unwrap_or_else(|e| e.into_inner());
+    all.iter()
+        .find(|(known, _)| known == id)
+        .map_or(ModPlayerInventory::Screen, |&(_, place)| place)
+}
+
 /// whether a client of `brand` can be sent menu type `menu`: a vanilla
 /// client reads the type through `ByteBufCodecs.registry(Registries.MENU)`,
 /// and an id it lacks (`IdMap.byIdOrThrow`) disconnects it, so it is sent

@@ -862,7 +862,7 @@ inherits the template's goals.
 #### Menu types
 
 A mod menu type (vanilla's `MenuType`) is declared in `data/<id>/horizon/menu/<name>.json`: its container's slot count
-(1 to 256), the data slots its menu syncs (`ContainerData`, 0 to 256, 0 by default), and the slots players only take
+(0 to 256; 0 is a menu of buttons and data slots only), the data slots its menu syncs (`ContainerData`, 0 to 256, 0 by default), and the slots players only take
 from (`results`, as a furnace's result slot):
 
 ```json
@@ -881,6 +881,8 @@ clicks run on the server's vanilla menu engine (`menu::Kind::Mod`), shift-clicks
 mod can decide what a slot takes in code with `menu_slot_rules` ([hook notes](https://github.com/horizon-rust/horizon/blob/main/crates/horizon-mod-vocab/src/hooks/menu_slot_rules.rs))
 and how far away the menu stays open with `menu_still_valid` ([hook notes](https://github.com/horizon-rust/horizon/blob/main/crates/horizon-mod-vocab/src/hooks/menu_still_valid.rs)).
 The declaration specifies per-slot rules through `results`; clicks are handled by the server.
+
+The optional `player_inventory` (`false`, or `{ "x": 8, "y": 40 }`) removes the player inventory from the menu or places it; see [Mod GUIs](mod-guis.md).
 
 ##### Lending ingredients and linking containers
 

@@ -677,3 +677,28 @@ fn a_screen_opening_fires_init_pre_then_post() {
         assert_eq!(take(&log), ["pre inventory", "post inventory"]);
     });
 }
+
+/// A client-only mod screen (no menu behind it) opens as the mod's own, pauses a single-player
+/// game only when asked, forgets that when it closes, and closes from the mod's code.
+#[test]
+#[ignore = "daily"]
+fn a_client_only_mod_screen_opens_pauses_on_request_and_closes() {
+    with_game_of(vec![ModEntry::new("idle", Box::new(Idle))].into(), |game| {
+        // Nothing open: the pause choice has no screen to apply to.
+        assert!(!game.mod_screen_set_pauses("idle", true));
+        game.native_mod_screen = Some("idle".into());
+        game.set_screen(Screen::Mod);
+        assert_eq!(game.mod_screen(), Some("idle"));
+        assert!(!game.native_mod_screen_pauses);
+        // Another mod's choice leaves it alone.
+        assert!(!game.mod_screen_set_pauses("other", true));
+        assert!(game.mod_screen_set_pauses("idle", true));
+        assert!(game.native_mod_screen_pauses);
+        game.mod_screen_close("other");
+        assert_eq!(game.mod_screen(), Some("idle"));
+        game.mod_screen_close("idle");
+        assert_eq!(game.mod_screen(), None);
+        assert_eq!(game.screen, Screen::Playing);
+        assert!(!game.mod_screen_set_pauses("idle", true));
+    });
+}

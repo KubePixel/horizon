@@ -34,6 +34,7 @@
 - [Native mods: building and shipping](how-to/native-mods.md)
 - [WebAssembly mods](how-to/wasm-mods.md)
 - [Config files and settings](how-to/mod-settings.md)
+- [Mod GUIs: menus, widgets and screens](how-to/mod-guis.md)
 - [Publishing your mod](how-to/publish.md)
 - [Levels, dimensions and blocks](how-to/world.md)
 - [Items, recipes and loot](how-to/items.md)

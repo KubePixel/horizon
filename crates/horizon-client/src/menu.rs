@@ -632,6 +632,16 @@ impl Menu {
                     },
                 }));
                 player(&mut slots);
+                // A menu type with no player inventory: its 36 slots stay in
+                // the list (the packets' indices) but take no click or move.
+                if crate::containers::mod_menu_player_inventory(t.id)
+                    == crate::containers::ModPlayerInventory::Hidden
+                {
+                    let from = slots.len() - 36;
+                    for slot in &mut slots[from..] {
+                        slot.role = Role::Hidden;
+                    }
+                }
             }
             Kind::Crafter | Kind::CrafterBlock => {
                 containers[MAIN] = vec![None; 9];
@@ -4216,6 +4226,51 @@ pub(crate) mod tests {
             chest.set_slot(env, 0, stack("iron_helmet", 1));
             chest.click(env, 0, 0, Input::QuickMove).unwrap();
             assert!(chest.equipped.is_empty());
+        });
+    }
+
+    /// A menu type with no player inventory: shift-clicks neither fill the inventory slots nor
+    /// take from them, and a menu with no container slots at all still builds.
+    #[test]
+    fn a_menu_without_the_player_inventory_never_touches_it() {
+        let kind = |id: &'static str, slots| {
+            Kind::Mod(Box::leak(Box::new(crate::containers::ModMenuType {
+                id,
+                slots,
+                data_slots: 1,
+                results: vec![],
+                links: None,
+                crafting: None,
+            })))
+        };
+        crate::containers::set_mod_menu_player_inventory(
+            "test:noinv",
+            crate::containers::ModPlayerInventory::Hidden,
+        );
+        crate::containers::set_mod_menu_player_inventory(
+            "test:noslots",
+            crate::containers::ModPlayerInventory::Hidden,
+        );
+        bare_env(|env| {
+            let mut menu = Menu::new(kind("test:noinv", 2));
+            assert_eq!(menu.slot_count(), 38);
+            menu.set_slot(env, 0, Some(ItemStack::new("minecraft:stone", 3)));
+            menu.set_slot(env, 5, Some(ItemStack::new("minecraft:dirt", 2)));
+            // Out of the container: nowhere to go, it stays.
+            menu.click(env, 0, 0, Input::QuickMove).unwrap();
+            assert_eq!(menu.slot(0).map(|s| s.count), Some(3));
+            // Out of the hidden inventory: the click does nothing, nothing moves in.
+            menu.click(env, 5, 0, Input::QuickMove).unwrap();
+            assert_eq!(menu.slot(5).map(|s| s.count), Some(2));
+            assert!(menu.slot(1).is_none());
+            // The same menu with the inventory shown moves it.
+            let mut shown = Menu::new(kind("test:inv", 2));
+            shown.set_slot(env, 0, Some(ItemStack::new("minecraft:stone", 3)));
+            shown.click(env, 0, 0, Input::QuickMove).unwrap();
+            assert!(shown.slot(0).is_none());
+            // No container slots at all: only the (hidden) inventory, and data slots.
+            let none = Menu::new(kind("test:noslots", 0));
+            assert_eq!(none.slot_count(), 36);
         });
     }
 
