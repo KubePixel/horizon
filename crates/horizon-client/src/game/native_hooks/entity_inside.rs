@@ -323,11 +323,13 @@ mod sweep_tests {
         }
     }
 
-    /// A part that only listens to `entity_inside_after` is told of each contact of the
-    /// player's sweep, in walk order, once the batch is drained, with the player's handle.
+    /// A part that only listens to `entity_inside_after` is told of a contact a sweep noted,
+    /// once the batch is drained, with the entity's handle; a contact whose block changed
+    /// meanwhile is dropped.
     #[test]
     #[ignore = "daily"]
     fn a_part_is_told_again_after_the_sweep_with_the_entity() {
+        use horizon_client::block_contact::{Contact, inside_after};
         let part = AfterPart::default();
         let entry = |part: &AfterPart| {
             mod_api::ModEntry::new("inside-after", Box::new(AfterMod(part.clone())))
@@ -337,14 +339,36 @@ mod sweep_tests {
         mod_platform::testing::with_mods(mods, || {
             crate::game::native_entity_refs::tests::with_game(|game| {
                 let _ = horizon_client::block_contact::HOOKS.set(super::BLOCK_CONTACT_HOOKS);
-                sweep_game_player(game);
+                let state = |name| game.pack.assets.registry.default_state(name).unwrap();
+                let (stone, dirt) = (state("minecraft:stone"), state("minecraft:dirt"));
+                game.world.chunks.insert(
+                    (0, 0),
+                    std::sync::Arc::new(horizon_client::chunk::Chunk::empty(0, 0)),
+                );
+                game.world.set(1, 100, 0, stone).unwrap();
+                game.world.set(2, 100, 0, stone).unwrap();
+                let kind = game.res.mob_types().get("minecraft:zombie").unwrap().clone();
+                game.mobs.push(horizon_client::mobs::Mob::new(
+                    12,
+                    kind,
+                    horizon_core::geometry::Vec3::new(0.5, 100.0, 0.5),
+                    0.0,
+                ));
+                let contact = |x| Contact {
+                    entity: 12,
+                    kind: "minecraft:zombie",
+                    state: stone,
+                    position: BlockPos::new(x, 100, 0),
+                };
+                inside_after(contact(1), true);
+                inside_after(contact(2), false);
                 assert!(part.heard.lock().unwrap().is_empty(), "nothing mid-walk");
+                // The second block changed after the contact: dropped.
+                game.world.set(2, 100, 0, dirt).unwrap();
                 game.drain_entity_inside();
-                let id = game.player.as_ref().unwrap().entity_id as u32;
-                let heard = part.heard.lock().unwrap().clone();
                 assert_eq!(
-                    heard.iter().map(|h| (h.0, h.1)).collect::<Vec<_>>(),
-                    vec![(id, [1, 100, 0]), (id, [2, 100, 0])]
+                    *part.heard.lock().unwrap(),
+                    vec![(12, [1, 100, 0], true)]
                 );
             });
         });
