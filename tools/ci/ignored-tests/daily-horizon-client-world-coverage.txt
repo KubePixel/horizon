@@ -1,6 +1,7 @@
 # Daily rows for the world, fluid and bucket hook behaviour tests of the NeoForge test-coverage package.
 # PACKAGE TEST TARGET daily REASON; exact logical libtest identities, sorted.
 horizon-client game::extinguish::extinguish_tests::a_mod_cancels_a_burning_player_draining_a_cauldron lib daily resources
+horizon-client game::native_hooks::book_screen::lifecycle_tests::a_part_answers_a_press_and_a_tooltip_on_its_blocks_screen lib daily resources
 horizon-client game::neoforge_coverage_world_tests::a_client_tells_its_levels_made_replaced_and_left lib daily resources
 horizon-client game::neoforge_coverage_world_tests::a_mod_cancels_a_flowing_fluid_changing_level lib daily resources
 horizon-client game::neoforge_coverage_world_tests::a_mod_cancels_a_guest_emptying_a_bucket lib daily resources

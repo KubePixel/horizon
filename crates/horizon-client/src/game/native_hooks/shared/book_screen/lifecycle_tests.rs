@@ -299,3 +299,117 @@ fn authoritative_custom_book_rebuilds_cached_geometry_without_observe_screen() {
         });
     });
 }
+
+const CONSOLE: &str = "coverage:console";
+static SCREEN_CALLS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// A block entity part with a button at (10..30, 10..30) of its screen and a hint over the
+/// rest of it.
+struct Console;
+#[mod_api::horizon_part]
+impl mod_api::BlockPart for Console {}
+#[mod_api::horizon_part]
+impl mod_api::BlockEntityPart for Console {
+    fn screen_click(
+        &self,
+        _: &dyn mod_api::ClientHost,
+        event: &mut mod_api::ScreenClickEvent<'_>,
+    ) -> Option<i32> {
+        let [x, y] = event.at;
+        SCREEN_CALLS
+            .lock()
+            .unwrap()
+            .push(format!("click {x} {y} {}", event.right));
+        ((10.0..30.0).contains(&x) && (10.0..30.0).contains(&y)).then_some(3)
+    }
+    fn screen_tooltip(
+        &self,
+        _: &dyn mod_api::ClientHost,
+        event: &mut mod_api::ScreenTooltipEvent<'_>,
+    ) {
+        let [x, y] = event.at;
+        if (10.0..30.0).contains(&x) && (10.0..30.0).contains(&y) {
+            event.lines.push("Start the console".to_owned());
+        }
+    }
+}
+
+struct Consoles;
+#[mod_api::__subscriptions]
+impl mod_api::Hooks for Consoles {
+    fn register(&self, r: &mut dyn mod_api::Registrar, _: &mod_api::RegistrationContext) {
+        let kind = r.block_entity_type("console").blocks(&[CONSOLE]).build();
+        r.block_entity_part(&kind, Console).unwrap();
+    }
+    fn blocks(&self, _: &mod_api::RegistrationContext, event: &mut mod_api::BlocksEvent<'_>) {
+        event
+            .blocks
+            .push(mod_api::Block::new(CONSOLE, "minecraft:stone"));
+    }
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_part_answers_a_press_and_a_tooltip_on_its_blocks_screen() {
+    use crate::game::execution_role::ExecutionRole;
+    use crate::game::native_entity_refs::tests::{run_fresh_cases, with_game_role};
+    if run_fresh_cases(
+        "game::native_hooks::book_screen::lifecycle_tests::a_part_answers_a_press_and_a_tooltip_on_its_blocks_screen",
+        "HORIZON_COVERAGE_CONSOLE_CHILD",
+        &["game"],
+    ) {
+        return;
+    }
+    let mods: mod_api::Mods = vec![mod_api::ModEntry::new("coverage", Box::new(Consoles))].into();
+    mod_platform::__private::install(mods.clone());
+    crate::game::api_values::install_parts(&mods).unwrap();
+    let base = std::path::PathBuf::from(std::env::var_os("HORIZON_TEST_RESOURCES").unwrap());
+    let root = crate::game::mods::content_root(&base, &Default::default())
+        .unwrap()
+        .prepared()
+        .to_path_buf();
+    with_game_role(root, ExecutionRole::Client, |game| {
+        game.options.execution_role = ExecutionRole::Client;
+        game.settings.gui_scale = 1;
+        game.recipe_ui.test_viewport = Some([1280, 720]);
+        game.screen = Screen::Inventory;
+        game.title = None;
+        game.container = Some((i32::MIN, 0, 0));
+        game.mod_screen = Some(OpenNativeScreen {
+            layout_revision: 0,
+            key: (i32::MIN, 0, 0),
+            window: 1,
+            block: Some(CONSOLE.into()),
+            data: Vec::new(),
+            extra: None,
+            screen: mod_api::Screen {
+                width: 176.0,
+                height: 166.0,
+                ..Default::default()
+            },
+        });
+        let batch = horizon_client::hud::HudBatch::new([1280, 720], game.settings.gui_scale_inputs());
+        let (ox, oy) = game.inventory_origin(&batch);
+        let cursor_at =|game: &mut Game<'_>, x: f32, y: f32| game.cursor = (ox + x, oy + y);
+
+        // A press on the mod's button: the mod saw the point from the screen's top left and the
+        // press went no further (the engine took it as a menu button).
+        cursor_at(game, 15.0, 12.0);
+        assert!(game.native_screen_press(false));
+        assert_eq!(std::mem::take(&mut *SCREEN_CALLS.lock().unwrap()), ["click 15 12 false"]);
+        // A right press elsewhere on the screen: asked, answered with no button, not taken.
+        cursor_at(game, 100.0, 100.0);
+        assert!(!game.native_screen_press(true));
+        assert_eq!(std::mem::take(&mut *SCREEN_CALLS.lock().unwrap()), ["click 100 100 true"]);
+
+        // The tooltip: over the hint it draws the mod's line, elsewhere nothing.
+        let drawn = |game: &mut Game<'_>, x: f32, y: f32| {
+            cursor_at(game, x, y);
+            let mut batch = horizon_client::hud::HudBatch::scratch([1280, 720]);
+            game.draw_native_screen_tooltip(&mut batch);
+            batch.vertices.len()
+        };
+        assert_eq!(drawn(game, 100.0, 100.0), 0);
+        assert!(drawn(game, 15.0, 12.0) > 0, "the mod's line is drawn");
+    });
+}
