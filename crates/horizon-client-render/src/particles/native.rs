@@ -49,6 +49,11 @@ pub fn register_particle_providers(providers: BTreeMap<String, Arc<dyn ParticleP
     REGISTERED.set(providers).is_ok()
 }
 
+/// The type names [`register_particle_providers`] kept (none before).
+pub fn registered_particle_provider_names() -> Vec<String> {
+    registered().keys().cloned().collect()
+}
+
 /// What [`register_particle_providers`] set; none before.
 pub(super) fn registered() -> &'static BTreeMap<String, Arc<dyn ParticleProvider>> {
     static NONE: BTreeMap<String, Arc<dyn ParticleProvider>> = BTreeMap::new();
