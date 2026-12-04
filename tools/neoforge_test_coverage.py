@@ -125,13 +125,13 @@ def declarations():
     for f in sorted(d.glob('*.rs')):
         text = f.read_text(encoding='utf-8', errors='ignore')
         prev = 0
-        for m in re.finditer(r'#\[hook\((.*?)\)\]\s*fn (\w+)\s*\(', text, re.S):
+        for m in re.finditer(r'#\[hook\((.*?)\)\]\s*(?:(?:///[^\n]*|#\[notes\s*=\s*r(#+)".*?"\2\])\s*)*fn (\w+)\s*\(', text, re.S):
             seg = text[prev:m.start()]
             prev = m.end()
             doc = ' '.join(l.strip()[3:].strip() for l in seg.split('\n') if l.strip().startswith('///'))
             attrs = dict(re.findall(r'(\w+)\s*=\s*"([^"]*)"', m.group(1)))
             attrs['cancellable'] = re.search(r'cancellable\s*=\s*true', m.group(1)) is not None
-            hooks[m.group(2)] = dict(name=m.group(2), doc=doc, file=f.name, **{k: v for k, v in attrs.items()})
+            hooks[m.group(3)] = dict(name=m.group(3), doc=doc, file=f.name, **{k: v for k, v in attrs.items()})
     host, other = {}, {}
     for f in (ROOT / 'crates/horizon-mod-vocab/src').rglob('*.rs'):
         rel = f.relative_to(ROOT / 'crates/horizon-mod-vocab/src').as_posix()
@@ -396,6 +396,34 @@ TYPE_SCOPE = {'BlockPart': 'block', 'ItemPart': 'item', 'BlockEntityPart': 'bloc
               'EntityPart': 'entity'}
 
 
+_DATA = None
+
+
+def data_members():
+    """{(Type, member)}: fields, variants and fns of the types in engine code (tests excluded)."""
+    global _DATA
+    if _DATA is None:
+        _DATA = set()
+        for f in git_files():
+            if test_only_file(f):
+                continue
+            cur = None
+            for line in (ROOT / f).read_text(encoding='utf-8', errors='ignore').split('\n'):
+                m = (re.match(r'\s*(?:pub(?:\([^)]*\))?\s+)?(?:struct|enum|trait|union)\s+(\w+)', line)
+                     or re.match(r'\s*impl(?:<[^>]*>)?\s+(?:[\w:<>, ]+\s+for\s+)?(\w+)', line))
+                if m:
+                    cur = m.group(1)
+                elif cur:
+                    m = re.match(r'\s*(?:pub(?:\([^)]*\))?\s+)?(?:(?:const|async|unsafe)\s+)*(?:fn\s+(\w+)|(\w+)\s*[:({,]|(\w+)\s*$)', line)
+                    if m:
+                        _DATA.add((cur, next(g for g in m.groups() if g)))
+    return _DATA
+
+
+def snake(camel_name):
+    return re.sub(r'(?<=[a-z0-9])(?=[A-Z])', '_', camel_name).lower()
+
+
 def routes_of(text, hooks, host, other):
     """[(kind, name)] resolved from the backticked spans (and bare comma lists) of a route cell."""
     names, seen = [], set()
@@ -411,6 +439,13 @@ def routes_of(text, hooks, host, other):
                 seen.add(m.group(1))
                 names.append(m.group(1))
     out, seen2 = [], set()
+    for sp in spans:  # `PlayerRef::send_payload` is the host method `player_send_payload`; `Type.field` a data member
+        for ty, me in re.findall(r'\b([A-Z]\w*?)Ref::(\w+)', sp):
+            if snake(ty) + '_' + me in host and ('host', me) not in out:
+                out.append(('host', me))
+        for ty, me in re.findall(r'\b([A-Z]\w*)(?:\.|::)([A-Za-z_]\w*)', sp):
+            if (ty, me) in data_members() and ('data', me) not in out:
+                out.append(('data', me))
     for n in names:
         if n in seen2:
             continue
@@ -507,9 +542,9 @@ def main():
                     if me not in host and me not in other and me not in loose:
                         problems['host_method_missing'].append(f"{r['iface']}.{r['method']}: `Host::{me}`")
                 for p in re.findall(r'hooks/(\w+)\.rs', sp):
-                    if p not in hooks:
+                    if not (ROOT / f'crates/horizon-mod-vocab/src/hooks/{p}.rs').exists():
                         problems['hook_file_missing'].append(f"{r['iface']}.{r['method']}: `hooks/{p}.rs`")
-                for ident in re.findall(r'(?<![\w:.])([a-z]+(?:_[a-z0-9]+)+)(?![\w:])', sp):
+                for ident in re.findall(r'(?<![\w:./])([a-z]+(?:_[a-z0-9]+)+)(?![\w:])', sp):
                     if ident not in loose and ident not in hooks and ident not in host:
                         problems['identifier_missing'].append(f"{r['iface']}.{r['method']}: `{ident}`")
             if not rs:
