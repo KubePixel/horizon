@@ -380,3 +380,97 @@ fn a_special_model_renderer_gives_its_type_a_slot_for_item_definitions_only_on_a
         },
     );
 }
+
+#[test]
+fn a_declared_spawn_placement_becomes_the_types_placement_and_heightmap_in_the_spawn_tables() {
+    crate::game::in_own_process(
+        &format!(
+            "{PREFIX}a_declared_spawn_placement_becomes_the_types_placement_and_heightmap_in_the_spawn_tables"
+        ),
+        || {
+            let rule = mod_api::SpawnPlacementRule {
+                placement: mod_api::SpawnPlacementType::InWater,
+                heightmap: mod_api::Heightmap::OceanFloor,
+                spawnable_on: Some("minecraft:animals_spawnable_on".to_owned()),
+                light: mod_api::SpawnLight::Any,
+                biome_tag: None,
+            };
+            struct Probe(mod_api::SpawnPlacementRule);
+            #[mod_api::__subscriptions]
+            impl mod_api::Hooks for Probe {
+                fn register(&self, r: &mut dyn mod_api::Registrar, _: &RegistrationContext) {
+                    r.declare_spawn_placement("eel", self.0.clone()).unwrap();
+                }
+            }
+            install(Probe(rule.clone()));
+            let declared = mod_api::__private::spawn_placement_declarations();
+            assert_eq!(declared.len(), 1);
+            assert_eq!(declared[0].id, "probe:eel");
+            let facts = horizon_client::blocks::BlockFacts {
+                states: Vec::new(),
+                air: horizon_world::registry::BlockStateId(0),
+                woods: Default::default(),
+                sign_texts: Default::default(),
+            };
+            let mut data = horizon_client::mobs::data::MobData::fallback(&facts);
+            // The loader's step: each declaration takes its type's row in the spawn tables.
+            for declaration in declared {
+                data.register_mod_spawn(&declaration.id, &declaration.rule);
+            }
+            use horizon_client::mobs::data::Placement;
+            assert_eq!(data.placement("probe:eel"), Placement::InWater);
+            assert_eq!(data.heightmap("probe:eel"), "OCEAN_FLOOR");
+            assert_eq!(data.mod_spawns.get("probe:eel"), Some(&rule));
+            // A type nobody declared keeps the defaults.
+            assert_eq!(data.placement("probe:other"), Placement::OnGround);
+            assert_eq!(data.heightmap("probe:other"), "MOTION_BLOCKING_NO_LEAVES");
+        },
+    );
+}
+
+#[test]
+fn a_declared_entity_attribute_set_becomes_the_types_row_on_top_of_its_templates() {
+    crate::game::in_own_process(
+        &format!(
+            "{PREFIX}a_declared_entity_attribute_set_becomes_the_types_row_on_top_of_its_templates"
+        ),
+        || {
+            struct Probe;
+            #[mod_api::__subscriptions]
+            impl mod_api::Hooks for Probe {
+                fn register(&self, r: &mut dyn mod_api::Registrar, _: &RegistrationContext) {
+                    r.declare_entity_attributes(
+                        "ghoul",
+                        "minecraft:zombie",
+                        vec![("minecraft:max_health".to_string(), 55.0)],
+                    )
+                    .unwrap();
+                }
+            }
+            install(Probe);
+            let bits = |n: f64| format!("{:016x}", n.to_bits());
+            let catalog = horizon_world::attributes::entity::Catalog::from_json(&serde_json::json!({
+                "data_version": horizon_core::version::DATA_VERSION,
+                "attributes": [
+                    {"id": "minecraft:max_health", "default": bits(20.0), "min": bits(1.0), "max": bits(1024.0), "syncable": true},
+                    {"id": "minecraft:armor", "default": bits(0.0), "min": bits(0.0), "max": bits(30.0), "syncable": true}
+                ],
+                "entities": {
+                    "minecraft:zombie": {"minecraft:max_health": bits(20.0), "minecraft:armor": bits(2.0)}
+                }
+            }))
+            .unwrap();
+            let declared = mod_api::__private::entity_attribute_declarations();
+            assert_eq!(declared.len(), 1);
+            let loaded =
+                crate::game::resource_load::with_mod_entity_rows(&catalog, declared).unwrap();
+            let health = loaded.id("minecraft:max_health").unwrap();
+            let armor = loaded.id("minecraft:armor").unwrap();
+            assert_eq!(loaded.default_base("probe:ghoul", health), Some(55.0));
+            assert_eq!(loaded.default_base("probe:ghoul", armor), Some(2.0));
+            assert_eq!(loaded.default_base("probe:other", health), None);
+            // The template keeps its own values.
+            assert_eq!(loaded.default_base("minecraft:zombie", health), Some(20.0));
+        },
+    );
+}

@@ -49,6 +49,24 @@ impl IPayloadHandler for Control {
                     .reply(&PayloadId(REPORT.into()), PayloadBytes(vec![code]))
                     .map_err(|e| fail(format!("{e:?}")))?;
             }
+            4 => {
+                let host = context.server_host().map_err(|e| fail(format!("{e:?}")))?;
+                player
+                    .send_payload(host, &note, PayloadBytes(vec![7]))
+                    .map_err(|e| fail(format!("{e:?}")))?;
+            }
+            5 => {
+                // A channel nobody declared is refused by name, and nothing is queued.
+                let host = context.server_host().map_err(|e| fail(format!("{e:?}")))?;
+                let ghost = PayloadId("send_probe:ghost".into());
+                let code = match player.send_payload(host, &ghost, PayloadBytes(vec![7])) {
+                    Err(mod_api::PayloadSendError::UnknownPayload(id)) if id == ghost => 1,
+                    _ => 0,
+                };
+                context
+                    .reply(&PayloadId(REPORT.into()), PayloadBytes(vec![code]))
+                    .map_err(|e| fail(format!("{e:?}")))?;
+            }
             _ => {
                 let host = context.server_host().map_err(|e| fail(format!("{e:?}")))?;
                 let both = vec![
@@ -109,13 +127,48 @@ fn next(peer: &mut horizon_protocol::connection::Connection, n: usize) -> Vec<Se
 
 #[test]
 #[ignore = "daily"]
+fn a_plain_send_reaches_the_wire_and_an_undeclared_channel_is_refused_by_name() {
+    with_peer(
+        "game::payload_transport::extension_send_tests::a_plain_send_reaches_the_wire_and_an_undeclared_channel_is_refused_by_name",
+        "HORIZON_PLAIN_SEND_CHILD",
+        |peer| {
+            super::typed_tests::send(peer, CONTROL, vec![4]);
+            assert_eq!(next(peer, 1), [Seen::Note(7)]);
+            super::typed_tests::send(peer, CONTROL, vec![5]);
+            assert_eq!(next(peer, 1), [Seen::Report(1)]);
+        },
+    );
+}
+
+#[test]
+#[ignore = "daily"]
 fn tracked_and_bundled_sends_reach_the_wire() {
+    with_peer(NAME, "HORIZON_EXTENSION_SEND_CHILD", |peer| {
+        // A tracked send: the note arrives, and its handle then reads Written (once, then forgotten).
+        super::typed_tests::send(peer, CONTROL, vec![1]);
+        assert_eq!(next(peer, 1), [Seen::Note(9)]);
+        super::typed_tests::send(peer, CONTROL, vec![2]);
+        assert_eq!(next(peer, 1), [Seen::Report(1)]);
+        super::typed_tests::send(peer, CONTROL, vec![2]);
+        assert_eq!(next(peer, 1), [Seen::Report(3)]);
+        // A bundled send: both notes between two delimiters, in order.
+        super::typed_tests::send(peer, CONTROL, vec![3]);
+        assert_eq!(
+            next(peer, 4),
+            [
+                Seen::Delimiter,
+                Seen::Note(1),
+                Seen::Note(2),
+                Seen::Delimiter
+            ]
+        );
+    });
+}
+
+/// A published integrated server with the probe mod and one connected peer, in a fresh process.
+fn with_peer(name: &str, flag: &str, script: impl FnOnce(&mut horizon_protocol::connection::Connection)) {
     super::tests::require_resources();
-    if super::super::native_entity_refs::tests::run_fresh_cases(
-        NAME,
-        "HORIZON_EXTENSION_SEND_CHILD",
-        &["lan"],
-    ) {
+    if super::super::native_entity_refs::tests::run_fresh_cases(name, flag, &["lan"]) {
         return;
     }
     let mods = vec![ModEntry::new("send_probe", Box::new(Registration))].into();
@@ -153,24 +206,7 @@ fn tracked_and_bundled_sends_reach_the_wire() {
                 .expect("integrated server answered publication request")
                 .unwrap();
             let mut peer = super::sender_tests::connect_peer(port, "SendProbe");
-            // A tracked send: the note arrives, and its handle then reads Written (once, then forgotten).
-            super::typed_tests::send(&mut peer, CONTROL, vec![1]);
-            assert_eq!(next(&mut peer, 1), [Seen::Note(9)]);
-            super::typed_tests::send(&mut peer, CONTROL, vec![2]);
-            assert_eq!(next(&mut peer, 1), [Seen::Report(1)]);
-            super::typed_tests::send(&mut peer, CONTROL, vec![2]);
-            assert_eq!(next(&mut peer, 1), [Seen::Report(3)]);
-            // A bundled send: both notes between two delimiters, in order.
-            super::typed_tests::send(&mut peer, CONTROL, vec![3]);
-            assert_eq!(
-                next(&mut peer, 4),
-                [
-                    Seen::Delimiter,
-                    Seen::Note(1),
-                    Seen::Note(2),
-                    Seen::Delimiter
-                ]
-            );
+            script(&mut peer);
             drop(peer);
             game.leave_server(None).unwrap();
         });

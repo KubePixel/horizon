@@ -4832,6 +4832,103 @@ mod tests {
         });
     }
 
+    /// `PlayerNegotiationEvent`: a mod that cancels `player_login` has the joining guest
+    /// disconnected with its reason before the player is placed; a guest it lets through is not.
+    #[test]
+    #[ignore = "daily"]
+    fn a_mod_cancels_player_login_and_the_guest_is_disconnected_with_its_reason() {
+        use horizon_client::lan::hub::HostEvent;
+        use mod_api::{Flow, Hooks, PlayerLoginEvent, ServerHost};
+        struct Gatekeeper;
+        #[mod_api::__subscriptions]
+        impl Hooks for Gatekeeper {
+            fn player_login(&self, _: &mut dyn ServerHost, event: &mut PlayerLoginEvent<'_>) -> Flow {
+                *event.reason = Some(mod_api::Text::literal("not tonight"));
+                Flow::Cancel
+            }
+        }
+        let mods: mod_api::Mods =
+            vec![mod_api::ModEntry::new("gatekeeper", Box::new(Gatekeeper))].into();
+        mod_platform::testing::with_mods(mods, || {
+            super::super::native_guest_turn_tests::with_guests(|game| {
+                let host = game.lan.take().unwrap();
+                game.lan =
+                    game.lan_process_events(host, [HostEvent::Joined(12)], &[], [0.5, 64.0, 0.5]);
+                let host = game.lan.as_ref().unwrap();
+                let refused = host.hub.guest(12).unwrap();
+                assert!(refused.disconnect_pending);
+                assert_eq!(refused.left_reason, "not tonight");
+                assert!(!host.hub.guest(13).unwrap().disconnect_pending);
+            });
+        });
+    }
+
+    /// With no mod hearing `player_login` the guest who joins is not disconnected.
+    #[test]
+    #[ignore = "daily"]
+    fn with_no_player_login_listener_the_joining_guest_is_not_refused() {
+        use horizon_client::lan::hub::HostEvent;
+        mod_platform::testing::with_mods(Vec::new().into(), || {
+            super::super::native_guest_turn_tests::with_guests(|game| {
+                let host = game.lan.take().unwrap();
+                game.lan =
+                    game.lan_process_events(host, [HostEvent::Joined(12)], &[], [0.5, 64.0, 0.5]);
+                assert!(!game.lan.as_ref().unwrap().hub.guest(12).unwrap().disconnect_pending);
+            });
+        });
+    }
+
+    /// `player_handshake`: a connection thread waits while the game answers; a mod rewrites the
+    /// host the login goes on with, and one that cancels refuses the connection with its reason.
+    #[test]
+    #[ignore = "daily"]
+    fn a_mod_rewrites_or_refuses_a_login_connections_handshake() {
+        use mod_api::{Flow, Hooks, PlayerHandshakeEvent, ServerHost};
+        struct Proxy;
+        #[mod_api::__subscriptions]
+        impl Hooks for Proxy {
+            fn player_handshake(
+                &self,
+                _: &mut dyn ServerHost,
+                event: &mut PlayerHandshakeEvent<'_>,
+            ) -> Flow {
+                if event.host.starts_with("banned") {
+                    *event.reason = Some(mod_api::Text::literal("no proxies"));
+                    return Flow::Cancel;
+                }
+                *event.host = event.host.split('\0').next().unwrap().to_owned();
+                Flow::Continue
+            }
+        }
+        let mods: mod_api::Mods = vec![mod_api::ModEntry::new("proxy", Box::new(Proxy))].into();
+        mod_platform::testing::with_mods(mods, || {
+            super::super::native_guest_turn_tests::with_guests(|game| {
+                let shared = game.lan.as_ref().unwrap().hub.lan.shared.clone();
+                shared.handshake.set_listened(true);
+                let mut ask = |host: &'static str| {
+                    let shared = shared.clone();
+                    let connection = std::thread::spawn(move || {
+                        shared.handshake.pass(
+                            None,
+                            host,
+                            25565,
+                            800,
+                            std::time::Duration::from_secs(20),
+                            || horizon_core::nbt::Tag::String("timed out".into()),
+                        )
+                    });
+                    while !connection.is_finished() {
+                        game.answer_handshakes();
+                        std::thread::sleep(std::time::Duration::from_millis(5));
+                    }
+                    connection.join().unwrap()
+                };
+                assert_eq!(ask("play.example.com\0proxy-data"), Ok("play.example.com".to_owned()));
+                assert!(ask("banned.example.com").is_err());
+            });
+        });
+    }
+
     /// A guest who left takes its menu owners with it: the hub's leave event (`HostEvent::Left`)
     /// removes them with the play state, and another guest's stay.
     #[test]
