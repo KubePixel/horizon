@@ -1167,6 +1167,15 @@ pub(super) fn content_root(
     Ok(overlay.root)
 }
 
+/// Tells the mods the sealed built-in registries (`registry_entry_sealed`, `registry_baked`,
+/// `registry_cleared`), from the report of the root the game loaded.
+pub(in crate::game) fn tell_registries_sealed(root: &std::path::Path) -> horizon_client::Result<()> {
+    use horizon_protocol::registry::Builtin;
+    let path = Builtin::find(root).ok_or("registries.json not found")?;
+    super::Game::tell_builtin_registries_sealed(&Builtin::load(&path)?);
+    Ok(())
+}
+
 /// Publish the built-in registry orders mods iterate. The report already
 /// includes the types and menus the content overlay registered, in registration
 /// order (`BuiltInRegistries` protocol ids).
