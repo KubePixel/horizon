@@ -297,6 +297,8 @@ mod tests {
         };
 
         with_game(|game| {
+            // `with_game` loads no loot: without it a death rolls nothing, equipment included.
+            game.load_server_loot();
             let mut wrong = Vec::new();
             game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 64.0, 0.5)).unwrap());
             game.ui.registries.permission = 4;

@@ -3,6 +3,15 @@ use super::*;
 #[test]
 #[ignore = "daily"]
 fn a_remote_non_grid_menu_can_request_a_recipe_check_only_in_an_eligible_screen() {
+    // The mod menu type registry is process-wide: alone in its process, the test neither sees
+    // nor changes another test's menu types.
+    crate::game::in_own_process(
+        "game::recipe_book::check_mod_menu_tests::a_remote_non_grid_menu_can_request_a_recipe_check_only_in_an_eligible_screen",
+        a_remote_non_grid_menu_can_request_a_recipe_check_isolated,
+    );
+}
+
+fn a_remote_non_grid_menu_can_request_a_recipe_check_isolated() {
     crate::game::native_entity_refs::tests::with_client_game(|game| {
         let name = "check_fixture:non_grid";
         assert!(horizon_client::containers::register_mod_menu_types([(

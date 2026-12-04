@@ -20,6 +20,12 @@ const CENTRE: [f64; 3] = [8.5, 64.5, 8.5];
 /// A windowless integrated-server game from the prepared resources with a
 /// resident chunk; `None` without them.
 fn with_game<R>(f: impl FnOnce(&mut Game<'static>) -> R) -> Option<R> {
+    // Its own, empty installation of mods: with none, the resource load's worker threads share the
+    // process-wide one, and its phase state, with every other test loading at the same time.
+    mod_platform::testing::with_mods(Default::default(), || with_game_unscoped(f))
+}
+
+fn with_game_unscoped<R>(f: impl FnOnce(&mut Game<'static>) -> R) -> Option<R> {
     let root = std::path::PathBuf::from(std::env::var_os("HORIZON_TEST_RESOURCES")?);
     let settings = Settings::default();
     let loaded = load_resources(
