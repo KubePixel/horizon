@@ -160,6 +160,7 @@ windows-segment-heap = []
 workspace = true
 
 [dev-dependencies]
+horizon-bots = { path = "../horizon-bots" }
 horizon-threads = { path = "../horizon-threads", features = ["test-allocation-probe", "test-game-dir"] }
 horizon-mod-wasm = { path = "../horizon-mod-wasm", features = ["listener-fixture", "test-copy-probe"] }
 tempfile = "3"
@@ -259,6 +260,10 @@ path = "../horizon-client/tests/custom_component_unregistered.rs"
 [[test]]
 name = "custom_component_wire"
 path = "../horizon-client/tests/custom_component_wire.rs"
+
+[[test]]
+name = "bots_with_mods"
+path = "../horizon-client/tests/bots_with_mods.rs"
 
 [[test]]
 name = "datapack_join"

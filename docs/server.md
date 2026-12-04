@@ -897,6 +897,8 @@ reproducible by anyone, and show the same gameplay on both sides.
   batches as vanilla's client does, and sends movement at 20 Hz. The bots play in creative and fly 24 blocks
   above their spawn point: they never touch terrain, so they need no copy of the world, and no server can
   refuse a move for walking into a block. Each behaviour is deterministic per bot from a seed:
+  - a server with `side = "both"` mods refuses bots unless they run with `--accept-server-mods`; `--behaviour goto
+    --goto X,Y,Z` sends one somewhere (docs/modding/src/how-to/native-mods/16-testing-with-bots.md);
   - `idle`: hovers above spawn;
   - `walk`: flies to random points within 48 blocks of spawn at sprint speed (5.6 blocks/s);
   - `explore`: flies straight outwards at creative flying speed (22 blocks/s), which forces chunk generation;
