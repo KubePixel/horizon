@@ -1406,6 +1406,278 @@ fn a_part_cancels_a_fishing_cast() {
     });
 }
 
+/// `can_player_sleep`, `player_bed_enter` and `player_deep_sleep`: a mod's problem refuses the
+/// bed, a cancelled bed entry keeps the guest standing, and an allowed one puts them to sleep, and
+/// after 100 ticks the mods hear the deep sleep once.
+#[test]
+#[ignore = "daily"]
+fn a_part_refuses_a_bed_and_hears_the_deep_sleep() {
+    use std::sync::atomic::{AtomicI32, Ordering};
+    /// 1 refuses with a problem, 2 cancels the bed entry, 0 leaves both alone.
+    struct Listen(Heard, Arc<AtomicI32>);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn can_player_sleep(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::CanPlayerSleepEvent<'_>,
+        ) {
+            self.0.lock().unwrap().push(format!("can {:?}", event.pos));
+            if self.1.load(Ordering::Relaxed) == 1 {
+                *event.problem = Some("other_problem".into());
+            }
+        }
+        fn player_bed_enter(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerBedEnterEvent<'_>,
+        ) -> mod_api::Flow {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("enter {:?}", event.pos));
+            if self.1.load(Ordering::Relaxed) == 2 {
+                mod_api::Flow::Cancel
+            } else {
+                mod_api::Flow::Continue
+            }
+        }
+        fn player_deep_sleep(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerDeepSleepEvent<'_>,
+        ) {
+            self.0.lock().unwrap().push(format!("deep {}", event.name));
+        }
+    }
+    let heard = Heard::default();
+    let mode = Arc::new(AtomicI32::new(1));
+    with_listener(Listen(heard.clone(), mode.clone()), |game| {
+        game.set_allow_commands(true);
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        game.world.day_time = 18_000;
+        let registry = game.pack.assets.registry;
+        for (z, part) in [(8, "foot"), (7, "head")] {
+            let state = registry
+                .resolve(&horizon_world::chunk::BlockState {
+                    name: "minecraft:red_bed".into(),
+                    properties: [
+                        ("facing".to_string(), "north".to_string()),
+                        ("occupied".to_string(), "false".to_string()),
+                        ("part".to_string(), part.to_string()),
+                    ]
+                    .into(),
+                })
+                .unwrap();
+            game.world.set(3, 63, z, state).unwrap();
+        }
+        let sleeping = |game: &Game<'_>| {
+            let hub = &game.lan.as_ref().unwrap().hub;
+            hub.guests.iter().find(|g| g.conn == 12).unwrap().sleeping
+        };
+        let use_bed = |game: &mut Game<'_>| {
+            game.lan_guest_packet(
+                12,
+                S::UseItemOn(play::UseItemOn {
+                    hand: 0,
+                    pos: [3, 63, 7],
+                    face: 1,
+                    cursor: [0.5, 0.5, 0.5],
+                    inside: false,
+                    world_border: false,
+                    sequence: 1,
+                }),
+            );
+        };
+        use_bed(game);
+        assert!(!sleeping(game), "a mod's problem refuses the bed");
+        mode.store(2, Ordering::Relaxed);
+        use_bed(game);
+        assert!(
+            !sleeping(game),
+            "a cancelled bed entry keeps the guest standing"
+        );
+        mode.store(0, Ordering::Relaxed);
+        use_bed(game);
+        assert!(sleeping(game));
+        for _ in 0..105 {
+            game.tick().unwrap();
+        }
+        let heard = heard.lock().unwrap();
+        assert_eq!(
+            heard.iter().filter(|line| line.starts_with("can ")).count(),
+            3
+        );
+        assert_eq!(
+            heard
+                .iter()
+                .filter(|line| line.starts_with("enter "))
+                .count(),
+            2
+        );
+        assert_eq!(
+            heard.iter().filter(|line| *line == "deep guest12").count(),
+            1
+        );
+    });
+}
+
+/// `player_advancement_done`: granting a guest an advancement tells the mods once; granting it
+/// again, already done, tells them nothing.
+#[test]
+#[ignore = "daily"]
+fn a_mod_hears_an_advancement_completed_once() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_advancement_done(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerAdvancementDoneEvent<'_>,
+        ) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{} {}", event.name, event.advancement));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        game.set_allow_commands(true);
+        game.run_command("reload");
+        assert!(game.adv.tree.find_id("minecraft:story/root").is_some());
+        game.run_command("advancement grant guest12 only minecraft:story/root");
+        game.run_command("advancement grant guest12 only minecraft:story/root");
+        assert_eq!(*heard.lock().unwrap(), ["guest12 minecraft:story/root"]);
+    });
+}
+
+/// `player_stonecutter_recipe_select`: a guest picking a recipe at a stonecutter with stone in it
+/// gets that recipe's result in the output slot, and the mods hear the button.
+#[test]
+#[ignore = "daily"]
+fn a_stonecutter_selection_shows_the_result_and_tells_the_mods() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_stonecutter_recipe_select(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerStonecutterRecipeSelectEvent<'_>,
+        ) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{} {}", event.name, event.recipe));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let cutter = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:stonecutter")
+            .unwrap();
+        game.world.set(3, 63, 6, cutter).unwrap();
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .update_guest(12, |g| {
+                g.inventory[0] = Some(horizon_client::items::ItemStack::new("minecraft:stone", 8));
+            })
+            .unwrap();
+        // The stone goes into the empty hand's first slot through the inventory, so the hand is
+        // empty for the use that opens the station.
+        game.lan_guest_packet(
+            12,
+            S::UseItemOn(play::UseItemOn {
+                hand: 0,
+                pos: [3, 63, 6],
+                face: 1,
+                cursor: [0.5, 0.5, 0.5],
+                inside: false,
+                world_border: false,
+                sequence: 1,
+            }),
+        );
+        let window = game.lan.as_ref().unwrap().menus[&12]
+            .station
+            .as_ref()
+            .expect("the stonecutter opened")
+            .window;
+        let click = |game: &mut Game<'_>, slot: i16| {
+            game.lan_guest_packet(
+                12,
+                S::ContainerClick(play::ContainerClick {
+                    container: window,
+                    state: 0,
+                    slot,
+                    button: 0,
+                    input: 0,
+                    changed: Vec::new(),
+                    carried: None,
+                }),
+            );
+        };
+        // Hotbar slot 0 is menu slot 29; pick the stack up and put it in the input slot.
+        click(game, 29);
+        click(game, 0);
+        game.lan_guest_packet(
+            12,
+            S::ContainerButtonClick(play::ContainerButtonClick {
+                container: window,
+                button: 0,
+            }),
+        );
+        let station = game.lan.as_ref().unwrap().menus[&12]
+            .station
+            .as_ref()
+            .unwrap();
+        assert!(
+            station.menu.slot(1).is_some(),
+            "the selected recipe's result is in the output"
+        );
+        assert_eq!(heard.lock().unwrap().len(), 1);
+    });
+}
+
+/// `player_jump`: a guest's accepted jump from the ground gives them upward velocity, and the
+/// mods hear it once.
+#[test]
+#[ignore = "daily"]
+fn a_guests_jump_launches_them_and_tells_the_mods() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_jump(&self, _: &mut dyn ServerHost, event: &mut mod_api::PlayerJumpEvent<'_>) {
+            self.0.lock().unwrap().push(event.name.to_owned());
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        game.guest_jump(12, [3.0, 64.0, 5.0], 0.0);
+        let hub = &game.lan.as_ref().unwrap().hub;
+        let g = hub.guests.iter().find(|g| g.conn == 12).unwrap();
+        let motion = g.motion.as_ref().expect("the guest has a body");
+        assert!(
+            motion.velocity.y > 0.3,
+            "a jump launches upward: {}",
+            motion.velocity.y
+        );
+        assert_eq!(*heard.lock().unwrap(), ["guest12"]);
+    });
+}
+
 /// `player_died`: killing a guest tells the mods once, with the death cause when the game knows
 /// it, and the guest is dead.
 #[test]
