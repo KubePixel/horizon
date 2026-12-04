@@ -293,6 +293,63 @@ mod sweep_tests {
         (before, player.velocity.x, player.health.dead_or_dying())
     }
 
+    /// The part `entity_inside_after` tests install: it records what it hears.
+    #[derive(Clone, Default)]
+    struct AfterPart {
+        heard: std::sync::Arc<std::sync::Mutex<Vec<(u32, [i32; 3], bool)>>>,
+    }
+    #[mod_api::horizon_part]
+    impl mod_api::BlockPart for AfterPart {
+        fn entity_inside_after(
+            &self,
+            host: &mut dyn mod_api::ServerHost,
+            event: &mut mod_api::EntityInsideAfterEvent,
+        ) {
+            // The host is the writing one and the handle resolves on it.
+            assert!(event.entity.position(&*host).is_some());
+            self.heard.lock().unwrap().push((
+                event.entity.id(),
+                [event.pos.x, event.pos.y, event.pos.z],
+                event.precise,
+            ));
+        }
+    }
+    struct AfterMod(AfterPart);
+    #[mod_api::__subscriptions]
+    impl mod_api::Hooks for AfterMod {
+        fn register(&self, r: &mut dyn mod_api::Registrar, _: &mod_api::RegistrationContext) {
+            let stone = r.block_key("minecraft:stone");
+            r.block_part(stone, self.0.clone());
+        }
+    }
+
+    /// A part that only listens to `entity_inside_after` is told of each contact of the
+    /// player's sweep, in walk order, once the batch is drained, with the player's handle.
+    #[test]
+    #[ignore = "daily"]
+    fn a_part_is_told_again_after_the_sweep_with_the_entity() {
+        let part = AfterPart::default();
+        let entry = |part: &AfterPart| {
+            mod_api::ModEntry::new("inside-after", Box::new(AfterMod(part.clone())))
+        };
+        crate::game::api_values::install_parts(&[entry(&part)]).unwrap();
+        let mods: mod_api::Mods = vec![entry(&part)].into();
+        mod_platform::testing::with_mods(mods, || {
+            crate::game::native_entity_refs::tests::with_game(|game| {
+                let _ = horizon_client::block_contact::HOOKS.set(super::BLOCK_CONTACT_HOOKS);
+                sweep_game_player(game);
+                assert!(part.heard.lock().unwrap().is_empty(), "nothing mid-walk");
+                game.drain_entity_inside();
+                let id = game.player.as_ref().unwrap().entity_id as u32;
+                let heard = part.heard.lock().unwrap().clone();
+                assert_eq!(
+                    heard.iter().map(|h| (h.0, h.1)).collect::<Vec<_>>(),
+                    vec![(id, [1, 100, 0]), (id, [2, 100, 0])]
+                );
+            });
+        });
+    }
+
     /// A listening part is told mid-walk, in walk order, and its typed writes reach
     /// the player in this tick: both pushes add, and the wither effect event lands
     /// for the server's `give_player_effect`, which runs before this tick's effect

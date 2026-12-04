@@ -230,6 +230,8 @@ pub struct Hooks {
     pub any_inside: fn() -> bool,
     pub inside_listens: fn(BlockStateId) -> bool,
     pub pass_listens: fn(BlockStateId) -> bool,
+    /// Whether a part listens to `entity_inside_after` on the state.
+    pub after_listens: fn(BlockStateId) -> bool,
     pub fall_listens: fn(BlockStateId) -> bool,
     pub bounce_listens: fn(BlockStateId) -> bool,
     /// `Block.fallOn`: change `damage`, the fall damage `causeFallDamage` calculated, and
@@ -276,6 +278,8 @@ pub static RESTITUTION_HOOKS: OnceLock<RestitutionHooks> = OnceLock::new();
 pub enum Pending {
     Landed(Landed),
     MinecartPass(MinecartPass),
+    /// An entity's mid-walk contact with a block whose part listens to `entity_inside_after`.
+    InsideAfter(InsideAfter),
     /// Level writes a mid-walk `entity_inside` part asked for, at the block it
     /// touched: applied at the batch end, guarded on the touched state.
     InsideWritten(InsideWritten),
@@ -295,6 +299,15 @@ pub struct Landed {
     pub state: BlockStateId,
     pub position: BlockPos,
     pub writes: Vec<LandingWrite>,
+}
+
+/// A contact whose Part asked to be told again once the entity's batch has ticked.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct InsideAfter {
+    pub entity: i32,
+    pub state: BlockStateId,
+    pub position: BlockPos,
+    pub precise: bool,
 }
 
 /// A minecart on a rail whose Part listens to `minecart_pass`.
@@ -469,6 +482,23 @@ pub fn inside_written(state: BlockStateId, position: BlockPos, writes: Vec<Insid
                 state,
                 position,
                 writes,
+            }));
+        });
+    }
+}
+
+/// Note a mid-walk contact for `entity_inside_after`, if a part there listens.
+pub fn inside_after(contact: Contact<'_>, precise: bool) {
+    if HOOKS
+        .get()
+        .is_some_and(|hooks| (hooks.after_listens)(contact.state))
+    {
+        PENDING.with_borrow_mut(|pending| {
+            pending.push(Pending::InsideAfter(InsideAfter {
+                entity: contact.entity,
+                state: contact.state,
+                position: contact.position,
+                precise,
             }));
         });
     }

@@ -992,6 +992,7 @@ impl Game<'_> {
         lent.give_back(&mut self.world);
         effects.absorb_step(staged);
         horizon_client::block_contact::inside_written(contact.state, contact.position, writes);
+        horizon_client::block_contact::inside_after(contact, precise);
     }
 
     pub(super) fn tick_item_with_block_contacts(

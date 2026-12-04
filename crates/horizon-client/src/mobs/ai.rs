@@ -99,6 +99,7 @@ mod inside_walk_tests {
             any_inside: || ENABLED.load(Ordering::SeqCst),
             inside_listens: |_| ENABLED.load(Ordering::SeqCst),
             pass_listens: |_| false,
+            after_listens: |_| false,
             fall_listens: |_| false,
             bounce_listens: |_| false,
             fall_on: |_, _, _, _, _, _| {},
@@ -1714,6 +1715,15 @@ impl crate::block_contact::InsideWalk for MobInside<'_, '_, '_> {
             );
             effects.absorb_step(staged);
             crate::block_contact::inside_written(state, at, writes);
+            crate::block_contact::inside_after(
+                crate::block_contact::Contact {
+                    entity: self.m.id as i32,
+                    kind: &self.m.kind.id,
+                    state,
+                    position: at,
+                },
+                precise,
+            );
         }
         // PowderSnowBlock.entityInside: a burning mob destroys the
         // block (`canEntityGrief` for the mob), then EXTINGUISH puts it out.

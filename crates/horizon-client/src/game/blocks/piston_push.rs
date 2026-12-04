@@ -49,6 +49,8 @@ pub(super) enum Lid {
     /// (`MoverType.SHULKER`): it leaves out the shulkers, the bodies with
     /// `noPhysics` and those sharing its root vehicle (`isPassengerOfSameVehicle`).
     Shulker(u32),
+    /// A mod's `entity_move_by` (`MoverType.SELF`): the mover is the entity itself.
+    Mod,
 }
 
 impl Lid {
@@ -56,11 +58,12 @@ impl Lid {
         match self {
             Lid::Box => MoverType::ShulkerBox,
             Lid::Shulker(_) => MoverType::Shulker,
+            Lid::Mod => MoverType::SelfMovement,
         }
     }
     fn shulker(self) -> Option<u32> {
         match self {
-            Lid::Box => None,
+            Lid::Box | Lid::Mod => None,
             Lid::Shulker(id) => Some(id),
         }
     }
@@ -410,6 +413,25 @@ impl Game<'_> {
             self.move_by_lid(lid, target, body, movement, no_physics, &mut stand_grid);
         });
         self.lid_breaks_attached(area, root);
+    }
+
+    /// `Entity.move(MoverType.SELF, movement)` for a mod: the collision scan stops and steps the
+    /// body, the ground flag is written, the move gate is asked. Returns the displacement made
+    /// (zero for a cancelled move), None when the body is not movable here (dead, a spectator,
+    /// a kind pistons ignore).
+    pub(in crate::game) fn move_by_self(&mut self, target: MoveWho, movement: Vec3) -> Option<Vec3> {
+        let steps = self.push_step_heights();
+        let body = self.push_body(target, None, &steps)?;
+        let no_physics = match target {
+            MoveWho::Entity(handle) => with_entity!(self, handle, entity => {
+                let stored = self.persist.no_physics.get(&entity.id()).copied();
+                entity.no_physics(stored)
+            }),
+            _ => false,
+        };
+        self.move_by_lid(Lid::Mod, target, body, movement, no_physics, &mut None);
+        let after = self.push_body(target, None, &steps)?.position;
+        Some(after.subtract(body.position))
     }
 
     /// An opening lid's push for the player this game moves itself, applied

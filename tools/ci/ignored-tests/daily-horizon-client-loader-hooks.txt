@@ -121,3 +121,5 @@ horizon-client game::level_host_gap_tests::entity_types_answer_their_category_by
 horizon-client game::level_host_gap_tests::the_village_siege_arms_in_the_open_overworld_only lib daily resources
 horizon-client game::lan_actions::menu_button_clicked_tests::a_button_id_reaches_the_menu_part_of_a_blockless_menu_and_it_can_write_data lib daily resources
 horizon-client game::native_hooks::base::screen_open_tests::a_client_only_mod_screen_opens_pauses_on_request_and_closes lib daily resources
+horizon-client game::native_hooks::entity_inside::sweep_tests::a_part_is_told_again_after_the_sweep_with_the_entity lib daily resources
+horizon-client game::native_entity_moves::tests::a_collision_aware_move_stops_a_mob_at_a_wall lib daily resources
