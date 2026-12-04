@@ -1,0 +1,16 @@
+# Daily rows for the world, fluid and bucket hook behaviour tests of the NeoForge test-coverage package.
+# PACKAGE TEST TARGET daily REASON; exact logical libtest identities, sorted.
+horizon-client game::extinguish::extinguish_tests::a_mod_cancels_a_burning_player_draining_a_cauldron lib daily resources
+horizon-client game::native_hooks::book_screen::lifecycle_tests::a_part_answers_a_press_and_a_tooltip_on_its_blocks_screen lib daily resources
+horizon-client game::neoforge_coverage_world_tests::a_client_tells_its_levels_made_replaced_and_left lib daily resources
+horizon-client game::neoforge_coverage_world_tests::a_mod_cancels_a_flowing_fluid_changing_level lib daily resources
+horizon-client game::neoforge_coverage_world_tests::a_mod_cancels_a_guest_emptying_a_bucket lib daily resources
+horizon-client game::neoforge_coverage_world_tests::a_mod_cancels_a_guests_bucket_click_before_the_pour lib daily resources
+horizon-client game::neoforge_coverage_world_tests::a_mod_cancels_a_player_filling_a_bucket lib daily resources
+horizon-client game::neoforge_coverage_world_tests::a_mod_cancels_lava_turning_to_obsidian_beside_water lib daily resources
+horizon-client game::neoforge_coverage_world_tests::a_mod_hears_a_chunk_load_unload_and_a_level_save_in_a_real_world lib daily resources
+horizon-client game::neoforge_coverage_world_tests::a_mod_hears_a_player_catch_a_fish_in_a_bucket lib daily resources
+horizon-client game::neoforge_coverage_world_tests::a_mod_hears_a_timed_world_border_change_finish_once_at_its_final_size lib daily resources
+horizon-client game::neoforge_coverage_world_tests::a_mod_rewrites_how_fast_a_player_rises_and_sinks_in_water lib daily resources
+horizon-client game::neoforge_coverage_world_tests::a_mod_rewrites_the_current_that_pushes_a_player lib daily resources
+horizon-client game::neoforge_coverage_world_tests::a_part_sets_how_far_its_block_entity_draws_and_gives_light_without_a_blockstate lib daily resources
