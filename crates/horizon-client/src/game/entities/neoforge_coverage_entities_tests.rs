@@ -456,12 +456,8 @@ fn a_mod_sets_the_chance_a_dying_mob_drops_its_held_item() {
                     game.block_ticks
                         .add_empty_chunk(horizon_core::position::ChunkPos::new(0, 0))
                         .unwrap();
-                    assert!(game.run_command("summon zombie 8.5 100 8.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b}"));
-                    let i = game
-                        .mobs
-                        .iter()
-                        .position(|m| m.species() == horizon_client::mobs::Species::Zombie)
-                        .unwrap();
+                    push_mob(game, 120, "minecraft:zombie", [8.5, 100.0, 8.5]);
+                    let i = game.mobs.len() - 1;
                     game.mobs[i]
                         .extra
                         .set_main_hand(Some(Arc::from("minecraft:iron_sword")));
@@ -1132,6 +1128,389 @@ fn a_dispenser_placing_a_minecart_is_reported() {
     assert_eq!(heard.len(), 1);
     assert_eq!(heard[0].0, "minecraft:minecart");
     assert!((heard[0].1[0] - 6.5).abs() < 1.2 && (heard[0].1[2] - 5.5).abs() < 1.2, "{heard:?}");
+}
+
+// ------------------------------------------------------------------ living_drown
+
+#[derive(Clone, Copy)]
+enum DrownMode {
+    Leave,
+    Rewrite,
+    Cancel,
+    Spare,
+}
+struct DrownProbe(DrownMode);
+#[mod_api::__subscriptions]
+impl Hooks for DrownProbe {
+    fn living_drown(
+        &self,
+        _: &dyn mod_api::LoopContext,
+        event: &mut mod_api::LivingDrownEvent<'_>,
+    ) -> Flow {
+        match self.0 {
+            DrownMode::Leave => Flow::Continue,
+            DrownMode::Rewrite => {
+                event.damage_amount = 5.0;
+                event.bubble_count = 3;
+                Flow::Continue
+            }
+            DrownMode::Cancel => Flow::Cancel,
+            DrownMode::Spare => {
+                event.is_drowning = false;
+                Flow::Continue
+            }
+        }
+    }
+}
+
+/// An entity with no air left, one tick before it drowns: vanilla's answer is 2 damage and 8
+/// bubbles; a mod can change both, spare the entity, or cancel the whole drowning.
+#[test]
+#[ignore = "daily"]
+fn a_mod_decides_how_an_entity_with_no_air_drowns() {
+    crate::game::in_own_process(
+        "game::neoforge_coverage_entities_tests::a_mod_decides_how_an_entity_with_no_air_drowns",
+        || {
+            crate::entry::install_client_hooks();
+            let breath = horizon_client::breathing::Breath {
+                can_breathe: false,
+                consume: 1,
+                refill: 0,
+            };
+            for (mode, expect) in [
+                (DrownMode::Leave, Some((Some(2.0), 8))),
+                (DrownMode::Rewrite, Some((Some(5.0), 3))),
+                (DrownMode::Cancel, None),
+                (DrownMode::Spare, None),
+            ] {
+                let mut out = None;
+                let mut air = -19;
+                with_probe(DrownProbe(mode), |game| {
+                    out = horizon_client::breathing::drown(
+                        &game.loop_context,
+                        7,
+                        "minecraft:zombie",
+                        &mut air,
+                        300,
+                        breath,
+                        true,
+                    )
+                    .map(|d| (d.damage, d.bubbles));
+                });
+                assert_eq!(out, expect);
+            }
+        },
+    );
+}
+
+// ------------------------------------------------------------------ mob_spawned
+
+struct SpawnedProbe(Arc<Mutex<Vec<(String, String, bool)>>>);
+#[mod_api::__subscriptions]
+impl Hooks for SpawnedProbe {
+    fn mob_spawned(&self, _: &mut dyn ServerHost, event: &mut mod_api::MobSpawnedEvent<'_>) {
+        self.0.lock().unwrap().push((
+            event.dimension.to_string(),
+            event.kind.to_string(),
+            event.natural,
+        ));
+    }
+}
+
+/// A `/summon`ed cow joins the overworld and the listener hears it with `natural` false (the
+/// world's own spawning is the only natural source).
+#[test]
+#[ignore = "daily"]
+fn a_summoned_mob_is_reported_as_not_natural() {
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let mut cows = 0;
+    with_probe(SpawnedProbe(heard.clone()), |game| {
+        game.build_registries();
+        game.set_allow_commands(true);
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        game.block_ticks
+            .add_empty_chunk(horizon_core::position::ChunkPos::new(0, 0))
+            .unwrap();
+        assert!(game.run_command("summon cow 8.5 100 8.5"));
+        cows = game
+            .mobs
+            .iter()
+            .filter(|m| m.species() == horizon_client::mobs::Species::Cow)
+            .count();
+    });
+    assert_eq!(cows, 1);
+    assert_eq!(
+        *heard.lock().unwrap(),
+        [(
+            "minecraft:overworld".to_string(),
+            "minecraft:cow".to_string(),
+            false
+        )]
+    );
+}
+
+// ------------------------------------------------------------------ potion_brew_pre, potion_brew_post
+
+struct BrewProbe {
+    cancel: bool,
+    /// The item of slot 0 as `potion_brew_pre` then `potion_brew_post` saw it.
+    seen: Arc<Mutex<Vec<(&'static str, Option<String>)>>>,
+}
+fn slot_zero(stacks: &[Option<mod_api::ItemStack>; 5]) -> Option<String> {
+    stacks[0]
+        .as_ref()
+        .map(|s| mod_api::__private::item_key_id(s.item()).unwrap().to_string())
+}
+#[mod_api::__subscriptions]
+impl Hooks for BrewProbe {
+    fn potion_brew_pre(
+        &self,
+        _: &mut dyn ServerHost,
+        event: &mut mod_api::PotionBrewPreEvent<'_>,
+    ) -> Flow {
+        self.seen.lock().unwrap().push(("pre", slot_zero(event.stacks)));
+        if self.cancel { Flow::Cancel } else { Flow::Continue }
+    }
+    fn potion_brew_post(&self, _: &mut dyn ServerHost, event: &mut mod_api::PotionBrewPostEvent<'_>) {
+        self.seen.lock().unwrap().push(("post", slot_zero(event.stacks)));
+    }
+}
+
+/// A stand that finishes brewing asks the mods first: cancelling keeps the splash potion as it
+/// was (and `potion_brew_post` still sees those slots); otherwise dragon's breath turns it into
+/// a lingering potion, and the post hook sees the result.
+#[test]
+#[ignore = "daily"]
+fn a_mod_can_cancel_a_brew_and_hears_the_result() {
+    use horizon_client::{brewing::BrewingStand, containers::BlockEntity};
+    for (cancel, brewed, seen) in [
+        (
+            true,
+            "minecraft:splash_potion",
+            vec![
+                ("pre", Some("minecraft:splash_potion".to_string())),
+                ("post", Some("minecraft:splash_potion".to_string())),
+            ],
+        ),
+        (
+            false,
+            "minecraft:lingering_potion",
+            vec![
+                ("pre", Some("minecraft:splash_potion".to_string())),
+                ("post", Some("minecraft:lingering_potion".to_string())),
+            ],
+        ),
+    ] {
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let mut slot = String::new();
+        with_probe(
+            BrewProbe {
+                cancel,
+                seen: log.clone(),
+            },
+            |game| {
+                game.world
+                    .chunks
+                    .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+                let pos = (8, 64, 8);
+                let state = game
+                    .pack
+                    .assets
+                    .registry
+                    .default_state("minecraft:brewing_stand")
+                    .unwrap();
+                game.world.set(pos.0, pos.1, pos.2, state).unwrap();
+                let items = [
+                    Some(ItemStack::new("minecraft:splash_potion", 1).with_potion("minecraft:awkward")),
+                    None,
+                    None,
+                    Some(ItemStack::new("minecraft:dragon_breath", 2)),
+                    None,
+                ];
+                game.world.block_entities.insert(
+                    pos,
+                    BlockEntity::Brewing(Box::new(BrewingStand {
+                        items,
+                        brew_time: 1,
+                        total_brew_time: 400,
+                        fuel: 5,
+                        total_fuel: 20,
+                        speed: 1.0,
+                        ingredient: None,
+                        last_bottles: Some([true, false, false]),
+                    })),
+                );
+                game.tick_brewing_stand(pos).unwrap();
+                let Some(BlockEntity::Brewing(b)) = game.world.block_entities.get(&pos) else {
+                    panic!("no stand");
+                };
+                slot = b.items[0].as_ref().unwrap().item.to_string();
+            },
+        );
+        assert_eq!(slot, brewed, "cancel {cancel}");
+        assert_eq!(*log.lock().unwrap(), seen, "cancel {cancel}");
+    }
+}
+
+// ------------------------------------------------------------------ entity_damaged_detail
+
+struct DamagedProbe(Arc<Mutex<Vec<(u32, String, String, u32)>>>);
+#[mod_api::__subscriptions]
+impl Hooks for DamagedProbe {
+    fn entity_damaged_detail(
+        &self,
+        _: &mut dyn ServerHost,
+        event: &mut mod_api::EntityDamagedDetailEvent<'_>,
+    ) {
+        self.0.lock().unwrap().push((
+            event.entity,
+            event.kind.to_string(),
+            event.damage_type.to_string(),
+            event.causing,
+        ));
+    }
+}
+
+/// An armor stand broken by fire: the listener hears the damage type, then the stand is gone and
+/// the helmet it wore is on the ground.
+#[test]
+#[ignore = "daily"]
+fn a_stand_burnt_out_is_reported_with_its_damage_type_and_drops_its_equipment() {
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let mut result = None;
+    with_probe(DamagedProbe(heard.clone()), |game| {
+        game.options.dedicated = Some(Vec::new());
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let mut stand = horizon_client::entities::ArmorStand::new(5, Vec3::new(8.5, 64.0, 8.5), 0.0);
+        stand.equipment[5] = Some(ItemStack::new("minecraft:iron_helmet", 1));
+        game.armor_stands.push(stand);
+        game.break_armor_stand_by_anything(0, "minecraft:in_fire", 0);
+        result = Some((
+            game.armor_stands.len(),
+            game.dropped.iter().any(|d| &*d.stack.item == "minecraft:iron_helmet"),
+        ));
+    });
+    assert_eq!(result, Some((0, true)));
+    assert_eq!(
+        *heard.lock().unwrap(),
+        [(5, "minecraft:armor_stand".to_string(), "minecraft:in_fire".to_string(), 0)]
+    );
+}
+
+// ------------------------------------------------------------------ mob_effect_added_detail
+
+type DetailRow = (String, Option<i32>, i32, i32, bool, String);
+struct DetailProbe(Arc<Mutex<Vec<DetailRow>>>);
+#[mod_api::__subscriptions]
+impl Hooks for DetailProbe {
+    fn mob_effect_added_detail(
+        &self,
+        _: &mut dyn ServerHost,
+        event: &mut mod_api::MobEffectAddedDetailEvent<'_>,
+    ) {
+        self.0.lock().unwrap().push((
+            event.effect.to_string(),
+            event.entity,
+            event.amplifier,
+            event.duration,
+            event.new,
+            event.cause.to_string(),
+        ));
+    }
+}
+
+/// Speed II given to the player by a potion: the listener hears the namespaced effect, strength,
+/// duration, the cause, and `new` true; giving it again is heard with `new` false, and the
+/// player really has the effect at the new strength.
+#[test]
+#[ignore = "daily"]
+fn an_effect_given_to_the_player_is_reported_with_its_cause_and_newness() {
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let mut level = None;
+    with_probe(DetailProbe(heard.clone()), |game| {
+        creative_player(game);
+        use horizon_client::effects::EffectInstance;
+        game.add_player_effect_by(EffectInstance::new("speed", 600, 1), "potion");
+        game.add_player_effect_by(EffectInstance::new("speed", 1200, 2), "command");
+        level = game.potions.effects.get("speed").map(|e| (e.amplifier, e.duration));
+    });
+    assert_eq!(level, Some((2, 1200)));
+    let speed = "minecraft:speed".to_string();
+    assert_eq!(
+        *heard.lock().unwrap(),
+        [
+            (speed.clone(), None, 1, 600, true, "potion".to_string()),
+            (speed, None, 2, 1200, false, "command".to_string()),
+        ]
+    );
+}
+
+// ------------------------------------------------------------------ trade_with_villager
+
+struct TradeProbe(Arc<Mutex<Vec<(u32, String, String, i32)>>>);
+#[mod_api::__subscriptions]
+impl Hooks for TradeProbe {
+    fn trade_with_villager(
+        &self,
+        _: &mut dyn ServerHost,
+        event: &mut mod_api::TradeWithVillagerEvent<'_>,
+    ) {
+        let result = mod_api::__private::item_key_id(event.offer.result.item())
+            .unwrap()
+            .to_string();
+        self.0
+            .lock()
+            .unwrap()
+            .push((event.merchant, event.kind.to_string(), result, event.offer.uses));
+    }
+}
+
+/// A server player's trade with a villager: the listener hears the villager, its type and the
+/// live offer (what the player got, the uses already counted); a trade with nobody acting (no
+/// server player) is not reported.
+#[test]
+#[ignore = "daily"]
+fn a_trade_with_a_villager_is_reported_with_the_live_offer() {
+    use horizon_client::merchant::{ItemCost, MerchantOffer};
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let mut uses = (0, 0);
+    with_probe(TradeProbe(heard.clone()), |game| {
+        creative_player(game);
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        push_mob(game, 95, "minecraft:villager", [8.5, 64.0, 8.5]);
+        let offer = || MerchantOffer {
+            base_cost_a: ItemCost {
+                stack: ItemStack::new("minecraft:emerald", 1),
+            },
+            cost_b: None,
+            result: ItemStack::new("minecraft:bread", 6),
+            uses: 1,
+            max_uses: 12,
+            reward_exp: true,
+            special_price_diff: 0,
+            demand: 0,
+            price_multiplier: 0.05,
+            xp: 1,
+        };
+        let mut offers = [offer()];
+        game.lan_acting = None;
+        game.merchant_traded(Some(95), &mut offers, &[0]);
+        uses.0 = heard.lock().unwrap().len();
+        game.lan_acting = Some(1);
+        game.merchant_traded(Some(95), &mut offers, &[0]);
+        uses.1 = heard.lock().unwrap().len();
+    });
+    assert_eq!(uses, (0, 1));
+    assert_eq!(
+        *heard.lock().unwrap(),
+        [(95, "minecraft:villager".to_string(), "minecraft:bread".to_string(), 1)]
+    );
 }
 
 // ------------------------------------------------------------------ item_despawn
