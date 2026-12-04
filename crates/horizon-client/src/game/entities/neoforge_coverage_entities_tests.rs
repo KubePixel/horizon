@@ -247,6 +247,96 @@ fn a_mod_can_keep_an_effect_the_game_removes() {
     );
 }
 
+// ------------------------------------------------------------------ on_equip
+
+struct EquipProbe(Arc<Mutex<Vec<(String, Option<String>)>>>);
+#[mod_api::__subscriptions]
+impl Hooks for EquipProbe {
+    fn on_equip(&self, _: &mut dyn ServerHost, event: &mut mod_api::OnEquipEvent<'_>) {
+        let new = event.new.map(|stack| format!("{}", mod_api::__private::item_key_id(stack.item()).unwrap()));
+        self.0.lock().unwrap().push((event.slot.to_string(), new));
+    }
+}
+
+/// `LivingEntity.onEquipItem`: a player who puts on a helmet is heard with slot and item, and the
+/// engine plays the equip sound of the new item; swapping in an identical stack is no change.
+#[test]
+#[ignore = "daily"]
+fn a_player_equipping_armour_is_heard_with_slot_and_item() {
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let mut sounds = Vec::new();
+    with_probe(EquipProbe(heard.clone()), |game| {
+        creative_player(game);
+        game.audio.capture = Some(Vec::new());
+        let helmet = ItemStack::new("minecraft:iron_helmet", 1);
+        game.player_on_equip("head", None, Some(&helmet));
+        game.player_on_equip("head", Some(&helmet), Some(&helmet));
+        sounds = game
+            .audio
+            .capture
+            .take()
+            .unwrap()
+            .into_iter()
+            .map(|s| s.event)
+            .collect();
+    });
+    assert_eq!(
+        *heard.lock().unwrap(),
+        [("head".to_string(), Some("minecraft:iron_helmet".to_string()))]
+    );
+    assert_eq!(sounds, ["minecraft:item.armor.equip_iron"]);
+}
+
+// ------------------------------------------------------------------ mob_effect_added, on_effect_added
+
+#[derive(Default)]
+struct EffectLog {
+    /// `"on"` for `on_effect_added`, `"added"` for `mob_effect_added`, with the amplifier.
+    order: Vec<(&'static str, i32)>,
+}
+struct AddedProbe(Arc<Mutex<EffectLog>>);
+#[mod_api::__subscriptions]
+impl Hooks for AddedProbe {
+    fn on_effect_added(&self, _: &mut dyn ServerHost, event: &mut mod_api::OnEffectAddedEvent) {
+        self.0.lock().unwrap().order.push(("on", event.amplifier));
+    }
+    fn mob_effect_added(&self, _: &mut dyn ServerHost, event: &mut mod_api::MobEffectAddedEvent) {
+        self.0.lock().unwrap().order.push(("added", event.amplifier));
+    }
+}
+
+/// A content mod's effect given to the player: the first time `on_effect_added` then
+/// `mob_effect_added` hear it; a second add of the same effect (a refresh at another strength) is
+/// heard by `mob_effect_added` alone.
+#[test]
+#[ignore = "daily"]
+fn a_content_effect_is_announced_as_added_and_as_started() {
+    crate::game::in_own_process(
+        "game::neoforge_coverage_entities_tests::a_content_effect_is_announced_as_added_and_as_started",
+        || {
+            use horizon_client::{brewing, effects::EffectInstance};
+            assert!(brewing::register_mod_effects_owned([(
+                "coverage".into(),
+                "test:effect".into(),
+                0,
+                brewing::Category::Neutral,
+                None,
+            )]));
+            let log = Arc::new(Mutex::new(EffectLog::default()));
+            with_probe(AddedProbe(log.clone()), |game| {
+                creative_player(game);
+                let id = brewing::effect("test:effect").unwrap().id;
+                game.add_player_effect(EffectInstance::new(id, 600, 0));
+                game.add_player_effect(EffectInstance::new(id, 600, 2));
+            });
+            assert_eq!(
+                log.lock().unwrap().order,
+                [("on", 0), ("added", 0), ("added", 2)]
+            );
+        },
+    );
+}
+
 // ------------------------------------------------------------------ item_despawn
 
 struct DespawnProbe(Arc<Mutex<Vec<(String, i32)>>>);
