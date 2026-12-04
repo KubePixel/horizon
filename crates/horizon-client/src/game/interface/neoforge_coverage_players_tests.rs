@@ -1830,3 +1830,495 @@ fn a_part_cancels_a_creative_block_pick() {
         assert_eq!(heard.lock().unwrap().len(), 2);
     });
 }
+
+/// `player_break_speed`: a guest's dig reads the speed the mods answer. A mod that raises the
+/// speed breaks the block at the stop; a mod that cancels leaves it standing, however long the
+/// guest digs on.
+#[test]
+#[ignore = "daily"]
+fn a_mod_changes_or_cancels_a_guests_dig_speed() {
+    struct Listen(Heard, Arc<std::sync::atomic::AtomicBool>);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_break_speed(
+            &self,
+            _: mod_api::HostSide,
+            event: &mut mod_api::PlayerBreakSpeedEvent,
+        ) -> mod_api::Flow {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{} {:?}", event.player, event.pos));
+            if self.1.load(std::sync::atomic::Ordering::Relaxed) {
+                return mod_api::Flow::Cancel;
+            }
+            event.new_speed = 1000.0;
+            mod_api::Flow::Continue
+        }
+    }
+    let heard = Heard::default();
+    let cancel = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    with_listener(Listen(heard.clone(), cancel.clone()), |game| {
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let stone = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:stone")
+            .unwrap();
+        let pos = [3, 63, 5];
+        game.world.set(pos[0], pos[1], pos[2], stone).unwrap();
+        let dig = |game: &mut Game<'_>, action: i32| {
+            game.lan_guest_packet(
+                12,
+                S::PlayerAction(play::PlayerAction {
+                    action,
+                    pos,
+                    direction: 1,
+                    sequence: 1,
+                }),
+            );
+        };
+        // Cancelled: the stop does not break it, and the dig never finishes.
+        // START is 0, STOP_DESTROY_BLOCK is 3 (2 aborts the dig).
+        dig(game, 0);
+        dig(game, 3);
+        for _ in 0..5 {
+            game.tick().unwrap();
+        }
+        assert_eq!(game.world.block(pos[0], pos[1], pos[2]), stone);
+        // Raised: the stop breaks it at once.
+        cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+        dig(game, 0);
+        dig(game, 3);
+        assert_ne!(game.world.block(pos[0], pos[1], pos[2]), stone);
+        // Asked at the START's one-hit check, at each of the five ticks of the cancelled dig,
+        // at the STOP, then again at the second START and STOP: nine answers in all.
+        assert_eq!(heard.lock().unwrap().len(), 9, "asked at each dig step");
+    });
+}
+
+/// `player_recipe_book_settings_change`: a guest's recipe book flags are stored, and the mods
+/// hear a change once; the same flags again change nothing and tell nothing.
+#[test]
+#[ignore = "daily"]
+fn a_guests_recipe_book_change_is_stored_and_told_once() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_recipe_book_settings_change(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerRecipeBookSettingsChangeEvent<'_>,
+        ) {
+            self.0.lock().unwrap().push(format!(
+                "{} {} {}",
+                event.player, event.open, event.filtering
+            ));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        let change = |game: &mut Game<'_>, open: bool, filtering: bool| {
+            // The book settings are read from the guest's inbox by the hub's tick.
+            let hub = &mut game.lan.as_mut().unwrap().hub;
+            let gi = hub.guests.iter().position(|g| g.conn == 12).unwrap();
+            hub.guests.inbox_mut(gi).unwrap().push_back(
+                horizon_client::lan::guest::InboxItem::Packet(
+                    S::RecipeBookChangeSettings(
+                        horizon_protocol::packets::recipes::RecipeBookChangeSettings {
+                            book_type: 0,
+                            open,
+                            filtering,
+                        },
+                    ),
+                    None,
+                ),
+            );
+            game.tick().unwrap();
+        };
+        let flags = |game: &Game<'_>| {
+            let hub = &game.lan.as_ref().unwrap().hub;
+            let g = hub.guests.iter().find(|g| g.conn == 12).unwrap();
+            (g.recipe_book.open[0], g.recipe_book.filtering[0])
+        };
+        change(game, true, false);
+        assert_eq!(flags(game), (true, false));
+        change(game, true, false);
+        assert_eq!(
+            heard.lock().unwrap().len(),
+            1,
+            "an unchanged pair tells nothing"
+        );
+        change(game, true, true);
+        assert_eq!(flags(game), (true, true));
+        assert_eq!(*heard.lock().unwrap(), ["12 true false", "12 true true"]);
+    });
+}
+
+/// `menu_slot_take`: a guest taking the result out of a stonecutter's output slot gets the
+/// result, and the mods hear the slot, the menu and the block it is of, with the stack taken.
+#[test]
+#[ignore = "daily"]
+fn a_stonecutter_take_tells_the_mods_the_slot_menu_and_stack() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn menu_slot_take(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::MenuSlotTakeEvent<'_>,
+        ) {
+            self.0.lock().unwrap().push(format!(
+                "{} {:?} {} {}",
+                event.menu,
+                event.pos,
+                event.slot,
+                event.taken.count()
+            ));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let cutter = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:stonecutter")
+            .unwrap();
+        game.world.set(3, 63, 6, cutter).unwrap();
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .update_guest(12, |g| {
+                g.inventory[0] = Some(horizon_client::items::ItemStack::new("minecraft:stone", 8));
+            })
+            .unwrap();
+        game.lan_guest_packet(
+            12,
+            S::UseItemOn(play::UseItemOn {
+                hand: 0,
+                pos: [3, 63, 6],
+                face: 1,
+                cursor: [0.5, 0.5, 0.5],
+                inside: false,
+                world_border: false,
+                sequence: 1,
+            }),
+        );
+        let window = game.lan.as_ref().unwrap().menus[&12]
+            .station
+            .as_ref()
+            .expect("the stonecutter opened")
+            .window;
+        let click = |game: &mut Game<'_>, slot: i16| {
+            game.lan_guest_packet(
+                12,
+                S::ContainerClick(play::ContainerClick {
+                    container: window,
+                    state: 0,
+                    slot,
+                    button: 0,
+                    input: 0,
+                    changed: Vec::new(),
+                    carried: None,
+                }),
+            );
+        };
+        click(game, 29);
+        click(game, 0);
+        game.lan_guest_packet(
+            12,
+            S::ContainerButtonClick(play::ContainerButtonClick {
+                container: window,
+                button: 0,
+            }),
+        );
+        assert!(
+            heard.lock().unwrap().is_empty(),
+            "placing and selecting take nothing"
+        );
+        let result = game.lan.as_ref().unwrap().menus[&12]
+            .station
+            .as_ref()
+            .unwrap()
+            .menu
+            .slot(1)
+            .cloned()
+            .expect("the result is in the output");
+        click(game, 1);
+        let hub = &game.lan.as_ref().unwrap().hub;
+        let carried = hub
+            .guests
+            .iter()
+            .find(|g| g.conn == 12)
+            .unwrap()
+            .carried
+            .clone();
+        assert_eq!(carried.as_ref().map(|s| s.count), Some(result.count));
+        let told = heard.lock().unwrap().clone();
+        assert!(
+            told.iter().any(|t| t == &format!(
+                "minecraft:stonecutter Some([3, 63, 6]) 1 {}",
+                result.count
+            )),
+            "no take of the result told: {told:?}"
+        );
+    });
+}
+
+/// `player_open_sign`: a guest's right click on an editable sign opens its editor for them: the
+/// sign now allows only that guest to write, and the mods hear the sign and its side.
+#[test]
+#[ignore = "daily"]
+fn a_guests_click_on_a_sign_opens_its_editor_and_tells_the_mods() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_open_sign(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerOpenSignEvent<'_>,
+        ) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{} {:?} {}", event.name, event.pos, event.front));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let oak = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:oak_sign")
+            .unwrap();
+        let pos = [3, 63, 7];
+        game.world.set(pos[0], pos[1], pos[2], oak).unwrap();
+        game.world
+            .block_entities
+            .get_or_insert_with((pos[0], pos[1], pos[2]), || {
+                horizon_client::containers::BlockEntity::Sign(Default::default())
+            });
+        game.lan_guest_packet(
+            12,
+            S::UseItemOn(play::UseItemOn {
+                hand: 0,
+                pos,
+                face: 1,
+                cursor: [0.5, 1.0, 0.5],
+                inside: false,
+                world_border: false,
+                sequence: 1,
+            }),
+        );
+        let editor = match game.world.block_entities.get(&(pos[0], pos[1], pos[2])) {
+            Some(horizon_client::containers::BlockEntity::Sign(sign)) => sign.allowed_editor,
+            other => panic!("no sign at {pos:?}: {other:?}"),
+        };
+        assert_eq!(
+            editor,
+            Some(12),
+            "the guest may write on the sign it opened"
+        );
+        assert_eq!(*heard.lock().unwrap(), ["guest12 [3, 63, 7] true"]);
+    });
+}
+
+/// `mob_effect_expired`: an effect at its last tick is asked first; a mod's cancel holds it on
+/// the guest, asked again each tick, and an allowed expiry removes it.
+#[test]
+#[ignore = "daily"]
+fn a_mod_holds_a_guests_expiring_effect_until_it_allows() {
+    struct Listen(Heard, Arc<std::sync::atomic::AtomicBool>);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn mob_effect_expired(
+            &self,
+            _: &dyn mod_api::Host,
+            event: &mut mod_api::MobEffectExpiredEvent,
+        ) -> mod_api::Flow {
+            self.0.lock().unwrap().push(format!("{}", event.amplifier));
+            if self.1.load(std::sync::atomic::Ordering::Relaxed) {
+                mod_api::Flow::Cancel
+            } else {
+                mod_api::Flow::Continue
+            }
+        }
+    }
+    let heard = Heard::default();
+    let cancel = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    with_listener(Listen(heard.clone(), cancel.clone()), |game| {
+        let has_speed = |game: &Game<'_>| {
+            let hub = &game.lan.as_ref().unwrap().hub;
+            let g = hub.guests.iter().find(|g| g.conn == 12).unwrap();
+            g.effects.list.iter().any(|e| e.id == "speed")
+        };
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .update_guest(12, |g| {
+                g.effects
+                    .add(horizon_client::effects::EffectInstance::new("speed", 1, 2));
+            })
+            .unwrap();
+        game.tick().unwrap();
+        assert!(has_speed(game), "a cancelled expiry keeps the effect");
+        game.tick().unwrap();
+        assert!(has_speed(game), "still held on the next tick");
+        assert!(!heard.lock().unwrap().is_empty());
+        cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+        game.tick().unwrap();
+        assert!(!has_speed(game), "an allowed expiry removes the effect");
+        assert!(heard.lock().unwrap().iter().all(|a| a == "2"));
+    });
+}
+
+/// `player_destroy_item`: a guest's pickaxe with its last point of durability breaks on the
+/// block it mines: the slot is empty afterwards, and the mods hear the item and the slot.
+#[test]
+#[ignore = "daily"]
+fn a_guests_tool_that_breaks_on_a_block_is_gone_and_the_mods_hear_it() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_destroy_item(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerDestroyItemEvent<'_>,
+        ) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{} {} {}", event.name, event.item, event.slot));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let stone = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:stone")
+            .unwrap();
+        let pos = [3, 63, 5];
+        game.world.set(pos[0], pos[1], pos[2], stone).unwrap();
+        let selected = game.lan.as_ref().unwrap().hub.guests[0].selected;
+        let mut pickaxe = horizon_client::items::ItemStack::new("minecraft:wooden_pickaxe", 1);
+        // A wooden pickaxe lasts 59 uses: one more break wears it out.
+        pickaxe.damage = 58;
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .update_guest(12, |g| g.inventory[selected] = Some(pickaxe.clone()))
+            .unwrap();
+        game.lan_guest_packet(
+            12,
+            S::PlayerAction(play::PlayerAction {
+                action: 0,
+                pos,
+                direction: 1,
+                sequence: 1,
+            }),
+        );
+        // The client releases the button at the end of its dig: STOP_DESTROY_BLOCK, then the
+        // server's delayed break runs out over the ticks.
+        game.lan_guest_packet(
+            12,
+            S::PlayerAction(play::PlayerAction {
+                action: 3,
+                pos,
+                direction: 1,
+                sequence: 2,
+            }),
+        );
+        for _ in 0..400 {
+            if game.world.block(pos[0], pos[1], pos[2]) != stone {
+                break;
+            }
+            game.tick().unwrap();
+        }
+        assert_ne!(
+            game.world.block(pos[0], pos[1], pos[2]),
+            stone,
+            "the stone broke"
+        );
+        let hub = &game.lan.as_ref().unwrap().hub;
+        let g = hub.guests.iter().find(|g| g.conn == 12).unwrap();
+        assert_eq!(g.inventory[selected], None, "the worn-out pickaxe is gone");
+        assert_eq!(
+            *heard.lock().unwrap(),
+            [format!("guest12 minecraft:wooden_pickaxe mainhand")]
+        );
+    });
+}
+
+/// `exp_bottle`: a thrown experience bottle breaks where it lands, and the experience it gives
+/// (3 to 11) is awarded as orbs there; the mods are told the same amount.
+#[test]
+#[ignore = "daily"]
+fn a_thrown_experience_bottle_breaks_and_its_orbs_appear_where_it_lands() {
+    struct Listen(Arc<Mutex<Vec<u32>>>);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn exp_bottle(&self, _: &mut dyn ServerHost, event: &mut mod_api::ExpBottleEvent) {
+            self.0.lock().unwrap().push(event.experience);
+        }
+    }
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    with_listener(Listen(heard.clone()), |game| {
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let stone = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:stone")
+            .unwrap();
+        for x in 3..=7 {
+            for z in 3..=7 {
+                game.world.set(x, 63, z, stone).unwrap();
+            }
+        }
+        game.creative = false;
+        game.player = Some(
+            horizon_client::motion::PlayerMotion::new(
+                game.motion,
+                horizon_core::geometry::Vec3::new(5.5, 64.0, 5.5),
+            )
+            .unwrap(),
+        );
+        game.previous_position = game.player.as_ref().expect("a player").position;
+        game.pitch = 90.0;
+        game.use_potion_item(&horizon_client::items::ItemStack::new(
+            "minecraft:experience_bottle",
+            1,
+        ))
+        .unwrap();
+        for _ in 0..40 {
+            game.tick_projectiles_now().unwrap();
+        }
+        assert!(game.creatures.projectiles.is_empty(), "the bottle landed");
+        let told = heard.lock().unwrap().clone();
+        assert_eq!(told.len(), 1, "one break, one report");
+        assert!((3..=11).contains(&told[0]), "{told:?}");
+        let awarded: u32 = game.orbs.iter().map(|o| o.value as u32 * o.count).sum();
+        assert_eq!(awarded, told[0], "the orbs hold what the bottle gave");
+    });
+}
