@@ -1665,6 +1665,9 @@ impl Game<'_> {
             } else {
                 success = false;
             }
+        } else {
+            // `DispenseItemBehavior` FLINT_AND_STEEL: nothing to light fails the dispense.
+            success = false;
         }
         let event = if success { CLICK } else { FAIL };
         if success {
