@@ -1,12 +1,23 @@
 # Daily rows for the client-rendering behaviour tests of the NeoForge test-coverage package
 # (docs/design/mod-api/test-packages/client-rendering.md): a test mod listens through the real hook, the engine runs its own path without a renderer, and each test asserts the engine's result.
 # PACKAGE TEST TARGET daily REASON; exact logical libtest identities, sorted.
+horizon-client game::neoforge_coverage_client_tests::a_component_tooltip_is_the_components_own_lines_through_the_host lib daily resources
+horizon-client game::neoforge_coverage_client_tests::a_components_tooltip_through_the_host_is_only_that_components_lines lib daily resources
+horizon-client game::neoforge_coverage_client_tests::a_guest_finishing_its_world_load_reaches_mods_with_its_identity lib daily resources
+horizon-client game::neoforge_coverage_client_tests::a_guests_client_information_reaches_mods_as_old_and_new lib daily resources
 horizon-client game::neoforge_coverage_client_tests::a_mod_asks_for_the_stencil_and_the_main_target_asks_the_device_for_it lib daily resources
+horizon-client game::neoforge_coverage_client_tests::a_mod_draws_a_box_in_the_hud_after_the_minimap lib daily resources
+horizon-client game::neoforge_coverage_client_tests::a_mod_draws_the_arm_and_cancels_vanillas lib daily resources
 horizon-client game::neoforge_coverage_client_tests::a_mod_fills_the_shader_pack_slots_and_non_finite_values_read_as_zero lib daily resources
 horizon-client game::neoforge_coverage_client_tests::a_mod_hears_the_client_log_in_with_its_entity_and_profile_once lib daily resources
 horizon-client game::neoforge_coverage_client_tests::a_mod_hears_the_local_players_game_mode_change_and_the_tab_list_takes_it lib daily resources
 horizon-client game::neoforge_coverage_client_tests::a_mod_hears_the_respawn_replace_the_local_player_with_its_death_and_dimension lib daily resources
+horizon-client game::neoforge_coverage_client_tests::a_mod_hides_the_item_in_a_frame_and_leaves_the_frame lib daily resources
+horizon-client game::neoforge_coverage_client_tests::a_mod_renames_or_hides_a_name_tag lib daily resources
 horizon-client game::neoforge_coverage_client_tests::a_mod_rewrites_or_cancels_the_chat_the_server_receives lib daily resources
+horizon-client game::neoforge_coverage_client_tests::a_mod_scales_or_cancels_the_damage_tilt_of_the_view_bob lib daily resources
+horizon-client game::neoforge_coverage_client_tests::a_mod_sets_the_third_person_camera_distance_within_range lib daily resources
+horizon-client game::neoforge_coverage_client_tests::a_mod_shakes_the_camera_by_a_bounded_pose lib daily resources
 horizon-client game::neoforge_coverage_client_tests::a_pause_proposal_is_taken_unless_a_mod_cancels_it lib daily resources
 horizon-client game::neoforge_coverage_client_tests::client_started_fires_for_the_client_and_not_for_a_splitscreen_guest lib daily resources
 horizon-client game::neoforge_coverage_client_tests::leaving_the_server_tells_mods_the_player_is_logging_out_then_disconnecting lib daily resources

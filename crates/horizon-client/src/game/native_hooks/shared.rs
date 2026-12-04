@@ -3591,7 +3591,7 @@ impl Game<'_> {
     }
     /// The pose of native mods' camera shake in this frame (`native_camera_shake`),
     /// none while not playing.
-    pub(super) fn native_shake_matrix(&self, partial: f32) -> glam::Mat4 {
+    pub(in crate::game) fn native_shake_matrix(&self, partial: f32) -> glam::Mat4 {
         if !self.playing() {
             return glam::Mat4::IDENTITY;
         }
