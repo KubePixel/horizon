@@ -148,3 +148,6 @@ horizon-client game::neoforge_coverage_players_tests::a_name_tag_names_the_mob_a
 horizon-client game::neoforge_coverage_players_tests::a_golden_dandelion_toggles_a_babys_age_lock_and_tells_the_mods lib daily resources
 horizon-client game::neoforge_coverage_players_tests::releasing_a_drawn_bow_tells_the_mods_once lib daily resources
 horizon-client game::neoforge_coverage_players_tests::turning_a_lectern_page_and_taking_its_book_tells_the_mods lib daily resources
+horizon-client game::neoforge_coverage_players_tests::using_an_empty_map_fills_it_and_tells_the_mods lib daily resources
+horizon-client game::neoforge_coverage_players_tests::an_explosion_is_announced_and_still_happens lib daily resources
+horizon-client game::neoforge_coverage_players_tests::a_part_cancels_a_fishing_cast lib daily resources

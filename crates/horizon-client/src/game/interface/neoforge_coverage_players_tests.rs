@@ -1257,6 +1257,155 @@ fn turning_a_lectern_page_and_taking_its_book_tells_the_mods() {
     });
 }
 
+/// `player_map_filled`: a guest using an empty map gets a filled one in hand, and the mods hear
+/// the new map's id.
+#[test]
+#[ignore = "daily"]
+fn using_an_empty_map_fills_it_and_tells_the_mods() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_map_filled(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerMapFilledEvent<'_>,
+        ) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{} {}", event.name, event.map_id));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .update_guest(12, |g| {
+                g.inventory[0] = Some(horizon_client::items::ItemStack::new("minecraft:map", 1));
+            })
+            .unwrap();
+        game.lan_guest_packet(
+            12,
+            S::UseItem(play::UseItem {
+                hand: 0,
+                sequence: 1,
+                yaw: 0.0,
+                pitch: 0.0,
+            }),
+        );
+        let held = hands_of(game, 12).1.expect("the filled map is in hand");
+        assert_eq!(&*held.item, "minecraft:filled_map");
+        let id = held.extra.as_ref().unwrap().map_id.unwrap();
+        assert_eq!(*heard.lock().unwrap(), [format!("guest12 {id}")]);
+    });
+}
+
+/// `explosion_prime`: a server explosion is announced with its centre and radius, and then
+/// still destroys the blocks around it.
+#[test]
+#[ignore = "daily"]
+fn an_explosion_is_announced_and_still_happens() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn explosion_prime(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::ExplosionPrimeEvent,
+        ) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{:?} {}", event.center, event.radius));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let registry = game.pack.assets.registry;
+        let dirt = registry.default_state("minecraft:dirt").unwrap();
+        game.options.dedicated = Some(Vec::new());
+        game.world.set(2, 65, 3, dirt).unwrap();
+        game.server_explode(
+            [1.5, 65.5, 3.5],
+            4.0,
+            crate::game::explosion::BlockInteraction::Destroy,
+            false,
+        )
+        .unwrap();
+        assert_eq!(game.world.block(2, 65, 3), game.world.air);
+        assert_eq!(*heard.lock().unwrap(), ["[1.5, 65.5, 3.5] 4"]);
+    });
+}
+
+/// `player_fish`: a guest's cast is asked first; a cancelled cast puts no line in the water, so
+/// the next use is a cast again, while an allowed one makes the next use a reel-in.
+#[test]
+#[ignore = "daily"]
+fn a_part_cancels_a_fishing_cast() {
+    struct Listen(Heard, Arc<std::sync::atomic::AtomicBool>);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_fish(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerFishEvent<'_>,
+        ) -> mod_api::Flow {
+            self.0.lock().unwrap().push(format!("{}", event.state));
+            if self.1.load(std::sync::atomic::Ordering::Relaxed) {
+                mod_api::Flow::Cancel
+            } else {
+                mod_api::Flow::Continue
+            }
+        }
+    }
+    let heard = Heard::default();
+    let cancel = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    with_listener(Listen(heard.clone(), cancel.clone()), |game| {
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .update_guest(12, |g| {
+                g.inventory[0] = Some(horizon_client::items::ItemStack::new(
+                    "minecraft:fishing_rod",
+                    1,
+                ));
+            })
+            .unwrap();
+        let use_rod = |game: &mut Game<'_>| {
+            game.lan_guest_packet(
+                12,
+                S::UseItem(play::UseItem {
+                    hand: 0,
+                    sequence: 1,
+                    yaw: 0.0,
+                    pitch: 0.0,
+                }),
+            );
+        };
+        use_rod(game);
+        use_rod(game);
+        cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+        use_rod(game);
+        use_rod(game);
+        let heard = heard.lock().unwrap();
+        assert_eq!(
+            heard[..3],
+            ["0", "0", "0"],
+            "no line stays in the water while casts are cancelled"
+        );
+        assert_ne!(heard[3], "0", "an allowed cast leaves a line to reel in");
+    });
+}
+
 /// `player_died`: killing a guest tells the mods once, with the death cause when the game knows
 /// it, and the guest is dead.
 #[test]
