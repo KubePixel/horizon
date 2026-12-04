@@ -144,7 +144,7 @@ which is the same place NeoForge's item components live. Reads are on `host` (`h
 | `makesPiglinsNeutral(stack, entity)` | Covered | `ItemPart::makes_piglins_neutral` (`hooks/makes_piglins_neutral.rs`) | Starts from `#minecraft:piglin_safe_armor` (which content mods can already add to) for each stack in a player's armour slots, with the wearer, and may make a piece count or refuse a tagged one. Server-side. [arismoko/horizon#3226](https://github.com/arismoko/horizon/issues/3226). |
 | `isCombineRepairable(stack)` | Covered | `ItemPart::is_combine_repairable` (`hooks/is_combine_repairable.rs`) | Asked for both stacks in `RepairItemRecipe.canCombine`, starting from vanilla's (the stack has durability); a `true` for a stack with no maximum damage is refused. The anvil's same-item combine keeps vanilla's test. Both sides, loop context, no `Host`. Which material repairs an item stays the `minecraft:repairable` component (`ItemResource::repairable`). |
 | `getXpRepairRatio(stack)` | Covered | `ItemPart::xp_repair_ratio` (`hooks/xp_repair_ratio.rs`) | Asked in Mending's repair (`ExperienceOrb.repairPlayerItems`) for the picked item, with the ratio arriving as its `minecraft:repair_with_xp` repair per point. Server-side, read-only `Host`. |
-| `onStopUsing(stack, entity, timeLeft)` | Covered | `ItemPart::on_stop_using` (`hooks/on_stop_using.rs`), `ItemPart::release_using` (`hooks/base.rs`) | Asked in the player's `stopUsingItem` (`stop_using_item`), the one place every end of a use passes: a release (after the vanilla release and `release_using`), a finished use, a swap to another item or slot, a stop, a brush. The part gets the stack, the user and the ticks left (`useItemRemaining`, 0 when the counter was already cleared). Both sides. A mob's use does not tell yet. |
+| `onStopUsing(stack, entity, timeLeft)` | Covered | `ItemPart::on_stop_using` (`hooks/on_stop_using.rs`), `ItemPart::release_using` (`hooks/release_using.rs`) | Asked in the player's `stopUsingItem` (`stop_using_item`), the one place every end of a use passes: a release (after the vanilla release and `release_using`), a finished use, a swap to another item or slot, a stop, a brush. The part gets the stack, the user and the ticks left (`useItemRemaining`, 0 when the counter was already cleared). Both sides. A mob's use does not tell yet. |
 | `onLeftClickEntity(stack, player, entity)` | Covered | `ItemPart::on_left_click_entity` (`hooks/item_attack.rs`) | Runs where `Player.attack` starts, after `attack_entity` let the blow through; a cancel leaves the target unhurt, with no `hurt_enemy` and no wear. |
 | `getCraftingRemainder(instance)` | Covered | `ItemPart::crafting_remainder`, content `crafting_remainder` | The per-stack Part override replaces the data remainder in crafting, fuel and quick moves. |
 | `getEntityLifespan(stack, level)` | Covered | `ItemPart::item_lifespan` (`hooks/item_lifespan.rs`), `item_expire` (`hooks/item_expire.rs`) | The item entity carries its own despawn age (`ItemEntity::lifespan`, 6000 by default): the server asks the item's parts once when the entity first ticks and uses the answer in its tick, its merge test and its expiry; `item_expire` still extends from that age. A client's prediction keeps 6000 for entities it did not ask about, and the answer is not saved: a reloaded item is asked again on its first tick. |
@@ -453,8 +453,8 @@ Visibility is effect-file data; the drawing is code.
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `isVisibleInInventory(MobEffectInstance)` | Covered | mob effect file `hidden_in_inventory` | Static per effect, not per instance. |
-| `isVisibleInGui(MobEffectInstance)` | Covered | mob effect file `hidden_in_hud` | Static per effect, not per instance. |
+| `isVisibleInInventory(MobEffectInstance)` | Covered | mob effect file `MobEffect::hidden_in_inventory` | Static per effect, not per instance. |
+| `isVisibleInGui(MobEffectInstance)` | Covered | mob effect file `MobEffect::hidden_in_hud` | Static per effect, not per instance. |
 | `extractInventoryIcon(MobEffectInstance, AbstractContainerScreen<?>, GuiGraphicsExtractor, int, int, int, int, int)` | Covered | `effect_inventory_icon` (`hooks/effect_inventory_icon.rs`) | — |
 | `extractInventoryText(MobEffectInstance, AbstractContainerScreen<?>, GuiGraphicsExtractor, int, int, int, int)` | Covered | `effect_inventory_text` (`hooks/effect_inventory_text.rs`) | — |
 | `extractHudIcon(MobEffectInstance, Hud, GuiGraphicsExtractor, int, int, int, int, int)` | Covered | `effect_hud_icon` (`hooks/effect_hud_icon.rs`) | — |
@@ -562,7 +562,7 @@ Horizon has no `FriendlyByteBuf`: a payload is a typed `PayloadCodec` value writ
 | --- | --- | --- | --- |
 | `readArray(IntFunction<T[]>, StreamDecoder<? super FriendlyByteBuf, T>)` | Covered | `PayloadReader::list(limit, read)` | Length-prefixed, capped by a limit. |
 | `writeArray(T[], StreamEncoder<? super FriendlyByteBuf, T>)` | Covered | `PayloadWriter::list(items, limit, write)` | — |
-| `writeByte(byte)` | Covered | `PayloadWriter` integer writers | Bytes are one of the fixed-width writers. |
+| `writeByte(byte)` | Covered | `PayloadWriter::u8`, `PayloadWriter::i8` | Bytes are one of the fixed-width writers. |
 | `readMap(StreamDecoder<? super FriendlyByteBuf, K>, BiFunction<FriendlyByteBuf, K, V>)` | Covered | `PayloadReader::map(limit, key, value)` | A bounded list of key then value entries, in written order. |
 | `writeMap(Map<K, V>, StreamEncoder<? super FriendlyByteBuf, K>, TriConsumer<FriendlyByteBuf, K, V>)` | Covered | `PayloadWriter::map(entries, limit, key, value)` | Same wire form. |
 
@@ -597,7 +597,7 @@ A registry entry is a named value, `RegistryEntry { registry, id }`, or a typed 
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `component(Supplier<? extends DataComponentType<T>>, T)` | Covered | content item `components` patch (`crates/horizon-mod-package/src/content.rs`) | Item components are content data over a vanilla template. |
+| `component(Supplier<? extends DataComponentType<T>>, T)` | Covered | content item `Item::components` patch (`crates/horizon-mod-package/src/content.rs`) | Item components are content data over a vanilla template. |
 
 ## `IItemStackExtension`
 
@@ -630,8 +630,8 @@ Receiver is the stack. Most methods are the `IItemExtension` rows; the verdicts 
 | `onDestroyed(ItemEntity, DamageSource)` | Covered | `ItemPart::item_destroyed` | The stack, the damage type and the item entity's id. |
 | `isNotReplaceableByPickAction(Player, int)` | Covered | `ItemPart::is_not_replaceable_by_pick_action` | — |
 | `canGrindstoneRepair()` | Covered | `ItemPart::can_grindstone_repair` | — |
-| `getCapability(ItemCapability<T, C>, C)` | Covered | `place.capability(host, &ITEM_ITEMS)` (`concepts/capabilities/item-places-and-components.md`) | Item capabilities register with `Registrar::item_capability`. |
-| `getCapability(ItemCapability<T, Void>)` | Covered | `place.capability(host, &ITEM_ITEMS)` | Void-context overload. |
+| `getCapability(ItemCapability<T, C>, C)` | Covered | `ItemPlace::capability(host, &ITEM_ITEMS)` (`concepts/capabilities/item-places-and-components.md`) | Item capabilities register with `Registrar::item_capability`. |
+| `getCapability(ItemCapability<T, Void>)` | Covered | `ItemPlace::capability(host, &ITEM_ITEMS)` | Void-context overload. |
 | `getAttributeModifiers()` | Covered | `ItemPart::default_attribute_modifiers`, `item_attribute_modifier` | See `getDefaultAttributeModifiers`. |
 | `canFitInsideContainerItems()` | Covered | `ItemPart::can_fit_inside_container_items` | — |
 | `onGlideDamage(LivingEntity, EquipmentSlot)` | Covered | `ItemPart::glide_damage` | — |
@@ -643,7 +643,7 @@ Receiver is the stack. Most methods are the `IItemExtension` rows; the verdicts 
 | `getMaxEntityRadius()` | n/a | — | The padding vanilla's entity lookup adds around a query box. Horizon mods do not see the lookup's internals; a mod entity's box is declared as data or answered by `entity_size`. Not verified against Horizon's entity index. |
 | `increaseMaxEntityRadius(double)` | n/a | — | Same. |
 | `getModelDataManager()` | Covered | `Host::level_model_data` and `Host::request_model_data_update` (`host/client_render.rs`) | The manager's `getAt(pos)` and `requestRefresh(pos)` as two client host calls: a mod reads a position's data and asks for its refresh at the same moments through the same two operations; only the object that groups them is absent. A position with no mod block entity has data when a block part answers `block_state_model_data` there. |
-| `getSessionData()` | Covered | `AttachmentType` with no codec on `Holder::Level` | Server side: a codec-less level attachment is never saved or synced and lives with the open world, so it serves a server level's session data. The client's connection data is `client_session_set` and its siblings, so a mod keeps session data on either side; the two halves are two calls because a server level and a client level share no object. |
+| `getSessionData()` | Covered | `AttachmentType` with no codec on `AttachmentHolder::Level` | Server side: a codec-less level attachment is never saved or synced and lives with the open world, so it serves a server level's session data. The client's connection data is `client_session_set` and its siblings, so a mod keeps session data on either side; the two halves are two calls because a server level and a client level share no object. |
 | `getCapability(BlockCapability<T, C>, BlockPos, C)` | Covered | `LevelRef::capability(host, &KEY, pos, side)` | Registered with `block_capability` / `block_entity_capability`. |
 | `getCapability(BlockCapability<T, C>, BlockPos, BlockState, BlockEntity, C)` | Covered | `LevelRef::capability` | The overload with a known state and block entity is a lookup by position. |
 | `getCapability(BlockCapability<T, Void>, BlockPos)` | Covered | `LevelRef::capability` | Void-context overload (`side` `None`). |
@@ -675,7 +675,7 @@ Mod menus are content data opened by `player_open_mod_menu` (see `IMenuTypeExten
 
 | Method | Verdict | Horizon | Notes |
 | --- | --- | --- | --- |
-| `getSessionData()` | Covered | `AttachmentType` with no codec on `Holder::Level` | A codec-less level attachment is never saved or synced and lives with the open world: the server's session data. |
+| `getSessionData()` | Covered | `AttachmentType` with no codec on `AttachmentHolder::Level` | A codec-less level attachment is never saved or synced and lives with the open world: the server's session data. |
 
 ## `IMobEffectExtension`
 
