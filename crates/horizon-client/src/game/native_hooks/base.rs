@@ -4719,6 +4719,7 @@ impl Game<'_> {
             return open;
         }
         self.native_mod_screen = Some(mod_id.to_owned());
+        self.native_mod_screen_pauses = false;
         self.set_screen(Screen::Mod);
         if self.screen != Screen::Mod {
             // `screen_opening` kept the world.
@@ -4726,6 +4727,16 @@ impl Game<'_> {
             return false;
         }
         self.mod_screen() == Some(mod_id)
+    }
+    /// Whether mod `mod_id`'s own screen, while it is open, pauses a single-player game as the
+    /// pause menu does (`Screen.isPauseScreen`); a screen opens without pausing. False when that
+    /// mod's screen is not the open one.
+    pub(in crate::game) fn mod_screen_set_pauses(&mut self, mod_id: &str, pauses: bool) -> bool {
+        let own = self.mod_screen() == Some(mod_id);
+        if own {
+            self.native_mod_screen_pauses = pauses;
+        }
+        own
     }
     /// Closes mod `mod_id`'s own screen, if it is open.
     pub(in crate::game) fn mod_screen_close(&mut self, mod_id: &str) {

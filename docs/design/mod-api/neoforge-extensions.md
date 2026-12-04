@@ -982,3 +982,12 @@ Block and level behaviours that are vanilla `Block`/`Level` methods rather than 
 - `PlayerSpawnPhantomsEvent.getPlayer().position()`: `player_spawn_phantoms` version 2 adds `position: [f64; 3]` beside the block `pos`.
 
 Already answered, which a port may have missed: dimension ids of custom levels (`LevelDimension::key().id()`), a mod logger (`Messages::console_log`, server side), textured world quads (`RenderPipeline::textured` with `WorldDrawContext::pipeline_quads`), unsaved per-block-entity fields (`BlockEntityPartState` over an `AttachmentType` with no codec, native mods), and typed client settings with a page in Options > Mods (`register_setting`).
+## Mod GUIs without the player inventory (2026-12-03)
+
+Routes that moved for menus that are not tied to the player inventory (how-to: `docs/modding/src/how-to/mod-guis.md`):
+
+- A content `MenuType` declaration takes `slots: 0` and `player_inventory: false | {x, y}`: the menu then has container slots only (the 36 inventory slots stay in the packet list as hidden slots no click or shift-click reaches), or the inventory at a place the menu type chooses. `Screen` is unchanged, so compiled guests keep working; the declaration is a side table read by the menu engine and the screen layout.
+- `AbstractContainerMenu.clickMenuButton` for a menu with no block: `MenuPart::menu_button_clicked` (`hooks/menu_button_clicked.rs`, scoped to the menu type), asked after the `handleContainerButtonClick` checks (window is the open menu, not a spectator, still valid). A block's menu keeps `menu_button`.
+- `ContainerData` of a menu with no block entity: `ServerHost::menu_set_data` (server, sent as `ContainerSetData`) and `ClientHost::screen_data` (client read).
+- Widgets: `Checkbox` and `Slider` join `Button` and `TextField` in `Widgets` (`DrawContext::widget_checkbox`, `widget_slider`), with focus, keyboard and narration.
+- Client-only screens: `mod_screen_open`/`mod_screen_close` already existed; `mod_screen_set_pauses` adds the pause choice.

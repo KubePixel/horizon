@@ -3396,6 +3396,10 @@ mod crack_feedback_tests;
 mod interaction_target_box_tests;
 
 #[cfg(test)]
+#[path = "tests/menu_button_clicked_tests.rs"]
+mod menu_button_clicked_tests;
+
+#[cfg(test)]
 #[path = "tests/menu_still_valid_tests.rs"]
 mod menu_still_valid_tests;
 

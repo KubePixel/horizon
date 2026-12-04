@@ -52,6 +52,26 @@ impl DrawContext for Recorder {
         self.buttons.push((label.clone(), active, highlighted));
         Ok(())
     }
+    fn widget_checkbox(
+        &mut self,
+        _: [f32; 4],
+        _: &Text,
+        _: bool,
+        _: bool,
+        _: bool,
+    ) -> Result<(), crate::text::TextFormError> {
+        Ok(())
+    }
+    fn widget_slider(
+        &mut self,
+        _: [f32; 4],
+        _: &Text,
+        _: f32,
+        _: bool,
+        _: bool,
+    ) -> Result<(), crate::text::TextFormError> {
+        Ok(())
+    }
     fn widget_text_field(&mut self, field: &TextFieldView) -> TextFieldLayout {
         self.fields.push(field.clone());
         let left = field.rect[0] + 4.0;
@@ -352,4 +372,54 @@ fn an_ignored_press_starts_no_double_click() {
     widgets.mouse_pressed(&host, [27.0, 15.0], 0, 0);
     let edit = &widgets.text_field(a).unwrap().edit;
     assert_eq!((edit.highlight, edit.cursor), (2, 2));
+}
+
+/// A checkbox flips on a click, Enter or Space and answers `Toggled`; a slider follows a press,
+/// a drag and the arrow keys and answers `Slid`; Tab reaches both and an inactive one is skipped.
+#[test]
+fn a_checkbox_toggles_and_a_slider_slides() {
+    let host = Fake::default();
+    let mut widgets = Widgets::new();
+    let check = widgets.add_checkbox(Checkbox::new(
+        [10.0, 10.0, 100.0, 20.0],
+        Text::literal("On"),
+    ));
+    let slider = widgets.add_slider(Slider::new(
+        [10.0, 40.0, 108.0, 20.0],
+        Text::literal("Volume"),
+        0.0,
+    ));
+    assert_eq!(
+        widgets.mouse_pressed(&host, [20.0, 15.0], 0, 0),
+        Outcome::Toggled(check)
+    );
+    assert!(widgets.checkbox(check).unwrap().checked);
+    assert_eq!(
+        widgets.key_pressed(&host, "key.keyboard.space", 0),
+        Outcome::Toggled(check)
+    );
+    assert!(!widgets.checkbox(check).unwrap().checked);
+    // The track runs from x 14 to 114 (the 8-wide handle centred on the pointer).
+    assert_eq!(
+        widgets.mouse_pressed(&host, [64.0, 45.0], 0, 0),
+        Outcome::Slid(slider)
+    );
+    assert_eq!(widgets.slider(slider).unwrap().value, 0.5);
+    assert_eq!(
+        widgets.mouse_dragged(&host, [500.0, 45.0], 0),
+        Outcome::Slid(slider)
+    );
+    assert_eq!(widgets.slider(slider).unwrap().value, 1.0);
+    assert_eq!(
+        widgets.key_pressed(&host, "key.keyboard.left", 0),
+        Outcome::Slid(slider)
+    );
+    assert!(widgets.slider(slider).unwrap().value < 1.0);
+    widgets.checkbox_mut(check).unwrap().active = false;
+    widgets.key_pressed(&host, "key.keyboard.tab", 0);
+    assert_eq!(widgets.focused(), Some(slider));
+    assert_eq!(
+        widgets.mouse_pressed(&host, [20.0, 15.0], 0, 0),
+        Outcome::Ignored
+    );
 }

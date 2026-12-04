@@ -83,6 +83,67 @@ impl Game<'_> {
             highlighted,
         );
     }
+    /// A mod's tick box (`Checkbox`): the game's sprite, the label beside it, and the narrator's
+    /// and a controller's record of it.
+    pub(super) fn native_widget_checkbox(
+        &self,
+        batch: &mut HudBatch,
+        rect @ [x, y, _, h]: [f32; 4],
+        label: &Text,
+        checked: bool,
+        active: bool,
+        highlighted: bool,
+    ) {
+        const BOX: f32 = 17.0;
+        horizon_client::graphics_style::checkbox(
+            batch,
+            &self.gui.atlas,
+            x + BOX,
+            y + ((h - 20.0) / 2.0).floor(),
+            checked,
+            (highlighted, active),
+        );
+        let grey = if active { rgba(224, 224, 224, 255) } else { rgba(160, 160, 160, 255) };
+        batch.text_styled(&self.gui.atlas, label, x + BOX + 4.0, y + ((h - 8.0) / 2.0).floor(), grey, true);
+        horizon_client::widgets::record(&label.plain(), rect, active);
+        horizon_client::widgets::narratable(|| {
+            horizon_client::widgets::Narratable::checkbox(label.plain(), checked, rect, active)
+                .hovered(highlighted)
+        });
+    }
+    /// A mod's slider (`AbstractSliderButton`): the game's track and handle, the label over it,
+    /// and the narrator's record.
+    pub(super) fn native_widget_slider(
+        &self,
+        batch: &mut HudBatch,
+        rect: [f32; 4],
+        label: &Text,
+        position: f32,
+        active: bool,
+        highlighted: bool,
+    ) {
+        horizon_client::graphics_style::slider(
+            batch,
+            &self.gui.atlas,
+            rect,
+            label,
+            position,
+            (highlighted, active),
+        );
+        horizon_client::widgets::record_as(
+            &label.plain(),
+            rect,
+            active,
+            horizon_client::widgets::Kind::Slider {
+                value: position.clamp(0.0, 1.0),
+                track: [rect[0], rect[2]],
+            },
+        );
+        horizon_client::widgets::narratable(|| {
+            horizon_client::widgets::Narratable::slider(label.plain(), rect, active)
+                .hovered(highlighted)
+        });
+    }
     /// A mod's text field, drawn as the game's screens draw theirs (`ui::EditBox`), from the
     /// state the mod keeps; answers the scroll it drew with and its character boundaries.
     pub(super) fn native_widget_text_field(

@@ -1010,7 +1010,7 @@ pub struct MenuType {
     /// `<mod id>:<path>`.
     #[serde(skip)]
     pub id: String,
-    /// 1 to [`MAX_MENU_SLOTS`].
+    /// 0 to [`MAX_MENU_SLOTS`]; 0 is a menu of data slots and buttons only.
     pub slots: u16,
     /// 0 to [`MAX_MENU_SLOTS`].
     #[serde(default)]
@@ -1027,6 +1027,22 @@ pub struct MenuType {
     /// mod names the containers (`native_menu_links`).
     #[serde(default)]
     pub links: Option<MenuLinks>,
+    /// where the menu shows the player's inventory: `false` for none (the menu
+    /// then has container slots only, and no click or shift-click reaches the
+    /// inventory), `{"x": 8, "y": 84}` for its left column and first row in the
+    /// screen, or left out for the screen's own (`Screen::inventory_x`/`_y`).
+    #[serde(default)]
+    pub player_inventory: Option<MenuPlayerInventory>,
+}
+
+/// a mod menu type's `player_inventory`.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum MenuPlayerInventory {
+    /// `true` is the screen's own place, `false` hides the inventory.
+    Shown(bool),
+    /// The inventory's left column and first row, in GUI pixels from the screen's top left.
+    At { x: i32, y: i32 },
 }
 
 /// a mod menu type's linked slots (`links`): `count` slots from `from` on,
@@ -1711,9 +1727,9 @@ impl Content {
         for (menu, name) in menus {
             let file: MenuType =
                 serde_json::from_slice(&reader.read(&name)?).map_err(|e| format!("{name}: {e}"))?;
-            if !(1..=MAX_MENU_SLOTS).contains(&file.slots) || file.data_slots > MAX_MENU_SLOTS {
+            if file.slots > MAX_MENU_SLOTS || file.data_slots > MAX_MENU_SLOTS {
                 return Err(format!(
-                    "{name}: slots is 1 to {MAX_MENU_SLOTS}, data_slots 0 to {MAX_MENU_SLOTS}"
+                    "{name}: slots is 0 to {MAX_MENU_SLOTS}, data_slots 0 to {MAX_MENU_SLOTS}"
                 ));
             }
             let mut seen = BTreeSet::new();
@@ -2851,6 +2867,33 @@ capabilities = ["registries"]
     }
 
     #[test]
+    fn menu_types_take_zero_slots_and_a_player_inventory_place() {
+        let files: &[(&str, &[u8])] = &[
+            (
+                "data/ruby/horizon/menu/panel.json",
+                br#"{"slots": 0, "data_slots": 1, "player_inventory": false}"#,
+            ),
+            (
+                "data/ruby/horizon/menu/shelf.json",
+                br#"{"slots": 2, "player_inventory": {"x": 8, "y": 40}}"#,
+            ),
+            ("data/ruby/horizon/menu/plain.json", br#"{"slots": 2}"#),
+        ];
+        let content = hmod("menu-inv", MANIFEST_TEXT, files).unwrap();
+        let by_id = |id: &str| content.menu_types.iter().find(|m| m.id == id).unwrap();
+        assert_eq!(by_id("ruby:panel").slots, 0);
+        assert_eq!(
+            by_id("ruby:panel").player_inventory,
+            Some(MenuPlayerInventory::Shown(false))
+        );
+        assert_eq!(
+            by_id("ruby:shelf").player_inventory,
+            Some(MenuPlayerInventory::At { x: 8, y: 40 })
+        );
+        assert_eq!(by_id("ruby:plain").player_inventory, None);
+    }
+
+    #[test]
     fn menu_types_take_slots_data_slots_and_results() {
         let files: &[(&str, &[u8])] = &[
             (
@@ -2896,8 +2939,7 @@ capabilities = ["registries"]
             ]
         );
         for (case, file, why) in [
-            ("menu-empty", r#"{"slots": 0}"#, "slots is 1 to 256"),
-            ("menu-large", r#"{"slots": 257}"#, "slots is 1 to 256"),
+            ("menu-large", r#"{"slots": 257}"#, "slots is 0 to 256"),
             (
                 "menu-data",
                 r#"{"slots": 1, "data_slots": 257}"#,

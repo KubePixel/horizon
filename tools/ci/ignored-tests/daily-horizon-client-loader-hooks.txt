@@ -119,3 +119,5 @@ horizon-client game::native_hooks::animate_tick_tests::a_block_part_hears_each_d
 horizon-client game::level_host_gap_tests::a_ray_stops_at_water_only_when_the_fluid_mode_says_so lib daily resources
 horizon-client game::level_host_gap_tests::entity_types_answer_their_category_by_key lib daily resources
 horizon-client game::level_host_gap_tests::the_village_siege_arms_in_the_open_overworld_only lib daily resources
+horizon-client game::lan_actions::menu_button_clicked_tests::a_button_id_reaches_the_menu_part_of_a_blockless_menu_and_it_can_write_data lib daily resources
+horizon-client game::native_hooks::base::screen_open_tests::a_client_only_mod_screen_opens_pauses_on_request_and_closes lib daily resources

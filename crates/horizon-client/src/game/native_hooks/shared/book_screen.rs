@@ -28,6 +28,16 @@ impl Game<'_> {
         self.remote_menu_type()
             .or_else(|| self.mod_menu_at(screen.key))
     }
+    /// Where the open mod screen's menu type puts the player's inventory
+    /// (`player_inventory` in its declaration); the screen's own by default.
+    pub(in crate::game) fn native_screen_inventory_place(
+        &self,
+    ) -> horizon_client::containers::ModPlayerInventory {
+        self.native_screen_menu().map_or(
+            horizon_client::containers::ModPlayerInventory::Screen,
+            horizon_client::containers::mod_menu_player_inventory,
+        )
+    }
     pub(in crate::game) fn native_screen_toggle(&self) -> Option<[f32; 2]> {
         self.shown_native_screen()?.screen.recipe_book_toggle
     }

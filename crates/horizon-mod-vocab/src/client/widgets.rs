@@ -66,6 +66,10 @@ pub enum Outcome {
     Changed(WidgetId),
     /// Enter was pressed in the text field.
     Submitted(WidgetId),
+    /// The checkbox was clicked, or Enter or Space pressed on it: `checked` has flipped.
+    Toggled(WidgetId),
+    /// The slider's value changed: a press or drag on its track, or an arrow key.
+    Slid(WidgetId),
 }
 
 impl Outcome {
@@ -96,6 +100,68 @@ impl Button {
             label,
             active: true,
         }
+    }
+}
+
+/// A tick box with a label (`Checkbox`): Enter, Space or a left click flips it.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub struct Checkbox {
+    /// Where it is, `[x, y, width, height]` in GUI pixels; the box is 17 square at the left.
+    pub rect: [f32; 4],
+    /// Its label, drawn to the right of the box.
+    pub label: Text,
+    /// Whether it is ticked.
+    pub checked: bool,
+    /// An inactive box is greyed out, takes no input and is skipped by Tab.
+    pub active: bool,
+}
+
+impl Checkbox {
+    /// An active, unticked checkbox.
+    pub fn new(rect: [f32; 4], label: Text) -> Self {
+        Self {
+            rect,
+            label,
+            checked: false,
+            active: true,
+        }
+    }
+}
+
+/// A slider (`AbstractSliderButton`): a press or drag on its track sets the value, the left
+/// and right arrows step it while it has the focus.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub struct Slider {
+    /// Where it is, `[x, y, width, height]` in GUI pixels (vanilla's are 20 high).
+    pub rect: [f32; 4],
+    /// Its label, centred over the track; the mod keeps it showing the value.
+    pub label: Text,
+    /// The value, 0 to 1.
+    pub value: f32,
+    /// An inactive slider is greyed out, takes no input and is skipped by Tab.
+    pub active: bool,
+}
+
+impl Slider {
+    /// An active slider at `value` (clamped to 0 to 1).
+    pub fn new(rect: [f32; 4], label: Text, value: f32) -> Self {
+        Self {
+            rect,
+            label,
+            value: value.clamp(0.0, 1.0),
+            active: true,
+        }
+    }
+
+    /// `AbstractSliderButton.setValueFromMouse`: the value under pointer x `at`, the handle
+    /// (8 wide) centred on it.
+    fn set_from_pointer(&mut self, at: f32) {
+        let span = (self.rect[2] - 8.0).max(1.0);
+        self.value = ((at - (self.rect[0] + 4.0)) / span).clamp(0.0, 1.0);
     }
 }
 
@@ -270,6 +336,10 @@ pub enum Widget {
     Button(Button),
     /// A text field.
     TextField(TextField),
+    /// A tick box.
+    Checkbox(Checkbox),
+    /// A slider.
+    Slider(Slider),
 }
 
 impl Widget {
@@ -277,6 +347,8 @@ impl Widget {
         match self {
             Self::Button(button) => button.rect,
             Self::TextField(field) => field.rect,
+            Self::Checkbox(check) => check.rect,
+            Self::Slider(slider) => slider.rect,
         }
     }
 
@@ -284,6 +356,8 @@ impl Widget {
         match self {
             Self::Button(button) => button.active,
             Self::TextField(field) => field.active,
+            Self::Checkbox(check) => check.active,
+            Self::Slider(slider) => slider.active,
         }
     }
 }
@@ -322,6 +396,50 @@ impl Widgets {
     pub fn add_text_field(&mut self, field: TextField) -> WidgetId {
         self.widgets.push(Widget::TextField(field));
         WidgetId(self.widgets.len() - 1)
+    }
+
+    /// Adds `checkbox` after the others; Tab reaches it in that order.
+    pub fn add_checkbox(&mut self, checkbox: Checkbox) -> WidgetId {
+        self.widgets.push(Widget::Checkbox(checkbox));
+        WidgetId(self.widgets.len() - 1)
+    }
+
+    /// Adds `slider` after the others; Tab reaches it in that order.
+    pub fn add_slider(&mut self, slider: Slider) -> WidgetId {
+        self.widgets.push(Widget::Slider(slider));
+        WidgetId(self.widgets.len() - 1)
+    }
+
+    /// Checkbox `id`, if it is one.
+    pub fn checkbox(&self, id: WidgetId) -> Option<&Checkbox> {
+        match self.widgets.get(id.0) {
+            Some(Widget::Checkbox(check)) => Some(check),
+            _ => None,
+        }
+    }
+
+    /// Checkbox `id`, to tick it or change its label.
+    pub fn checkbox_mut(&mut self, id: WidgetId) -> Option<&mut Checkbox> {
+        match self.widgets.get_mut(id.0) {
+            Some(Widget::Checkbox(check)) => Some(check),
+            _ => None,
+        }
+    }
+
+    /// Slider `id`, if it is one.
+    pub fn slider(&self, id: WidgetId) -> Option<&Slider> {
+        match self.widgets.get(id.0) {
+            Some(Widget::Slider(slider)) => Some(slider),
+            _ => None,
+        }
+    }
+
+    /// Slider `id`, to set its value or label.
+    pub fn slider_mut(&mut self, id: WidgetId) -> Option<&mut Slider> {
+        match self.widgets.get_mut(id.0) {
+            Some(Widget::Slider(slider)) => Some(slider),
+            _ => None,
+        }
     }
 
     /// The widget `id`.
@@ -405,6 +523,26 @@ impl Widgets {
                     let highlighted = button.active && (focused || over(button.rect, mouse));
                     draw.widget_button(button.rect, &button.label, button.active, highlighted)?;
                 }
+                Widget::Checkbox(check) => {
+                    let highlighted = check.active && (focused || over(check.rect, mouse));
+                    draw.widget_checkbox(
+                        check.rect,
+                        &check.label,
+                        check.checked,
+                        check.active,
+                        highlighted,
+                    )?;
+                }
+                Widget::Slider(slider) => {
+                    let highlighted = slider.active && (focused || over(slider.rect, mouse));
+                    draw.widget_slider(
+                        slider.rect,
+                        &slider.label,
+                        slider.value,
+                        slider.active,
+                        highlighted,
+                    )?;
+                }
                 Widget::TextField(field) => {
                     let layout = draw.widget_text_field(&field.view(focused, now));
                     field.scroll = layout.scroll;
@@ -451,6 +589,15 @@ impl Widgets {
                 click_sound(host);
                 Outcome::Pressed(WidgetId(index))
             }
+            Widget::Checkbox(check) => {
+                check.checked = !check.checked;
+                click_sound(host);
+                Outcome::Toggled(WidgetId(index))
+            }
+            Widget::Slider(slider) => {
+                slider.set_from_pointer(at[0]);
+                Outcome::Slid(WidgetId(index))
+            }
             Widget::TextField(field) => {
                 let pos = field.position_at(at[0]);
                 if double {
@@ -489,6 +636,10 @@ impl Widgets {
                 field.moved(now);
                 Outcome::Handled
             }
+            Some(Widget::Slider(slider)) => {
+                slider.set_from_pointer(at[0]);
+                Outcome::Slid(WidgetId(self.focus.unwrap_or(0)))
+            }
             Some(_) => Outcome::Handled,
             None => Outcome::Ignored,
         }
@@ -520,6 +671,24 @@ impl Widgets {
                 }
                 _ => Outcome::Ignored,
             },
+            Widget::Checkbox(check) => match key {
+                "key.keyboard.enter" | "key.keyboard.keypad.enter" | "key.keyboard.space" => {
+                    check.checked = !check.checked;
+                    click_sound(host);
+                    Outcome::Toggled(id)
+                }
+                _ => Outcome::Ignored,
+            },
+            Widget::Slider(slider) => {
+                // `AbstractSliderButton.keyPressed`: an arrow moves the handle one pixel's worth.
+                let step = 1.0 / (slider.rect[2] - 8.0).max(1.0);
+                match key {
+                    "key.keyboard.left" => slider.value = (slider.value - step).clamp(0.0, 1.0),
+                    "key.keyboard.right" => slider.value = (slider.value + step).clamp(0.0, 1.0),
+                    _ => return Outcome::Ignored,
+                }
+                Outcome::Slid(id)
+            }
             Widget::TextField(field) => {
                 let before = field.edit.value.clone();
                 let edit_key = match key {

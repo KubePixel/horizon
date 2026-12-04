@@ -80,7 +80,8 @@ impl Game<'_> {
                 // screen Minecraft set, over whatever was open.
                 self.dialog_open().then(|| self.dialogs.pauses_world()),
                 self.book.as_ref().map(|book| book.pauses_world()),
-                self.screen.is_pause_screen(),
+                self.screen.is_pause_screen()
+                    || (self.screen == Screen::Mod && self.native_mod_screen_pauses),
                 self.win_screen_pauses(),
             )
     }
