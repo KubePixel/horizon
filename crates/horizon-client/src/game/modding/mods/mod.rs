@@ -591,7 +591,7 @@ pub(super) fn register_client_presentations(role: ExecutionRole) {
 
 /// Keep the mods' main render target requests once at startup, before the renderer allocates
 /// the target and before resources load.
-fn register_main_target(role: ExecutionRole) {
+pub(in crate::game) fn register_main_target(role: ExecutionRole) {
     if !role.is_client() {
         return;
     }
