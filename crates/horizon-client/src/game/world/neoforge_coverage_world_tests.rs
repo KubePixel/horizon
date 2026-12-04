@@ -22,6 +22,10 @@ struct Probe {
     cancel: Arc<AtomicBool>,
     /// Only a line starting with this is cancelled ("" for every hook).
     only: Arc<Mutex<&'static str>>,
+    /// The current a fluid_flow listener rewrites to, when set.
+    flow: Arc<Mutex<Option<[f64; 3]>>>,
+    /// The vertical speed a living_fluid_vertical listener rewrites to, when set.
+    vertical: Arc<Mutex<Option<f64>>>,
 }
 
 impl Probe {
@@ -91,6 +95,24 @@ impl Hooks for Listener {
             "bucket_entity {} {} {}",
             event.name, event.entity_id, event.entity
         ));
+    }
+    fn fluid_flow(&self, _: &dyn mod_api::LoopContext, event: &mut mod_api::FluidFlowEvent<'_>) {
+        self.0
+            .say(format!("fluid_flow {} {:?}", event.fluid, event.pos));
+        if let Some(flow) = *self.0.flow.lock().unwrap() {
+            *event.flow = flow;
+        }
+    }
+    fn living_fluid_vertical(
+        &self,
+        _: &dyn mod_api::LoopContext,
+        event: &mut mod_api::LivingFluidVerticalEvent<'_>,
+    ) {
+        self.0
+            .say(format!("vertical {} {}", event.fluid, event.sinking));
+        if let Some(speed) = *self.0.vertical.lock().unwrap() {
+            event.speed = speed;
+        }
     }
     fn world_border_bounds_change_finish(
         &self,
@@ -526,6 +548,312 @@ fn a_client_tells_its_levels_made_replaced_and_left() {
             assert_eq!(told(game), ["unload minecraft:the_nether"]);
         });
     });
+}
+
+const FAR_MACHINE: &str = "coverage:far_machine";
+const NEAR_MACHINE: &str = "coverage:near_machine";
+
+fn submit_a_quad(event: &mut mod_api::BlockEntitySubmitEvent<'_>) {
+    assert!(event.draw.quad(
+        "block/stone",
+        [
+            [0.25, 0.75, 0.5],
+            [0.25, 0.25, 0.5],
+            [0.75, 0.25, 0.5],
+            [0.75, 0.75, 0.5],
+        ],
+        [0.0, 0.0, 16.0, 16.0],
+        0xFF_0000,
+    ));
+}
+
+/// A block entity that answers a view distance and an aux light, and draws a quad.
+struct FarMachine;
+#[mod_api::horizon_part]
+impl mod_api::BlockPart for FarMachine {}
+#[mod_api::horizon_part]
+impl mod_api::BlockEntityPart for FarMachine {
+    fn block_entity_view_distance(
+        &self,
+        _: &dyn mod_api::ClientHost,
+        event: &mut mod_api::BlockEntityViewDistanceEvent<'_>,
+    ) {
+        event.distance = 128.0;
+    }
+    fn block_aux_light(
+        &self,
+        _: &dyn mod_api::ClientHost,
+        _: &mut mod_api::BlockAuxLightEvent<'_>,
+    ) -> Option<u8> {
+        Some(9)
+    }
+    fn block_entity_submit(
+        &self,
+        _: &dyn mod_api::ClientHost,
+        event: &mut mod_api::BlockEntitySubmitEvent<'_>,
+    ) {
+        submit_a_quad(event);
+    }
+}
+
+/// A block entity that answers nothing about distance: the default 64 blocks.
+struct NearMachine;
+#[mod_api::horizon_part]
+impl mod_api::BlockPart for NearMachine {}
+#[mod_api::horizon_part]
+impl mod_api::BlockEntityPart for NearMachine {
+    fn block_entity_submit(
+        &self,
+        _: &dyn mod_api::ClientHost,
+        event: &mut mod_api::BlockEntitySubmitEvent<'_>,
+    ) {
+        submit_a_quad(event);
+    }
+}
+
+struct Machines;
+
+#[mod_api::__subscriptions]
+impl Hooks for Machines {
+    fn register(&self, r: &mut dyn mod_api::Registrar, _: &mod_api::RegistrationContext) {
+        let far = r.block_entity_type("far_machine").blocks(&[FAR_MACHINE]).build();
+        r.block_entity_part(&far, FarMachine).unwrap();
+        let near = r.block_entity_type("near_machine").blocks(&[NEAR_MACHINE]).build();
+        r.block_entity_part(&near, NearMachine).unwrap();
+    }
+    fn blocks(&self, _: &mod_api::RegistrationContext, event: &mut mod_api::BlocksEvent<'_>) {
+        for id in [FAR_MACHINE, NEAR_MACHINE] {
+            event.blocks.push(mod_api::Block::new(id, "minecraft:stone"));
+        }
+    }
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_part_sets_how_far_its_block_entity_draws_and_gives_light_without_a_blockstate() {
+    use crate::game::execution_role::ExecutionRole;
+    use crate::game::native_entity_refs::tests::{run_fresh_cases, with_game_role};
+    use horizon_client::containers::{BlockEntity, ModBlockEntity, ModBlockEntityFields};
+    if run_fresh_cases(
+        "game::neoforge_coverage_world_tests::a_part_sets_how_far_its_block_entity_draws_and_gives_light_without_a_blockstate",
+        "HORIZON_COVERAGE_MACHINES_CHILD",
+        &["game"],
+    ) {
+        return;
+    }
+    let mods: mod_api::Mods = vec![mod_api::ModEntry::new("coverage", Box::new(Machines))].into();
+    mod_platform::__private::install(mods.clone());
+    crate::game::api_values::install_parts(&mods).unwrap();
+    let base = std::path::PathBuf::from(std::env::var_os("HORIZON_TEST_RESOURCES").unwrap());
+    let root = crate::game::mods::content_root(&base, &Default::default())
+        .unwrap()
+        .prepared()
+        .to_path_buf();
+    with_game_role(root, ExecutionRole::Client, |game| {
+        game.options.execution_role = ExecutionRole::Client;
+        for x in [0, 6] {
+            game.world
+                .chunks
+                .insert((x, 0), Arc::new(Chunk::empty(x, 0)));
+        }
+        let far = game.pack.assets.registry.default_state(FAR_MACHINE).unwrap();
+        let near = game.pack.assets.registry.default_state(NEAR_MACHINE).unwrap();
+        let far_pos = [100, 64, 5];
+        let near_pos = [100, 64, 7];
+        for (pos, state, kind) in [(far_pos, far, FAR_MACHINE), (near_pos, near, NEAR_MACHINE)] {
+            game.world.set(pos[0], pos[1], pos[2], state).unwrap();
+            let entity = ModBlockEntity::new(kind.into(), ModBlockEntityFields::default());
+            game.world
+                .block_entities
+                .insert((pos[0], pos[1], pos[2]), BlockEntity::Mod(Box::new(entity)));
+        }
+        // Aux light: the part's answer is stored for the cell and its chunks are relit, with the
+        // block's own state untouched.
+        let min_y = game.world.layout().min_y();
+        game.request_model_data_update(far_pos);
+        game.request_model_data_update(near_pos);
+        game.flush_model_data_requests();
+        assert_eq!(
+            game.world
+                .model_data
+                .aux(far_pos[0], far_pos[1], far_pos[2], min_y),
+            Some(9)
+        );
+        assert_eq!(
+            game.world
+                .model_data
+                .aux(near_pos[0], near_pos[1], near_pos[2], min_y),
+            None
+        );
+        assert_eq!(game.world.block(far_pos[0], far_pos[1], far_pos[2]), far);
+        // View distance: one block entity answers 128, the other keeps 64.
+        let blocks = [(far_pos, far.0), (near_pos, near.0)];
+        let drawn = |game: &Game<'_>, camera_x: f64| {
+            let mut out = Vec::new();
+            game.mod_block_entity_geometry(
+                blocks.iter(),
+                glam::DVec3::new(camera_x, 64.5, 6.5),
+                0.0,
+                &mut out,
+            );
+            out.len()
+        };
+        // 100 blocks: only the 128-block entity is in range.
+        let one = drawn(game, 0.5);
+        assert!(one > 0, "the far machine draws at 100 blocks");
+        // 60 blocks: both draw.
+        assert_eq!(drawn(game, 40.5), one * 2, "both draw inside 64 blocks");
+        // 140 blocks: neither.
+        assert_eq!(drawn(game, -40.5), 0);
+    });
+}
+
+/// Runs `body` in a fresh process with the listener installed through the client library's
+/// hooks as well (the movement loop asks the mods through them).
+fn isolated(name: &str, body: impl FnOnce(&mut Game<'_>, &Probe)) {
+    if crate::game::native_entity_refs::tests::run_fresh_cases(
+        &format!("game::neoforge_coverage_world_tests::{name}"),
+        "HORIZON_COVERAGE_WORLD_LOOP_CHILD",
+        &["valid"],
+    ) {
+        return;
+    }
+    crate::entry::install_client_hooks();
+    let probe = Probe::default();
+    let mods: mod_api::Mods = vec![mod_api::ModEntry::new(
+        "coverage",
+        Box::new(Listener(probe.clone())),
+    )]
+    .into();
+    mod_platform::__private::install(mods.clone());
+    crate::game::api_values::install_parts(&mods).unwrap();
+    with_game(|game| {
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+        body(game, &probe)
+    });
+}
+
+/// The player simulated for `ticks` through the movement loop from `from`: where it ends.
+fn simulate(
+    game: &mut Game<'_>,
+    from: Vec3,
+    keys: horizon_client::sprint::Keys,
+    ticks: usize,
+) -> Vec3 {
+    let mut player = PlayerMotion::new(game.motion, from).unwrap();
+    player.entity_id = 3;
+    let mut world = horizon_client::motion::MotionWorld {
+        entities: &[],
+        player: &mut player,
+        scene: &mut game.world,
+        assets: &game.pack.assets,
+        collision_binding: game.collision,
+        resources: game.motion,
+        health: &game.health_resources,
+        loop_context: &game.loop_context,
+        damage_hooks: &game.damage_hooks,
+        tag_items: Some(game.res.items()),
+        block_registries: Some(&game.pack.block_registries),
+    };
+    for _ in 0..ticks {
+        world.controlled_simulation_tick(keys).unwrap();
+    }
+    world.player.position
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_mod_rewrites_the_current_that_pushes_a_player() {
+    isolated("a_mod_rewrites_the_current_that_pushes_a_player", |game, probe| {
+        let registry = game.pack.assets.registry;
+        let state = |name: &str| registry.default_state(name).unwrap();
+        for x in 3..9 {
+            game.world.set(x, 63, 5, state("minecraft:stone")).unwrap();
+        }
+        // A pool with its high end at x 7: its current runs towards x 3.
+        let mut shallow = registry.state(state("minecraft:water")).cloned().unwrap();
+        for (x, level) in [(6, "1"), (5, "3"), (4, "5"), (3, "7")] {
+            shallow.properties.insert("level".into(), level.into());
+            game.world
+                .set(x, 64, 5, registry.resolve(&shallow).unwrap())
+                .unwrap();
+        }
+        game.world.set(7, 64, 5, state("minecraft:water")).unwrap();
+        let drift = |game: &mut Game<'_>| {
+            let from = Vec3::new(5.5, 64.0, 5.5);
+            let end = simulate(game, from, Default::default(), 10);
+            (end.x - from.x, end.z - from.z)
+        };
+        let (dx, dz) = drift(game);
+        assert!(dx < -0.05 && dz.abs() < 0.01, "vanilla current: {dx} {dz}");
+        assert!(
+            probe
+                .take()
+                .iter()
+                .any(|line| line.starts_with("fluid_flow minecraft:"))
+        );
+        // The mod stills the current: no drift.
+        *probe.flow.lock().unwrap() = Some([0.0; 3]);
+        let (dx, dz) = drift(game);
+        assert!(dx.abs() < 0.01 && dz.abs() < 0.01, "stilled: {dx} {dz}");
+        // The mod turns it to run south: the player goes that way.
+        *probe.flow.lock().unwrap() = Some([0.0, 0.0, 1.0]);
+        let (dx, dz) = drift(game);
+        assert!(dz > 0.05 && dx.abs() < 0.01, "turned: {dx} {dz}");
+    });
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_mod_rewrites_how_fast_a_player_rises_and_sinks_in_water() {
+    isolated(
+        "a_mod_rewrites_how_fast_a_player_rises_and_sinks_in_water",
+        |game, probe| {
+            let registry = game.pack.assets.registry;
+            let state = |name: &str| registry.default_state(name).unwrap();
+            for x in 4..8 {
+                for z in 4..8 {
+                    game.world.set(x, 60, z, state("minecraft:stone")).unwrap();
+                    for y in 61..70 {
+                        game.world.set(x, y, z, state("minecraft:water")).unwrap();
+                    }
+                }
+            }
+            let jump = horizon_client::sprint::Keys {
+                jump: true,
+                ..Default::default()
+            };
+            let sneak = horizon_client::sprint::Keys {
+                shift: true,
+                ..Default::default()
+            };
+            let from = Vec3::new(5.5, 64.0, 5.5);
+            let rise = |game: &mut Game<'_>, keys| simulate(game, from, keys, 10).y - from.y;
+            let vanilla = rise(game, jump);
+            assert!(vanilla > 0.1, "jumping rises in water: {vanilla}");
+            assert!(
+                probe
+                    .take()
+                    .iter()
+                    .any(|line| line == "vertical minecraft:water false")
+            );
+            // The mod holds the rise at zero: the player rises far less.
+            *probe.vertical.lock().unwrap() = Some(0.0);
+            let held = rise(game, jump);
+            assert!(held < vanilla * 0.5, "held {held}, vanilla {vanilla}");
+            // Sneaking asks too, with sinking set.
+            *probe.vertical.lock().unwrap() = None;
+            rise(game, sneak);
+            assert!(
+                probe
+                    .take()
+                    .iter()
+                    .any(|line| line == "vertical minecraft:water true")
+            );
+        },
+    );
 }
 
 #[test]
