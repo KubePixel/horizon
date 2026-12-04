@@ -123,3 +123,4 @@ horizon-client game::lan_actions::menu_button_clicked_tests::a_button_id_reaches
 horizon-client game::native_hooks::base::screen_open_tests::a_client_only_mod_screen_opens_pauses_on_request_and_closes lib daily resources
 horizon-client game::native_hooks::entity_inside::sweep_tests::a_part_is_told_again_after_the_sweep_with_the_entity lib daily resources
 horizon-client game::native_entity_moves::tests::a_collision_aware_move_stops_a_mob_at_a_wall lib daily resources
+horizon-client game::natural_spawning::tests::chunk_generation_packs_ask_the_position_check lib daily resources

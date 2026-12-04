@@ -12,6 +12,7 @@ use std::collections::{HashMap, VecDeque};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, mpsc};
 use std::time::{Duration, Instant};
 
@@ -255,6 +256,9 @@ enum Out {
         date: NaiveDate,
         lines: Vec<String>,
         stderr: Option<String>,
+        /// The same lines for the console (stdout), as log4j prints them: another crate's
+        /// record on a dedicated server.
+        console: bool,
     },
     /// Answer once everything before is written.
     Flush(mpsc::SyncSender<()>),
@@ -280,9 +284,15 @@ impl Writer {
                     date,
                     lines,
                     stderr: message,
+                    console,
                 } => {
                     if let Some(message) = message {
                         let _ = writeln!(stderr.lock(), "{message}");
+                    }
+                    if console {
+                        // The launcher can close its stdout pipe while the server keeps running.
+                        let _ = writeln!(io::stdout().lock(), "{}", lines.join("
+"));
                     }
                     if date != self.date {
                         if let Some(latest) = &mut self.file
@@ -504,7 +514,10 @@ impl log::Log for Logger {
         }
         let stderr = horizon.then(|| message.clone());
         tap(thread, level, &message);
-        self.send(thread, level, &message, stderr);
+        // Horizon's own records reach a dedicated server's terminal on stderr; a mod's and
+        // other crates' reach its console only through here.
+        let console = !horizon && CONSOLE.load(Ordering::Relaxed);
+        self.send(thread, level, &message, stderr, console);
         if gate == Gate::Last {
             self.write(
                 thread,
@@ -525,10 +538,17 @@ impl log::Log for Logger {
 
 impl Logger {
     fn write(&self, thread: &str, level: log::Level, message: &str) {
-        self.send(thread, level, message, None);
+        self.send(thread, level, message, None, false);
     }
 
-    fn send(&self, thread: &str, level: log::Level, message: &str, stderr: Option<String>) {
+    fn send(
+        &self,
+        thread: &str,
+        level: log::Level,
+        message: &str,
+        stderr: Option<String>,
+        console: bool,
+    ) {
         let now = Local::now();
         // As log4j writes a multi-line message: the pattern once, the rest as it is.
         let lines: Vec<String> = message
@@ -555,6 +575,7 @@ impl Logger {
             date: now.date_naive(),
             lines,
             stderr,
+            console,
         };
         if let Err(mpsc::SendError(Out::Write {
             stderr: Some(message),
@@ -565,6 +586,15 @@ impl Logger {
             eprintln!("{message}");
         }
     }
+}
+
+static CONSOLE: AtomicBool = AtomicBool::new(false);
+
+/// Makes records from mods and other crates (not Horizon's own, which print on stderr) also
+/// print on stdout in the console's `[time] [thread/LEVEL]: message` form, as a dedicated
+/// server's own lines do.
+pub fn console_records(on: bool) {
+    CONSOLE.store(on, Ordering::Relaxed);
 }
 
 /// Starts the log in `home/logs`. The main thread shows as `main_thread` in it. Messages are
@@ -849,6 +879,37 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_servers_console_gets_a_mods_records_but_not_horizons() {
+        use log::Log;
+        let (out, receive) = mpsc::channel();
+        let logger = Logger {
+            out,
+            recent: Mutex::new(VecDeque::new()),
+            main_thread: "Server thread",
+            floods: Mutex::new(Floods::default()),
+        };
+        let console = |target: &str| {
+            logger.log(
+                &log::Record::builder()
+                    .args(format_args!("hello"))
+                    .level(log::Level::Info)
+                    .target(target)
+                    .build(),
+            );
+            let Out::Write { console, lines, .. } = receive.try_recv().unwrap() else {
+                panic!("a record writes")
+            };
+            assert!(lines[0].ends_with("[mymod::farm] hello") || ours(target));
+            console
+        };
+        assert!(!console("mymod::farm"), "off by default");
+        console_records(true);
+        assert!(console("mymod::farm"));
+        assert!(!console("horizon_client::game"), "Horizon's own print on stderr");
+        console_records(false);
     }
 
     #[test]

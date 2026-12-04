@@ -33,6 +33,7 @@ mod lod;
 mod structure_mobs;
 use lod::VanillaLodSampler;
 use structure_mobs::StructureMobFinalizer;
+pub use structure_mobs::{HearFinalize, Heard};
 
 /// The references a saved chunk keeps for its structure start: `(structure, chunk x, chunk z)`.
 pub type SavedReferences = std::sync::Arc<dyn Fn(&str, i32, i32) -> i32 + Send + Sync>;
@@ -465,9 +466,10 @@ impl VanillaTerrain {
         biome: &str,
         random: &mut dyn PieceRandom,
         group: &mut Option<crate::mobs::finalize::Group>,
+        heard: Option<structure_mobs::HearFinalize<'_>>,
     ) -> Option<horizon_core::nbt::Compound> {
         self.structure_mobs
-            .spawn_generated(kind, position, yaw, biome, random, group)
+            .spawn_generated(kind, position, yaw, biome, random, group, heard)
     }
     /// Only the generated range of a proto chunk (the Nether is 0..256)
     /// is copied into a column.

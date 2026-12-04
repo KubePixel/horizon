@@ -33,6 +33,19 @@ use {
     },
 };
 
+/// What a `finalize_spawn` listener decided for a mob generation spawns.
+pub enum Heard {
+    /// Finalize with this difficulty (the listener may have changed it).
+    Finalize(LocalDifficulty),
+    /// Spawn the mob uninitialised.
+    Skip,
+    /// No mob.
+    Cancel,
+}
+/// Asks the `finalize_spawn` listeners about the mob and the pack's group data, before finalization.
+pub type HearFinalize<'a> =
+    &'a mut dyn FnMut(&mut Mob, LocalDifficulty, &mut Option<Group>) -> Heard;
+
 struct Data {
     types: HashMap<String, Arc<MobType>>,
     biome_tags: HashMap<String, HashSet<String>>,
@@ -295,6 +308,7 @@ impl StructureMobs for StructureMobFinalizer {
             random,
             reason,
             &mut None,
+            None,
         ) {
             Some(saved) => {
                 *nbt = saved;
@@ -335,11 +349,12 @@ impl StructureMobFinalizer {
         biome: &str,
         random: &mut dyn PieceRandom,
         group: &mut Option<Group>,
+        heard: Option<HearFinalize<'_>>,
     ) -> Option<Compound> {
         let data = self.data()?;
         let m = Mob::new(1, data.types.get(kind)?.clone(), position, yaw);
         let reason = Reason::ChunkGeneration;
-        self.finish(data, m, None, biome, &[], random, reason, group)
+        self.finish(data, m, None, biome, &[], random, reason, group, heard)
     }
     #[allow(clippy::too_many_arguments)]
     fn finish(
@@ -352,6 +367,7 @@ impl StructureMobFinalizer {
         random: &mut dyn PieceRandom,
         reason: Reason,
         group: &mut Option<Group>,
+        heard: Option<HearFinalize<'_>>,
     ) -> Option<Compound> {
         let base = self.difficulty.load(Ordering::Relaxed);
         let day_time = self.day_time.load(Ordering::Relaxed);
@@ -368,9 +384,19 @@ impl StructureMobFinalizer {
         };
         let moon = MOON_BRIGHTNESS[level.moon_phase([0; 3])];
         // WorldGenRegion.getCurrentDifficultyAt: no inhabited time.
-        let difficulty = LocalDifficulty::new(base, day_time, 0, moon);
+        let mut difficulty = LocalDifficulty::new(base, day_time, 0, moon);
+        let mut skipped = false;
+        if let Some(heard) = heard {
+            match heard(&mut m, difficulty, group) {
+                Heard::Finalize(d) => difficulty = d,
+                Heard::Skip => skipped = true,
+                Heard::Cancel => return None,
+            }
+        }
         let any = random.as_any();
-        let created = if let Some(r) = any.downcast_mut::<LegacyRandom>() {
+        let created = if skipped {
+            Vec::new()
+        } else if let Some(r) = any.downcast_mut::<LegacyRandom>() {
             run(&mut level, r, difficulty, &mut m, reason, group)
         } else if let Some(r) = any.downcast_mut::<XoroshiroRandom>() {
             run(&mut level, r, difficulty, &mut m, reason, group)
