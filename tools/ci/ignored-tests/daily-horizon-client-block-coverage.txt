@@ -1,0 +1,23 @@
+# Daily rows for the block hook behaviour tests of the NeoForge test-coverage package.
+# PACKAGE TEST TARGET daily REASON; exact logical libtest identities, sorted.
+horizon-client game::neoforge_coverage_blocks_tests::a_block_part_slows_a_player_walking_on_its_block lib daily resources
+horizon-client game::neoforge_coverage_blocks_tests::a_mod_cancels_a_bell_ring_and_the_bell_stays_silent lib daily resources
+horizon-client game::neoforge_coverage_blocks_tests::a_mod_cancels_a_coral_block_dying lib daily resources
+horizon-client game::neoforge_coverage_blocks_tests::a_mod_cancels_a_guests_left_click_and_the_block_stays lib daily resources
+horizon-client game::neoforge_coverage_blocks_tests::a_mod_cancels_a_lightning_bolt lib daily resources
+horizon-client game::neoforge_coverage_blocks_tests::a_mod_cancels_a_player_trampling_farmland lib daily resources
+horizon-client game::neoforge_coverage_blocks_tests::a_mod_cancels_fire_burning_a_block_away lib daily resources
+horizon-client game::neoforge_coverage_blocks_tests::a_mod_cancels_fire_igniting_in_place_of_a_burned_block lib daily resources
+horizon-client game::neoforge_coverage_blocks_tests::a_mod_cancels_water_flowing_into_a_cell lib daily resources
+horizon-client game::neoforge_coverage_blocks_tests::a_mod_declares_a_vanilla_blocks_collision_in_code_and_a_player_walks_through_it lib daily resources
+horizon-client game::neoforge_coverage_blocks_tests::a_mod_hears_a_beacon_turn_on_and_off lib daily resources
+horizon-client game::neoforge_coverage_blocks_tests::a_mod_hears_a_campfire_finish_cooking lib daily resources
+horizon-client game::neoforge_coverage_blocks_tests::a_mod_hears_a_dispenser_fail_and_the_item_stays lib daily resources
+horizon-client game::neoforge_coverage_blocks_tests::a_mod_hears_a_guests_dig_progress_in_the_stages_its_crack_shows lib daily resources
+horizon-client game::neoforge_coverage_blocks_tests::a_mod_hears_a_tree_grow_with_the_blocks_it_placed lib daily resources
+horizon-client game::neoforge_coverage_blocks_tests::a_mod_hears_a_vault_wake_when_a_player_comes_near lib daily resources
+horizon-client game::neoforge_coverage_blocks_tests::a_mod_hears_food_start_cooking_on_a_campfire lib daily resources
+horizon-client game::neoforge_coverage_blocks_tests::a_mod_hears_the_piston_after_it_pushed_a_block lib daily resources
+horizon-client game::neoforge_coverage_blocks_tests::a_mod_hears_the_whitelist_change_only_when_it_changes lib daily resources
+horizon-client game::neoforge_coverage_blocks_tests::a_mod_locks_a_container_against_a_guest lib daily resources
+horizon-client game::neoforge_coverage_blocks_tests::a_mod_rewrites_and_cancels_a_players_note_block_tuning lib daily resources

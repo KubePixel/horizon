@@ -188,6 +188,13 @@ impl Hooks for Listener {
         self.0
             .say(format!("beacon {:?} {}", event.pos, event.active));
     }
+    fn vault_change_state(
+        &self,
+        _: &mut dyn mod_api::ServerHost,
+        event: &mut mod_api::VaultChangeStateEvent<'_>,
+    ) {
+        self.0.say(format!("vault {:?} {}", event.pos, event.state));
+    }
     fn block_lock_check(
         &self,
         _: &mut dyn mod_api::ServerHost,
@@ -1050,34 +1057,44 @@ fn a_mod_locks_a_container_against_a_guest() {
 #[ignore = "wip: the sensor never hears the posted game event in this fixture (ticket or listener setup unresolved)"]
 fn a_mod_cancels_a_sculk_sensor_hearing_a_vibration() {
     with_probe(|game, probe| {
-        game.sculk = Default::default();
-        game.sculk.tracker_loaded = true;
+        // The setup of `vibration_source_tests`: the sensor joins the level's own index, and a
+        // hurt pig is the vibration.
+        // A sensor receives only where the chunks around it tick too.
+        for cx in -1..=1 {
+            for cz in -1..=1 {
+                if !game.world.chunks.contains_key(&(cx, cz)) {
+                    game.world
+                        .chunks
+                        .insert((cx, cz), Arc::new(Chunk::empty(cx, cz)));
+                    game.block_ticks
+                        .add_empty_chunk(ChunkPos::new(cx, cz))
+                        .unwrap();
+                }
+            }
+        }
         game.sculk_prepare();
-        game.world.game_time = 1000;
-        let sensor = game
-            .pack
-            .assets
-            .registry
-            .default_state("minecraft:sculk_sensor")
-            .unwrap();
-        game.with_level(|b, level, ticks| {
-            b.set_block(level, ticks, BlockPos::new(5, 64, 5), sensor, 2 | 16)
-        });
-        game.sculk.known = game.world.chunks.keys().copied().collect();
-        game.sculk.known_revision = Some(game.world.chunks.membership_revision());
+        command(game, "fill 0 99 0 15 99 15 stone");
+        command(game, "setblock 8 100 8 sculk_sensor");
         game.sculk_sync_index();
+        command(
+            game,
+            "summon pig 5.5 100 8.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:10f,UUID:[I;100,0,0,1]}",
+        );
         let phase = |game: &Game<'_>| {
-            let state = game.world.block(5, 64, 5);
+            let state = game.world.block(8, 100, 8);
             game.pack.assets.registry.state(state).unwrap().properties["sculk_sensor_phase"].clone()
         };
         assert_eq!(phase(game), "inactive");
         let shake = |game: &mut Game<'_>| {
-            let context = game.who_context(Some(horizon_client::mobs::Who::Player), None);
-            game.post_game_event("minecraft:block_place", [5.5, 66.5, 5.5], context);
+            command(game, "damage 00000064-0000-0000-0000-000000000001 1");
             for _ in 0..40 {
                 game.world.game_time += 1;
                 // A sensor ticks in a lit chunk the player's tickets keep ticking.
-                Arc::make_mut(game.world.chunks.get_mut(&(0, 0)).unwrap()).lit = true;
+                for cx in -1..=1 {
+                    for cz in -1..=1 {
+                        Arc::make_mut(game.world.chunks.get_mut(&(cx, cz)).unwrap()).lit = true;
+                    }
+                }
                 game.update_chunk_tickets();
                 game.tick_sculk_entities();
                 game.tick_sculk_blocks().unwrap();
@@ -1090,5 +1107,99 @@ fn a_mod_cancels_a_sculk_sensor_hearing_a_vibration() {
         probe.cancels(false);
         shake(game);
         assert!(probe.take().iter().any(|line| line.starts_with("receive")));
+    });
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_mod_hears_a_vault_wake_when_a_player_comes_near() {
+    with_probe(|game, probe| {
+        command(game, "setblock 5 64 5 minecraft:vault");
+        // The player stands beside the vault.
+        game.player = Some(PlayerMotion::new(game.motion, Vec3::new(6.5, 64.0, 5.5)).unwrap());
+        let state = |game: &Game<'_>| {
+            let state = game.world.block(5, 64, 5);
+            game.pack.assets.registry.state(state).unwrap().properties["vault_state"].clone()
+        };
+        assert_eq!(state(game), "inactive");
+        for _ in 0..60 {
+            game.world.game_time += 1;
+            game.tick_vault((5, 64, 5)).unwrap();
+        }
+        assert_eq!(state(game), "active");
+        assert_eq!(probe.take(), ["vault [5, 64, 5] active"]);
+    });
+}
+
+/// Lets whoever walks through stone: a code declaration of a vanilla block's collision.
+struct Ghost;
+
+#[mod_api::__subscriptions]
+impl Hooks for Ghost {
+    fn vanilla_block_shapes(
+        &self,
+        _: &mod_api::RegistrationContext,
+        event: &mut mod_api::VanillaBlockShapesEvent<'_>,
+    ) {
+        let mut shapes = mod_api::VanillaBlockShapes::new(["minecraft:stone"]);
+        shapes.collision_context_shapes.insert(
+            mod_api::ShapeEntityKind::Player,
+            mod_api::VanillaShape::Table(mod_api::BlockShapes {
+                properties: Vec::new(),
+                values: Default::default(),
+                default: Some(Vec::new()),
+            }),
+        );
+        event.shapes.push(shapes);
+    }
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_mod_declares_a_vanilla_blocks_collision_in_code_and_a_player_walks_through_it() {
+    if crate::game::native_entity_refs::tests::run_fresh_cases(
+        "game::neoforge_coverage_blocks_tests::a_mod_declares_a_vanilla_blocks_collision_in_code_and_a_player_walks_through_it",
+        "HORIZON_COVERAGE_SHAPES_CHILD",
+        &["valid"],
+    ) {
+        return;
+    }
+    crate::entry::install_client_hooks();
+    let mods: mod_api::Mods = vec![mod_api::ModEntry::new("ghost", Box::new(Ghost))].into();
+    mod_platform::__private::install(mods.clone());
+    crate::game::api_values::install_parts(&mods).unwrap();
+    let base = std::path::PathBuf::from(std::env::var_os("HORIZON_TEST_RESOURCES").unwrap());
+    let root = crate::game::mods::content_root(&base, &Default::default())
+        .unwrap()
+        .prepared()
+        .to_path_buf();
+    crate::game::native_entity_refs::tests::with_game_at(root, |game| {
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+        let registry = game.pack.assets.registry;
+        // A wall of stone at x 5 and one of glass at x 8, two blocks high, at z 3.
+        for (x, block) in [(5, "minecraft:stone"), (8, "minecraft:glass")] {
+            let state = registry.default_state(block).unwrap();
+            for y in 64..=65 {
+                game.world.set(x, y, 3, state).unwrap();
+            }
+            for z in 0..10 {
+                game.world
+                    .set(x, 63, z, registry.default_state("minecraft:dirt").unwrap())
+                    .unwrap();
+            }
+        }
+        let keys = horizon_client::sprint::Keys {
+            forward: true,
+            ..Default::default()
+        };
+        let through = simulate(game, Vec3::new(5.5, 64.0, 0.5), keys, 40);
+        let blocked = simulate(game, Vec3::new(8.5, 64.0, 0.5), keys, 40);
+        assert!(
+            through.z > 4.0,
+            "the declared stone lets the player pass: {through:?}"
+        );
+        assert!(blocked.z < 3.0, "glass still stops the player: {blocked:?}");
     });
 }
