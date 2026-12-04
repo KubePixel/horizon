@@ -100,6 +100,22 @@ impl Hooks for Listener {
     ) -> Flow {
         self.0.say(format!("sign {:?} {}", event.pos, event.lines.join("|")))
     }
+    fn hanging_place(
+        &self,
+        _: &mut dyn ServerHost,
+        event: &mut mod_api::HangingPlaceEvent<'_>,
+    ) -> Flow {
+        self.0
+            .say(format!("hang {} {} {:?}", event.name, event.kind, event.pos))
+    }
+    fn custom_click_action(
+        &self,
+        _: &mut dyn ServerHost,
+        event: &mut mod_api::CustomClickActionEvent<'_>,
+    ) -> Flow {
+        self.0
+            .say(format!("click {} {} {}", event.name, event.id, event.payload.is_some()))
+    }
     fn sculk_bloom(&self, _: &mut dyn ServerHost, event: &mut mod_api::SculkBloomEvent<'_>) {
         self.0.say(format!("bloom {} {:?}", event.dimension, event.pos));
     }
@@ -465,4 +481,76 @@ fn a_mod_hears_a_catalyst_bloom_when_it_takes_a_mobs_experience() {
 fn block_state_property(game: &Game<'_>, pos: [i32; 3], key: &str) -> String {
     let state = game.world.block(pos[0], pos[1], pos[2]);
     game.pack.assets.registry.state(state).unwrap().properties[key].to_string()
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_mod_hears_a_guests_custom_click_action_with_its_id_and_payload() {
+    use horizon_protocol::packets::configuration::CustomClickAction;
+    use horizon_protocol::packets::play::Serverbound;
+    with_guest_probe(|game, probe| {
+        let name = game.command_guest(12).unwrap().name.clone();
+        game.lan_guest_packet(
+            12,
+            Serverbound::CustomClickAction(CustomClickAction {
+                id: "horizon:test".into(),
+                payload: None,
+            }),
+        );
+        assert_eq!(
+            probe.take(),
+            [format!("click {name} horizon:test false")]
+        );
+    });
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_mod_cancels_a_guest_hanging_an_item_frame_and_none_is_placed() {
+    use horizon_protocol::packets::play::{self, Serverbound as S};
+    with_guest_probe(|game, probe| {
+        let stone = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:stone")
+            .unwrap();
+        // The frame goes on the west face of this wall, at (3, 64, 6).
+        game.world
+            .chunks
+            .insert((0, 0), std::sync::Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        game.world.set(4, 64, 6, stone).unwrap();
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .update_guest(12, |g| {
+                g.inventory[0] = Some(ItemStack::new("minecraft:item_frame", 1))
+            })
+            .unwrap();
+        let name = game.command_guest(12).unwrap().name.clone();
+        let use_frame = |game: &mut Game<'_>| {
+            game.lan_guest_packet(
+                12,
+                S::UseItemOn(play::UseItemOn {
+                    hand: 0,
+                    pos: [4, 64, 6],
+                    face: 4,
+                    cursor: [0.5, 0.5, 0.5],
+                    inside: false,
+                    world_border: false,
+                    sequence: 1,
+                }),
+            );
+        };
+        probe.cancels(true);
+        use_frame(game);
+        assert_eq!(probe.take().len(), 1, "the mod heard the placement");
+        assert_eq!(game.item_frames.iter().count(), 0, "a cancelled frame is not hung");
+        assert_eq!(game.command_guest(12).unwrap().name, name);
+        probe.cancels(false);
+        use_frame(game);
+        assert_eq!(probe.take().len(), 1);
+        assert_eq!(game.item_frames.iter().count(), 1, "the uncancelled frame hangs");
+    });
 }
