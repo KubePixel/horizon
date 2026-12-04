@@ -130,5 +130,5 @@ try {
     }
     Write-Host "Then set up a server: mkdir my-server; cd my-server; horizon-server init"
 } finally {
-    Remove-Item -Recurse -Force $Tmp -ErrorAction SilentlyContinue
+    try { Remove-Item -Recurse -Force $Tmp -ErrorAction Stop } catch { }
 }
