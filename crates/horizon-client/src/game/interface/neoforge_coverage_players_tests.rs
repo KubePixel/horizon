@@ -751,16 +751,27 @@ fn a_command_teleport_moves_the_guest_and_tells_the_mods() {
                 event.name, event.from, event.to, event.dimension
             ));
         }
+        fn player_teleport_cause(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerTeleportCauseEvent<'_>,
+        ) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("cause {} {}", event.name, event.cause));
+        }
     }
     let heard = Heard::default();
     with_listener(Listen(heard.clone()), |game| {
         game.set_allow_commands(true);
         assert!(game.run_command("tp guest12 10 70 12"));
         assert_eq!(guest_position(game, 12), [10.5, 70.0, 12.5]);
-        assert_eq!(
-            *heard.lock().unwrap(),
-            ["guest12 [3.0, 64.0, 5.0] [10.5, 70.0, 12.5] minecraft:overworld"]
-        );
+        let heard = heard.lock().unwrap();
+        assert!(heard.contains(
+            &"guest12 [3.0, 64.0, 5.0] [10.5, 70.0, 12.5] minecraft:overworld".to_owned()
+        ));
+        assert!(heard.contains(&"cause guest12 command".to_owned()));
     });
 }
 
@@ -980,6 +991,269 @@ fn a_book_used_on_a_lectern_is_placed_and_tells_the_mods() {
         assert_eq!(game.world.block(3, 63, 6), with_book);
         assert_eq!(hands_of(game, 12).1, None);
         assert_eq!(*heard.lock().unwrap(), ["guest12 [3, 63, 6]"]);
+    });
+}
+
+/// `player_name_entity`: a guest using a named name tag on a sheep names it, uses up the tag, and
+/// the mods hear which entity and what name.
+#[test]
+#[ignore = "daily"]
+fn a_name_tag_names_the_mob_and_tells_the_mods() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_name_entity(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerNameEntityEvent<'_>,
+        ) {
+            self.0.lock().unwrap().push(format!(
+                "{} {} {}",
+                event.name, event.entity_id, event.entity_name
+            ));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        game.mobs.push(horizon_client::mobs::Mob::new(
+            77,
+            game.res.mob_types().get("minecraft:sheep").unwrap().clone(),
+            horizon_core::geometry::Vec3::new(3.0, 64.0, 6.5),
+            0.0,
+        ));
+        let mut tag = horizon_client::items::ItemStack::new("minecraft:name_tag", 1);
+        tag.data_mut().custom_name = Some(horizon_core::nbt::Tag::String("Dolly".into()));
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .update_guest(12, |g| g.inventory[0] = Some(tag.clone()))
+            .unwrap();
+        interact(game, 77);
+        assert_eq!(game.mobs[0].custom_name.as_deref(), Some("Dolly"));
+        assert!(game.mobs[0].persistent);
+        assert_eq!(hands_of(game, 12).1, None);
+        assert_eq!(*heard.lock().unwrap(), ["guest12 77 Dolly"]);
+    });
+}
+
+/// `player_toggle_entity_age_lock`: a golden dandelion on a baby sheep freezes its growth, a
+/// second one lets it grow again; the mods hear the new state each time.
+#[test]
+#[ignore = "daily"]
+fn a_golden_dandelion_toggles_a_babys_age_lock_and_tells_the_mods() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_toggle_entity_age_lock(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerToggleEntityAgeLockEvent<'_>,
+        ) {
+            self.0.lock().unwrap().push(format!(
+                "{} {} {}",
+                event.name, event.entity_id, event.locked
+            ));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        let mut lamb = horizon_client::mobs::Mob::new(
+            77,
+            game.res.mob_types().get("minecraft:sheep").unwrap().clone(),
+            horizon_core::geometry::Vec3::new(3.0, 64.0, 6.5),
+            0.0,
+        );
+        lamb.extra.age = -24000;
+        game.mobs.push(lamb);
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .update_guest(12, |g| {
+                g.inventory[0] = Some(horizon_client::items::ItemStack::new(
+                    "minecraft:golden_dandelion",
+                    4,
+                ));
+            })
+            .unwrap();
+        interact(game, 77);
+        assert!(game.mobs[0].extra.age_locked);
+        // The lock's particle timer refuses another use at once.
+        interact(game, 77);
+        assert!(game.mobs[0].extra.age_locked);
+        game.mobs[0].extra.age_lock_particle_timer = 0;
+        interact(game, 77);
+        assert!(!game.mobs[0].extra.age_locked);
+        assert_eq!(
+            *heard.lock().unwrap(),
+            ["guest12 77 true", "guest12 77 false"]
+        );
+    });
+}
+
+/// `player_ready_arrow` and `player_stop_using_item`: releasing a drawn bow tells the mods the
+/// arrow and the stop, once; a second release has nothing in use and tells them nothing.
+#[test]
+#[ignore = "daily"]
+fn releasing_a_drawn_bow_tells_the_mods_once() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_ready_arrow(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerReadyArrowEvent<'_>,
+        ) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("ready {} {}", event.name, event.arrow));
+        }
+        fn player_stop_using_item(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerStopUsingItemEvent<'_>,
+        ) {
+            self.0.lock().unwrap().push(format!("stop {}", event.name));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .update_guest(12, |g| {
+                g.inventory[0] = Some(horizon_client::items::ItemStack::new("minecraft:bow", 1));
+                g.inventory[9] = Some(horizon_client::items::ItemStack::new("minecraft:arrow", 8));
+            })
+            .unwrap();
+        game.lan_guest_packet(
+            12,
+            S::UseItem(play::UseItem {
+                hand: 0,
+                sequence: 1,
+                yaw: 0.0,
+                pitch: 0.0,
+            }),
+        );
+        let release = |game: &mut Game<'_>| {
+            game.lan_guest_packet(
+                12,
+                S::PlayerAction(play::PlayerAction {
+                    action: 6,
+                    pos: [0; 3],
+                    direction: 0,
+                    sequence: 0,
+                }),
+            );
+        };
+        release(game);
+        release(game);
+        assert_eq!(
+            *heard.lock().unwrap(),
+            ["ready guest12 minecraft:arrow", "stop guest12"]
+        );
+    });
+}
+
+/// `player_lectern_page_change` and `player_take_lectern_book`: a guest turning the page of a
+/// lectern's book and then taking it; the mods hear the page and the book, and the lectern is
+/// empty afterwards with the book in the guest's inventory.
+#[test]
+#[ignore = "daily"]
+fn turning_a_lectern_page_and_taking_its_book_tells_the_mods() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_lectern_page_change(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerLecternPageChangeEvent<'_>,
+        ) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("page {:?} {}", event.pos, event.page));
+        }
+        fn player_take_lectern_book(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerTakeLecternBookEvent<'_>,
+        ) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("take {:?} {}", event.pos, event.book));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let registry = game.pack.assets.registry;
+        let lectern = registry.default_state("minecraft:lectern").unwrap();
+        game.world.set(3, 63, 6, lectern).unwrap();
+        let mut book = horizon_client::items::ItemStack::new("minecraft:writable_book", 1);
+        book.data_mut().writable_pages = vec!["a".into(), "b".into(), "c".into()];
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .update_guest(12, |g| g.inventory[0] = Some(book.clone()))
+            .unwrap();
+        let use_lectern = |game: &mut Game<'_>| {
+            game.lan_guest_packet(
+                12,
+                S::UseItemOn(play::UseItemOn {
+                    hand: 0,
+                    pos: [3, 63, 6],
+                    face: 1,
+                    cursor: [0.5, 0.5, 0.5],
+                    inside: false,
+                    world_border: false,
+                    sequence: 1,
+                }),
+            );
+        };
+        use_lectern(game);
+        use_lectern(game);
+        let window = crate::game::native_menus::open_menu_of(game.lan.as_ref().unwrap(), 12)
+            .expect("the lectern's menu opened")
+            .0;
+        let button = |game: &mut Game<'_>, button| {
+            game.lan_guest_packet(
+                12,
+                S::ContainerButtonClick(play::ContainerButtonClick {
+                    container: window,
+                    button,
+                }),
+            );
+        };
+        button(game, 2);
+        button(game, 3);
+        assert_eq!(
+            game.world.block(3, 63, 6),
+            lectern,
+            "the book left the lectern"
+        );
+        let hub = &game.lan.as_ref().unwrap().hub;
+        let g = hub.guests.iter().find(|g| g.conn == 12).unwrap();
+        assert!(
+            g.inventory
+                .iter()
+                .flatten()
+                .any(|s| &*s.item == "minecraft:writable_book")
+        );
+        assert_eq!(
+            *heard.lock().unwrap(),
+            [
+                "page [3, 63, 6] 1",
+                "take [3, 63, 6] minecraft:writable_book"
+            ]
+        );
     });
 }
 

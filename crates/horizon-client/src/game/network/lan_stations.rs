@@ -496,7 +496,13 @@ impl Game<'_> {
                 menu.may_build = may_build;
                 op(menu, env);
             });
-            self.lectern_menu_done(key, &menu);
+            // With the guest's state swapped in, so the mods hear whose page turn or take it was.
+            if self
+                .as_guest(conn, |game| game.lectern_menu_done(key, &menu))
+                .is_none()
+            {
+                self.lectern_menu_done(key, &menu);
+            }
         }
         self.lan_send_lectern(conn, true);
         true
