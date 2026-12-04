@@ -202,6 +202,10 @@ def build_sdk(commit: str, config: dict, args, folder: Path) -> list[Path]:
            "PATH": os.pathsep.join([str(toolchain / "bin"), str(toolchain / "mingw64/bin"), os.environ["PATH"]])}
     for name in ("RUSTUP_TOOLCHAIN", "RUSTUP_HOME"):
         env.pop(name, None)
+    # The API source (it builds for wasm32 too, which the launcher's toolchain lacks) and the index are the publish job's,
+    # made there with the plain rustup toolchain of the same Rust: no MinGW, no target in what they write.
+    generic = {**os.environ, **config, "RUSTUP_TOOLCHAIN": rust, "CARGO_TARGET_DIR": str(args.sdk_target_dir),
+               "CARGO_BUILD_JOBS": args.jobs}
     prebuilt = [sys.executable, "tools/prebuilt_game.py"]
     work = args.out / f".sdk-{commit}"
     built = args.sdk_folder or work / "win-client"
@@ -214,9 +218,9 @@ def build_sdk(commit: str, config: dict, args, folder: Path) -> list[Path]:
     shutil.rmtree(folder, ignore_errors=True)
     run([*prebuilt, "gather", leg, folder], env=env)
     source = work / "api-source"
-    run([sys.executable, "tools/sdk_api_source.py", "build", source], env=env)
-    run([sys.executable, "tools/sdk_api_source.py", "archive", source, folder / "api-source.tar.xz"], env=env)
-    run([*prebuilt, "index", folder], env=env)
+    run([sys.executable, "tools/sdk_api_source.py", "build", source], env=generic)
+    run([sys.executable, "tools/sdk_api_source.py", "archive", source, folder / "api-source.tar.xz"], env=generic)
+    run([*prebuilt, "index", folder], env=generic)
     run([*prebuilt, "validate-release", folder, commit, "--only", "x86_64-pc-windows-gnu"], env=env)
     files = sorted(path for path in folder.iterdir() if path.is_file())
     write_signed(folder, f"sdk-{commit}", files, args.key)
