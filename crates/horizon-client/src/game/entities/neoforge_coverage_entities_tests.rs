@@ -1837,7 +1837,13 @@ impl Hooks for LoopProbe {
 
 /// Runs the player's own movement loop: `warmup` ticks standing (or falling) from `start_y`, then
 /// `jump_ticks` ticks with the jump key held; the player's height and health afterwards.
-fn run_player_loop(game: &mut Game<'_>, start_y: f64, warmup: u32, jump_ticks: u32) -> (f64, f32) {
+fn run_player_loop(
+    game: &mut Game<'_>,
+    start_y: f64,
+    warmup: u32,
+    held_ticks: u32,
+    held: horizon_client::sprint::Keys,
+) -> (Vec3, f32) {
     use horizon_client::{motion::MotionWorld, sprint::Keys};
     game.world
         .chunks
@@ -1871,14 +1877,10 @@ fn run_player_loop(game: &mut Game<'_>, start_y: f64, warmup: u32, jump_ticks: u
     for _ in 0..warmup {
         world.controlled_simulation_tick(Keys::default()).unwrap();
     }
-    let jump = Keys {
-        jump: true,
-        ..Keys::default()
-    };
-    for _ in 0..jump_ticks {
-        world.controlled_simulation_tick(jump).unwrap();
+    for _ in 0..held_ticks {
+        world.controlled_simulation_tick(held).unwrap();
     }
-    (player.position.y, player.health.health())
+    (player.position, player.health.health())
 }
 
 /// A jump from the ground: a mod doubling `living_jump_power` doubles the first tick's rise, and
@@ -1900,7 +1902,13 @@ fn a_mod_scales_the_power_of_the_players_jump() {
                         cancel_fall: false,
                         jumps: jumps.clone(),
                     },
-                    |game| y = run_player_loop(game, 64.0, 3, 1).0,
+                    |game| {
+                        let jump = horizon_client::sprint::Keys {
+                            jump: true,
+                            ..Default::default()
+                        };
+                        y = run_player_loop(game, 64.0, 3, 1, jump).0.y
+                    },
                 );
                 assert_eq!(*jumps.lock().unwrap(), 1, "scale {scale}");
                 rises.push(y - 64.0);
@@ -1928,7 +1936,9 @@ fn a_mod_cancelling_living_fall_spares_the_player_the_damage() {
                         cancel_fall,
                         jumps: Arc::default(),
                     },
-                    |game| now = run_player_loop(game, 72.0, 40, 0).1,
+                    |game| {
+                        now = run_player_loop(game, 72.0, 40, 0, Default::default()).1
+                    },
                 );
                 health.push(now);
             }
@@ -2067,6 +2077,104 @@ fn an_arrow_hitting_a_target_block_is_reported_with_the_power_it_gave() {
     assert_eq!(heard[0].0, [8, 64, 8]);
     assert!((1..=15).contains(&heard[0].1));
     assert_eq!(power, heard[0].1.to_string());
+}
+
+// ------------------------------------------------------------------ living_flying_speed
+
+struct FlySpeedProbe(f32);
+#[mod_api::__subscriptions]
+impl Hooks for FlySpeedProbe {
+    fn living_flying_speed(
+        &self,
+        _: &dyn mod_api::LoopContext,
+        event: &mut mod_api::LivingFlyingSpeedEvent<'_>,
+    ) {
+        event.speed *= self.0;
+    }
+}
+
+/// A player in the air pushing forward steers with the flying speed (0.02 a tick): a mod tripling
+/// it triples how far the first airborne tick carries them.
+#[test]
+#[ignore = "daily"]
+fn a_mod_scales_how_hard_an_airborne_player_steers() {
+    crate::game::in_own_process(
+        "game::neoforge_coverage_entities_tests::a_mod_scales_how_hard_an_airborne_player_steers",
+        || {
+            crate::entry::install_client_hooks();
+            let mut carried = Vec::new();
+            for scale in [1.0, 3.0] {
+                let mut moved = 0.0;
+                with_probe(FlySpeedProbe(scale), |game| {
+                    let forward = horizon_client::sprint::Keys {
+                        forward: true,
+                        ..Default::default()
+                    };
+                    let at = run_player_loop(game, 80.0, 0, 1, forward).0;
+                    moved = ((at.x - 5.5).powi(2) + (at.z - 5.5).powi(2)).sqrt();
+                });
+                carried.push(moved);
+            }
+            assert!(carried[0] > 0.0, "{carried:?}");
+            assert!((carried[1] / carried[0] - 3.0).abs() < 0.15, "{carried:?}");
+        },
+    );
+}
+
+// ------------------------------------------------------------------ potion_splash
+
+struct SplashProbe(Arc<Mutex<Vec<(String, [f64; 3])>>>);
+#[mod_api::__subscriptions]
+impl Hooks for SplashProbe {
+    fn potion_splash(&self, _: &mut dyn ServerHost, event: &mut mod_api::PotionSplashEvent<'_>) {
+        self.0
+            .lock()
+            .unwrap()
+            .push((event.item.to_string(), event.pos));
+    }
+}
+
+/// A player throws a splash potion at the ground and an experience bottle after it: the potion
+/// lands near where it was thrown and its effects apply there, the listener is told once with
+/// the item and the landing point; the experience bottle (no potion) is not reported.
+#[test]
+#[ignore = "daily"]
+fn a_thrown_splash_potion_is_reported_where_it_lands() {
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let mut left = usize::MAX;
+    with_probe(SplashProbe(heard.clone()), |game| {
+        game.options.dedicated = Some(Vec::new());
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let stone = game.pack.assets.registry.default_state("minecraft:stone").unwrap();
+        for x in 3..=7 {
+            for z in 3..=7 {
+                game.world.set(x, 63, z, stone).unwrap();
+            }
+        }
+        game.creative = false;
+        game.player = Some(PlayerMotion::new(game.motion, Vec3::new(5.5, 64.0, 5.5)).unwrap());
+        game.previous_position = game.player.as_ref().expect("a player").position;
+        game.pitch = 90.0;
+        for item in ["minecraft:splash_potion", "minecraft:experience_bottle"] {
+            let mut stack = ItemStack::new(item, 1);
+            if item == "minecraft:splash_potion" {
+                stack = stack.with_potion("minecraft:awkward");
+            }
+            game.use_potion_item(&stack).unwrap();
+            for _ in 0..40 {
+                game.tick_projectiles_now().unwrap();
+            }
+        }
+        left = game.creatures.projectiles.len();
+    });
+    assert_eq!(left, 0, "both landed");
+    let heard = heard.lock().unwrap();
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    assert_eq!(heard[0].0, "minecraft:splash_potion");
+    assert!((heard[0].1[0] - 5.5).abs() < 2.0 && (heard[0].1[2] - 5.5).abs() < 2.0);
+    assert!(heard[0].1[1] > 62.5 && heard[0].1[1] < 66.0, "{heard:?}");
 }
 
 // ------------------------------------------------------------------ item_despawn
