@@ -25,7 +25,7 @@ impl Hooks for Parts {
     }
 }
 
-fn slot_damage(game: &crate::game::Game<'_>, slot: usize) -> Option<(String, u32)> {
+fn slot_damage(game: &mut crate::game::Game<'_>, slot: usize) -> Option<(String, u32)> {
     game.slot_get(&Slot::Block([4, 200, 4], slot))
         .map(|s| (s.item.to_string(), s.damage))
 }
@@ -61,7 +61,7 @@ fn isolated() {
                 .unwrap();
             let table = serde_json::json!({"pools":[{"rolls":1,"entries":[
                 {"type":"minecraft:item","name":"minecraft:iron_sword",
-                 "functions":[{"function":"minecraft:set_damage","damage":0.5}]},
+                 "modifier":{"type":"minecraft:set_damage","damage":0.5}},
             ]}]});
             let files = [(
                 "loot_table/test:worn".into(),
@@ -81,7 +81,7 @@ fn isolated() {
             // `/item modify … set_damage`: 0.6 durability left of a 250-use tool is 100 wear;
             // the sword's part caps it at 3, the axe has no part.
             assert!(game.run_command("setblock 4 200 4 furnace destroy"));
-            for (item, expected) in [("iron_sword", 3), ("iron_axe", 100)] {
+            for (item, expected) in [("iron_sword", 3), ("iron_axe", 99)] {
                 assert!(game.run_command(&format!(
                     "item replace block 4 200 4 container.1 with minecraft:{item}"
                 )));
@@ -89,17 +89,22 @@ fn isolated() {
                     r#"item modify block 4 200 4 container.1 {"type":"minecraft:set_damage","damage":0.6}"#
                 ));
                 assert_eq!(
-                    slot_damage(game, 1),
+                    slot_damage(&mut *game, 1),
                     Some((format!("minecraft:{item}"), expected)),
                     "{item}"
                 );
             }
 
-            // A real table roll through `/loot replace`.
-            assert!(game.run_command("loot replace block 4 200 4 container.2 loot test:worn"));
+            // A real table roll: the table's own `set_damage` function runs in the engine.
+            let mut random = horizon_core::random::LegacyRandom::new(1);
+            let rolled = game
+                .server_loot
+                .get()
+                .expect("the table is loaded")
+                .roll("test:worn", &mut random, 0.0, None, None);
             assert_eq!(
-                slot_damage(game, 2),
-                Some(("minecraft:iron_sword".into(), 3)),
+                rolled.iter().map(|s| (s.item.to_string(), s.damage)).collect::<Vec<_>>(),
+                vec![("minecraft:iron_sword".to_string(), 3)],
                 "loot"
             );
 

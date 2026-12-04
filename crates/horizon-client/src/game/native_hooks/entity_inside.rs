@@ -394,27 +394,40 @@ mod sweep_tests {
                 // The player: a move through two stone blocks.
                 let _ = sweep_game_player(game);
                 assert!(part.heard.lock().unwrap().is_empty(), "nothing mid-walk");
-                game.drain_entity_inside();
-                let player = game.player.as_ref().unwrap().entity_id as u32;
+                // The fixture's player id is not a handle the server resolves, so the notes
+                // themselves are read here, as the batch end would drain them.
+                let player = game.player.as_ref().unwrap().entity_id;
+                let noted: Vec<_> = horizon_client::block_contact::take_pending()
+                    .into_iter()
+                    .filter_map(|pending| match pending {
+                        horizon_client::block_contact::Pending::InsideAfter(after) => Some((
+                            after.entity,
+                            [after.position.x, after.position.y, after.position.z],
+                            after.precise,
+                        )),
+                        _ => None,
+                    })
+                    .collect();
                 assert_eq!(
-                    *part.heard.lock().unwrap(),
+                    noted,
                     vec![(player, [1, 100, 0], true), (player, [2, 100, 0], true)],
                     "the player"
                 );
-                part.heard.lock().unwrap().clear();
                 // The item: the same blocks.
                 let mut item = item_at_blocks(game);
                 horizon_client::block_contact::in_level(Some("minecraft:overworld"), || {
                     game.sweep_item_inside(&mut item);
                 });
                 assert!(part.heard.lock().unwrap().is_empty(), "nothing mid-walk");
-                game.drain_entity_inside();
-                let told: Vec<_> = part
-                    .heard
-                    .lock()
-                    .unwrap()
-                    .iter()
-                    .map(|(id, pos, _)| (*id, *pos))
+                let told: Vec<_> = horizon_client::block_contact::take_pending()
+                    .into_iter()
+                    .filter_map(|pending| match pending {
+                        horizon_client::block_contact::Pending::InsideAfter(after) => Some((
+                            after.entity as u32,
+                            [after.position.x, after.position.y, after.position.z],
+                        )),
+                        _ => None,
+                    })
                     .collect();
                 assert_eq!(told, vec![(7, [1, 100, 0]), (7, [2, 100, 0])], "the item");
             });

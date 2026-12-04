@@ -4,6 +4,7 @@ use super::{
 };
 
 use crate::game::block_entity_tick_items::TickSelf;
+use mod_api::__private::game::*;
 use horizon_core::nbt::Compound;
 use horizon_client::containers::ModBlockEntity as EngineBlockEntity;
 

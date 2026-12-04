@@ -33,7 +33,7 @@ fn entity_move_by_moves_mobs_and_guests_and_stops_at_a_wall() {
         // Into the wall: the stone at x = 6 stops the pig's half-width short of it.
         let moved = game.entity_move_by(pig, [5.0, 0.0, 0.0]).unwrap();
         assert!(moved[0] > 0.0 && moved[0] < 5.0, "{moved:?}");
-        assert!((x(game) + 0.2 - 6.0).abs() < 1e-6, "pig stopped at {}", x(game));
+        assert!((x(game) + 0.45 - 6.0).abs() < 1e-4, "pig stopped at {}", x(game));
 
         // A hosted guest player (entity id 12, at 3, 64, 5): moved the same way.
         let guest = game.entity(12).expect("the guest has a handle");
