@@ -311,6 +311,7 @@ pub(super) fn emit<'a>(
                     PartKind::Item => ("ItemPart", "item"),
                     PartKind::Menu => ("MenuPart", "menu"),
                     PartKind::Fluid => ("FluidPart", "fluid"),
+                    PartKind::MobEffect => ("MobEffectPart", "mob_effect"),
                     PartKind::Entity => ("EntityPart", "entity"),
                 };
                 if is_render {

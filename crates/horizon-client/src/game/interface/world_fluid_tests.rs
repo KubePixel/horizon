@@ -27,6 +27,21 @@ impl FluidPart for Thick {
     }
 }
 
+/// A cow's part lets it swim in oil, which does not declare `can_swim`.
+struct CowSwims;
+#[mod_api::horizon_part]
+impl mod_api::EntityPart for CowSwims {
+    fn entity_can_swim_in_fluid(
+        &self,
+        _: &dyn mod_api::LoopContext,
+        event: &mut mod_api::EntityCanSwimInFluidEvent<'_>,
+    ) {
+        if event.fluid == "oily:oil" {
+            event.can_swim = true;
+        }
+    }
+}
+
 struct Oily;
 #[mod_api::__subscriptions]
 impl Hooks for Oily {
@@ -55,6 +70,7 @@ impl Hooks for Oily {
         brine.path_type = Some("lava".into());
         r.declare_world_fluid("brine", brine);
         r.fluid_part("oily:oil", Thick);
+        r.entity_part("minecraft:cow", CowSwims);
     }
 }
 
@@ -744,6 +760,36 @@ fn a_dispenser_filling_or_emptying_a_bucket_plays_the_fluids_sound() {
                 });
                 assert_eq!(heard, [empty], "{fluid} empties");
             }
+        },
+    );
+}
+
+/// A part saying a mob swims in a mod fluid that does not declare `can_swim` makes it swim there
+/// as in water; a mob with no such part does not.
+#[test]
+#[ignore = "daily"]
+fn a_part_lets_a_mob_swim_in_a_mod_fluid_that_does_not_declare_it() {
+    use horizon_client::mobs::Mob;
+    use horizon_core::geometry::Vec3;
+    with_oily(
+        "game::world_fluid_tests::a_part_lets_a_mob_swim_in_a_mod_fluid_that_does_not_declare_it",
+        "HORIZON_WORLD_FLUID_COW_CHILD",
+        |game| {
+            let oil = game.pack.assets.registry.default_state("oily:oil").unwrap();
+            pool(game, oil, 12, 4);
+            let cow = game.res.mob_types().get("minecraft:cow").unwrap().clone();
+            let pig = game.res.mob_types().get("minecraft:pig").unwrap().clone();
+            game.mobs
+                .push(Mob::new(400, cow, Vec3::new(13.5, 64.0, 5.5), 0.0));
+            game.mobs
+                .push(Mob::new(401, pig, Vec3::new(13.5, 64.0, 6.5), 0.0));
+            game.tick_creature_entities().unwrap();
+            let swims = |id| {
+                let m = game.mobs.iter().find(|m| m.id == id).unwrap();
+                (m.is_in_liquid(), m.floats())
+            };
+            assert_eq!(swims(400), (true, true), "the cow's part lets it swim in oil");
+            assert_eq!(swims(401), (false, false), "the pig has no part");
         },
     );
 }

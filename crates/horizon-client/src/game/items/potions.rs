@@ -2638,7 +2638,9 @@ impl Game<'_> {
             })
             .collect();
         let draws = hud_overlays::effects(batch.width as i32, false, &icons);
-        if !mod_api::__private::listened(mod_api::HookId::EffectHudIcon) {
+        if !mod_api::__private::listened(mod_api::HookId::EffectHudIcon)
+            && !mod_api::__private::has_scoped_hook(mod_api::HookId::MobEffectHudIcon)
+        {
             hud_layout::paint(batch, &self.gui.atlas, &draws);
             return;
         }
@@ -2668,16 +2670,31 @@ impl Game<'_> {
             {
                 let mut canceled = false;
                 let mut draw = crate::game::host::draw::GameDrawContext::new(self, batch);
-                self.native_effect_hud_icon(mod_api::__private::EffectHudIconCall {
-                    draw: &mut draw,
-                    effect: id,
-                    x: *x,
-                    y: *y,
-                    width: *w,
-                    height: *h,
-                    alpha: (color >> 24) as f32 / 255.0,
-                    canceled: &mut canceled,
-                });
+                // The effect's own parts first, then the global listeners.
+                if mod_api::__private::has_scoped_hook(mod_api::HookId::MobEffectHudIcon) {
+                    self.native_mob_effect_hud_icon(mod_api::__private::MobEffectHudIconCall {
+                        draw: &mut draw,
+                        effect: id,
+                        x: *x,
+                        y: *y,
+                        width: *w,
+                        height: *h,
+                        alpha: (color >> 24) as f32 / 255.0,
+                        canceled: &mut canceled,
+                    });
+                }
+                if !canceled {
+                    self.native_effect_hud_icon(mod_api::__private::EffectHudIconCall {
+                        draw: &mut draw,
+                        effect: id,
+                        x: *x,
+                        y: *y,
+                        width: *w,
+                        height: *h,
+                        alpha: (color >> 24) as f32 / 255.0,
+                        canceled: &mut canceled,
+                    });
+                }
                 if canceled {
                     continue;
                 }
@@ -2703,6 +2720,8 @@ impl Game<'_> {
         let panels = self.effect_panels(&space, &layout);
         let icon_hook = mod_api::__private::listened(mod_api::HookId::EffectInventoryIcon);
         let text_hook = mod_api::__private::listened(mod_api::HookId::EffectInventoryText);
+        let keyed_icon = mod_api::__private::has_scoped_hook(mod_api::HookId::MobEffectInventoryIcon);
+        let keyed_text = mod_api::__private::has_scoped_hook(mod_api::HookId::MobEffectInventoryText);
         let hovered = inventory_effects::paint_with(
             batch,
             &self.gui.atlas,
@@ -2711,8 +2730,8 @@ impl Game<'_> {
             &mut |batch, panel, part| {
                 use inventory_effects::PanelPart;
                 if !match part {
-                    PanelPart::Icon { .. } => icon_hook,
-                    PanelPart::Text { .. } => text_hook,
+                    PanelPart::Icon { .. } => icon_hook || keyed_icon,
+                    PanelPart::Text { .. } => text_hook || keyed_text,
                 } {
                     return false;
                 }
@@ -2723,29 +2742,57 @@ impl Game<'_> {
                 };
                 let mut canceled = false;
                 let mut draw = crate::game::host::draw::GameDrawContext::new(self, batch);
+                // The effect's own parts first, then the global listeners.
                 match part {
                     PanelPart::Icon { x, y } => {
-                        self.native_effect_inventory_icon(
-                            mod_api::__private::EffectInventoryIconCall {
-                                draw: &mut draw,
-                                effect: &id,
-                                x,
-                                y,
-                                canceled: &mut canceled,
-                            },
-                        )
+                        if keyed_icon {
+                            self.native_mob_effect_inventory_icon(
+                                mod_api::__private::MobEffectInventoryIconCall {
+                                    draw: &mut draw,
+                                    effect: &id,
+                                    x,
+                                    y,
+                                    canceled: &mut canceled,
+                                },
+                            );
+                        }
+                        if !canceled && icon_hook {
+                            self.native_effect_inventory_icon(
+                                mod_api::__private::EffectInventoryIconCall {
+                                    draw: &mut draw,
+                                    effect: &id,
+                                    x,
+                                    y,
+                                    canceled: &mut canceled,
+                                },
+                            )
+                        }
                     }
                     PanelPart::Text { x, y, width } => {
-                        self.native_effect_inventory_text(
-                            mod_api::__private::EffectInventoryTextCall {
-                                draw: &mut draw,
-                                effect: &id,
-                                x,
-                                y,
-                                width,
-                                canceled: &mut canceled,
-                            },
-                        )
+                        if keyed_text {
+                            self.native_mob_effect_inventory_text(
+                                mod_api::__private::MobEffectInventoryTextCall {
+                                    draw: &mut draw,
+                                    effect: &id,
+                                    x,
+                                    y,
+                                    width,
+                                    canceled: &mut canceled,
+                                },
+                            );
+                        }
+                        if !canceled && text_hook {
+                            self.native_effect_inventory_text(
+                                mod_api::__private::EffectInventoryTextCall {
+                                    draw: &mut draw,
+                                    effect: &id,
+                                    x,
+                                    y,
+                                    width,
+                                    canceled: &mut canceled,
+                                },
+                            )
+                        }
                     }
                 }
                 canceled

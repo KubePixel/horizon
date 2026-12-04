@@ -33,7 +33,7 @@ event, extension method and registration API of NeoForge 26.3.
 
 | Measure | Status |
 | --- | --- |
-| NeoForge events (all 389 of 26.3) | 388 answered, 1 partial, 0 missing |
+| NeoForge events (all 389 of 26.3) | 389 answered, 0 partial, 0 missing |
 | Extension methods (all 62 interfaces, 444 methods) | 393 covered, 0 partial, 0 missing, 51 n/a |
 | Permissions, mod registries, configuration tasks | Complete, native and wasm |
 | Moving structures (Create contraptions) | Core done, including explosions, carried block entities and data sync |

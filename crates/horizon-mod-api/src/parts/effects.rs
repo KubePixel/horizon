@@ -125,6 +125,15 @@ pub mod tests {
 }
 
 impl EffectsRegistrar for PartRegistrar {
+    fn attach_mob_effect_part(
+        &mut self,
+        effect: &str,
+        kind: &'static str,
+        part: Arc<dyn MobEffectPart>,
+    ) {
+        self.attach(|p| &mut p.mob_effects, kind, effect, part);
+    }
+
     fn effect_key(&mut self, id: &str) -> crate::EffectKey {
         match self
             .registry_keys

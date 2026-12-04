@@ -86,6 +86,7 @@ pub struct Parts {
     pub(crate) items: HashMap<Box<str>, Vec<Attached<dyn ItemPart>>>,
     pub(crate) menus: HashMap<Box<str>, Vec<Attached<dyn MenuPart>>>,
     pub(crate) fluids: HashMap<Box<str>, Vec<Attached<dyn FluidPart>>>,
+    pub(crate) mob_effects: HashMap<Box<str>, Vec<Attached<dyn MobEffectPart>>>,
     /// Entity parts by entity type id (`minecraft:zombie`, `mymod:robot`), for the goal
     /// registration at every `Mob` construction and the scoped hooks the entity
     /// scope owns (`general_entity_tick`).
@@ -151,6 +152,7 @@ pub struct HookParts {
     pub(crate) items: HashMap<Box<str>, Vec<Attached<dyn ItemPart>>>,
     pub(crate) menus: HashMap<Box<str>, Vec<Attached<dyn MenuPart>>>,
     pub(crate) fluids: HashMap<Box<str>, Vec<Attached<dyn FluidPart>>>,
+    pub(crate) mob_effects: HashMap<Box<str>, Vec<Attached<dyn MobEffectPart>>>,
     pub(crate) entities: HashMap<Box<str>, Vec<Attached<dyn EntityPart>>>,
 }
 
@@ -595,6 +597,7 @@ impl Parts {
         index!(items, item_subscribed);
         index!(menus, menu_subscribed);
         index!(fluids, fluid_subscribed);
+        index!(mob_effects, mob_effect_subscribed);
         index!(entities, entity_subscribed);
     }
 }

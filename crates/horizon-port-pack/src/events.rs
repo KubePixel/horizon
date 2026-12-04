@@ -298,7 +298,7 @@ const PARENTS: [(&str, &[&str]); 1] = [("ModConfigEvent", &["Loading", "Reloadin
 /// calls from `Hooks::register`; a NeoForge capability is the capability key
 /// a mod asks or answers by. The rustdoc of each method and key in
 /// `horizon-mod-api` names the NeoForge name it stands under here.
-const API: [(&str, &str); 34] = [
+const API: [(&str, &str); 35] = [
     // The dedicated server's management protocol: a mod's own methods under its namespace.
     (
         "RegisterRpcSchemaEvent",
@@ -383,6 +383,10 @@ const API: [(&str, &str); 34] = [
         "Registrar::register_configuration_task",
     ),
     (
+        "RegisterClientExtensionsEvent",
+        "Registrar::register_client_extensions (ClientExtensions: item, block, fluid and mob effect parts)",
+    ),
+    (
         "NewRegistryEvent",
         "ModRegistry::declare (Registrar::declare_mod_registry)",
     ),
@@ -419,51 +423,8 @@ const API: [(&str, &str); 34] = [
 
 /// Events the mod API answers in other places, none of them one hook for the event (a
 /// registration event's objects' methods one by one, or a lower-level event by a higher-level
-/// store): shown as not quite one, with those places. Client
-/// extensions (`docs/design/mod-api/client-extensions.md`): a fluid's still sprite and tint are
-/// its `data/<id>/horizon/fluid/` file, its flowing and overlay sprites `register_fluid_models`,
-/// the view in it `compute_fog_color` and `render_fog` (which name the camera's fog type), an
-/// item's arm pose `get_arm_pose`, a block's hit sound `play_hit_sound` and its hit and break
-/// particles `add_hit_effects` / `add_destroy_effects`, an item drawn by code
-/// `register_special_model_renderer` (26.3's special item models), and armour models vanilla
-/// 26.3's equipment assets.
-///
-/// Audited 2026-12-04 and kept piecewise on purpose. Per key, the item and block interfaces are
-/// parts (`r.item_part` / `r.block_part` in `register`, with `item_font`, `apply_hand_transform`,
-/// `get_arm_pose`, `block_fog_color`, `play_hit_sound`, ...: `a_mod_registers_client_extensions_
-/// for_an_item_a_block_and_a_fluid`). The fluid-type and mob-effect interfaces are the fluid
-/// file and the global `compute_fog_color`, `render_fog` and `effect_*` hooks, which a mod
-/// filters by the fluid or effect id they are given. Every method has a route, but there is no
-/// one registration call that takes all four interfaces, so the event does not count as answered.
-const PIECEWISE: [(&str, &[&str]); 3] = [
-    (
-        "RegisterClientExtensionsEvent",
-        &[
-            "fluid files (sprite, tint)",
-            "register_fluid_models",
-            "compute_fog_color",
-            "render_fog",
-            "get_arm_pose",
-            "play_hit_sound",
-            "play_break_sound",
-            "add_hit_effects",
-            "add_destroy_effects",
-            "should_bob_as_entity",
-            "should_spread_as_entity",
-            "armor_layer_tint",
-            "armor_layer_texture",
-            "first_person_overlay",
-            "scope_overlay_texture",
-            "render_hand",
-            "item_tooltip (Text font)",
-            "register_special_model_renderer",
-            "equipment assets (data)",
-            "mob effect files (hidden_in_hud, hidden_in_inventory)",
-            "effect_hud_icon",
-            "effect_inventory_icon",
-            "effect_inventory_text",
-        ],
-    ),
+/// store): shown as not quite one, with those places.
+const PIECEWISE: [(&str, &[&str]); 2] = [
     // A material's atlas: a mod's own texture atlas, which Horizon stitches into its GUI atlas.
     (
         "RegisterMaterialAtlasesEvent",
