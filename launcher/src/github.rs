@@ -162,7 +162,14 @@ fn mirror_url_with(url: &str, base: &str) -> Option<String> {
 }
 
 fn mirror_base() -> String {
-    std::env::var("HORIZON_GITHUB_MIRROR").unwrap_or_else(|_| MIRROR.to_owned())
+    // A fork's reads never go through Horizon's own mirror service.
+    std::env::var("HORIZON_GITHUB_MIRROR").unwrap_or_else(|_| {
+        if horizon_release_sign::IS_FORK {
+            String::new()
+        } else {
+            MIRROR.to_owned()
+        }
+    })
 }
 
 /// GitHub itself, with the saved ETag when there is one.

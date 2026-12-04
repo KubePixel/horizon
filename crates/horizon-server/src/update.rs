@@ -18,7 +18,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const REPO: &str = "horizon-rust/horizon";
+const REPO: &str = horizon_release_sign::REPO;
 /// The release archives for this computer, most specific first: on Linux the server build (no ALSA or
 /// udev), else the full game (releases before the server build).
 fn assets_for(os: &str, arch: &str, musl: bool) -> &'static [&'static str] {
@@ -283,7 +283,7 @@ pub fn release(tag: Option<&str>) -> Result<Release, String> {
         _ => e,
     })?;
     let json = serde_json::from_slice(&text).map_err(|e| format!("GitHub's answer: {e}"))?;
-    pick(&json, fetch, &horizon_release_sign::trusted_keys())
+    pick(&json, fetch, &horizon_release_sign::trusted_keys_for(REPO))
 }
 
 /// The archive for this computer in a release's JSON, with the SHA-256 the release's SHA256SUMS

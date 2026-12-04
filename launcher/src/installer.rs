@@ -21,12 +21,36 @@ use std::path::{Path, PathBuf};
 use winreg::enums::{HKEY_CURRENT_USER, KEY_READ, KEY_WRITE};
 use winreg::RegKey;
 
-pub const APP_NAME: &str = "Horizon Launcher";
+use horizon_release_sign::IS_FORK;
+
+/// A fork build (docs/fork-installer.md) installs beside Horizon's own launcher, never over it: its own
+/// folder, shortcut name and registry keys, and it never calls itself the official project.
+pub const APP_NAME: &str = if IS_FORK {
+    "Horizon Launcher (KubePixel fork)"
+} else {
+    "Horizon Launcher"
+};
 const BINARY: &str = "horizon-launcher.exe";
-const PUBLISHER: &str = "Horizon";
-const ABOUT_URL: &str = horizon_addresses::LAUNCHER_ABOUT;
-const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\HorizonLauncher";
-const OWN_KEY: &str = r"Software\Horizon\Launcher";
+const PUBLISHER: &str = if IS_FORK {
+    "KubePixel (unofficial Horizon fork)"
+} else {
+    "Horizon"
+};
+const ABOUT_URL: &str = if IS_FORK {
+    "https://github.com/KubePixel/horizon"
+} else {
+    horizon_addresses::LAUNCHER_ABOUT
+};
+const UNINSTALL_KEY: &str = if IS_FORK {
+    r"Software\Microsoft\Windows\CurrentVersion\Uninstall\HorizonLauncherKubePixel"
+} else {
+    r"Software\Microsoft\Windows\CurrentVersion\Uninstall\HorizonLauncher"
+};
+const OWN_KEY: &str = if IS_FORK {
+    r"Software\Horizon\LauncherKubePixel"
+} else {
+    r"Software\Horizon\Launcher"
+};
 const ASIDE_PREFIX: &str = "horizon-launcher-uninstall-";
 
 pub use crate::setup_args::Mode;
@@ -38,6 +62,8 @@ pub enum Step {
     /// Uninstall: asking a running launcher to quit.
     Closing,
     Files,
+    /// The offline setup's bundled game release.
+    Game,
     Shortcuts,
     Registry,
     Removing,
@@ -89,7 +115,11 @@ pub fn is_setup_exe() -> bool {
     backend::exe_path()
         .file_stem()
         .and_then(|s| s.to_str())
-        .is_some_and(|s| s.to_ascii_lowercase().starts_with("horizon-launcher-setup"))
+        .is_some_and(|s| {
+            let s = s.to_ascii_lowercase();
+            s.starts_with("horizon-launcher-setup")
+                || (IS_FORK && s.starts_with("horizon-kubepixel-setup"))
+        })
 }
 
 /// The window to open instead of the launcher: the wizard for the setup exe started without
@@ -206,7 +236,8 @@ fn place(src: &Path, dest: &Path) -> io::Result<()> {
         }
         old = dir.join(format!("{name}.old-{pid}-{n}"));
     }
-    if let Err(e) = fs::copy(src, &temp) {
+    // Without the offline payload a setup exe carries (docs/fork-installer.md).
+    if let Err(e) = crate::offline_payload::copy_launcher(src, &temp) {
         let _ = fs::remove_file(&temp);
         return Err(e);
     }
@@ -346,6 +377,11 @@ pub fn install(options: &Options, progress: impl Fn(Step, f32)) -> Result<PathBu
     }
     progress(Step::Registry, 0.85);
     register(&dir, &exe, backend::VERSION).map_err(|e| format!("The registry: {e}"))?;
+    // The offline setup brings a signed game release: installed now, with no download.
+    crate::offline_payload::install_bundled(&source, |done| {
+        progress(Step::Game, 0.85 + 0.14 * done);
+    })
+    .map_err(|e| format!("The launcher is installed, but not the bundled game: {e}"))?;
     progress(Step::Registry, 1.0);
     Ok(exe)
 }

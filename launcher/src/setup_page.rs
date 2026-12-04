@@ -74,6 +74,7 @@ fn step_text(step: Step) -> String {
         // A launcher still open is being asked to quit (an existing, translated word).
         Step::Closing => tr("Stopping").to_string(),
         Step::Files => tr("Copying files").to_string(),
+        Step::Game => tr("Installing the bundled game").to_string(),
         Step::Shortcuts => tr("Making shortcuts").to_string(),
         Step::Registry => tr("Registering with Windows").to_string(),
         Step::Removing => tr("Removing files").to_string(),

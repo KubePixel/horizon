@@ -14,14 +14,57 @@ pub(crate) fn install_as(
         .asset
         .clone()
         .ok_or_else(|| crate::refusals::no_build(Some(tag)))?;
-    let root = versions_dir();
-    let partial = root.join(format!(".{tag}.partial"));
-    let _ = fs::remove_dir_all(&partial);
-    fs::create_dir_all(&partial).map_err(|e| e.to_string())?;
+    let partial = begin(tag)?;
     let archive = partial.join("download");
     download(&url, size, sha256, &archive, &progress)?;
+    publish(tag, &partial, &url, requested_architecture, &progress)
+}
+
+/// Installs `tag` from an archive that came with the setup (docs/fork-installer.md), no download:
+/// `reader` is the archive `asset` whose signed SHA-256 is `sha256` (the caller checked the signature),
+/// and it is kept only if its bytes match it, exactly as a download is.
+pub(crate) fn install_bundled(
+    tag: &str,
+    asset: &str,
+    sha256: &str,
+    reader: impl Read,
+    size: u64,
+    progress: impl Fn(f32),
+) -> Result<(), String> {
+    let _publication =
+        crate::run_leases::installation().map_err(crate::native_mods::cache_error)?;
+    let requested = selected_game_architecture(&Settings::load());
+    let partial = begin(tag)?;
+    save_checked(
+        reader,
+        size,
+        asset,
+        sha256,
+        &partial.join("download"),
+        &progress,
+    )?;
+    publish(tag, &partial, asset, requested, &progress)
+}
+
+/// A fresh `.<tag>.partial` folder in the versions folder.
+fn begin(tag: &str) -> Result<PathBuf, String> {
+    let partial = versions_dir().join(format!(".{tag}.partial"));
+    let _ = fs::remove_dir_all(&partial);
+    fs::create_dir_all(&partial).map_err(|e| e.to_string())?;
+    Ok(partial)
+}
+
+/// Unpacks `partial/download` (`url` names its file) and makes it the installed version `tag`.
+fn publish(
+    tag: &str,
+    partial: &Path,
+    url: &str,
+    requested_architecture: Option<GameArchitecture>,
+    progress: &impl Fn(f32),
+) -> Result<(), String> {
+    let archive = partial.join("download");
     let unpacked = partial.join("unpacked");
-    unpack(&archive, &url, &unpacked)?;
+    unpack(&archive, url, &unpacked)?;
     progress(0.97);
     // The archives hold one top folder (horizon-linux-x86_64/...); the version folder is its contents.
     let entries: Vec<_> = fs::read_dir(&unpacked)
@@ -40,7 +83,7 @@ pub(crate) fn install_as(
         use std::os::unix::fs::PermissionsExt;
         let _ = fs::set_permissions(top.join(CLIENT), fs::Permissions::from_mode(0o755));
     }
-    if let (Some(requested), Some(binary)) = (requested_architecture, architecture_for_asset(&url))
+    if let (Some(requested), Some(binary)) = (requested_architecture, architecture_for_asset(url))
     {
         fs::write(
             top.join(GAME_BUILD_ARCHITECTURE),
@@ -54,7 +97,7 @@ pub(crate) fn install_as(
     fs::rename(&top, &target).map_err(|e| e.to_string())?;
     crate::run_leases::publish(&target).map_err(crate::native_mods::cache_error)?;
     fs::write(target.join(COMPLETE), "").map_err(|e| e.to_string())?;
-    let _ = fs::remove_dir_all(&partial);
+    let _ = fs::remove_dir_all(partial);
     reuse_prepared_for(tag);
     progress(1.0);
     Ok(())
