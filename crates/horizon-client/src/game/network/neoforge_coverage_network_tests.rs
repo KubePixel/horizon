@@ -196,7 +196,9 @@ fn a_mod_block_tint_source_makes_the_mesher_ask_the_game_for_block_values_only_o
 #[test]
 fn a_particle_group_is_kept_in_order_and_one_in_vanillas_namespace_is_left_out() {
     crate::game::in_own_process(
-        &format!("{PREFIX}a_particle_group_is_kept_in_order_and_one_in_vanillas_namespace_is_left_out"),
+        &format!(
+            "{PREFIX}a_particle_group_is_kept_in_order_and_one_in_vanillas_namespace_is_left_out"
+        ),
         || {
             struct Probe;
             #[mod_api::__subscriptions]
@@ -206,7 +208,9 @@ fn a_particle_group_is_kept_in_order_and_one_in_vanillas_namespace_is_left_out()
                     _: &RegistrationContext,
                     event: &mut mod_api::RegisterParticleGroupsEvent<'_>,
                 ) {
-                    for (id, particle) in [("probe:glow", "probe:orbit"), ("minecraft:mine", "probe:x")] {
+                    for (id, particle) in
+                        [("probe:glow", "probe:orbit"), ("minecraft:mine", "probe:x")]
+                    {
                         event.groups.push(mod_api::ParticleGroup {
                             id: id.into(),
                             blend: mod_api::ParticleBlend::Translucent,
@@ -246,7 +250,9 @@ fn a_particle_provider_is_kept_by_its_type_name_only_on_a_client() {
                     _: &RegistrationContext,
                     event: &mut mod_api::RegisterParticleProvidersEvent<'_>,
                 ) {
-                    event.providers.register("probe:orbit".into(), Arc::new(Orbit));
+                    event
+                        .providers
+                        .register("probe:orbit".into(), Arc::new(Orbit));
                 }
             }
             install(Probe);
@@ -295,10 +301,18 @@ fn a_json_animation_target_lets_an_animation_file_name_it_and_an_unregistered_on
             };
             install(Probe);
             crate::game::mods::register_resource_sources(ExecutionRole::DedicatedServer);
-            assert!(parse("probe:glow").unwrap_err().contains("unknown target probe:glow"));
+            assert!(
+                parse("probe:glow")
+                    .unwrap_err()
+                    .contains("unknown target probe:glow")
+            );
             crate::game::mods::register_resource_sources(ExecutionRole::Client);
             assert!(parse("probe:glow").is_ok());
-            assert!(parse("probe:other").unwrap_err().contains("unknown target probe:other"));
+            assert!(
+                parse("probe:other")
+                    .unwrap_err()
+                    .contains("unknown target probe:other")
+            );
         },
     );
 }
@@ -355,7 +369,9 @@ fn a_special_model_renderer_gives_its_type_a_slot_for_item_definitions_only_on_a
                     _: &mod_api::ItemStack,
                     _: &mod_api::Tag,
                 ) -> Result<Vec<mod_api::SpecialModelPart>, String> {
-                    Ok(vec![mod_api::SpecialModelPart::new("probe:item/skillet_pan")])
+                    Ok(vec![mod_api::SpecialModelPart::new(
+                        "probe:item/skillet_pan",
+                    )])
                 }
             }
             struct Probe;
