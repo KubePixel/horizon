@@ -1,0 +1,7 @@
+# Daily rows for the entity and living-entity behaviour tests of the NeoForge test-coverage package.
+# PACKAGE TEST TARGET daily REASON; exact logical libtest identities, sorted.
+horizon-client game::neoforge_coverage_entities_tests::a_cancelled_create_spawn_position_sets_the_world_spawn_to_the_mods_point lib daily resources
+horizon-client game::neoforge_coverage_entities_tests::a_mod_can_keep_an_effect_the_game_removes lib daily resources
+horizon-client game::neoforge_coverage_entities_tests::an_item_reaching_its_lifetime_is_removed_and_reported lib daily resources
+horizon-client game::neoforge_coverage_entities_tests::arrow_loose_decides_whether_the_bow_shoots_and_how_hard lib daily resources
+horizon-client game::neoforge_coverage_entities_tests::moving_the_world_spawn_tells_a_listener_the_new_point_and_angle lib daily resources
