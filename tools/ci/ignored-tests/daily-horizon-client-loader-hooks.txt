@@ -124,3 +124,5 @@ horizon-client game::native_hooks::base::screen_open_tests::a_client_only_mod_sc
 horizon-client game::native_hooks::entity_inside::sweep_tests::a_part_is_told_again_after_the_sweep_with_the_entity lib daily resources
 horizon-client game::native_entity_moves::tests::a_collision_aware_move_stops_a_mob_at_a_wall lib daily resources
 horizon-client game::natural_spawning::tests::chunk_generation_packs_ask_the_position_check lib daily resources
+horizon-client game::neoforge_coverage_players_tests::a_mod_hears_the_close_of_the_menu_it_opened_for_a_guest lib daily resources
+horizon-client game::neoforge_coverage_players_tests::a_click_in_a_mod_menu_reaches_the_mod_and_moves_nothing lib daily resources
