@@ -474,8 +474,12 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
         let next = self.state(r.start);
         if !self.is_pushable(next, r.start, r.push_direction, false, r.piston_direction) {
             // PistonStructureResolver.resolve(): a POPPED block is destroyed
-            // even at the build limit, where isPushable fails on the Y bound.
-            if r.extending && self.b.piston_reaction(next) == PushReaction::Popped {
+            // even at the build limit, where isPushable fails on the Y bound; never an
+            // unbreakable one, which the hardness refusal keeps in place whatever it answers.
+            if r.extending
+                && self.b.piston_reaction(next) == PushReaction::Popped
+                && self.b.facts(next).hardness != -1.0
+            {
                 r.to_destroy.push(r.start);
                 return Ok(r);
             }
