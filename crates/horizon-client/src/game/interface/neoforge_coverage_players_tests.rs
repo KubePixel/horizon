@@ -286,3 +286,569 @@ fn swapping_hands_swaps_the_stacks_and_tells_the_mods() {
         assert_eq!(*heard.lock().unwrap(), ["guest12 offhand"]);
     });
 }
+
+fn guest_slot(game: &Game<'_>, conn: u32, slot: usize) -> Stack {
+    let hub = &game.lan.as_ref().unwrap().hub;
+    hub.guests
+        .iter()
+        .find(|g| g.conn == conn)
+        .unwrap()
+        .menu_slot(slot)
+}
+
+fn wire_stack(
+    game: &mut Game<'_>,
+    item: &str,
+    count: i32,
+) -> Option<horizon_protocol::item::Stack> {
+    let id = game.lan.as_mut().unwrap().hub.item_id(&Arc::from(item));
+    Some(horizon_protocol::item::Stack::new(id, count))
+}
+
+/// `creative_slot`: a creative guest's slot write is heard before it happens; a mod's cancel keeps
+/// the slot as it was, and without a cancel the slot takes the stack.
+#[test]
+#[ignore = "daily"]
+fn a_part_cancels_a_creative_slot_write() {
+    struct Listen(Heard, Arc<std::sync::atomic::AtomicBool>);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn creative_slot(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::CreativeSlotEvent<'_>,
+        ) -> mod_api::Flow {
+            self.0.lock().unwrap().push(format!(
+                "{} {} {} {}",
+                event.name, event.slot, event.item, event.count
+            ));
+            if self.1.load(std::sync::atomic::Ordering::Relaxed) {
+                mod_api::Flow::Cancel
+            } else {
+                mod_api::Flow::Continue
+            }
+        }
+    }
+    let heard = Heard::default();
+    let cancel = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    with_listener(Listen(heard.clone(), cancel.clone()), |game| {
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .update_guest(12, |g| g.change_game_mode(1))
+            .unwrap();
+        let packet = |game: &mut Game<'_>, slot| {
+            let item = wire_stack(game, "minecraft:stone", 3);
+            game.lan_guest_packet(
+                12,
+                S::SetCreativeModeSlot(play::SetCreativeModeSlot { slot, item }),
+            );
+        };
+        packet(game, 36);
+        assert_eq!(
+            guest_slot(game, 12, 36),
+            None,
+            "a cancelled write changes nothing"
+        );
+        cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+        packet(game, 37);
+        assert_eq!(
+            guest_slot(game, 12, 37),
+            Some(horizon_client::items::ItemStack::new("minecraft:stone", 3))
+        );
+        assert_eq!(
+            *heard.lock().unwrap(),
+            [
+                "guest12 36 minecraft:stone 3",
+                "guest12 37 minecraft:stone 3"
+            ]
+        );
+    });
+}
+
+/// `player_bundle_item_select`: a guest's selection in a bundle in their hotbar selects the item
+/// (`bundle_selected`), and the mod hears the slot and index.
+#[test]
+#[ignore = "daily"]
+fn a_bundle_selection_selects_the_item_and_tells_the_mods() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_bundle_item_select(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerBundleItemSelectEvent<'_>,
+        ) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{} {} {}", event.name, event.slot, event.index));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        let mut bundle = horizon_client::items::ItemStack::new("minecraft:bundle", 1);
+        bundle
+            .extra
+            .get_or_insert_with(Default::default)
+            .bundle_contents = vec![
+            horizon_client::items::ItemStack::new("minecraft:stone", 2),
+            horizon_client::items::ItemStack::new("minecraft:dirt", 2),
+        ];
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .update_guest(12, |g| g.inventory[0] = Some(bundle.clone()))
+            .unwrap();
+        game.lan_guest_packet(
+            12,
+            S::SelectBundleItem(play::SelectBundleItem { slot: 36, index: 1 }),
+        );
+        let hub = &game.lan.as_ref().unwrap().hub;
+        let g = hub.guests.iter().find(|g| g.conn == 12).unwrap();
+        assert_eq!(
+            g.inventory[0]
+                .as_ref()
+                .unwrap()
+                .extra
+                .as_ref()
+                .unwrap()
+                .bundle_selected
+                .0,
+            1
+        );
+        assert_eq!(*heard.lock().unwrap(), ["guest12 36 1"]);
+    });
+}
+
+/// `player_pong`: the game tells the mods which guest answered which ping.
+#[test]
+#[ignore = "daily"]
+fn a_mod_hears_which_guest_answered_which_ping() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_pong(&self, _: &mut dyn ServerHost, event: &mut mod_api::PlayerPongEvent<'_>) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{} {} {}", event.player, event.name, event.id));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        game.announce_player_pong(13, 7);
+        game.announce_player_pong(99, 8);
+        assert_eq!(
+            *heard.lock().unwrap(),
+            ["13 guest13 7"],
+            "a connection with no guest is not told"
+        );
+    });
+}
+
+/// `player_edit_book`: a guest's edit of the book and quill in their hand is heard first; a mod's
+/// cancel leaves the book as it was, and without one the pages are written.
+#[test]
+#[ignore = "daily"]
+fn a_part_cancels_a_book_edit() {
+    struct Listen(Heard, Arc<std::sync::atomic::AtomicBool>);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_edit_book(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerEditBookEvent<'_>,
+        ) -> mod_api::Flow {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{} {} {}", event.name, event.pages, event.signing));
+            if self.1.load(std::sync::atomic::Ordering::Relaxed) {
+                mod_api::Flow::Cancel
+            } else {
+                mod_api::Flow::Continue
+            }
+        }
+    }
+    let heard = Heard::default();
+    let cancel = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    with_listener(Listen(heard.clone(), cancel.clone()), |game| {
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .update_guest(12, |g| {
+                g.inventory[0] = Some(horizon_client::items::ItemStack::new(
+                    "minecraft:writable_book",
+                    1,
+                ));
+            })
+            .unwrap();
+        let edit = |game: &mut Game<'_>| {
+            game.lan_guest_packet(
+                12,
+                S::EditBook(play::EditBook {
+                    slot: 0,
+                    pages: vec!["hello".into()],
+                    title: None,
+                }),
+            );
+        };
+        let pages = |game: &Game<'_>| {
+            let hub = &game.lan.as_ref().unwrap().hub;
+            let g = hub.guests.iter().find(|g| g.conn == 12).unwrap();
+            g.inventory[0]
+                .as_ref()
+                .unwrap()
+                .extra
+                .as_ref()
+                .map(|e| e.writable_pages.clone())
+                .unwrap_or_default()
+        };
+        edit(game);
+        assert!(pages(game).is_empty(), "a cancelled edit writes nothing");
+        cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+        edit(game);
+        assert_eq!(pages(game), ["hello"]);
+        assert_eq!(
+            *heard.lock().unwrap(),
+            ["guest12 1 false", "guest12 1 false"]
+        );
+    });
+}
+
+/// `player_launch_projectile` and `player_egg_throw`: a guest throwing an egg launches one
+/// projectile, uses up one egg, and the mods hear the launch and the egg throw; a snowball is
+/// a launch but no egg throw.
+#[test]
+#[ignore = "daily"]
+fn throwing_an_egg_launches_a_projectile_and_tells_the_mods() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_launch_projectile(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerLaunchProjectileEvent<'_>,
+        ) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("launch {}", event.item));
+        }
+        fn player_egg_throw(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerEggThrowEvent<'_>,
+        ) {
+            self.0.lock().unwrap().push(format!("egg {}", event.name));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        for item in ["minecraft:egg", "minecraft:snowball"] {
+            game.lan
+                .as_mut()
+                .unwrap()
+                .hub
+                .update_guest(12, |g| {
+                    g.inventory[0] = Some(horizon_client::items::ItemStack::new(item, 4))
+                })
+                .unwrap();
+            let before = game.creatures.projectiles.len();
+            game.lan_guest_packet(
+                12,
+                S::UseItem(play::UseItem {
+                    hand: 0,
+                    sequence: 1,
+                    yaw: 0.0,
+                    pitch: 0.0,
+                }),
+            );
+            assert_eq!(game.creatures.projectiles.len(), before + 1, "{item}");
+            let hub = &game.lan.as_ref().unwrap().hub;
+            let g = hub.guests.iter().find(|g| g.conn == 12).unwrap();
+            assert_eq!(g.inventory[0].as_ref().unwrap().count, 3, "{item}");
+        }
+        assert_eq!(
+            *heard.lock().unwrap(),
+            [
+                "egg guest12",
+                "launch minecraft:egg",
+                "launch minecraft:snowball"
+            ]
+        );
+    });
+}
+
+fn interact(game: &mut Game<'_>, id: i32) {
+    game.lan_guest_packet(
+        12,
+        S::Interact(play::Interact {
+            id,
+            hand: 0,
+            location: [0.0; 3],
+            secondary: false,
+        }),
+    );
+}
+
+/// `player_item_frame_change`: a guest putting an item in a frame fills it and uses up the item;
+/// a second use rotates it; the mod hears each, with the frame's state after.
+#[test]
+#[ignore = "daily"]
+fn an_item_frame_use_changes_the_frame_and_tells_the_mods() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_item_frame_change(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerItemFrameChangeEvent<'_>,
+        ) {
+            self.0.lock().unwrap().push(format!(
+                "{} {} {}",
+                event.action, event.item, event.rotation
+            ));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        game.item_frames.push(horizon_client::entities::ItemFrame {
+            attachment_lifetime: Default::default(),
+            join: Default::default(),
+            id: 951,
+            pos: [3, 64, 6],
+            facing: 3,
+            glow: false,
+            item: None,
+            rotation: 0,
+            drop_chance: 1.0,
+            fixed: false,
+            invisible: false,
+            check_interval: 0,
+            custom_name: None,
+            random: horizon_core::random::EntityRandom::own(
+                horizon_core::random::LegacyRandom::new(1),
+            ),
+        });
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .update_guest(12, |g| {
+                g.inventory[0] = Some(horizon_client::items::ItemStack::new("minecraft:stone", 2))
+            })
+            .unwrap();
+        interact(game, 951);
+        assert_eq!(
+            game.item_frames[0]
+                .item
+                .as_ref()
+                .map(|s| s.item.to_string()),
+            Some("minecraft:stone".into())
+        );
+        assert_eq!(hands_of(game, 12).1.map(|s| s.count), Some(1));
+        interact(game, 951);
+        assert_eq!(game.item_frames[0].rotation, 1);
+        assert_eq!(
+            *heard.lock().unwrap(),
+            ["put minecraft:stone 0", "rotate minecraft:stone 1"]
+        );
+    });
+}
+
+/// `player_xp_level_change` and `player_level_change`: `/experience add` of levels to a guest is
+/// asked first (the mod may change or cancel the levels), and the applied change is told after.
+#[test]
+#[ignore = "daily"]
+fn a_part_changes_and_cancels_the_levels_a_command_gives() {
+    use std::sync::atomic::{AtomicI32, Ordering};
+    /// 0 keeps the levels, 1 cancels, otherwise the levels become this answer.
+    struct Listen(Heard, Arc<AtomicI32>);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_xp_level_change(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerXpLevelChangeEvent<'_>,
+        ) -> mod_api::Flow {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("asked {} {}", event.name, event.levels));
+            match self.1.load(Ordering::Relaxed) {
+                0 => mod_api::Flow::Continue,
+                1 => mod_api::Flow::Cancel,
+                n => {
+                    event.levels = n;
+                    mod_api::Flow::Continue
+                }
+            }
+        }
+        fn player_level_change(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerLevelChangeEvent<'_>,
+        ) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("changed {} {}", event.from, event.to));
+        }
+    }
+    let heard = Heard::default();
+    let answer = Arc::new(AtomicI32::new(1));
+    with_listener(Listen(heard.clone(), answer.clone()), |game| {
+        game.set_allow_commands(true);
+        let level = |game: &Game<'_>| {
+            let hub = &game.lan.as_ref().unwrap().hub;
+            hub.guests.iter().find(|g| g.conn == 12).unwrap().xp_level
+        };
+        assert!(game.run_command("experience add guest12 5 levels"));
+        assert_eq!(level(game), 0, "a cancelled change leaves the level");
+        answer.store(10, Ordering::Relaxed);
+        assert!(game.run_command("experience add guest12 5 levels"));
+        assert_eq!(level(game), 10, "the mod's levels are the ones given");
+        answer.store(0, Ordering::Relaxed);
+        assert!(game.run_command("experience add guest12 2 levels"));
+        assert_eq!(level(game), 12);
+        assert_eq!(
+            *heard.lock().unwrap(),
+            [
+                "asked guest12 5",
+                "asked guest12 5",
+                "changed 0 10",
+                "asked guest12 2",
+                "changed 10 12"
+            ]
+        );
+    });
+}
+
+/// `player_shear_entity`: a guest shearing a sheep is asked first; a mod's cancel keeps the wool.
+#[test]
+#[ignore = "daily"]
+fn a_part_cancels_shearing_a_sheep() {
+    struct Listen(Heard, Arc<std::sync::atomic::AtomicBool>);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_shear_entity(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerShearEntityEvent<'_>,
+        ) -> mod_api::Flow {
+            self.0.lock().unwrap().push(format!(
+                "{} {} {}",
+                event.name, event.entity_id, event.off_hand
+            ));
+            if self.1.load(std::sync::atomic::Ordering::Relaxed) {
+                mod_api::Flow::Cancel
+            } else {
+                mod_api::Flow::Continue
+            }
+        }
+    }
+    let heard = Heard::default();
+    let cancel = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    with_listener(Listen(heard.clone(), cancel.clone()), |game| {
+        game.mobs.push(horizon_client::mobs::Mob::new(
+            77,
+            game.res.mob_types().get("minecraft:sheep").unwrap().clone(),
+            horizon_core::geometry::Vec3::new(3.0, 64.0, 6.5),
+            0.0,
+        ));
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .update_guest(12, |g| {
+                g.inventory[0] = Some(horizon_client::items::ItemStack::new("minecraft:shears", 1))
+            })
+            .unwrap();
+        interact(game, 77);
+        assert!(
+            !game.mobs[0].extra.sheared,
+            "a cancelled shear keeps the wool"
+        );
+        cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+        interact(game, 77);
+        assert!(game.mobs[0].extra.sheared);
+        assert_eq!(
+            *heard.lock().unwrap(),
+            ["guest12 77 false", "guest12 77 false"]
+        );
+    });
+}
+
+/// `player_pick_item`: a creative guest's pick of a block gives its item; a mod's cancel gives
+/// nothing.
+#[test]
+#[ignore = "daily"]
+fn a_part_cancels_a_creative_block_pick() {
+    struct Listen(Heard, Arc<std::sync::atomic::AtomicBool>);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_pick_item(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerPickItemEvent<'_>,
+        ) -> mod_api::Flow {
+            self.0.lock().unwrap().push(format!(
+                "{} {} {:?}",
+                event.name, event.from_entity, event.pos
+            ));
+            if self.1.load(std::sync::atomic::Ordering::Relaxed) {
+                mod_api::Flow::Cancel
+            } else {
+                mod_api::Flow::Continue
+            }
+        }
+    }
+    let heard = Heard::default();
+    let cancel = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    with_listener(Listen(heard.clone(), cancel.clone()), |game| {
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let stone = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:stone")
+            .unwrap();
+        game.world.set(3, 63, 5, stone).unwrap();
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .update_guest(12, |g| g.change_game_mode(1))
+            .unwrap();
+        let has_stone = |game: &Game<'_>| {
+            let hub = &game.lan.as_ref().unwrap().hub;
+            let g = hub.guests.iter().find(|g| g.conn == 12).unwrap();
+            g.inventory
+                .iter()
+                .flatten()
+                .any(|s| &*s.item == "minecraft:stone")
+        };
+        let pick = |game: &mut Game<'_>| {
+            game.lan_guest_packet(
+                12,
+                S::PickItemFromBlock(play::PickItemFromBlock {
+                    pos: [3, 63, 5],
+                    include_data: false,
+                }),
+            );
+        };
+        pick(game);
+        assert!(!has_stone(game), "a cancelled pick gives nothing");
+        cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+        pick(game);
+        assert!(has_stone(game));
+        assert_eq!(heard.lock().unwrap().len(), 2);
+    });
+}
