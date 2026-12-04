@@ -9,6 +9,9 @@ pub trait ModEnchantmentsServerHost {
     /// and the caller's `mod_slot` named, so a mod can apply a per-wearer
     /// level. Call this from the mod's own equip moment; the engine's
     /// ordinary stack reads keep using `get_enchantment_level`.
+    ///
+    /// Not on wasm: `enchantments` is a list the call edits in place, and Wire lends a guest no
+    /// borrowed `&mut` list; a wasm mod still hears `get_enchantment_level_for` as a hook.
     #[access(WorldOnly)]
     fn enchantment_level_for(
         &self,
