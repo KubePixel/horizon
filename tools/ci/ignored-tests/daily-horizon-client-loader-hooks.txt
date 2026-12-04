@@ -126,3 +126,6 @@ horizon-client game::native_entity_moves::tests::a_collision_aware_move_stops_a_
 horizon-client game::natural_spawning::tests::chunk_generation_packs_ask_the_position_check lib daily resources
 horizon-client game::neoforge_coverage_players_tests::a_mod_hears_the_close_of_the_menu_it_opened_for_a_guest lib daily resources
 horizon-client game::neoforge_coverage_players_tests::a_click_in_a_mod_menu_reaches_the_mod_and_moves_nothing lib daily resources
+horizon-client game::neoforge_coverage_players_tests::swapping_hands_swaps_the_stacks_and_tells_the_mods lib daily resources
+horizon-client game::neoforge_coverage_players_tests::a_mod_hears_a_guest_start_and_stop_sprinting lib daily resources
+horizon-client game::neoforge_coverage_players_tests::a_punch_tells_the_mods_the_swing_and_the_cooldown_reset lib daily resources

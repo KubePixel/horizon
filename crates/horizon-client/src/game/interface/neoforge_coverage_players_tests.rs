@@ -156,3 +156,133 @@ fn a_click_in_a_mod_menu_reaches_the_mod_and_moves_nothing() {
         assert_eq!(heard.lock().unwrap().len(), 1);
     });
 }
+
+type Stack = Option<horizon_client::items::ItemStack>;
+
+/// The guest's off hand and selected hotbar stack.
+fn hands_of(game: &Game<'_>, conn: u32) -> (Stack, Stack) {
+    let hub = &game.lan.as_ref().unwrap().hub;
+    let g = hub.guests.iter().find(|g| g.conn == conn).unwrap();
+    (g.offhand.clone(), g.inventory[g.selected].clone())
+}
+
+/// `player_sprint`: START and STOP_SPRINTING packets tell the mod which one, for which guest.
+#[test]
+#[ignore = "daily"]
+fn a_mod_hears_a_guest_start_and_stop_sprinting() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_sprint(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerSprintEvent<'_>,
+        ) {
+            self.0.lock().unwrap().push(format!(
+                "{} {} {}",
+                event.player, event.name, event.sprinting
+            ));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        for action in [1, 2, 0] {
+            game.lan_guest_packet(
+                12,
+                S::PlayerCommand(play::PlayerCommand {
+                    id: 31,
+                    action,
+                    data: 0,
+                }),
+            );
+        }
+        assert_eq!(
+            *heard.lock().unwrap(),
+            ["12 guest12 true", "12 guest12 false"]
+        );
+    });
+}
+
+/// `player_arm_swing` and `player_attack_cooldown_reset`: a punch resets the cooldown, then
+/// swings the main hand, once each.
+#[test]
+#[ignore = "daily"]
+fn a_punch_tells_the_mods_the_swing_and_the_cooldown_reset() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_arm_swing(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerArmSwingEvent<'_>,
+        ) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("swing {} {}", event.name, event.hand));
+        }
+        fn player_attack_cooldown_reset(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerAttackCooldownResetEvent<'_>,
+        ) {
+            self.0.lock().unwrap().push(format!("reset {}", event.name));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        game.lan_guest_packet(12, S::Punch(Default::default()));
+        assert_eq!(
+            *heard.lock().unwrap(),
+            ["reset guest12", "swing guest12 mainhand"]
+        );
+    });
+}
+
+/// `player_swap_with_equipment_slot`: the swap-hands action swaps the guest's hands, then tells
+/// the mod "offhand".
+#[test]
+#[ignore = "daily"]
+fn swapping_hands_swaps_the_stacks_and_tells_the_mods() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_swap_with_equipment_slot(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerSwapWithEquipmentSlotEvent<'_>,
+        ) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{} {}", event.name, event.slot));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        let stone = horizon_client::items::ItemStack::new("minecraft:stone", 2);
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .update_guest(12, |g| {
+                let slot = g.selected;
+                g.inventory[slot] = Some(stone.clone());
+                g.offhand = None;
+            })
+            .unwrap();
+        game.lan_guest_packet(
+            12,
+            S::PlayerAction(play::PlayerAction {
+                action: 7,
+                pos: [0; 3],
+                direction: 0,
+                sequence: 0,
+            }),
+        );
+        let (offhand, main) = hands_of(game, 12);
+        assert_eq!(offhand, Some(stone));
+        assert_eq!(main, None);
+        assert_eq!(*heard.lock().unwrap(), ["guest12 offhand"]);
+    });
+}
