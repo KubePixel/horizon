@@ -38,6 +38,13 @@ event, extension method and registration API of NeoForge 26.3.
 | Permissions, mod registries, configuration tasks | Complete, native and wasm |
 | Moving structures (Create contraptions) | Core done, including explosions, carried block entities and data sync |
 
+### Install this fork (Windows x64, offline)
+
+Releases of this fork carry `horizon-kubepixel-setup.exe`: one file that installs the fork's launcher and its
+signed game build without any download, and `horizon-kubepixel-server-windows-x64.zip` for a dedicated server. It is
+an unofficial fork, not the Horizon project; no Mojang file is included (the launcher prepares the resources from
+your own Minecraft). Build, signing, install, update and uninstall: [`docs/fork-installer.md`](docs/fork-installer.md).
+
 <p align="center">
   <img src="docs/media/readme/hero-lookout.webp" alt="A player's view from a wooden lookout over a village: a friend in diamond armour sneaks at the edge while a creeper flashes white behind her, another friend rides a horse between the houses below, and forest, snowy peaks and the sea run to the horizon" width="100%">
 </p>

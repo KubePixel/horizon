@@ -142,3 +142,40 @@ pub fn install_bundled(exe: &Path, progress: impl Fn(f32)) -> Result<Option<Stri
     crate::backend::install_bundled(&tag, &asset, &sha256, entry, size, progress)?;
     Ok(Some(tag))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::io::Write;
+
+    #[test]
+    fn a_setup_exe_finds_its_payload_and_copies_only_the_launcher() {
+        let dir = std::env::temp_dir().join(format!("horizon-payload-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let (plain, setup, copy) = (dir.join("a.exe"), dir.join("setup.exe"), dir.join("b.exe"));
+        fs::write(&plain, b"launcher").unwrap();
+        let mut zip = Vec::new();
+        {
+            let mut w = zip::ZipWriter::new(io::Cursor::new(&mut zip));
+            w.start_file("release.json", zip::write::SimpleFileOptions::default()).unwrap();
+            w.write_all(b"{}").unwrap();
+            w.finish().unwrap();
+        }
+        let mut bytes = b"launcher".to_vec();
+        bytes.extend(&zip);
+        bytes.extend((zip.len() as u64).to_le_bytes());
+        bytes.extend(MAGIC);
+        fs::write(&setup, bytes).unwrap();
+
+        assert!(open(&plain).is_none());
+        assert_eq!(launcher_len(&plain), 8);
+        assert_eq!(launcher_len(&setup), 8);
+        let mut archive = zip::ZipArchive::new(open(&setup).unwrap()).unwrap();
+        assert_eq!(archive.by_name("release.json").unwrap().size(), 2);
+        copy_launcher(&setup, &copy).unwrap();
+        assert_eq!(fs::read(&copy).unwrap(), b"launcher");
+        assert_eq!(install_bundled(&plain, |_| {}), Ok(None));
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
