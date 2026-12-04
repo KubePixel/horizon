@@ -427,6 +427,14 @@ const API: [(&str, &str); 34] = [
 /// particles `add_hit_effects` / `add_destroy_effects`, an item drawn by code
 /// `register_special_model_renderer` (26.3's special item models), and armour models vanilla
 /// 26.3's equipment assets.
+///
+/// Audited 2026-12-04 and kept piecewise on purpose. Per key, the item and block interfaces are
+/// parts (`r.item_part` / `r.block_part` in `register`, with `item_font`, `apply_hand_transform`,
+/// `get_arm_pose`, `block_fog_color`, `play_hit_sound`, ...: `a_mod_registers_client_extensions_
+/// for_an_item_a_block_and_a_fluid`). The fluid-type and mob-effect interfaces are the fluid
+/// file and the global `compute_fog_color`, `render_fog` and `effect_*` hooks, which a mod
+/// filters by the fluid or effect id they are given. Every method has a route, but there is no
+/// one registration call that takes all four interfaces, so the event does not count as answered.
 const PIECEWISE: [(&str, &[&str]); 3] = [
     (
         "RegisterClientExtensionsEvent",

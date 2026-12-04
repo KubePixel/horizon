@@ -45,6 +45,17 @@ impl Hooks for Parts {
         let glass = r.block_key("minecraft:glass");
         r.block_part(glass, Foggy);
     }
+    fn register_fluid_models(
+        &self,
+        _: &RegistrationContext,
+        event: &mut mod_api::RegisterFluidModelsEvent<'_>,
+    ) {
+        let mut model = mod_api::FluidModel::default();
+        model.fluid = "ext:oil".into();
+        model.still = Some("ext:block/oil_still".into());
+        model.overlay = Some("ext:block/oil_overlay".into());
+        event.models.push(model);
+    }
 }
 
 fn mods() -> mod_api::Mods {
@@ -187,5 +198,54 @@ fn a_mod_key_answers_whether_it_is_active_and_its_context_can_change() {
         assert!(host.set_key_context("ext", "k", mod_api::KeyConflictContext::Gui));
         assert!(!host.key_active("ext", "k"), "no screen is open");
         assert!(!host.set_key_context("ext", "nope", mod_api::KeyConflictContext::Gui));
+    });
+}
+
+/// `RegisterClientExtensionsEvent`'s registrations for an item, a block and a fluid, as a mod
+/// makes them in one `register` and one fluid-model hook: the client reads the item's font, the
+/// block's fog and the fluid's sprites from them, and an item, block or fluid it did not
+/// register keeps vanilla's.
+#[test]
+#[ignore = "daily"]
+fn a_mod_registers_client_extensions_for_an_item_a_block_and_a_fluid() {
+    let mods = mods();
+    mod_platform::testing::with_mods(mods.clone(), || {
+        crate::game::api_values::install_parts(&mods).unwrap();
+        with_game(|game| {
+            // Item.
+            assert_eq!(
+                game.item_font(&ItemStack::new("minecraft:stick", 1), "item_count")
+                    .as_deref(),
+                Some("mymod:item_count")
+            );
+            assert_eq!(
+                game.item_font(&ItemStack::new("minecraft:stone", 1), "item_count"),
+                None
+            );
+            // Block.
+            game.world
+                .chunks
+                .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+            let glass = game
+                .pack
+                .assets
+                .registry
+                .default_state("minecraft:glass")
+                .unwrap();
+            game.world.set(2, 64, 2, glass).unwrap();
+            let mut rgb = [0.5; 3];
+            game.block_fog_color(0.0, [2.5, 64.5, 2.5], &mut rgb);
+            assert_eq!(rgb, [0.25, 0.5, 0.75]);
+            // Fluid: the models a mod registers are what the client collects for it.
+            let mut models = Vec::new();
+            crate::game::Game::native_register_fluid_models(
+                &<RegistrationContext as mod_api::__private::game::RegistrationContextNew>::new(),
+                &mut models,
+            );
+            assert_eq!(models.len(), 1);
+            assert_eq!(models[0].fluid, "ext:oil");
+            assert_eq!(models[0].still.as_deref(), Some("ext:block/oil_still"));
+            assert_eq!(models[0].overlay.as_deref(), Some("ext:block/oil_overlay"));
+        });
     });
 }

@@ -7153,20 +7153,27 @@ impl Game<'_> {
         at: [f64; 3],
         block: Option<(BlockStateId, [i32; 3])>,
     ) {
+        let sound = self.bucket_fill_sound(filled, block);
+        self.audio.play(&sound, Some(at), 1.0, 1.0);
+    }
+    /// The sound `play_bucket_fill_sound_from` plays, for a client that plays it itself.
+    pub(in crate::game) fn bucket_fill_sound(
+        &self,
+        filled: &str,
+        block: Option<(BlockStateId, [i32; 3])>,
+    ) -> String {
         let declared = horizon_world::fluid::mod_fluid_of_bucket(filled).and_then(|fluid| {
             horizon_world::level::fluid_pickup_sound(horizon_world::fluid::FluidKind::Mod(fluid))
         });
-        let sound = declared.unwrap_or(if filled == "minecraft:lava_bucket" {
-            "minecraft:item.bucket.fill_lava"
-        } else {
-            "minecraft:item.bucket.fill"
+        let sound = declared.unwrap_or(match filled {
+            "minecraft:lava_bucket" => "minecraft:item.bucket.fill_lava",
+            "minecraft:powder_snow_bucket" => "minecraft:item.bucket.fill_powder_snow",
+            _ => "minecraft:item.bucket.fill",
         });
-        if let Some((state, pos)) = block {
-            let sound = self.block_bucket_pickup_sound(state, pos, sound);
-            self.audio.play(&sound, Some(at), 1.0, 1.0);
-            return;
+        match block {
+            Some((state, pos)) => self.block_bucket_pickup_sound(state, pos, sound),
+            None => sound.to_owned(),
         }
-        self.audio.play(sound, Some(at), 1.0, 1.0);
     }
     /// Block tool use: distinguish success, failure and fall-through for hand feedback.
     fn use_tool(
