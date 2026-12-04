@@ -1161,7 +1161,7 @@ impl Game<'_> {
     /// Fires `finalize_spawn` with `mob` lent to it and the group data as the
     /// API's; a group the listener changed comes back as the game's.
     #[allow(clippy::too_many_arguments)]
-    fn finalize_spawn_lent(
+    pub(super) fn finalize_spawn_lent(
         &self,
         kind: &str,
         at: [f64; 3],

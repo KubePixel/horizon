@@ -6,7 +6,7 @@ use super::{
     creatures::Finalized,
     structures::reaches_in,
 };
-use horizon_client::vanillagen::VanillaTerrain;
+use horizon_client::vanillagen::{HearFinalize, Heard, VanillaTerrain};
 use horizon_client::{
     biome::{BiomeInfo, SpawnEntry},
     blocks::BlockFacts,
@@ -1665,7 +1665,25 @@ impl<'a> Game<'a> {
             let (bx, by, bz) = (x.floor() as i32, y.floor() as i32, z.floor() as i32);
             let biome = l.zoomed_biome(bx, by, bz).map_or("", |b| b.name.as_str());
             let at = Vec3::new(x, y, z);
-            match terrain.spawn_generated(r.entity, at, r.yaw, biome, region, &mut group) {
+            // `FinalizeSpawnEvent` for chunk generation's animals: asked only when a mod listens.
+            let listened = mod_api::__private::listened(mod_api::HookId::FinalizeSpawn);
+            let mut hear = |mob: &mut Mob, difficulty, group: &mut Option<_>| {
+                match self.finalize_spawn_lent(
+                    r.entity,
+                    r.position,
+                    r.reason,
+                    None,
+                    difficulty,
+                    Some(mob),
+                    group,
+                ) {
+                    (Finalized::Cancelled, _) => Heard::Cancel,
+                    (Finalized::Skipped, _) => Heard::Skip,
+                    (Finalized::Done, d) => Heard::Finalize(d),
+                }
+            };
+            let heard: Option<HearFinalize<'_>> = if listened { Some(&mut hear) } else { None };
+            match terrain.spawn_generated(r.entity, at, r.yaw, biome, region, &mut group, heard) {
                 Some(nbt) => {
                     added.push(nbt);
                     true
@@ -3158,5 +3176,122 @@ mod tests {
             ["spawn_raids", "spawn_natural", "spawn_custom"],
             "ServerLevel.tick ticks the raids before the chunk source's spawns"
         );
+    }
+
+    /// Refuses every position check; counts what it was asked, by reason.
+    struct RefuseAll(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+    #[mod_api::__subscriptions]
+    impl mod_api::Hooks for RefuseAll {
+        fn mob_spawn_position_check(
+            &self,
+            _: &dyn mod_api::Host,
+            event: &mut mod_api::MobSpawnPositionCheckEvent<'_>,
+        ) {
+            if event.reason == Reason::ChunkGeneration {
+                self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+            *event.result = SpawnCheck::Fail;
+        }
+    }
+
+    /// Hears `finalize_spawn` for chunk generation: cancels the spawn, or skips finalization.
+    struct Finalizer(std::sync::Arc<std::sync::atomic::AtomicUsize>, bool);
+    #[mod_api::__subscriptions]
+    impl mod_api::Hooks for Finalizer {
+        fn finalize_spawn(
+            &self,
+            _: &dyn mod_api::Host,
+            event: &mut mod_api::FinalizeSpawnEvent<'_>,
+        ) -> mod_api::Flow {
+            assert_eq!(event.reason, Reason::ChunkGeneration);
+            self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if self.1 {
+                return mod_api::Flow::Cancel;
+            }
+            event.spawn_cancelled = true;
+            mod_api::Flow::Continue
+        }
+    }
+
+    /// Chunk generation's animal packs ask `mob_spawn_position_check` with the
+    /// `ChunkGeneration` reason: a listener that refuses every position leaves a generated
+    /// chunk without animals, where with no mod it has some.
+    #[test]
+    #[ignore = "daily"]
+    fn chunk_generation_packs_ask_the_position_check() {
+        use super::super::native_entity_refs::tests::with_game;
+        use horizon_client::chunk::Chunk;
+        use horizon_client::vanillagen::{TerrainResources, VanillaTerrain};
+        use std::sync::{Arc, atomic::AtomicUsize};
+        with_game(|game| {
+            let directory = game.options.resources.join("worldgen");
+            let terrain = VanillaTerrain::for_dimension(
+                TerrainResources {
+                    data: Some(&game.pack.data_changes),
+                    dir: &directory,
+                    registry: game.pack.assets.registry,
+                    biomes: world_biomes!(game),
+                    item_data: &game.res.core.item_data,
+                },
+                12345,
+                "minecraft:overworld",
+            )
+            .unwrap();
+            game.end.set_locator(Some(Arc::new(terrain)));
+            spawn_check_world(game, Vec3::new(0.5, 64.0, 0.5));
+            let grass = game
+                .pack
+                .assets
+                .registry
+                .default_state("minecraft:grass_block")
+                .unwrap();
+            let count = |game: &mut Game<'_>| {
+                game.mobs.clear();
+                for cx in 0..4 {
+                    for cz in 0..4 {
+                        for x in 0..16 {
+                            for z in 0..16 {
+                                game.world.set(cx * 16 + x, 63, cz * 16 + z, grass).unwrap();
+                            }
+                        }
+                        let mut chunk = (**game.world.chunks.get(&(cx, cz)).unwrap()).clone();
+                        chunk.fresh = true;
+                        game.world.chunks.insert((cx, cz), Arc::new(chunk));
+                    }
+                }
+                game.spawn_fresh_chunks();
+                game.mobs.len()
+            };
+            let _ = Chunk::empty(0, 0);
+            let without = count(game);
+            assert!(without > 0, "chunk generation places animals");
+            let asked = Arc::new(AtomicUsize::new(0));
+            let with = mod_platform::testing::with_mods(
+                vec![mod_api::ModEntry::new("refuse", Box::new(RefuseAll(asked.clone())))].into(),
+                || count(game),
+            );
+            assert_eq!(with, 0, "a refused position places none");
+            assert!(asked.load(std::sync::atomic::Ordering::Relaxed) > 0);
+            // `finalize_spawn` hears the same packs with the same reason; a cancel stops each
+            // spawn, a skip leaves them uninitialised but placed.
+            let mut heard = |skip: bool| {
+                let calls = Arc::new(AtomicUsize::new(0));
+                let placed = mod_platform::testing::with_mods(
+                    vec![mod_api::ModEntry::new(
+                        "finalize",
+                        Box::new(Finalizer(calls.clone(), skip)),
+                    )]
+                    .into(),
+                    || count(game),
+                );
+                (placed, calls.load(std::sync::atomic::Ordering::Relaxed))
+            };
+            let (cancelled, calls) = heard(false);
+            assert_eq!(cancelled, 0, "a cancelled spawn adds nothing");
+            assert!(calls > 0);
+            let (skipped, calls) = heard(true);
+            assert_eq!(skipped, without, "a skipped finalization still places the pack");
+            assert!(calls > 0);
+        });
     }
 }

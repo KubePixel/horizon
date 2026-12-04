@@ -158,6 +158,8 @@ pub fn start<G>(
         logging::player_dir_override().unwrap_or(home.as_path()),
         thread,
     );
+    // A dedicated server's console shows what mods log, as its file does.
+    logging::console_records(side == "server");
     // The log's first line names the build, so a bug report that carries the log says which one it was.
     log::info!("Horizon {}", crash::version());
     // The machine's power state, on its own thread at 1 Hz and never in the frame loop: the
