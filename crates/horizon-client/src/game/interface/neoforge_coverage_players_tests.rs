@@ -729,6 +729,289 @@ fn a_part_changes_and_cancels_the_levels_a_command_gives() {
     });
 }
 
+fn guest_position(game: &Game<'_>, conn: u32) -> [f64; 3] {
+    let hub = &game.lan.as_ref().unwrap().hub;
+    hub.guests.iter().find(|g| g.conn == conn).unwrap().position
+}
+
+/// `player_teleported`: `/tp` of a guest moves them and tells the mods where from and to.
+#[test]
+#[ignore = "daily"]
+fn a_command_teleport_moves_the_guest_and_tells_the_mods() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_teleported(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerTeleportedEvent<'_>,
+        ) {
+            self.0.lock().unwrap().push(format!(
+                "{} {:?} {:?} {}",
+                event.name, event.from, event.to, event.dimension
+            ));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        game.set_allow_commands(true);
+        assert!(game.run_command("tp guest12 10 70 12"));
+        assert_eq!(guest_position(game, 12), [10.5, 70.0, 12.5]);
+        assert_eq!(
+            *heard.lock().unwrap(),
+            ["guest12 [3.0, 64.0, 5.0] [10.5, 70.0, 12.5] minecraft:overworld"]
+        );
+    });
+}
+
+/// `player_xp_change`: `/experience add ... points` is asked first; the mod may change the points
+/// or cancel.
+#[test]
+#[ignore = "daily"]
+fn a_part_changes_and_cancels_the_points_a_command_gives() {
+    use std::sync::atomic::{AtomicI32, Ordering};
+    /// 0 keeps the points, 1 cancels, otherwise the points become this answer.
+    struct Listen(Heard, Arc<AtomicI32>);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_xp_change(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerXpChangeEvent<'_>,
+        ) -> mod_api::Flow {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{} {}", event.name, event.amount));
+            match self.1.load(Ordering::Relaxed) {
+                0 => mod_api::Flow::Continue,
+                1 => mod_api::Flow::Cancel,
+                n => {
+                    event.amount = n;
+                    mod_api::Flow::Continue
+                }
+            }
+        }
+    }
+    let heard = Heard::default();
+    let answer = Arc::new(AtomicI32::new(1));
+    with_listener(Listen(heard.clone(), answer.clone()), |game| {
+        game.set_allow_commands(true);
+        let total = |game: &Game<'_>| {
+            let hub = &game.lan.as_ref().unwrap().hub;
+            hub.guests.iter().find(|g| g.conn == 12).unwrap().xp_total
+        };
+        assert!(game.run_command("experience add guest12 5 points"));
+        assert_eq!(total(game), 0, "a cancelled change gives nothing");
+        answer.store(9, Ordering::Relaxed);
+        assert!(game.run_command("experience add guest12 5 points"));
+        assert_eq!(total(game), 9);
+        answer.store(0, Ordering::Relaxed);
+        assert!(game.run_command("experience add guest12 2 points"));
+        assert_eq!(total(game), 11);
+        assert_eq!(heard.lock().unwrap().len(), 3);
+    });
+}
+
+/// `player_recipe_discovered`: `/recipe give` is asked per recipe; a mod's cancel keeps the recipe
+/// locked.
+#[test]
+#[ignore = "daily"]
+fn a_part_cancels_a_recipe_unlock() {
+    struct Listen(Heard, Arc<std::sync::atomic::AtomicBool>);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_recipe_discovered(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerRecipeDiscoveredEvent<'_>,
+        ) -> mod_api::Flow {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{} {}", event.name, event.recipe));
+            if self.1.load(std::sync::atomic::Ordering::Relaxed) {
+                mod_api::Flow::Cancel
+            } else {
+                mod_api::Flow::Continue
+            }
+        }
+    }
+    let heard = Heard::default();
+    let cancel = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    with_listener(Listen(heard.clone(), cancel.clone()), |game| {
+        game.set_allow_commands(true);
+        let knows = |game: &Game<'_>| {
+            let hub = &game.lan.as_ref().unwrap().hub;
+            hub.guests
+                .iter()
+                .find(|g| g.conn == 12)
+                .unwrap()
+                .recipe_book
+                .knows("minecraft:stick")
+        };
+        game.run_command("recipe give guest12 minecraft:stick");
+        assert!(!knows(game), "a cancelled unlock keeps the recipe locked");
+        cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+        game.run_command("recipe give guest12 minecraft:stick");
+        assert!(knows(game));
+        assert_eq!(heard.lock().unwrap()[0], "guest12 minecraft:stick");
+    });
+}
+
+/// `player_flower_pot_manipulate`: a guest using a poppy on an empty pot pots it, uses up the
+/// flower, and the mods hear where and what.
+#[test]
+#[ignore = "daily"]
+fn potting_a_flower_changes_the_block_and_tells_the_mods() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_flower_pot_manipulate(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerFlowerPotManipulateEvent<'_>,
+        ) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{} {:?} {}", event.name, event.pos, event.plant));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let registry = game.pack.assets.registry;
+        let pot = registry.default_state("minecraft:flower_pot").unwrap();
+        let potted = registry.default_state("minecraft:potted_poppy").unwrap();
+        game.world.set(3, 63, 6, pot).unwrap();
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .update_guest(12, |g| {
+                g.inventory[0] = Some(horizon_client::items::ItemStack::new("minecraft:poppy", 2))
+            })
+            .unwrap();
+        game.lan_guest_packet(
+            12,
+            S::UseItemOn(play::UseItemOn {
+                hand: 0,
+                pos: [3, 63, 6],
+                face: 1,
+                cursor: [0.5, 0.5, 0.5],
+                inside: false,
+                world_border: false,
+                sequence: 1,
+            }),
+        );
+        assert_eq!(game.world.block(3, 63, 6), potted);
+        assert_eq!(hands_of(game, 12).1.map(|s| s.count), Some(1));
+        assert_eq!(
+            *heard.lock().unwrap(),
+            ["guest12 [3, 63, 6] minecraft:poppy"]
+        );
+    });
+}
+
+/// `player_insert_lectern_book`: a guest using a book on a lectern puts it there (the block shows
+/// a book, the hand is empty) and the mods hear where and which book.
+#[test]
+#[ignore = "daily"]
+fn a_book_used_on_a_lectern_is_placed_and_tells_the_mods() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_insert_lectern_book(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerInsertLecternBookEvent<'_>,
+        ) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{} {:?}", event.name, event.pos));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let registry = game.pack.assets.registry;
+        let lectern = registry.default_state("minecraft:lectern").unwrap();
+        game.world.set(3, 63, 6, lectern).unwrap();
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .update_guest(12, |g| {
+                g.inventory[0] = Some(horizon_client::items::ItemStack::new(
+                    "minecraft:writable_book",
+                    1,
+                ))
+            })
+            .unwrap();
+        game.lan_guest_packet(
+            12,
+            S::UseItemOn(play::UseItemOn {
+                hand: 0,
+                pos: [3, 63, 6],
+                face: 1,
+                cursor: [0.5, 0.5, 0.5],
+                inside: false,
+                world_border: false,
+                sequence: 1,
+            }),
+        );
+        let with_book = registry
+            .resolve(&horizon_world::chunk::BlockState {
+                name: "minecraft:lectern".into(),
+                properties: [
+                    ("facing".to_string(), "north".to_string()),
+                    ("has_book".to_string(), "true".to_string()),
+                    ("powered".to_string(), "false".to_string()),
+                ]
+                .into(),
+            })
+            .unwrap();
+        assert_eq!(game.world.block(3, 63, 6), with_book);
+        assert_eq!(hands_of(game, 12).1, None);
+        assert_eq!(*heard.lock().unwrap(), ["guest12 [3, 63, 6]"]);
+    });
+}
+
+/// `player_died`: killing a guest tells the mods once, with the death cause when the game knows
+/// it, and the guest is dead.
+#[test]
+#[ignore = "daily"]
+fn killing_a_guest_tells_the_mods_once() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_died(&self, _: &mut dyn ServerHost, event: &mut mod_api::PlayerDiedEvent<'_>) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{} {:?}", event.player, event.cause));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        game.set_allow_commands(true);
+        assert!(game.run_command("kill guest12"));
+        for _ in 0..5 {
+            game.tick().unwrap();
+        }
+        let hub = &game.lan.as_ref().unwrap().hub;
+        assert!(hub.guests.iter().find(|g| g.conn == 12).unwrap().dead);
+        assert_eq!(heard.lock().unwrap().len(), 1);
+        assert!(heard.lock().unwrap()[0].starts_with("12 "));
+    });
+}
+
 /// `player_shear_entity`: a guest shearing a sheep is asked first; a mod's cancel keeps the wool.
 #[test]
 #[ignore = "daily"]
