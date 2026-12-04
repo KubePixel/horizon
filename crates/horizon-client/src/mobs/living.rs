@@ -685,15 +685,27 @@ impl Mob {
         if self.eye_height() < 0.4 { 0.0 } else { 0.4 }
     }
     pub fn is_in_liquid(&self) -> bool {
-        self.fluids.in_water || self.fluids.in_lava || self.fluids.modded.swims
+        self.fluids.in_water
+            || self.fluids.in_lava
+            || self.fluids.modded.swims
+            || self.part_swims_in_mod_fluid()
+    }
+    /// A part let it swim (`canSwimInFluidType`) in a mod fluid that does not declare `can_swim`.
+    fn part_swims_in_mod_fluid(&self) -> bool {
+        self.extra.swim_ask == Some(true) && self.fluids.modded.heights[0].is_some()
     }
     /// Whether it moves as in water (water, or a mod fluid it swims in) and how deep it is in it.
     fn swimming_depth(&self) -> (bool, f64) {
         let m = &self.fluids.modded;
-        (
-            self.fluids.in_water || m.swims,
-            if m.swims { self.fluids.water.max(m.depth) } else { self.fluids.water },
-        )
+        let part = self.part_swims_in_mod_fluid();
+        let depth = if m.swims {
+            self.fluids.water.max(m.depth)
+        } else if part {
+            m.heights.iter().flatten().fold(self.fluids.water, |d, (_, h)| d.max(*h))
+        } else {
+            self.fluids.water
+        };
+        (self.fluids.in_water || m.swims || part, depth)
     }
     /// `FloatGoal.canUse` and the brains' `Swim`: water deeper than the jump threshold, or lava.
     pub fn floats(&self) -> bool {

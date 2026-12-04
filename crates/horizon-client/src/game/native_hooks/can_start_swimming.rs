@@ -48,7 +48,10 @@ impl Game<'_> {
             .mobs
             .iter()
             .map(|m| {
-                let in_fluid = m.fluids.in_water || m.fluids.in_lava || m.fluids.modded.swims;
+                let in_fluid = m.fluids.in_water
+                    || m.fluids.in_lava
+                    || m.fluids.modded.swims
+                    || any_per_fluid && m.fluids.modded.heights[0].is_some();
                 let kind = &*m.kind.id;
                 let asks_swim = any_swim
                     && mod_api::__private::entity_part_hooked(swim, "can_start_swimming", kind);
