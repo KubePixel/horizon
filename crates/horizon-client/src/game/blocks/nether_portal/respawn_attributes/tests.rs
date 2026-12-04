@@ -55,10 +55,24 @@ fn a_new_player_after_a_portal_keeps_the_old_ones_modifiers() {
         })
     };
     game.handle_packet(position(1)).unwrap();
-    // A diamond chestplate (ArmorMaterials.DIAMOND: 8 defence, 2 toughness) and a
-    // modifier a command or a datapack gave.
-    game.armor[1] = Some(ItemStack::new("minecraft:diamond_chestplate", 1));
-    game.apply_equipment();
+    // A client does not collect equipment modifiers: the server's UpdateAttributes brings the
+    // worn diamond chestplate's (ArmorMaterials.DIAMOND: 8 defence, 2 toughness), and a
+    // modifier a command or a datapack gave is set beside them.
+    let snapshot = |game: &Game, name: &str, amount: f64| AttributeSnapshot {
+        attribute: game.motion.attributes.id(name).unwrap().registry_id(),
+        base: 0.0,
+        modifiers: vec![AttributeModifier {
+            id: "minecraft:armor.chestplate".into(),
+            amount,
+            operation: 0,
+        }],
+    };
+    let values = vec![
+        snapshot(&game, "minecraft:armor", 8.0),
+        snapshot(&game, "minecraft:armor_toughness", 2.0),
+    ];
+    game.handle_packet(C::UpdateAttributes(play::UpdateAttributes { id: 7, values }))
+        .unwrap();
     game.player
         .as_mut()
         .unwrap()
