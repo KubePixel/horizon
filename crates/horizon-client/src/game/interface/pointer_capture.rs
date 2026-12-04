@@ -69,6 +69,19 @@ impl Game<'_> {
         let zoom = self.zoom_turn_scale();
         self.turn_player(x * zoom, y * zoom);
     }
+    /// The frame's pause check: the proposed pause goes to `client_pause_change_pre` and,
+    /// unless a mod cancels it, `client_pause_change_post` hears the new state.
+    pub(in crate::game) fn sync_pause_change(&mut self) {
+        let paused = self.pauses_game();
+        if paused != self.pause {
+            let mut cancel = false;
+            self.native_client_pause_change_pre(paused, &mut cancel);
+            if !cancel {
+                self.pause = paused;
+                self.native_client_pause_change_post(paused);
+            }
+        }
+    }
     /// `Minecraft.pause`: a single-player game with a pausing screen open.
     pub(super) fn pauses_game(&self) -> bool {
         self.has_singleplayer_server()

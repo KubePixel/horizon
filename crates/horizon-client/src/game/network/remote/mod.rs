@@ -935,7 +935,7 @@ impl Game<'_> {
     pub(super) fn init_remote_for_replay(&mut self) -> Result<()> {
         self.init_remote_for_replay_body()
     }
-    pub(super) fn leave_server(&mut self, reason: Option<Text>) -> Result<()> {
+    pub(in crate::game) fn leave_server(&mut self, reason: Option<Text>) -> Result<()> {
         self.leave_server_body(reason)
     }
     pub(super) fn leave_server_for_transfer(&mut self) -> Result<()> {
