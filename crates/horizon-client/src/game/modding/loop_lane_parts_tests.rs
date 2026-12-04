@@ -286,3 +286,73 @@ fn a_part_replaces_its_types_fluid_travel() {
         assert!(world.player.velocity.y > 1.0, "{:?}", world.player.velocity);
     });
 }
+
+/// A part's `entity_can_swim_in_fluid` answer overrides the fluid's in the engine, for the player
+/// and for a mob: with the part, a sprinting player and a pig do not swim in water; a pig does in
+/// lava; a cow, with no part, is left alone.
+#[test]
+#[ignore = "daily"]
+fn a_part_overrides_whether_an_entity_swims_in_a_fluid_it_is_in() {
+    isolated("a_part_overrides_whether_an_entity_swims_in_a_fluid_it_is_in", |game| {
+        use horizon_client::mobs::Mob;
+        game.resolve_parts().unwrap();
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+        let registry = game.pack.assets.registry;
+        let stone = registry.default_state("minecraft:stone").unwrap();
+        let water = registry.default_state("minecraft:water").unwrap();
+        let lava = registry.default_state("minecraft:lava").unwrap();
+        for x in 0..16 {
+            for z in 0..16 {
+                game.world.set(x, 63, z, stone).unwrap();
+            }
+        }
+        for (x0, block) in [(1, water), (6, lava)] {
+            for dx in 0..3 {
+                for dy in 0..3 {
+                    for dz in 0..3 {
+                        game.world.set(x0 + dx, 64 + dy, 1 + dz, block).unwrap();
+                    }
+                }
+            }
+        }
+        // The player sprints in the pool; the part says water is not for swimming.
+        let mut player = PlayerMotion::new(game.motion, Vec3::new(2.5, 64.0, 2.5)).unwrap();
+        player.sprinting = true;
+        {
+            let mut world = MotionWorld {
+                entities: &[],
+                player: &mut player,
+                scene: &mut game.world,
+                assets: &game.pack.assets,
+                collision_binding: game.collision,
+                resources: game.motion,
+                health: &game.health_resources,
+                loop_context: &game.loop_context,
+                damage_hooks: &game.damage_hooks,
+                tag_items: Some(game.res.items()),
+                block_registries: Some(&game.pack.block_registries),
+            };
+            for _ in 0..3 {
+                world.fluid_base_tick().unwrap();
+            }
+        }
+        assert!(!player.swimming, "the part says water is not for swimming");
+        // Mobs: a pig in water, a pig in lava, a cow in water.
+        game.next_entity = game.next_entity.max(10);
+        let pig = game.res.mob_types().get("minecraft:pig").unwrap().clone();
+        let cow = game.res.mob_types().get("minecraft:cow").unwrap().clone();
+        for (id, kind, x, z) in [(1, &pig, 2.5, 2.5), (2, &pig, 7.5, 2.5), (3, &cow, 2.5, 3.5)] {
+            game.mobs
+                .push(Mob::new(id, kind.clone(), Vec3::new(x, 64.0, z), 0.0));
+        }
+        game.tick_creature_entities().unwrap();
+        let ask = |game: &crate::game::Game<'_>, id| {
+            game.mobs.iter().find(|m| m.id == id).unwrap().extra.swim_ask
+        };
+        assert_eq!(ask(game, 1), Some(false));
+        assert_eq!(ask(game, 2), Some(true));
+        assert_eq!(ask(game, 3), None);
+    });
+}

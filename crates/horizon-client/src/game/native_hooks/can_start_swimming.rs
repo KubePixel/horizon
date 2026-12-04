@@ -31,11 +31,13 @@ impl Game<'_> {
     pub(in crate::game) fn sync_fluid_parts(&mut self) {
         let swim = mod_api::HookId::CanStartSwimming;
         let scale = mod_api::HookId::FluidMotionScale;
-        let (any_swim, any_scale) = (
+        let per_fluid = mod_api::HookId::EntityCanSwimInFluid;
+        let (any_swim, any_scale, any_per_fluid) = (
             mod_api::__private::has_part_hook(swim),
             mod_api::__private::has_part_hook(scale),
+            mod_api::__private::has_part_hook(per_fluid),
         );
-        if !any_swim && !any_scale {
+        if !any_swim && !any_scale && !any_per_fluid {
             for m in &mut self.mobs {
                 m.extra.swim_ask = None;
                 m.extra.fluid_scale_ask = None;
@@ -52,7 +54,13 @@ impl Game<'_> {
                     && mod_api::__private::entity_part_hooked(swim, "can_start_swimming", kind);
                 let asks_scale = any_scale
                     && mod_api::__private::entity_part_hooked(scale, "fluid_motion_scale", kind);
-                if !in_fluid || !(asks_swim || asks_scale) {
+                let asks_fluid = any_per_fluid
+                    && mod_api::__private::entity_part_hooked(
+                        per_fluid,
+                        "entity_can_swim_in_fluid",
+                        kind,
+                    );
+                if !in_fluid || !(asks_swim || asks_scale || asks_fluid) {
                     return (None, None);
                 }
                 let Some(entity) = self.entity(m.id) else {
@@ -60,6 +68,30 @@ impl Game<'_> {
                 };
                 let default = m.fluids.in_water || m.fluids.modded.swims && !m.fluids.in_lava;
                 let mut swims = default;
+                if asks_fluid {
+                    // `canSwimInFluidType` for each fluid it is in: it swims if any lets it.
+                    let mut fluids = Vec::new();
+                    if m.fluids.in_water {
+                        fluids.push(("minecraft:water".to_owned(), true));
+                    }
+                    if m.fluids.in_lava {
+                        fluids.push(("minecraft:lava".to_owned(), false));
+                    }
+                    for (f, _) in m.fluids.modded.heights.iter().flatten() {
+                        fluids.push((f.get().id.to_string(), f.get().props.can_swim));
+                    }
+                    swims = fluids.into_iter().any(|(fluid, mut can)| {
+                        crate::motion::native_entity_can_swim_in_fluid(
+                            &self.loop_context,
+                            m.id,
+                            kind,
+                            &fluid,
+                            false,
+                            &mut can,
+                        );
+                        can
+                    });
+                }
                 if asks_swim {
                     self.native_can_start_swimming(kind, entity, &mut swims);
                 }
