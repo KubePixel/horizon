@@ -194,7 +194,10 @@ fn tag_entries(value: &Value) -> Option<Vec<(String, bool)>> {
 
 /// `RegistryDataLoader.load`: read the selected resources and bind their holders before validation.
 /// Includes the same built-in registries as the candidate function library.
-pub(super) fn check(packs: &[&DataPack]) -> Result<BoundTags, Error> {
+pub(super) fn check(
+    packs: &[&DataPack],
+    conditions: &horizon_world::conditions::LoadConditions,
+) -> Result<BoundTags, Error> {
     let mut graph = Graph::default();
     let mut errors = BTreeMap::new();
     for pack in packs {
@@ -209,6 +212,8 @@ pub(super) fn check(packs: &[&DataPack]) -> Result<BoundTags, Error> {
                 };
                 let key = Key::element(registry, id);
                 match serde_json::from_slice(&bytes) {
+                    // A failed condition drops this version and leaves an earlier pack's.
+                    Ok(value) if !conditions.allows_file(&value, &path) => {}
                     Ok(value) => {
                         errors.remove(&key);
                         graph.values.insert(key, value);

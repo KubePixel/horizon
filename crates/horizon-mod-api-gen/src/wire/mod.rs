@@ -1563,7 +1563,10 @@ mod tests {
                 }
                 assert!(
                     page.contains("Required gap total: 0."),
-                    "required boundary methods must not silently lose coverage"
+                    "required boundary methods must not silently lose coverage: {:?}",
+                    page.lines()
+                        .filter(|line| line.contains("| gap |") || line.contains("| OPEN |"))
+                        .collect::<Vec<_>>()
                 );
             })
             .unwrap()

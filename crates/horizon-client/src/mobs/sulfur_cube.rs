@@ -237,56 +237,76 @@ const DEFAULT_PUSH: (&str, f32, f32) = ("entity.sulfur_cube.regular.push", 0.5, 
 static ITEMS: OnceLock<Vec<HashSet<String>>> = OnceLock::new();
 /// The items of each archetype's `#sulfur_cube_archetype/<name>` tag.
 pub fn load_archetype_items(tags: &HashMap<String, HashSet<String>>) {
-    let _ = ITEMS.set(
-        ARCHETYPES
-            .iter()
-            .map(|a| {
-                tags.get(&format!("minecraft:sulfur_cube_archetype/{}", a.name))
-                    .cloned()
-                    .unwrap_or_default()
-            })
-            .collect(),
-    );
+    let _ = ITEMS.set(archetype_sets(tags));
 }
-// These unit fixtures share a process-wide item lookup. Whichever initializes
-// it first must include both the explosive and hot bodies exercised below.
+#[cfg(test)]
+thread_local! {
+    // A test's own lookup. The process-wide one is set once by whichever test loads tags first,
+    // so a test that needs both the explosive and hot bodies cannot count on it.
+    static TEST_ITEMS: std::cell::RefCell<Option<Vec<HashSet<String>>>> =
+        const { std::cell::RefCell::new(None) };
+}
 #[cfg(test)]
 fn test_archetype_items() {
-    load_archetype_items(&HashMap::from([
+    let tags: HashMap<String, HashSet<String>> = [
+        ("explosive", "minecraft:tnt"),
+        ("hot", "minecraft:magma_block"),
+    ]
+    .into_iter()
+    .map(|(name, item)| {
         (
-            "minecraft:sulfur_cube_archetype/explosive".into(),
-            HashSet::from(["minecraft:tnt".into()]),
-        ),
-        (
-            "minecraft:sulfur_cube_archetype/hot".into(),
-            HashSet::from(["minecraft:magma_block".into()]),
-        ),
-    ]));
+            format!("minecraft:sulfur_cube_archetype/{name}"),
+            HashSet::from([item.to_owned()]),
+        )
+    })
+    .collect();
+    TEST_ITEMS.with_borrow_mut(|items| *items = Some(archetype_sets(&tags)));
+}
+/// The items of each archetype's tag, in registry order.
+fn archetype_sets(tags: &HashMap<String, HashSet<String>>) -> Vec<HashSet<String>> {
+    ARCHETYPES
+        .iter()
+        .map(|a| {
+            tags.get(&format!("minecraft:sulfur_cube_archetype/{}", a.name))
+                .cloned()
+                .unwrap_or_default()
+        })
+        .collect()
+}
+/// `f` over the item sets of the archetypes: the test's own, else the loaded ones; None before
+/// any were loaded.
+fn with_items<R>(f: impl FnOnce(&[HashSet<String>]) -> R) -> Option<R> {
+    #[cfg(test)]
+    if TEST_ITEMS.with_borrow(Option::is_some) {
+        return TEST_ITEMS.with_borrow(|items| items.as_deref().map(f));
+    }
+    ITEMS.get().map(|items| f(items))
 }
 /// `matchingArchetypes`: the last one wins (as `collectEquipmentChanges`
 /// leaves it), buoyancy if any.
 pub fn archetype_of(item: &str) -> Option<&'static Archetype> {
-    let items = ITEMS.get()?;
-    ARCHETYPES
-        .iter()
-        .zip(items)
-        .rev()
-        .find(|(_, set)| set.contains(item))
-        .map(|(a, _)| a)
+    with_items(|items| {
+        ARCHETYPES
+            .iter()
+            .zip(items)
+            .rev()
+            .find(|(_, set)| set.contains(item))
+            .map(|(a, _)| a)
+    })
+    .flatten()
 }
 /// `matchingArchetypes`: every archetype whose tag holds the item, in
 /// registry order.
-fn matching(item: &str) -> impl Iterator<Item = &'static Archetype> + '_ {
-    ITEMS
-        .get()
-        .into_iter()
-        .flat_map(move |items| {
-            ARCHETYPES
-                .iter()
-                .zip(items)
-                .filter(move |(_, set)| set.contains(item))
-        })
-        .map(|(a, _)| a)
+fn matching(item: &str) -> Vec<&'static Archetype> {
+    with_items(|items| {
+        ARCHETYPES
+            .iter()
+            .zip(items)
+            .filter(|(_, set)| set.contains(item))
+            .map(|(a, _)| a)
+            .collect()
+    })
+    .unwrap_or_default()
 }
 /// `SulfurCubeArchetype.attributeModifiers`: attribute, modifier id, amount
 /// (the table's floats as the JSON's doubles) and operation.

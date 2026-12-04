@@ -1724,6 +1724,11 @@ mod tests {
     #[ignore = "daily"]
     fn structure_block_nbt_load_syncs_mode_property_even_when_nbt_unchanged() {
         with_game(|game| {
+            // The fixture's world holds no chunks: the structure block needs one to stand in.
+            game.world.chunks.insert(
+                (0, 0),
+                std::sync::Arc::new(horizon_client::chunk::Chunk::empty(0, 0)),
+            );
             let pos = [4, 64, 4];
             let key = (pos[0], pos[1], pos[2]);
             let Some(load_state) = game
