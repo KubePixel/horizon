@@ -1261,6 +1261,8 @@ impl WasmMod {
         // This guard unwinds before the resource scope, whose native destructors
         // must already see the group stopped.
         let panic_stop = PoisonOnPanic(&self.running.poisoned);
+        // Set once the guest answered: a refusal after that is a bad reply, not a missing export.
+        let answered = std::cell::Cell::new(false);
         let result = (|| -> Result<R, CallError> {
             if top {
                 for (slot, generation) in self.prepared_releases.take() {
@@ -1299,6 +1301,7 @@ impl WasmMod {
             }
             args(&mut w);
             self.invoke(&mut store, id, &w, &mut output)?;
+            answered.set(true);
             let mut r = Reader::new(&output);
             let value = reply(&mut r)?;
             if !r.rest().is_empty() {
@@ -1325,8 +1328,9 @@ impl WasmMod {
             _ => None,
         };
         // An export added after the mod was built: the mod has none, which is no failure.
-        let absent =
-            matches!(result, Err(CallError::Refused(_))) && self.missing.binary_search(&id).is_ok();
+        let absent = !answered.get()
+            && matches!(result, Err(CallError::Refused(_)))
+            && self.missing.binary_search(&id).is_ok();
         if absent {
             drop(panic_stop);
             drop(resources);
