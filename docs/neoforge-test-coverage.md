@@ -19,14 +19,14 @@ A test is then evidence for a hook when that union names `fire_<hook>`, `native_
 - All 896 hooks also have a generated dispatch fixture (`crates/horizon-mod-api-gen/dispatch-tests`, stubs compile and dispatch); it is a baseline and not counted.
 - Remaining limits: reach is by name, not by type checking, so it over-approximates (a common helper name or a fixture type name shared by two files of a tree attributes both) and under-approximates when a helper lives outside the module tree, is named by a macro or constant, or a route is exercised only by a hook that the listener never names; a helper's assertion is credited to every test calling it even if that assertion is about another route; data fields and systems are matched by name patterns and are coarse; client vs server comes from the test body (`with_client_game`, `LoopSide::Client`, client-only crates), not from the hook. `python tools/neoforge_test_coverage.py --self-test` checks each resolution rule on synthetic snippets.
 
-Tests scanned: 22979 `#[test]` fns in 3880 files (2951 wasm, 20028 native, 5334 client-side).
+Tests scanned: 22988 `#[test]` fns in 3880 files (2954 wasm, 20034 native, 5336 client-side).
 
 ## Totals
 
 | Units | Count | behaviour | dispatch | none | behaviour % |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| hooks (all declared) | 929 | 809 | 60 | 60 | 87% |
-| NeoForge events | 379 | 338 | 20 | 21 | 89% |
+| hooks (all declared) | 929 | 816 | 56 | 57 | 88% |
+| NeoForge events | 379 | 339 | 19 | 21 | 89% |
 | extension rows (Covered) | 394 | 383 | 4 | 7 | 97% |
 | parity systems | 47 | 43 | 2 | 2 | 91% |
 
@@ -38,21 +38,21 @@ Events: 389 total, 10 "not needed" are excluded above. Extension rows: Covered r
 | --- | ---: | ---: | ---: | ---: |
 | commands | - | - | - | - |
 | menus | - | - | - | - |
-| block entities | 4 | - | - | - |
-| fluids | 8 | 1 | - | - |
-| networking | 2 | 1 | 1 | - |
-| registries | 10 | 9 | - | - |
-| lifecycle | 3 | 1 | - | - |
+| block entities | - | - | - | - |
+| fluids | - | - | - | - |
+| networking | - | - | - | - |
+| registries | - | - | - | - |
+| lifecycle | - | - | - | - |
 | client rendering | - | - | - | - |
 | players | - | - | - | - |
-| living | - | - | - | - |
-| entities | - | - | - | - |
+| living | 1 | - | - | - |
+| entities | 6 | 1 | - | - |
 | items | - | - | - | - |
-| blocks | - | - | 4 | - |
+| blocks | - | - | - | - |
 | data | - | - | - | - |
-| world | 3 | - | - | - |
+| world | - | - | - | - |
 | other | - | - | - | - |
-| total | 30 | 12 | 5 | 0 |
+| total | 7 | 1 | 0 | 0 |
 
 ### Regression list
 
@@ -62,8 +62,8 @@ Routes earlier versions of the tool wrongly reported as `none` / `dispatch`; eac
 
 | Units with behaviour evidence | native | wasm | client | server | native-only (no wasm at all) | wasm-only |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| hooks (all declared) | 690 | 410 | 605 | 450 | 309 | 117 |
-| NeoForge events | 289 | 204 | 246 | 227 | 99 | 45 |
+| hooks (all declared) | 694 | 413 | 606 | 456 | 309 | 119 |
+| NeoForge events | 290 | 204 | 246 | 228 | 99 | 44 |
 | extension rows (Covered) | 351 | 176 | 366 | 184 | 176 | 32 |
 | parity systems | 43 | 30 | 37 | 41 | 10 | 0 |
 
@@ -84,8 +84,8 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | lifecycle | 17/0/0 | 11/0/0 | - | 1/0/0 |
 | client rendering | 123/12/14 | 75/6/11 | 46/4/2 | 12/0/0 |
 | players | 88/18/12 | 34/9/3 | 6/0/3 | 1/0/0 |
-| living | 91/2/2 | 45/0/0 | 13/0/0 | 4/0/0 |
-| entities | 64/4/2 | 27/1/0 | 34/0/0 | - |
+| living | 92/2/1 | 45/0/0 | 13/0/0 | 4/0/0 |
+| entities | 70/0/0 | 28/0/0 | 34/0/0 | - |
 | items | 60/0/0 | 23/0/0 | 82/0/0 | 1/0/0 |
 | blocks | 77/0/2 | 13/0/0 | 124/0/0 | 0/0/1 |
 | data | 21/3/1 | 11/1/0 | 2/0/0 | 11/1/0 |
@@ -98,7 +98,7 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `PermissionsChangedEvent` | event | none | none | none | 0 | permissions_changed |
 | `RegisterClientCommandsEvent` | event | dispatch | dispatch | dispatch | 4 | register_client_commands |
-| `CommandEvent` | event | behaviour | behaviour | behaviour | 17 | player_command |
+| `CommandEvent` | event | behaviour | behaviour | behaviour | 18 | player_command |
 | `Commands (`RegisterCommandsEvent`, client commands, argument types)` | system | behaviour | behaviour | none | 4 | register_commands|client_commands|command_argument |
 | `EntityTeleportEvent.TeleportCommand` | event | behaviour | behaviour | none | 12 | teleport_command |
 | `ICommandSourceExtension.getGameProfile()` | extension | behaviour | behaviour | behaviour | 1253 | Player,player_profile,player |
@@ -136,7 +136,7 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | `IBlockEntityExtension.getPersistentData()` | extension | none | none | none | 0 | BlockEntity |
 | `BlockEntityTypeAddBlocksEvent` | event | behaviour | behaviour | behaviour | 7 | block_entity_type_add_blocks |
 | `EntityRenderersEvent.RegisterRenderers` | event | behaviour | behaviour | behaviour | 919 | block_entity_submit,register_entity_renderers |
-| `IBlockEntityExtension.applyStructureRotation(mirror, rotation)` | extension | behaviour | behaviour | behaviour | 3741 | block_entity_type,block |
+| `IBlockEntityExtension.applyStructureRotation(mirror, rotation)` | extension | behaviour | behaviour | behaviour | 3742 | block_entity_type,block |
 | `IBlockEntityExtension.getModelData()` | extension | behaviour | behaviour | none | 2 | block_model_data |
 | `IBlockEntityExtension.handleUpdateTag(input)` | extension | behaviour | behaviour | behaviour | 33 | block_entity_receive_tag |
 | `IBlockEntityExtension.invalidateCapabilities()` | extension | behaviour | behaviour | behaviour | 247 | invalidate_capabilities,levels |
@@ -210,13 +210,13 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | `EntityRenderersEvent.AddLayers` | event | behaviour | behaviour | dispatch | 19 | register_entity_layers |
 | `EntityRenderersEvent.RegisterLayerDefinitions` | event | behaviour | behaviour | dispatch | 19 | register_layer_definitions |
 | `IFriendlyByteBufExtension.readArray(IntFunction<T[]>, StreamDecoder<? super FriendlyByteBuf, T>)` | extension | behaviour | behaviour | behaviour | 776 | list |
-| `IFriendlyByteBufExtension.readMap(StreamDecoder<? super FriendlyByteBuf, K>, BiFunction<FriendlyByteBuf, K, V>)` | extension | behaviour | behaviour | behaviour | 10239 | map |
+| `IFriendlyByteBufExtension.readMap(StreamDecoder<? super FriendlyByteBuf, K>, BiFunction<FriendlyByteBuf, K, V>)` | extension | behaviour | behaviour | behaviour | 10243 | map |
 | `IFriendlyByteBufExtension.writeArray(T[], StreamEncoder<? super FriendlyByteBuf, T>)` | extension | behaviour | behaviour | behaviour | 3169 | list,items |
 | `IFriendlyByteBufExtension.writeByte(byte)` | extension | behaviour | behaviour | behaviour | 184 | u8,i8 |
-| `IFriendlyByteBufExtension.writeMap(Map<K, V>, StreamEncoder<? super FriendlyByteBuf, K>, TriConsumer<FriendlyByteBuf, K, V>)` | extension | behaviour | behaviour | behaviour | 10239 | map |
-| `IHolderExtension.getKey()` | extension | behaviour | behaviour | behaviour | 5383 | id |
-| `IHolderExtension.key()` | extension | behaviour | behaviour | behaviour | 5383 | id |
-| `IHolderExtension.keyOrNull()` | extension | behaviour | behaviour | behaviour | 5383 | id |
+| `IFriendlyByteBufExtension.writeMap(Map<K, V>, StreamEncoder<? super FriendlyByteBuf, K>, TriConsumer<FriendlyByteBuf, K, V>)` | extension | behaviour | behaviour | behaviour | 10243 | map |
+| `IHolderExtension.getKey()` | extension | behaviour | behaviour | behaviour | 5384 | id |
+| `IHolderExtension.key()` | extension | behaviour | behaviour | behaviour | 5384 | id |
+| `IHolderExtension.keyOrNull()` | extension | behaviour | behaviour | behaviour | 5384 | id |
 | `IHolderLookupProviderExtension.holder(ResourceKey<T>)` | extension | behaviour | behaviour | behaviour | 10 | registry_entry |
 | `IHolderLookupProviderExtension.holderOrThrow(ResourceKey<T>)` | extension | behaviour | behaviour | behaviour | 10 | registry_entry |
 | `IHolderSetExtension.addInvalidationListener(Runnable)` | extension | behaviour | behaviour | none | 9 | tags_changed,tags_updated |
@@ -227,7 +227,7 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | `IRegistryExtension.getDataMap(DataMapType<T, A>)` | extension | behaviour | behaviour | dispatch | 12 | data_map_value,data_map_entries |
 | `IRegistryExtension.getId(Identifier)` | extension | behaviour | behaviour | behaviour | 2 | registry_protocol_id |
 | `IRegistryExtension.getId(ResourceKey<T>)` | extension | behaviour | behaviour | behaviour | 2 | registry_protocol_id |
-| `IRegistryExtension.getKeyOrNull(T)` | extension | behaviour | behaviour | behaviour | 5383 | id |
+| `IRegistryExtension.getKeyOrNull(T)` | extension | behaviour | behaviour | behaviour | 5384 | id |
 | `IRegistryExtension.getMaxId()` | extension | behaviour | behaviour | behaviour | 27 | registry_entries,registry_protocol_id |
 | `IRegistryExtension.resolve(Identifier)` | extension | behaviour | behaviour | behaviour | 10 | registry_entry |
 | `IRegistryExtension.resolve(ResourceKey<T>)` | extension | behaviour | behaviour | behaviour | 10 | registry_entry |
@@ -329,7 +329,7 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | `IBlockEntityRendererExtension.getRenderBoundingBox(T)` | extension | behaviour | behaviour | behaviour | 35 | block_entity_render_bounding_box |
 | `IClientBlockExtensions.addDestroyEffects(BlockState, Level, BlockPos, ParticleEngine)` | extension | behaviour | behaviour | behaviour | 2 | add_destroy_effects |
 | `IClientBlockExtensions.addHitEffects(BlockState, Level, BlockPos, Direction, ParticleEngine)` | extension | behaviour | behaviour | behaviour | 2 | add_hit_effects |
-| `IClientBlockExtensions.collectDynamicTintValues(BlockState, BlockAndTintGetter, BlockPos, IntList)` | extension | behaviour | behaviour | behaviour | 3059 | collect_dynamic_tint_values,block_dynamic_tint_values,collect_dynamic_ |
+| `IClientBlockExtensions.collectDynamicTintValues(BlockState, BlockAndTintGetter, BlockPos, IntList)` | extension | behaviour | behaviour | behaviour | 3060 | collect_dynamic_tint_values,block_dynamic_tint_values,collect_dynamic_ |
 | `IClientBlockExtensions.getFogColor(BlockState, LevelReader, BlockPos, Entity, Vector3d, float)` | extension | behaviour | behaviour | none | 6 | block_fog_color |
 | `IClientBlockExtensions.playBreakSound(BlockState, Level, BlockPos)` | extension | behaviour | behaviour | behaviour | 26 | play_break_sound |
 | `IClientBlockExtensions.playHitSound(BlockState, Level, BlockPos, Direction, SoundManager)` | extension | behaviour | behaviour | dispatch | 2 | play_hit_sound |
@@ -570,7 +570,6 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 
 | Unit | Kind | Now | native | wasm | tests | Route |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `EntityTeleportEvent.EnderEntity` | event | dispatch | none | dispatch | 1 | ender_entity_teleport |
 | `ArrowLooseEvent` | event | behaviour | behaviour | none | 2 | arrow_loose |
 | `ArrowNockEvent` | event | behaviour | behaviour | dispatch | 2 | arrow_nock |
 | `AttackEntityEvent` | event | behaviour | behaviour | behaviour | 5 | attack_entity,client_attack_target |
@@ -586,7 +585,8 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | `EntityLeaveLevelEvent` | event | behaviour | behaviour | behaviour | 57 | entity_leave_level |
 | `EntityMountEvent` | event | behaviour | behaviour | behaviour | 81 | entity_mount |
 | `EntityStruckByLightningEvent` | event | behaviour | behaviour | none | 19 | entity_struck_by_lightning |
-| `EntityTeleportEvent` | event | behaviour | behaviour | behaviour | 27 | ender_entity_teleport,ender_pearl_teleport,item_consumption_teleport,s |
+| `EntityTeleportEvent` | event | behaviour | behaviour | behaviour | 29 | ender_entity_teleport,ender_pearl_teleport,item_consumption_teleport,s |
+| `EntityTeleportEvent.EnderEntity` | event | behaviour | behaviour | dispatch | 3 | ender_entity_teleport |
 | `EntityTeleportEvent.EnderPearl` | event | behaviour | behaviour | behaviour | 5 | ender_pearl_teleport |
 | `EntityTeleportEvent.ItemConsumption` | event | behaviour | behaviour | behaviour | 4 | item_consumption_teleport |
 | `EntityTickEvent.Post` | event | behaviour | behaviour | behaviour | 46 | entity_tick_post |
@@ -734,7 +734,7 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | `ItemInstanceExtension.canPerformAction(ItemAbility)` | extension | behaviour | behaviour | none | 52 | can_perform_action,block_tool_modification |
 | `ItemInstanceExtension.getCraftingRemainder()` | extension | behaviour | behaviour | behaviour | 145 | crafting_remainder |
 | `ItemInstanceExtension.getEnchantmentLevel(Holder<Enchantment>)` | extension | behaviour | behaviour | behaviour | 35 | get_enchantment_level,get_enchantment_level_for |
-| `ItemInstanceExtension.getTagEnchantments()` | extension | behaviour | behaviour | behaviour | 7802 | get,enchantments |
+| `ItemInstanceExtension.getTagEnchantments()` | extension | behaviour | behaviour | behaviour | 7807 | get,enchantments |
 | `ItemStackedOnOtherEvent` | event | behaviour | behaviour | dispatch | 4 | item_stacked_on_other |
 | `ItemTossEvent` | event | behaviour | behaviour | behaviour | 154 | item_toss |
 | `PlayerEvent.ItemCraftedEvent` | event | behaviour | dispatch | behaviour | 50 | item_crafted |
@@ -822,7 +822,7 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | `IBlockExtension.supportsExternalFaceHiding(state)` | extension | behaviour | behaviour | behaviour | 64 | supports_external_face_hiding,accepts_external,supports_external_face_ |
 | `IBlockGetterExtension.getAuxLightManager(BlockPos)` | extension | behaviour | behaviour | none | 1 | block_aux_light |
 | `IBlockGetterExtension.getAuxLightManager(ChunkPos)` | extension | behaviour | behaviour | none | 1 | block_aux_light |
-| `IBlockGetterExtension.getModelData(BlockPos)` | extension | behaviour | behaviour | behaviour | 3225 | model_data,model_data,block,block_tint |
+| `IBlockGetterExtension.getModelData(BlockPos)` | extension | behaviour | behaviour | behaviour | 3226 | model_data,model_data,block,block_tint |
 | `IBlockStateExtension.addLandingEffects(state, level, pos, stateBelow, entity, count)` | extension | behaviour | behaviour | none | 1 | add_landing_effects |
 | `IBlockStateExtension.addRunningEffects(state, level, pos, entity)` | extension | behaviour | behaviour | none | 1 | add_running_effects |
 | `IBlockStateExtension.canBeConnectedTo(state, direction, neighborBlock)` | extension | behaviour | behaviour | none | 1 | can_be_connected_to |
@@ -1049,7 +1049,7 @@ Systems marked `none` with 0 tests and "see events / extension units" are aggreg
 
 ## Ranked: untested or dispatch-only hooks
 
-120 of 929 hooks have no behaviour evidence (60 none, 60 dispatch-only). Ranked by strength, then by the number of NeoForge events/rows that name the hook. Top 150 here; every hook is in the TSV (`kind=hook`).
+113 of 929 hooks have no behaviour evidence (57 none, 56 dispatch-only). Ranked by strength, then by the number of NeoForge events/rows that name the hook. Top 150 here; every hook is in the TSV (`kind=hook`).
 
 | # | Hook | Now | Area | NeoForge rows naming it | Side |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -1078,103 +1078,96 @@ Systems marked `none` with 0 tests and "see events / extension units" are aggreg
 | 23 | `render_item_in_frame` | none | client rendering | 1 | client |
 | 24 | `right_click_empty` | none | other | 1 | client |
 | 25 | `screen_preedit_post` | none | client rendering | 1 | client |
-| 26 | `block_damage_abort` | none | living | 0 | server |
-| 27 | `block_form` | none | blocks | 0 | server |
-| 28 | `block_step_on` | none | blocks | 0 | server |
-| 29 | `celestial_sky` | none | other | 0 | client |
-| 30 | `entity_toggle_glide` | none | entities | 0 | server |
-| 31 | `furnace_burn` | none | other | 0 | server |
-| 32 | `furnace_extract` | none | other | 0 | server |
-| 33 | `hanging_place` | none | other | 0 | server |
-| 34 | `has_analog_output` | none | other | 0 | server |
-| 35 | `hurt_camera` | none | client rendering | 0 | client |
-| 36 | `is_signal_source` | none | other | 0 | server |
-| 37 | `leaves_decay` | none | other | 0 | server |
-| 38 | `menu_slot_take` | none | menus | 0 | server |
-| 39 | `moisture_change` | none | other | 0 | server |
-| 40 | `panel_event` | none | other | 0 | client |
-| 41 | `player_loom_pattern_select` | none | players | 0 | server |
-| 42 | `player_open_sign` | none | players | 0 | server |
-| 43 | `player_pickup_arrow` | none | players | 0 | server |
-| 44 | `player_recipe_book_click` | none | menus | 0 | server |
-| 45 | `player_recipe_book_settings_change` | none | menus | 0 | server |
-| 46 | `player_riptide` | none | players | 0 | server |
-| 47 | `player_shield_disable` | none | players | 0 | server |
-| 48 | `player_teleport_end_gateway` | none | players | 0 | server |
-| 49 | `player_totem` | none | players | 0 | server |
-| 50 | `player_trade` | none | players | 0 | server |
-| 51 | `player_unleash_entity` | none | players | 0 | server |
-| 52 | `scheduled_task` | none | other | 0 | server |
-| 53 | `sculk_bloom` | none | other | 0 | server |
-| 54 | `shader_params` | none | client rendering | 0 | client |
-| 55 | `sign_changed` | none | other | 0 | server |
-| 56 | `sponge_absorb` | none | other | 0 | server |
-| 57 | `thunder_change` | none | other | 0 | server |
-| 58 | `tnt_primed` | none | other | 0 | server |
-| 59 | `vault_loot` | none | data | 0 | server |
-| 60 | `vehicle_moved` | none | entities | 0 | server |
-| 61 | `ender_entity_teleport` | dispatch | entities | 2 | server |
-| 62 | `calculate_player_turn` | dispatch | players | 1 | client |
-| 63 | `camera_distance` | dispatch | client rendering | 1 | client |
-| 64 | `camera_shake` | dispatch | client rendering | 1 | client |
-| 65 | `client_information_updated` | dispatch | client rendering | 1 | server |
-| 66 | `client_pause_change_post` | dispatch | client rendering | 1 | client |
-| 67 | `client_pause_change_pre` | dispatch | client rendering | 1 | client |
-| 68 | `client_started` | dispatch | client rendering | 1 | client |
-| 69 | `custom_click_action` | dispatch | other | 1 | server |
-| 70 | `hand_drawn` | dispatch | client rendering | 1 | client |
-| 71 | `map_decoration_types` | dispatch | data | 1 | both |
-| 72 | `mob_effect_expired` | dispatch | players | 1 | server |
-| 73 | `player_break_speed` | dispatch | players | 1 | both |
-| 74 | `player_destroy_item` | dispatch | players | 1 | server |
-| 75 | `player_load_from_file` | dispatch | players | 1 | server |
-| 76 | `player_spawn_phantoms` | dispatch | players | 1 | server |
-| 77 | `player_start_tracking` | dispatch | players | 1 | server |
-| 78 | `player_stop_tracking` | dispatch | players | 1 | server |
-| 79 | `player_tab_list_name_format` | dispatch | players | 1 | server |
-| 80 | `recipes_received` | dispatch | data | 1 | client |
-| 81 | `register_client_commands` | dispatch | commands | 1 | client |
-| 82 | `village_siege` | dispatch | other | 1 | server |
-| 83 | `world_drawn` | dispatch | client rendering | 1 | client |
-| 84 | `bounce_on` | dispatch | other | 0 | server |
-| 85 | `camera_submersion` | dispatch | client rendering | 0 | client |
-| 86 | `can_survive` | dispatch | other | 0 | server |
-| 87 | `chat_history_capacity` | dispatch | other | 0 | client |
-| 88 | `container_mouse_input_pre` | dispatch | menus | 0 | client |
-| 89 | `creeper_ignite` | dispatch | other | 0 | server |
-| 90 | `creeper_power` | dispatch | other | 0 | server |
-| 91 | `entities_load` | dispatch | entities | 0 | server |
-| 92 | `entity_outline` | dispatch | entities | 0 | client |
-| 93 | `entity_portal` | dispatch | entities | 0 | server |
-| 94 | `exp_bottle` | dispatch | players | 0 | server |
-| 95 | `export_ended` | dispatch | players | 0 | client |
-| 96 | `firework_explode` | dispatch | players | 0 | server |
-| 97 | `framerate_limit` | dispatch | other | 0 | client |
-| 98 | `heart_blink` | dispatch | other | 0 | client |
-| 99 | `hopper_inventory_search` | dispatch | menus | 0 | server |
-| 100 | `map_decorations` | dispatch | data | 0 | client |
-| 101 | `may_place_on` | dispatch | other | 0 | server |
-| 102 | `menu_background` | dispatch | menus | 0 | client |
-| 103 | `mod_container_viewers` | dispatch | menus | 0 | server |
-| 104 | `mod_slot_changed` | dispatch | menus | 0 | server |
-| 105 | `mod_slot_will_change` | dispatch | menus | 0 | server |
-| 106 | `music_layers` | dispatch | other | 0 | client |
-| 107 | `player_change_beacon_effect` | dispatch | players | 0 | server |
-| 108 | `player_client_loaded_world` | dispatch | client rendering | 0 | server |
-| 109 | `player_elytra_boost` | dispatch | players | 0 | server |
-| 110 | `player_exp_cooldown_change` | dispatch | players | 0 | server |
-| 111 | `player_item_cooldown` | dispatch | players | 0 | server |
-| 112 | `player_stays_on_ground_surface` | dispatch | players | 0 | both |
-| 113 | `player_velocity` | dispatch | players | 0 | server |
-| 114 | `portal_create` | dispatch | living | 0 | server |
-| 115 | `render_needs` | dispatch | client rendering | 0 | client |
-| 116 | `setting_changed` | dispatch | other | 0 | client |
-| 117 | `target_hit` | dispatch | living | 0 | server |
-| 118 | `update_shape` | dispatch | other | 0 | server |
-| 119 | `world_view_drawn` | dispatch | client rendering | 0 | client |
-| 120 | `world_views` | dispatch | world | 0 | client |
+| 26 | `block_form` | none | blocks | 0 | server |
+| 27 | `block_step_on` | none | blocks | 0 | server |
+| 28 | `celestial_sky` | none | other | 0 | client |
+| 29 | `furnace_burn` | none | other | 0 | server |
+| 30 | `furnace_extract` | none | other | 0 | server |
+| 31 | `hanging_place` | none | other | 0 | server |
+| 32 | `has_analog_output` | none | other | 0 | server |
+| 33 | `hurt_camera` | none | client rendering | 0 | client |
+| 34 | `is_signal_source` | none | other | 0 | server |
+| 35 | `leaves_decay` | none | other | 0 | server |
+| 36 | `menu_slot_take` | none | menus | 0 | server |
+| 37 | `moisture_change` | none | other | 0 | server |
+| 38 | `panel_event` | none | other | 0 | client |
+| 39 | `player_loom_pattern_select` | none | players | 0 | server |
+| 40 | `player_open_sign` | none | players | 0 | server |
+| 41 | `player_pickup_arrow` | none | players | 0 | server |
+| 42 | `player_recipe_book_click` | none | menus | 0 | server |
+| 43 | `player_recipe_book_settings_change` | none | menus | 0 | server |
+| 44 | `player_riptide` | none | players | 0 | server |
+| 45 | `player_shield_disable` | none | players | 0 | server |
+| 46 | `player_teleport_end_gateway` | none | players | 0 | server |
+| 47 | `player_totem` | none | players | 0 | server |
+| 48 | `player_trade` | none | players | 0 | server |
+| 49 | `player_unleash_entity` | none | players | 0 | server |
+| 50 | `scheduled_task` | none | other | 0 | server |
+| 51 | `sculk_bloom` | none | other | 0 | server |
+| 52 | `shader_params` | none | client rendering | 0 | client |
+| 53 | `sign_changed` | none | other | 0 | server |
+| 54 | `sponge_absorb` | none | other | 0 | server |
+| 55 | `thunder_change` | none | other | 0 | server |
+| 56 | `tnt_primed` | none | other | 0 | server |
+| 57 | `vault_loot` | none | data | 0 | server |
+| 58 | `calculate_player_turn` | dispatch | players | 1 | client |
+| 59 | `camera_distance` | dispatch | client rendering | 1 | client |
+| 60 | `camera_shake` | dispatch | client rendering | 1 | client |
+| 61 | `client_information_updated` | dispatch | client rendering | 1 | server |
+| 62 | `client_pause_change_post` | dispatch | client rendering | 1 | client |
+| 63 | `client_pause_change_pre` | dispatch | client rendering | 1 | client |
+| 64 | `client_started` | dispatch | client rendering | 1 | client |
+| 65 | `custom_click_action` | dispatch | other | 1 | server |
+| 66 | `hand_drawn` | dispatch | client rendering | 1 | client |
+| 67 | `map_decoration_types` | dispatch | data | 1 | both |
+| 68 | `mob_effect_expired` | dispatch | players | 1 | server |
+| 69 | `player_break_speed` | dispatch | players | 1 | both |
+| 70 | `player_destroy_item` | dispatch | players | 1 | server |
+| 71 | `player_load_from_file` | dispatch | players | 1 | server |
+| 72 | `player_spawn_phantoms` | dispatch | players | 1 | server |
+| 73 | `player_start_tracking` | dispatch | players | 1 | server |
+| 74 | `player_stop_tracking` | dispatch | players | 1 | server |
+| 75 | `player_tab_list_name_format` | dispatch | players | 1 | server |
+| 76 | `recipes_received` | dispatch | data | 1 | client |
+| 77 | `register_client_commands` | dispatch | commands | 1 | client |
+| 78 | `village_siege` | dispatch | other | 1 | server |
+| 79 | `world_drawn` | dispatch | client rendering | 1 | client |
+| 80 | `bounce_on` | dispatch | other | 0 | server |
+| 81 | `camera_submersion` | dispatch | client rendering | 0 | client |
+| 82 | `can_survive` | dispatch | other | 0 | server |
+| 83 | `chat_history_capacity` | dispatch | other | 0 | client |
+| 84 | `container_mouse_input_pre` | dispatch | menus | 0 | client |
+| 85 | `creeper_ignite` | dispatch | other | 0 | server |
+| 86 | `creeper_power` | dispatch | other | 0 | server |
+| 87 | `exp_bottle` | dispatch | players | 0 | server |
+| 88 | `export_ended` | dispatch | players | 0 | client |
+| 89 | `firework_explode` | dispatch | players | 0 | server |
+| 90 | `framerate_limit` | dispatch | other | 0 | client |
+| 91 | `heart_blink` | dispatch | other | 0 | client |
+| 92 | `hopper_inventory_search` | dispatch | menus | 0 | server |
+| 93 | `map_decorations` | dispatch | data | 0 | client |
+| 94 | `may_place_on` | dispatch | other | 0 | server |
+| 95 | `menu_background` | dispatch | menus | 0 | client |
+| 96 | `mod_container_viewers` | dispatch | menus | 0 | server |
+| 97 | `mod_slot_changed` | dispatch | menus | 0 | server |
+| 98 | `mod_slot_will_change` | dispatch | menus | 0 | server |
+| 99 | `music_layers` | dispatch | other | 0 | client |
+| 100 | `player_change_beacon_effect` | dispatch | players | 0 | server |
+| 101 | `player_client_loaded_world` | dispatch | client rendering | 0 | server |
+| 102 | `player_elytra_boost` | dispatch | players | 0 | server |
+| 103 | `player_exp_cooldown_change` | dispatch | players | 0 | server |
+| 104 | `player_item_cooldown` | dispatch | players | 0 | server |
+| 105 | `player_stays_on_ground_surface` | dispatch | players | 0 | both |
+| 106 | `player_velocity` | dispatch | players | 0 | server |
+| 107 | `portal_create` | dispatch | living | 0 | server |
+| 108 | `render_needs` | dispatch | client rendering | 0 | client |
+| 109 | `setting_changed` | dispatch | other | 0 | client |
+| 110 | `target_hit` | dispatch | living | 0 | server |
+| 111 | `update_shape` | dispatch | other | 0 | server |
+| 112 | `world_view_drawn` | dispatch | client rendering | 0 | client |
+| 113 | `world_views` | dispatch | world | 0 | client |
 
-Weak hooks by area: commands 1 none + 1 dispatch, menus 4 none + 6 dispatch, client rendering 14 none + 12 dispatch, players 12 none + 18 dispatch, living 2 none + 2 dispatch, entities 2 none + 4 dispatch, blocks 2 none + 0 dispatch, data 1 none + 3 dispatch, world 0 none + 1 dispatch, other 22 none + 13 dispatch.
+Weak hooks by area: commands 1 none + 1 dispatch, menus 4 none + 6 dispatch, client rendering 14 none + 12 dispatch, players 12 none + 18 dispatch, living 1 none + 2 dispatch, blocks 2 none + 0 dispatch, data 1 none + 3 dispatch, world 0 none + 1 dispatch, other 22 none + 13 dispatch.
 
 ## Work packages
 
@@ -1184,7 +1177,7 @@ Split of the untested and weak routes (hooks, host and Registrar methods that Ne
 | --- | ---: | ---: | ---: | ---: |
 | [blocks](design/mod-api/test-packages/blocks.md) | `crates/horizon-client/src/game/blocks/neoforge_coverage_blocks_tests.rs` | 2 | 2 | 0 |
 | [items](design/mod-api/test-packages/items.md) | `crates/horizon-client/src/game/items/neoforge_coverage_items_tests.rs` | 0 | 0 | 0 |
-| [entities](design/mod-api/test-packages/entities.md) | `crates/horizon-client/src/game/entities/neoforge_coverage_entities_tests.rs` | 11 | 11 | 0 |
+| [entities](design/mod-api/test-packages/entities.md) | `crates/horizon-client/src/game/entities/neoforge_coverage_entities_tests.rs` | 4 | 4 | 0 |
 | [players-and-menus](design/mod-api/test-packages/players-and-menus.md) | `crates/horizon-client/src/game/interface/neoforge_coverage_players_tests.rs` | 42 | 42 | 0 |
 | [world-and-fluids](design/mod-api/test-packages/world-and-fluids.md) | `crates/horizon-client/src/game/world/neoforge_coverage_world_tests.rs` | 2 | 2 | 0 |
 | [client-rendering](design/mod-api/test-packages/client-rendering.md) | `crates/horizon-client/src/game/interface/neoforge_coverage_client_tests.rs` | 27 | 27 | 0 |
@@ -1390,7 +1383,7 @@ Split of the untested and weak routes (hooks, host and Registrar methods that Ne
 | `launcher/tests/startup.rs` | `cli_settings_work_with_one_mib_process_stack` | the Windows launcher-processes job runs it by name |
 | `launcher/tests/startup.rs` | `hardware_probes_run_hidden_after_the_first_frame` | requires an interactive Windows desktop and graphics adapter |
 
-### Hooks whose doc claims behaviour no test checks (70)
+### Hooks whose doc claims behaviour no test checks (66)
 
 Hooks without behaviour evidence whose doc comment is longer than 160 characters (it describes engine behaviour: what is read where, what is dropped, what cancel does), longest doc first; top 60 shown with the first claim sentence.
 
@@ -1400,12 +1393,10 @@ Hooks without behaviour evidence whose doc comment is longer than 160 characters
 | `menu_slot_take` | none | 836 | onTake`: a click took `taken` out of slot `slot` of the menu `player` has open (`menu` its type, `pos` the block it is of, none for an ender chest, a trade or a mod's own menu). |
 | `update_shape` | dispatch | 821 | An authoritative server is about to compute the state the block `state` at `pos` takes now that its neighbour in `direction` is `neighbour` (`BlockBehaviour. |
 | `map_decorations` | dispatch | 776 | Push `MapDecoration`s (an atlas sprite, a position in half map pixels, a rotation, and whether it shows in a frame and on the screen like vanilla's markers do); they are drawn after the vanilla ones w |
-| `vehicle_moved` | none | 764 | A boat or minecart (`kind`, `minecraft:oak_boat`) moved since the last tick (`VehicleMoveEvent`): `from` and `to` are its positions, heard after the tick moved  |
 | `hanging_place` | none | 717 | A server player places a hanging entity: an item frame (`minecraft:item_frame`, `minecraft:glow_item_frame`), a painting (`minecraft:painting`) or a leash knot (`minecraft:leash_knot`, when a lead is  |
 | `tnt_primed` | none | 692 | Set `cancel` and it is not primed: a TNT block stays where it is (one that fire or a signal had already taken out is put back, without a block update), a dispenser's TNT item stays in it. |
 | `hurt_camera` | none | 689 | `strength` starts at the player's Damage Tilt setting; multiply it to scale the damage tilt. |
 | `player_stays_on_ground_surface` | dispatch | 686 | isStayingOnGroundSurface`, vanilla: the shift key is down). |
-| `entity_outline` | dispatch | 656 | isCurrentlyGlowing` and `getTeamColor`, what Fabric's and NeoForge's glowing and team colour overrides change). |
 | `permissions_changed` | none | 654 | Set `cancel` and the list keeps the old level. |
 | `player_start_tracking` | dispatch | 642 | addPairing`): `player` (`name`) is now sent `entity` (its ID, `uuid` its UUID, `kind` its type, `minecraft:zombie`) and its changes. |
 | `mod_slot_will_change` | dispatch | 640 | A mod's own equipment slot is about to change: the cancellable moment, before the mod writes its stack. |
@@ -1442,7 +1433,6 @@ Hooks without behaviour evidence whose doc comment is longer than 160 characters
 | `player_tab_list_name_format` | dispatch | 365 | Replace `display_name` to change it. |
 | `custom_click_action` | dispatch | 355 | Vanilla only logs it; set `cancel` to skip that. |
 | `camera_shake` | dispatch | 355 | The camera shake native mods ask for in this frame, `partial` ticks past the last tick (0 to 1): add your pitch, yaw and roll in degrees and your offset in blocks, along the camera's right, up and bac |
-| `ender_entity_teleport` | dispatch | 337 | A mod may move `target` or cancel. |
 | `heart_blink` | dispatch | 333 | The local player's vanilla heart blink for this HUD frame. |
 | `render_gui_post` | none | 318 | The HUD (not drawn under F1), after the minimap (NeoForge's `RenderGuiEvent.Post`): place a box with `corners.place` (boxes stack away from their edge) and draw |
 | `player_enchant_item` | none | 291 | A server player enchanted `item` at an enchanting table (`EnchantmentMenu.clickMenuButton`): `enchantments` are the ones it was given, in order, as (id, level). |
@@ -1456,6 +1446,9 @@ Hooks without behaviour evidence whose doc comment is longer than 160 characters
 | `compute_fov` | none | 232 | World field of view, after normal calculation and zoom and before projection/Nausea. Called for world rendering and near-plane overlays; hand/HUD FOV uses its o |
 | `camera_distance` | dispatch | 231 | =1024 blocks replace the vanilla distance. |
 | `client_player_logging_in` | none | 227 | The client accepted a play login and initialized its level and player identity (NeoForge's `ClientPlayerNetworkEvent.LoggingIn`). `player_id` is the server's en |
+| `portal_create` | dispatch | 225 | The completed blocks are already in the world. |
+| `world_view_drawn` | dispatch | 210 | A world view is drawn (see [`WorldViewDrawn`]): once per view taken this frame, after the frame's world and before [`world_drawn`], the views seen in a view (it |
+| `player_recipe_book_settings_change` | none | 210 | `book` is a typed RecipeBookIdentity, never a custom vanilla ordinal. |
 
 ### Named APIs that do not exist in the code
 
