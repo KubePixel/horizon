@@ -51,6 +51,8 @@ mod inside_walk_tests {
     static KILL_AFTER: AtomicUsize = AtomicUsize::new(usize::MAX);
     static PANIC_AFTER: AtomicUsize = AtomicUsize::new(usize::MAX);
     static ENABLED: AtomicBool = AtomicBool::new(false);
+    /// Whether a part listens to `entity_inside_after` on the swept blocks.
+    static AFTER: AtomicBool = AtomicBool::new(false);
 
     fn reset(kill: usize, panic: usize, enabled: bool) {
         mod_api::__private::resolve_effects(["minecraft:wither"], |_| Some(0)).unwrap();
@@ -58,6 +60,7 @@ mod inside_walk_tests {
         KILL_AFTER.store(kill, Ordering::SeqCst);
         PANIC_AFTER.store(panic, Ordering::SeqCst);
         ENABLED.store(enabled, Ordering::SeqCst);
+        AFTER.store(false, Ordering::SeqCst);
     }
 
     /// What the fire's callback does, as a part's would.
@@ -99,7 +102,7 @@ mod inside_walk_tests {
             any_inside: || ENABLED.load(Ordering::SeqCst),
             inside_listens: |_| ENABLED.load(Ordering::SeqCst),
             pass_listens: |_| false,
-            after_listens: |_| false,
+            after_listens: |_| AFTER.load(Ordering::SeqCst),
             fall_listens: |_| false,
             bounce_listens: |_| false,
             fall_on: |_, _, _, _, _, _| {},
@@ -170,6 +173,52 @@ mod inside_walk_tests {
                     "the wither effect reached the mob's own list"
                 );
                 assert!(crate::block_contact::take_pending().is_empty());
+            },
+        );
+        assert!(ran, "the vanilla test resources must be available");
+    }
+
+    /// The mob's sweep notes each contact for `entity_inside_after`, in walk order, with the
+    /// mob's id, once a part listens there (the engine side of the hook for mobs; the game
+    /// tells the part when the batch has ticked).
+    #[test]
+    #[ignore = "daily"]
+    fn the_mobs_sweep_notes_each_contact_for_entity_inside_after() {
+        let _test = TEST_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        reset(usize::MAX, usize::MAX, true);
+        AFTER.store(true, Ordering::SeqCst);
+        let ran = crate::mobs::world::with_built_test_world(
+            &[],
+            |world, registry| {
+                world.chunks.insert(
+                    (0, 0),
+                    std::sync::Arc::new(crate::chunk::Chunk::empty(0, 0)),
+                );
+                let stone = registry.default_state("minecraft:stone").unwrap();
+                for x in [1, 2] {
+                    world.set(x, 64, 1, stone).unwrap();
+                }
+                install_walk_hooks();
+            },
+            |w, types| {
+                let mut mob = mob_at_move(types);
+                let mut level = crate::health::TestLevel::new(0);
+                let mut events = Vec::new();
+                crate::block_contact::in_level(Some("minecraft:overworld"), || {
+                    effects_from_blocks(&mut mob, w, &mut level.level(), &mut events);
+                });
+                let told: Vec<_> = crate::block_contact::take_pending()
+                    .into_iter()
+                    .filter_map(|pending| match pending {
+                        crate::block_contact::Pending::InsideAfter(after) => {
+                            Some((after.entity, [after.position.x, after.position.y, after.position.z]))
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(told, vec![(1, [1, 64, 1]), (1, [2, 64, 1])]);
             },
         );
         assert!(ran, "the vanilla test resources must be available");

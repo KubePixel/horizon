@@ -1016,18 +1016,18 @@ impl Game<'_> {
         self.enter_command_level(back);
         Some(result)
     }
+    /// `EntityType.is(TagKey)` for a selector's `type=#tag`: the resolved entity type tags
+    /// (nested `#tag` entries followed, the built-in `c:` tags, mods' and world data packs'),
+    /// not a vanilla file read by name.
     pub(in crate::game) fn entity_tag_matches(&self, tag: &str, ty: &str) -> bool {
-        let path = self.options.resources.join(format!(
-            "data/minecraft/tags/entity_type/{}.json",
-            tag.trim_start_matches("minecraft:")
-        ));
-        serde_json::from_slice::<serde_json::Value>(&std::fs::read(path).unwrap_or_default())
-            .ok()
-            .is_some_and(|v| {
-                v["values"]
-                    .as_array()
-                    .is_some_and(|a| a.iter().any(|e| e.as_str() == Some(ty)))
-            })
+        let tag = horizon_client::command::args::normalize(tag);
+        self.res.mob_data().entity_has(&tag, ty)
+            || self
+                .stations()
+                .enchantments
+                .entity_tags
+                .get(&*tag)
+                .is_some_and(|members| members.contains(ty))
     }
     /// EntityArgument.getEntities / getPlayers / getEntity / getPlayer.
     pub(super) fn entities(&mut self, ctx: &Context, name: &str, players: bool) -> R<Vec<Target>> {

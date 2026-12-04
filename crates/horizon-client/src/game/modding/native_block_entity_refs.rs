@@ -36,10 +36,18 @@ impl Game<'_> {
     }
 
     /// Find a block entity in a loaded chunk of an open level, or on a client in
-    /// the level it shows. An entity taken out for its tick cannot be read in that tick.
+    /// the level it shows. The entity whose own tick runs is found too, for its data reads and
+    /// merges only (`block_entity_data`, `merge_data`, `replace_data`).
     pub(super) fn block_entity(&self, level: LevelRef, pos: [i32; 3]) -> Option<BlockEntityRef> {
         let world = self.native_level_read_world(level)?;
-        loaded_block_entity(world, pos)?;
+        // The block entity whose tick runs is parked, not in the world, yet reachable by
+        // its position for the data reads and merges `block_entity_tick_self` answers.
+        let ticking = self.block_entity_tick_self.as_ref().is_some_and(|me| {
+            me.pos == (pos[0], pos[1], pos[2]) && std::ptr::eq(world, &self.world)
+        });
+        if !ticking {
+            loaded_block_entity(world, pos)?;
+        }
         let generation = world.block_entities.generation(&(pos[0], pos[1], pos[2]))?;
         Some(mod_api::__private::game::block_entity_ref(
             level, pos, generation,
@@ -228,6 +236,9 @@ impl Game<'_> {
     /// The data saved without identity or position metadata
     /// (`BlockEntity.saveWithoutMetadata`).
     pub(super) fn block_entity_data(&self, entity: BlockEntityRef) -> Option<Compound> {
+        if let Some(data) = self.tick_self_data(entity) {
+            return Some(data);
+        }
         let (world, block_entity) = self.native_block_entity_target(entity)?;
         let [x, y, z] = entity.fields().position;
         let block = &self.pack.assets.registry.state(world.block(x, y, z))?.name;
@@ -504,6 +515,9 @@ impl Game<'_> {
         data: Compound,
         replace: bool,
     ) -> Result<bool, BlockEntityError> {
+        if let Some(done) = self.tick_self_write(entity, &data, replace) {
+            return done;
+        }
         let (key, block) = self
             .native_block_entity_write_target(entity)
             .ok_or(BlockEntityError::Stale)?;

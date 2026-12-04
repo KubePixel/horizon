@@ -376,6 +376,51 @@ mod sweep_tests {
         });
     }
 
+    /// The player's sweep and the item's note each contact for `entity_inside_after` through the
+    /// production fire; once the batch drains, the part is told of each, with the entity's own id,
+    /// in walk order. (The mob's sweep is proved in `mobs::ai`, which cannot reach the game.)
+    #[test]
+    #[ignore = "daily"]
+    fn the_players_and_the_items_sweeps_tell_the_part_after_the_batch() {
+        let part = AfterPart::default();
+        let entry = |part: &AfterPart| {
+            mod_api::ModEntry::new("inside-after-sweeps", Box::new(AfterMod(part.clone())))
+        };
+        crate::game::api_values::install_parts(&[entry(&part)]).unwrap();
+        let mods: mod_api::Mods = vec![entry(&part)].into();
+        mod_platform::testing::with_mods(mods, || {
+            crate::game::native_entity_refs::tests::with_game(|game| {
+                let _ = horizon_client::block_contact::HOOKS.set(super::BLOCK_CONTACT_HOOKS);
+                // The player: a move through two stone blocks.
+                let _ = sweep_game_player(game);
+                assert!(part.heard.lock().unwrap().is_empty(), "nothing mid-walk");
+                game.drain_entity_inside();
+                let player = game.player.as_ref().unwrap().entity_id as u32;
+                assert_eq!(
+                    *part.heard.lock().unwrap(),
+                    vec![(player, [1, 100, 0], true), (player, [2, 100, 0], true)],
+                    "the player"
+                );
+                part.heard.lock().unwrap().clear();
+                // The item: the same blocks.
+                let mut item = item_at_blocks(game);
+                horizon_client::block_contact::in_level(Some("minecraft:overworld"), || {
+                    game.sweep_item_inside(&mut item);
+                });
+                assert!(part.heard.lock().unwrap().is_empty(), "nothing mid-walk");
+                game.drain_entity_inside();
+                let told: Vec<_> = part
+                    .heard
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .map(|(id, pos, _)| (*id, *pos))
+                    .collect();
+                assert_eq!(told, vec![(7, [1, 100, 0]), (7, [2, 100, 0])], "the item");
+            });
+        });
+    }
+
     /// A listening part is told mid-walk, in walk order, and its typed writes reach
     /// the player in this tick: both pushes add, and the wither effect event lands
     /// for the server's `give_player_effect`, which runs before this tick's effect

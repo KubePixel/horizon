@@ -2086,6 +2086,9 @@ struct Game<'a> {
     player_model: Option<Mob>,
     block_entity_tick_key: Option<block_entity_tick_items::Key>,
     block_entity_tick_items: Option<Box<block_entity_tick_items::Scope>>,
+    /// The block entity whose tick runs, parked here for the call so host reads and writes
+    /// aimed at it reach the tick's state (`block_entity_tick_self`).
+    block_entity_tick_self: Option<Box<block_entity_tick_items::TickSelf>>,
     wasm_dispatch_failures: std::rc::Rc<std::cell::Cell<u64>>,
 }
 use horizon_gameplay::dim::Dim;
@@ -11599,6 +11602,7 @@ impl<'a> Game<'a> {
             transactions: Default::default(),
             block_entity_tick_key: None,
             block_entity_tick_items: None,
+            block_entity_tick_self: None,
             wasm_dispatch_failures:
                 horizon_mod_runtime::dispatch_failures::dispatch_failure_counter(),
             contents_changing: Vec::new(),

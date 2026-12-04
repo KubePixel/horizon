@@ -2168,6 +2168,10 @@ fn install_registry_aliases() -> Result<(), Vec<String>> {
                 },
             );
         }
+        super::Game::native_registry_baked(mod_api::__private::RegistryBakedCall {
+            registry: &table.name,
+            count: table.entries.len() as u32,
+        });
     }
     Ok(())
 }
