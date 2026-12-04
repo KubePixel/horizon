@@ -311,20 +311,54 @@ fn only_the_highest_resource_and_replaced_tag_entries_are_admitted() {
     );
     let low = DataPack::builtin(&dir.join("low"));
     let high = DataPack::builtin(&dir.join("high"));
-    assert!(check(&[&low, &high]).is_ok());
-    assert!(check(&[&high, &low]).is_err());
+    assert!(check(&[&low, &high], &vanilla()).is_ok());
+    assert!(check(&[&high, &low], &vanilla()).is_err());
     write(
         "high",
         "tags/predicate/yes.json",
         br#"{"replace":false,"values":["p:target"]}"#,
     );
     assert!(
-        check(&[&low, &high])
+        check(&[&low, &high], &vanilla())
             .err()
             .unwrap()
             .lines
             .iter()
             .any(|line| line.contains("p:missing"))
     );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+fn vanilla() -> horizon_world::conditions::LoadConditions {
+    horizon_world::conditions::LoadConditions::vanilla()
+}
+
+/// A file whose `neoforge:conditions` fail is no registry entry (`ConditionalOps`): it is not
+/// validated, and an earlier pack's version of the same entry stays.
+#[test]
+fn a_failed_load_condition_drops_the_file_before_validation() {
+    let dir = horizon_client::datapack::temp_folder().unwrap();
+    let write = |pack: &str, path: &str, bytes: &[u8]| {
+        let path = dir.join(pack).join("data/p").join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, bytes).unwrap();
+    };
+    write("low", "predicate/kept.json", br#"{"type":"all_of","terms":[]}"#);
+    // No `type`: invalid, unless its condition drops it first. Unknown conditions fail closed.
+    write(
+        "high",
+        "predicate/kept.json",
+        br#"{"neoforge:conditions":[{"type":"neoforge:mod_loaded","modid":"absent"}]}"#,
+    );
+    write(
+        "high",
+        "predicate/other.json",
+        br#"{"neoforge:conditions":[{"type":"unsupported"}]}"#,
+    );
+    let low = DataPack::builtin(&dir.join("low"));
+    let high = DataPack::builtin(&dir.join("high"));
+    assert!(check(&[&low, &high], &vanilla()).is_ok());
+    write("high", "predicate/other.json", br#"{"value":1}"#);
+    assert!(check(&[&low, &high], &vanilla()).is_err());
     std::fs::remove_dir_all(dir).unwrap();
 }

@@ -95,3 +95,39 @@ threads running at once, not isolated measurements. Documentation examples and `
 Save admission is checked on the thread that opened the entities' passes. Independent fixtures
 can hold their own passes concurrently. The visibility-unwind fixtures still require prepared
 resources for their on-disk save checks.
+
+## Running the compiled-guest (wasm) tests on Windows
+
+The `wasm-fixture` and `HORIZON_WASM_FIXTURE needs` rows load the repository's compiled guest
+(`crates/horizon-mod-wasm/tests/fixture`) and the matching shared standard library. No adopted workflow builds them;
+build both from the tree under test (Git Bash, from the repository root; `rustup` on PATH):
+
+```sh
+cargo build -p cargo-horizon-mod
+ROOT=$PWD
+# The first run installs Rust 1.99.1 with rust-src and wasm32-unknown-unknown through rustup (tools/ci/rust-version).
+cargo-horizon-mod() { "$ROOT/target/debug/cargo-horizon-mod.exe" "$@"; }
+mkdir -p target
+(cd crates/horizon-mod-wasm/tests/fixture \
+  && cargo-horizon-mod horizon-mod wasm-std "$ROOT/target/horizon-wasm-std.wasm" \
+  && cargo-horizon-mod horizon-mod build --wasm)
+# The build records the module's hash in the fixture manifest, and the hash differs per host: keep the committed one.
+git checkout crates/horizon-mod-wasm/tests/fixture/horizon-mod.toml
+```
+
+About 10 minutes the first time. Then, with the prepared resources (`HORIZON_TEST_RESOURCES`) and Windows-style paths:
+
+```sh
+export HORIZON_WASM_FIXTURE="$(cygpath -w "$ROOT/crates/horizon-mod-wasm/tests/fixture/target/horizon-mod/wasm_fixture.hmod")"
+export HORIZON_WASM_STD="$(cygpath -w "$ROOT/target/horizon-wasm-std.wasm")"
+# Every `needs HORIZON_WASM_FIXTURE` row, each alone in its own process (what the catalogue runner does):
+python tools/ci/ignored_tests.py --needs HORIZON_WASM_FIXTURE --one-process-each --jobs 4
+# The `daily ... wasm-fixture` rows and everything else compiled-guest in the game, in one process:
+cargo test -p horizon-client --lib -- --include-ignored --test-threads=2 wasm model_data compiled_guest
+# The guest runtime's own tests (hand-written listener fixtures and the real members):
+cargo test -p horizon-mod-wasm --features listener-fixture,runtime-fixture -- --include-ignored --test-threads=2
+```
+
+Set `TMP` and `TEMP` to a short folder (such as `E:\tmp-tests`) first: the sandboxed temp breaks the settings tests.
+`generated_mixed_outputs_cross_real_guest_boundary` also needs `HORIZON_WASM_MIXED_OUTPUT_FIXTURE`, built from
+`crates/horizon-mod-wasm/tests/mixed-output-fixture` the same way, and `--features mixed-output-fixture`.

@@ -1,5 +1,4 @@
 use crate::game::{Game, game_tests::tests::server_game};
-use horizon_client::items::ItemStack;
 
 /// #13541: a portal's `ClientboundRespawnPacket` keeps the attribute modifiers
 /// (`KEEP_ATTRIBUTE_MODIFIERS`): `handleRespawn` gives the new `LocalPlayer`
