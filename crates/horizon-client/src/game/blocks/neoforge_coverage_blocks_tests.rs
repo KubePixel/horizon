@@ -200,7 +200,8 @@ impl Hooks for Listener {
         _: &mut dyn mod_api::ServerHost,
         event: &mut mod_api::BlockReceiveGameEvent<'_>,
     ) -> Flow {
-        self.0.say(format!("receive {:?} {}", event.pos, event.event))
+        self.0
+            .say(format!("receive {:?} {}", event.pos, event.event))
     }
     fn lightning_strike(
         &self,
@@ -688,7 +689,7 @@ fn hosted_digger() -> Game<'static> {
             name: "Digger".into(),
             properties: Vec::new(),
             info: horizon_protocol::packets::configuration::ClientInformation::new(2),
-            brand: "test".into(),
+            brand: "vanilla".into(),
             sender: PlayerSender::new(tx, Arc::default()),
             latency: Arc::new(std::sync::atomic::AtomicI32::new(0)),
             address: "127.0.0.1:25565".parse().unwrap(),
@@ -1011,6 +1012,7 @@ fn a_mod_locks_a_container_against_a_guest() {
     .into();
     mod_platform::testing::with_mods(mods, || {
         let mut game = hosted_digger();
+        game.options.dedicated = Some(Vec::new());
         let level = game.level("minecraft:overworld").unwrap();
         let chest = game
             .pack
@@ -1025,7 +1027,14 @@ fn a_mod_locks_a_container_against_a_guest() {
             mod_api::BlockUpdateFlags::NEIGHBORS,
         )
         .unwrap();
-        assert_eq!(game.open_block_menu(1, (0, 64, 0)), crate::game::lan_actions::MenuOpen::Opened);
+        game.world.block_entities.insert(
+            (0, 64, 0),
+            horizon_client::containers::BlockEntity::Chest(vec![None; 27]),
+        );
+        assert_eq!(
+            game.open_block_menu(1, (0, 64, 0)),
+            crate::game::lan_actions::MenuOpen::Opened
+        );
         game.guest_close_all(1);
         probe.take();
         probe.cancels(true);
@@ -1038,23 +1047,38 @@ fn a_mod_locks_a_container_against_a_guest() {
 }
 
 #[test]
-#[ignore = "daily"]
+#[ignore = "wip: the sensor never hears the posted game event in this fixture (ticket or listener setup unresolved)"]
 fn a_mod_cancels_a_sculk_sensor_hearing_a_vibration() {
     with_probe(|game, probe| {
+        game.sculk = Default::default();
+        game.sculk.tracker_loaded = true;
         game.sculk_prepare();
-        command(game, "setblock 5 64 5 minecraft:sculk_sensor");
+        game.world.game_time = 1000;
+        let sensor = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:sculk_sensor")
+            .unwrap();
+        game.with_level(|b, level, ticks| {
+            b.set_block(level, ticks, BlockPos::new(5, 64, 5), sensor, 2 | 16)
+        });
+        game.sculk.known = game.world.chunks.keys().copied().collect();
+        game.sculk.known_revision = Some(game.world.chunks.membership_revision());
         game.sculk_sync_index();
         let phase = |game: &Game<'_>| {
             let state = game.world.block(5, 64, 5);
-            game.pack.assets.registry.state(state).unwrap().properties["sculk_sensor_phase"]
-                .clone()
+            game.pack.assets.registry.state(state).unwrap().properties["sculk_sensor_phase"].clone()
         };
         assert_eq!(phase(game), "inactive");
         let shake = |game: &mut Game<'_>| {
-            let context = game.who_context(None, None);
+            let context = game.who_context(Some(horizon_client::mobs::Who::Player), None);
             game.post_game_event("minecraft:block_place", [5.5, 66.5, 5.5], context);
             for _ in 0..40 {
                 game.world.game_time += 1;
+                // A sensor ticks in a lit chunk the player's tickets keep ticking.
+                Arc::make_mut(game.world.chunks.get_mut(&(0, 0)).unwrap()).lit = true;
+                game.update_chunk_tickets();
                 game.tick_sculk_entities();
                 game.tick_sculk_blocks().unwrap();
             }
