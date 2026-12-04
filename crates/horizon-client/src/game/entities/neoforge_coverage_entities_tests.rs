@@ -462,7 +462,8 @@ fn a_mod_sets_the_chance_a_dying_mob_drops_its_held_item() {
                         .extra
                         .set_main_hand(Some(Arc::from("minecraft:iron_sword")));
                     game.mobs[i].extra.drop_chances = Some(Box::new([0.0; 8]));
-                    assert!(game.run_command("kill @e[type=zombie]"));
+                    assert!(game.run_command("damage @e[type=zombie] 100 minecraft:magic"));
+                    game.tick_creature_entities().unwrap();
                     swords = game
                         .dropped
                         .iter()
@@ -1511,6 +1512,301 @@ fn a_trade_with_a_villager_is_reported_with_the_live_offer() {
         *heard.lock().unwrap(),
         [(95, "minecraft:villager".to_string(), "minecraft:bread".to_string(), 1)]
     );
+}
+
+// ------------------------------------------------------------------ armor_stand_manipulate
+
+struct ManipulateProbe {
+    cancel: bool,
+    heard: Arc<Mutex<Vec<(String, i32, String)>>>,
+}
+#[mod_api::__subscriptions]
+impl Hooks for ManipulateProbe {
+    fn armor_stand_manipulate(
+        &self,
+        _: &mut dyn ServerHost,
+        event: &mut mod_api::ArmorStandManipulateEvent<'_>,
+    ) -> Flow {
+        self.heard
+            .lock()
+            .unwrap()
+            .push((event.name.to_string(), event.stand_id, event.slot.to_string()));
+        if self.cancel { Flow::Cancel } else { Flow::Continue }
+    }
+}
+
+/// A server player putting a helmet on an armor stand: the listener hears player, stand and slot
+/// first; cancelling leaves the stand bare and the helmet in the hand, otherwise the stand wears
+/// it and the hand is empty.
+#[test]
+#[ignore = "daily"]
+fn a_mod_can_stop_a_player_dressing_an_armor_stand() {
+    for (cancel, worn, kept) in [(false, true, false), (true, false, true)] {
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let mut now = None;
+        with_probe(
+            ManipulateProbe {
+                cancel,
+                heard: heard.clone(),
+            },
+            |game| {
+                creative_player(game);
+                game.creative = false;
+                game.options.dedicated = Some(Vec::new());
+                game.lan_acting_uuid = Some(7);
+                game.lan_acting_name = Some("Dresser".to_string());
+                game.armor_stands
+                    .push(horizon_client::entities::ArmorStand::new(9, Vec3::new(10.5, 64.0, -2.25), 0.0));
+                *game.held_mut() = Some(ItemStack::new("minecraft:iron_helmet", 1));
+                game.interact_armor_stand(Some(crate::game::InteractTarget {
+                    id: 9,
+                    location: [0.0, 1.7, 0.0],
+                }));
+                now = Some((
+                    game.armor_stands[0].equipment[5].is_some(),
+                    game.held().is_some(),
+                ));
+            },
+        );
+        assert_eq!(now, Some((worn, kept)), "cancel {cancel}");
+        assert_eq!(
+            *heard.lock().unwrap(),
+            [("Dresser".to_string(), 9, "head".to_string())]
+        );
+    }
+}
+
+// ------------------------------------------------------------------ living_jump_power, living_jump, living_fall
+
+struct LoopProbe {
+    jump_scale: f32,
+    cancel_fall: bool,
+    jumps: Arc<Mutex<u32>>,
+}
+#[mod_api::__subscriptions]
+impl Hooks for LoopProbe {
+    fn living_jump_power(
+        &self,
+        _: &dyn mod_api::LoopContext,
+        event: &mut mod_api::LivingJumpPowerEvent<'_>,
+    ) {
+        event.power *= self.jump_scale;
+    }
+    fn living_jump(&self, _: &dyn mod_api::LoopContext, event: &mut mod_api::LivingJumpEvent<'_>) {
+        if event.kind == "minecraft:player" {
+            *self.jumps.lock().unwrap() += 1;
+        }
+    }
+    fn living_fall(
+        &self,
+        _: &dyn mod_api::LoopContext,
+        _: &mut mod_api::LivingFallEvent<'_>,
+    ) -> Flow {
+        if self.cancel_fall { Flow::Cancel } else { Flow::Continue }
+    }
+}
+
+/// Runs the player's own movement loop: `warmup` ticks standing (or falling) from `start_y`, then
+/// `jump_ticks` ticks with the jump key held; the player's height and health afterwards.
+fn run_player_loop(game: &mut Game<'_>, start_y: f64, warmup: u32, jump_ticks: u32) -> (f64, f32) {
+    use horizon_client::{motion::MotionWorld, sprint::Keys};
+    game.world
+        .chunks
+        .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+    let stone = game.pack.assets.registry.default_state("minecraft:stone").unwrap();
+    for x in 3..=7 {
+        for z in 3..=7 {
+            game.world.set(x, 63, z, stone).unwrap();
+        }
+    }
+    let mut player = PlayerMotion::new(game.motion, Vec3::new(5.5, start_y, 5.5)).unwrap();
+    player.entity_id = 3;
+    let mut world = MotionWorld {
+        entities: &[],
+        player: &mut player,
+        scene: &mut game.world,
+        assets: &game.pack.assets,
+        collision_binding: game.collision,
+        resources: game.motion,
+        health: &game.health_resources,
+        loop_context: &game.loop_context,
+        damage_hooks: &game.damage_hooks,
+        tag_items: Some(game.res.items()),
+        block_registries: Some(&game.pack.block_registries),
+    };
+    for _ in 0..warmup {
+        world.controlled_simulation_tick(Keys::default()).unwrap();
+    }
+    let jump = Keys {
+        jump: true,
+        ..Keys::default()
+    };
+    for _ in 0..jump_ticks {
+        world.controlled_simulation_tick(jump).unwrap();
+    }
+    (player.position.y, player.health.health())
+}
+
+/// A jump from the ground: a mod doubling `living_jump_power` doubles the first tick's rise, and
+/// `living_jump` is heard once for the jump (not while standing).
+#[test]
+#[ignore = "daily"]
+fn a_mod_scales_the_power_of_the_players_jump() {
+    crate::game::in_own_process(
+        "game::neoforge_coverage_entities_tests::a_mod_scales_the_power_of_the_players_jump",
+        || {
+            crate::entry::install_client_hooks();
+            let mut rises = Vec::new();
+            for scale in [1.0, 2.0] {
+                let jumps = Arc::new(Mutex::new(0));
+                let mut y = 0.0;
+                with_probe(
+                    LoopProbe {
+                        jump_scale: scale,
+                        cancel_fall: false,
+                        jumps: jumps.clone(),
+                    },
+                    |game| y = run_player_loop(game, 64.0, 3, 1).0,
+                );
+                assert_eq!(*jumps.lock().unwrap(), 1, "scale {scale}");
+                rises.push(y - 64.0);
+            }
+            assert!(rises[0] > 0.2, "{rises:?}");
+            assert!((rises[1] / rises[0] - 2.0).abs() < 0.1, "{rises:?}");
+        },
+    );
+}
+
+/// A fall from 8 blocks hurts the player; a mod cancelling `living_fall` spares them.
+#[test]
+#[ignore = "daily"]
+fn a_mod_cancelling_living_fall_spares_the_player_the_damage() {
+    crate::game::in_own_process(
+        "game::neoforge_coverage_entities_tests::a_mod_cancelling_living_fall_spares_the_player_the_damage",
+        || {
+            crate::entry::install_client_hooks();
+            let mut health = Vec::new();
+            for cancel_fall in [false, true] {
+                let mut now = 0.0;
+                with_probe(
+                    LoopProbe {
+                        jump_scale: 1.0,
+                        cancel_fall,
+                        jumps: Arc::default(),
+                    },
+                    |game| now = run_player_loop(game, 72.0, 40, 0).1,
+                );
+                health.push(now);
+            }
+            assert!(health[0] < 20.0, "{health:?}");
+            assert_eq!(health[1], 20.0, "{health:?}");
+        },
+    );
+}
+
+// ------------------------------------------------------------------ raid_spawn_wave
+
+struct WaveProbe(Arc<Mutex<Vec<(i32, [i32; 3], i32, usize)>>>);
+#[mod_api::__subscriptions]
+impl Hooks for WaveProbe {
+    fn raid_spawn_wave(&self, _: &mut dyn ServerHost, event: &mut mod_api::RaidSpawnWaveEvent) {
+        self.0
+            .lock()
+            .unwrap()
+            .push((event.raid, event.pos, event.wave, event.raiders));
+    }
+}
+
+/// A raid wave of a pillager, a vindicator and a ravager carrying a witch: four mobs stand at the
+/// wave's position, and the listener hears the raid, the position, the wave and 3 raiders (the
+/// rider is not counted).
+#[test]
+#[ignore = "daily"]
+fn a_raid_wave_puts_its_raiders_in_the_level_and_is_reported() {
+    use horizon_client::raid::{RaiderType, Spawn};
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let mut kinds = Vec::new();
+    with_probe(WaveProbe(heard.clone()), |game| {
+        game.options.dedicated = Some(Vec::new());
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        game.spawn_wave(
+            4,
+            [8, 64, 8],
+            2,
+            &[
+                Spawn { kind: RaiderType::Pillager, leader: true, rider: None },
+                Spawn { kind: RaiderType::Vindicator, leader: false, rider: None },
+                Spawn { kind: RaiderType::Ravager, leader: false, rider: Some(RaiderType::Witch) },
+            ],
+        );
+        kinds = game.mobs.iter().map(|m| m.kind.id.to_string()).collect();
+        kinds.sort();
+    });
+    assert_eq!(
+        kinds,
+        [
+            "minecraft:pillager",
+            "minecraft:ravager",
+            "minecraft:vindicator",
+            "minecraft:witch"
+        ]
+    );
+    assert_eq!(*heard.lock().unwrap(), [(4, [8, 64, 8], 2, 3)]);
+}
+
+// ------------------------------------------------------------------ target_hit
+
+struct TargetProbe(Arc<Mutex<Vec<([i32; 3], i32)>>>);
+#[mod_api::__subscriptions]
+impl Hooks for TargetProbe {
+    fn target_hit(&self, _: &mut dyn ServerHost, event: &mut mod_api::TargetHitEvent<'_>) {
+        self.0.lock().unwrap().push((event.pos, event.strength));
+    }
+}
+
+/// An arrow flying into a target block powers it: the block's `power` is what the listener was
+/// told, and a player's arrow counts it as a target hit statistic.
+#[test]
+#[ignore = "daily"]
+fn an_arrow_hitting_a_target_block_is_reported_with_the_power_it_gave() {
+    use horizon_client::{mobs::Who, projectiles::{Projectile, ProjectileKind}};
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let mut power = String::new();
+    with_probe(TargetProbe(heard.clone()), |game| {
+        game.options.dedicated = Some(Vec::new());
+        creative_player(game);
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let target = game.pack.assets.registry.default_state("minecraft:target").unwrap();
+        game.world.set(8, 64, 8, target).unwrap();
+        let mut arrow = Projectile::new(
+            ProjectileKind::Arrow {
+                base_damage: 2.0,
+                critical: false,
+                effect: None,
+            },
+            Vec3::new(5.5, 64.5, 8.5),
+            Some(Who::Player),
+        );
+        arrow.shoot_own([1.0, 0.0, 0.0], 3.0, 0.0);
+        game.spawn_projectile(arrow, &ItemStack::new("minecraft:arrow", 1));
+        for _ in 0..10 {
+            game.tick_projectiles_now().unwrap();
+            if !heard.lock().unwrap().is_empty() {
+                break;
+            }
+        }
+        let state = game.pack.assets.registry.state(game.world.block(8, 64, 8)).cloned().unwrap();
+        power = state.properties.get("power").cloned().unwrap_or_default();
+    });
+    let heard = heard.lock().unwrap();
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    assert_eq!(heard[0].0, [8, 64, 8]);
+    assert!((1..=15).contains(&heard[0].1));
+    assert_eq!(power, heard[0].1.to_string());
 }
 
 // ------------------------------------------------------------------ item_despawn
