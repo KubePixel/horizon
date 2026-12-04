@@ -2780,8 +2780,11 @@ mod tests {
             let tailor = mod_api::ModEntry::new("tailor", Box::new(Tailor(self.clone())));
             let mods: mod_api::Mods = vec![tailor].into();
             crate::entry::install_client_hooks();
-            super::super::api_values::install_parts(&mods).unwrap();
-            mod_platform::testing::with_mods(mods, test);
+            // The installed parts leave with the scope: a dispense after it meets no part.
+            mod_api::testing::with_parts_scope(|| {
+                super::super::api_values::install_parts(&mods).unwrap();
+                mod_platform::testing::with_mods(mods, test);
+            });
         }
     }
 
