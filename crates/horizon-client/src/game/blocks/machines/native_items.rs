@@ -53,7 +53,8 @@ impl Game<'_> {
                 .is_some_and(|stack| stack.count == c.max_stack(stack))
         })
     }
-    /// `DropperBlock.dispenseFrom`: always commit a storage attempt, including refusal.
+    /// `DropperBlock.dispenseFrom`: always commit a storage attempt, including refusal, except
+    /// an overstated answer, which aborts.
     /// Accepted source removal precedes root-commit callbacks that can re-enter the source.
     pub(super) fn dropper_into_part(
         &mut self,
@@ -74,7 +75,11 @@ impl Game<'_> {
             // Reserve the offered item before writable insertion notices can re-enter.
             let reserved = game.take_one(source, slot).ok_or(())?;
             let went = part.insert_any(game, tx, &resource, 1);
-            let accepted = part.checked(went, 1, &at) == Some(1);
+            let checked = part.checked(went, 1, &at);
+            // A part answering more than it was offered (a mod bug) undoes its own writes too,
+            // as `eject_into_part` does; an honest refusal still commits.
+            checked.ok_or(())?;
+            let accepted = checked == Some(1);
             if !accepted {
                 match game.slot_mut_at(source, slot).ok_or(())? {
                     Some(held) if held.same_item_same_components(&reserved) => {
