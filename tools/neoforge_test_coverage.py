@@ -17,6 +17,11 @@ is scanned, so helpers outside the fn count) that
     (`with_mods`, `install_parts`, `add_handler` ...), when that file defines at most 6 listeners (`via_file`).
   * strength `behaviour`: an engine-crate test (not a mod-API plumbing crate), a mod listener or the hook id is
     in play, and at least one assertion is not just about a call counter (`calls`, `count`, `fired`, `seen` ...).
+    A listener is in play when the test defines it (`fn <h>(&self ...)`), or, in an integration test (`tests/`),
+    fills the hook's table field with a fn (`hand_drawn: draw,`) or a closure the test also calls through the
+    hook's dispatch (`native_invoke_<h>`, `native_<h>`, `fire_<h>`); `|_| {}` is an empty slot. For a
+    listen-only hook (`contract = "listen"`) an assertion on the values the mod recorded (a string or array
+    literal) counts too, even when its variable is named like a counter (`heard`).
   * strength `dispatch`: anything else that refers to it: wire-layout, wasm loopback, plumbing crates, tests whose
     only assertions count calls, tests without assertions. `none`: no test refers to it.
 Counts only the written evidence: a hook exercised by a generic test helper that names no hook is invisible.
@@ -163,9 +168,38 @@ HUB = 10  # an identifier named by more test regions than this is not followed f
 REACH_CAP = 1000
 
 
+PAYLOAD = re.compile(r'"|(?<![\w)\]])\[')  # a string or an array literal: the values a listener recorded, not a count
+BIND = re.compile(r'(?<![\w:.])(\w+)\s*:(?!:)\s*')  # `name: value` (a hook table field, a struct literal field)
+EMPTY_CLOSURE = re.compile(r'\|[^|]*\|\s*\{\s*\}\s*[,})]')  # `|_| {}`: a slot filled with nothing
+
+
+def assert_args(body, m):
+    """The compared arguments of an assert macro: the first two of `assert_eq!`/`assert_ne!`, else the first (the message is not compared)."""
+    n, i, depth, args, start = len(body), m.end(), 1, [], m.end()
+    while i < n and depth:
+        ch = body[i]
+        if ch == '"':
+            i += 1
+            while i < n and body[i] != '"':
+                i += 2 if body[i] == '\\' else 1
+        elif ch == "'" and body[i + 2:i + 3] == "'":
+            i += 2
+        elif ch in '([{':
+            depth += 1
+        elif ch in ')]}':
+            depth -= 1
+        elif ch == ',' and depth == 1:
+            args.append(body[start:i])
+            start = i + 1
+        i += 1
+    args.append(body[start:i - 1])
+    keep = 2 if m.group(0).split('!')[0].endswith(('_eq', '_ne')) else 1
+    return ' '.join(args[:keep])
+
+
 class Body:
     """Identifier-level summary of one fn body."""
-    __slots__ = ('ids', 'dots', 'fns', 'strs', 'asserts', 'client', 'wasm')
+    __slots__ = ('ids', 'dots', 'fns', 'strs', 'asserts', 'payload', 'bound', 'bound_closure', 'client', 'wasm')
 
     def __init__(self, body):
         self.ids = set(re.findall(r'[A-Za-z_]\w*', body))
@@ -173,6 +207,11 @@ class Body:
         self.fns = set(re.findall(r'\bfn (\w+)', body))
         self.strs = set(re.findall(r'"(\w+)"', body))
         self.asserts = [body[a.start():a.start() + 240].split(';')[0].lower() for a in ASSERT.finditer(body)]
+        self.payload = any(PAYLOAD.search(assert_args(body, a)) for a in ASSERT.finditer(body))
+        self.bound, self.bound_closure = set(), set()  # a named fn (`hook: draw`) / a closure (`hook: |x| ...`)
+        for b in BIND.finditer(body):
+            if not EMPTY_CLOSURE.match(body, b.end()):
+                (self.bound_closure if body.startswith('|', b.end()) else self.bound).add(b.group(1))
         self.client = bool(CLIENT.search(body))
         self.wasm = any(i.lower().startswith('wasm') or i == 'guest' for i in self.ids)
 
@@ -284,8 +323,8 @@ def expand(body, f, scope):
 
 
 class Test:
-    __slots__ = ('crate', 'file', 'name', 'ignore', 'ids', 'dots', 'fns', 'strs', 'asserts', 'behavioural', 'wasm',
-                 'client', 'file_listeners', 'machinery')
+    __slots__ = ('crate', 'file', 'name', 'ignore', 'ids', 'dots', 'fns', 'strs', 'asserts', 'behavioural', 'payload',
+                 'bound', 'bound_closure', 'wasm', 'client', 'file_listeners', 'machinery')
 
 
 def parse_tests(files, read=None):
@@ -326,6 +365,11 @@ def parse_tests(files, read=None):
             texts = [x for b in bodies for x in b.asserts]
             t.asserts = len(texts)
             t.behavioural = (not plumbing) and any(not COUNTER.search(x) for x in texts)
+            t.payload = (not plumbing) and any(b.payload for b in bodies)
+            # an integration test (`tests/`) installs a hook by filling its table field: `hand_drawn: draw,`
+            integration = '/tests/' in f and not plumbing
+            t.bound = own.bound if integration else set()
+            t.bound_closure = own.bound_closure if integration else set()
             t.wasm = wasm_file or any(b.wasm for b in bodies)
             t.client = any(b.client for b in bodies) or crate in ('horizon-client-render', 'horizon-client-input')
             t.file_listeners = file_fns
@@ -383,8 +427,13 @@ class Index:
             how = route_refs(t, name, hook)
             if not how:
                 continue
-            listener = (name in t.fns) or (how == 'via_file') or (hook and t.machinery and camel(name) in t.ids)
-            if t.behavioural and (not hook or listener):
+            # a closure in the table counts only when the test also names the hook's dispatch (`native_invoke_<h>`)
+            invoked = any(p + name in t.ids for p in ('native_invoke_', 'native_', 'fire_', 'invoke_'))
+            listener = (name in t.fns) or (how == 'via_file') or (hook and t.machinery and camel(name) in t.ids) \
+                or (hook and (name in t.bound or (name in t.bound_closure and invoked)))
+            # a listen-only hook (no return value): what the mod received is the effect, so a payload assertion counts
+            payload = hook and self.hooks.get(name, {}).get('contract') == 'listen' and t.payload
+            if (t.behavioural or payload) and (not hook or listener):
                 s = 'behaviour'
             else:
                 s = 'dispatch'
@@ -914,7 +963,8 @@ def write_md(files, hooks, host, other, tests, units, hook_units, problems, size
          'A test is then evidence for a hook when that union names `fire_<hook>`, `native_<hook>`, `HookId::<Hook>`, defines the listener `fn <hook>`, calls `.<hook>(` '
          'or contains `"<hook>"`; or when its file defines the listener `fn <hook>(&self ...)` and the test installs mod parts (`via_file`, at most 6 listeners per file). '
          'Host and Registrar methods match on `.method(` calls.', '',
-         '- `behaviour`: engine-crate test, a mod listener (or the hook id) in play, and an assertion (in the test or a reached helper) that is not only about a call counter.',
+         '- `behaviour`: engine-crate test, a mod listener (or the hook id) in play, and an assertion (in the test or a reached helper) that is not only about a call counter. '
+        'An integration test (`tests/`) installs a listener by filling the hook\'s table field with a fn, or with a closure the test also calls through the hook\'s dispatch (`native_invoke_<hook>`). A listen-only hook (`contract = "listen"`) also counts an assertion on the values the mod recorded (a string or array literal), even when the recorder is named `heard`.',
          '- `dispatch`: the route is reached but the engine\'s behaviour is not asserted: wire-layout and wasm loopback tests, tests in mod-API plumbing crates '
          '(`horizon-mod-vocab/api/api-gen/wasm/package/...`), counter-only assertions, tests without assertions.',
          '- `none`: no test names the route. An event, row or system takes the best strength of its routes; a row naming no resolvable API is `none`.',
@@ -1031,9 +1081,9 @@ def write_md(files, hooks, host, other, tests, units, hook_units, problems, size
 
 def self_test():
     """Tiny synthetic Rust files, one per resolution rule. Fails with an AssertionError naming the rule."""
-    def run(files, hook):
+    def run(files, hook, contract=None):
         tests = parse_tests(list(files), files.__getitem__)
-        ev = Index(tests, {hook: {}}).evidence(hook, True)
+        ev = Index(tests, {hook: {'contract': contract} if contract else {}}).evidence(hook, True)
         return summarize(ev)
 
     d = 'crates/horizon-client/src/game/x/'
@@ -1079,6 +1129,34 @@ def self_test():
              'pub fn sticky_game_thread() { struct G; impl BlockPart for G { fn theta_hook(&self) {} } with_mods(G); }\n',
              d + 'i_tests.rs': '#[test] fn t() { part_tests::sticky_game_thread(); assert_eq!(a, b); }\n'}, 'theta_hook')
     assert r['strength'] == 'behaviour', ('fixture dir', r)
+    # listen-only hook: the payload the mod recorded (a string array) is behaviour, even under a `heard` recorder name
+    listen = ('struct L(Heard); impl Hooks for L { fn lhook_x(&self) { self.0.push("x"); } }\n'
+              '#[test] fn t() { with_mods(L(h)); assert_eq!(*heard.lock().unwrap(), ["x".to_owned()]); }\n')
+    r = run({d + 'j_tests.rs': listen}, 'lhook_x', 'listen')
+    assert r['strength'] == 'behaviour', ('listen payload', r)
+    # the same payload under a cancel hook is not the effect a listener can show: stays dispatch
+    r = run({d + 'j_tests.rs': listen}, 'lhook_x', 'cancel')
+    assert r['strength'] == 'dispatch', ('payload under a non-listen hook', r)
+    # a listen-only hook's counter (`calls`, a count of calls) stays dispatch
+    r = run({d + 'k_tests.rs': 'struct K; impl Hooks for K { fn khook_x(&self) { calls.fetch_add(1); } }\n'
+             '#[test] fn t() { with_mods(K); assert_eq!(calls.load(), 1); }\n'}, 'khook_x', 'listen')
+    assert r['strength'] == 'dispatch', ('listen counter', r)
+    # an integration test that fills the hook's table field with a real fn is a listener (`tests/` only)
+    draw = ('fn draw(_: &mut Frame) {}\n'
+            '#[test] fn t() { let f = Table { draw_pixel: draw, other_pixel: |_| {} }; assert_eq!(pixel(0, 0), [1, 2, 3, 4]); }\n')
+    r = run({'crates/horizon-client-render/tests/g_gpu.rs': draw}, 'draw_pixel')
+    assert r['strength'] == 'behaviour', ('integration table field', r)
+    r = run({'crates/horizon-client-render/tests/g_gpu.rs': draw}, 'other_pixel')
+    assert r['strength'] == 'dispatch', ('empty closure field', r)
+    r = run({'crates/horizon-client-render/src/g_tests.rs': draw}, 'draw_pixel')
+    assert r['strength'] == 'dispatch', ('table field outside tests/', r)
+    # a closure in the table counts only when the test also calls the hook's dispatch: not invoked, nothing is tested
+    closure = ('#[test] fn t() { let f = Table { draw_pixel: |_| paint(), }; assert_eq!(pixel(0, 0), [1, 2, 3, 4]); }\n')
+    r = run({'crates/horizon-world/tests/it/h.rs': closure}, 'draw_pixel')
+    assert r['strength'] == 'dispatch', ('uninvoked closure field', r)
+    invoked = closure.replace('assert_eq!', 'native_invoke_draw_pixel(); assert_eq!')
+    r = run({'crates/horizon-world/tests/it/h.rs': invoked}, 'draw_pixel')
+    assert r['strength'] == 'behaviour', ('invoked closure field', r)
     print('self-test ok')
 
 
