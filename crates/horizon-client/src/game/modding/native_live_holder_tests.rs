@@ -44,7 +44,7 @@ impl Hooks for BenchMod {
 #[test]
 #[ignore = "measurement; needs HORIZON_TEST_RESOURCES and HORIZON_LIVE_BENCH=none|trivial|write"]
 fn thousand_live_block_entity_ticks() {
-    let mode = std::env::var("HORIZON_LIVE_BENCH").unwrap();
+    let mode = std::env::var("HORIZON_LIVE_BENCH").unwrap_or_else(|_| "write".into());
     let mode = match mode.as_str() {
         "none" => "none",
         "trivial" => "trivial",
