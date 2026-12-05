@@ -3158,9 +3158,13 @@ fn a_riptide_trident_in_water_spins_the_guest_and_tells_the_mods() {
             g.selected = 0;
         });
         // TridentItem.use refuses a riptide trident out of the water or rain.
-        update_guest12(game, |g| {
-            g.motion.as_mut().unwrap().fluids.was_touching_water = true;
-        });
+        let wet = |game: &mut Game<'_>| {
+            game.as_guest(12, |g| {
+                g.player.as_mut().unwrap().fluids.was_touching_water = true;
+            })
+            .unwrap();
+        };
+        wet(game);
         game.lan_guest_packet(12, use_item_packet());
         for _ in 0..12 {
             game.tick().unwrap();
@@ -3169,9 +3173,7 @@ fn a_riptide_trident_in_water_spins_the_guest_and_tells_the_mods() {
             game.as_guest(12, |g| g.using.is_some()).unwrap(),
             "the trident is being used"
         );
-        update_guest12(game, |g| {
-            g.motion.as_mut().unwrap().fluids.was_touching_water = true;
-        });
+        wet(game);
         game.lan_guest_packet(
             12,
             S::PlayerAction(play::PlayerAction {
@@ -3436,7 +3438,22 @@ fn a_mob_entering_and_leaving_is_told_as_tracking_started_and_stopped() {
     }
     let heard = Heard::default();
     with_listener(Listen(heard.clone()), |game| {
+        game.options.dedicated = Some(Vec::new());
+        game.options.execution_role = crate::game::execution_role::ExecutionRole::DedicatedServer;
+        // The tracker pairs only entity types the registries know.
+        game.build_registries();
         loaded_guests(game);
+        // A client tracks only what is in chunks it was sent.
+        for conn in [12, 13] {
+            game.lan
+                .as_mut()
+                .unwrap()
+                .hub
+                .update_guest(conn, |g| {
+                    g.sent_chunks.insert((0, 0));
+                })
+                .unwrap();
+        }
         game.world
             .chunks
             .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
@@ -3452,6 +3469,7 @@ fn a_mob_entering_and_leaving_is_told_as_tracking_started_and_stopped() {
         let tracked = game.lan.as_ref().unwrap().hub.tracking_ticks();
         let mut started = std::mem::take(&mut *heard.lock().unwrap());
         assert!(tracked.is_some(), "the tracker ran: {started:?}");
+        let all = started.clone();
         started.retain(|l| l.ends_with("minecraft:sheep"));
         started.sort();
         assert_eq!(
@@ -3459,7 +3477,8 @@ fn a_mob_entering_and_leaving_is_told_as_tracking_started_and_stopped() {
             [
                 "start guest12 77 true minecraft:sheep",
                 "start guest13 77 true minecraft:sheep"
-            ]
+            ],
+            "{all:?} {tracked:?}"
         );
         game.mobs.clear();
         for _ in 0..3 {
@@ -3743,7 +3762,7 @@ fn a_mod_formats_the_name_the_tab_list_sends() {
             _: &dyn mod_api::LoopContext,
             event: &mut mod_api::PlayerTabListNameFormatEvent<'_>,
         ) {
-            *event.display_name = Some(mod_api::Text::literal(&format!("[VIP] {}", event.name)));
+            *event.display_name = Some(mod_api::Text::literal(format!("[VIP] {}", event.name)));
         }
     }
     // The hub asks the mods through the client library's hooks.
@@ -3967,6 +3986,7 @@ fn gateway_visit(cancel: bool) -> (Vec<String>, bool) {
     let heard = Heard::default();
     let mut available = true;
     with_listener(Listen(heard.clone(), cancel), |game| {
+        game.options.dedicated = Some(Vec::new());
         loaded_guests(game);
         game.world
             .chunks
@@ -3978,6 +3998,14 @@ fn gateway_visit(cancel: bool) -> (Vec<String>, bool) {
             .default_state("minecraft:end_gateway")
             .unwrap();
         game.world.set(3, 64, 5, gateway).unwrap();
+        game.world.block_entities.insert(
+            (3, 64, 5),
+            horizon_client::containers::BlockEntity::EndGateway(Default::default()),
+        );
+        update_guest12(game, |g| {
+            g.previous_position = g.position;
+            g.first_good = g.position;
+        });
         for _ in 0..5 {
             game.tick().unwrap();
         }
@@ -3998,4 +4026,130 @@ fn a_mod_can_cancel_a_guests_trip_through_an_end_gateway() {
     let (heard, available) = gateway_visit(false);
     assert_eq!(heard[0], "guest12 [3, 64, 5]", "{heard:?}");
     assert!(!available, "the trip entered the gateway and started its cooldown");
+}
+
+/// A creative or survival guest landing from a 5-block fall: its health afterwards and what the
+/// mods heard of the fall as `player_flyable_fall`.
+fn landing(creative: bool) -> (f32, Vec<String>) {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_flyable_fall(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerFlyableFallEvent<'_>,
+        ) {
+            self.0.lock().unwrap().push(format!(
+                "{} {} {}",
+                event.name, event.distance, event.multiplier
+            ));
+        }
+    }
+    let heard = Heard::default();
+    let mut health = 0.0;
+    // The movement loop asks the mods through the client library's hooks.
+    crate::entry::install_client_hooks();
+    with_listener(Listen(heard.clone()), |game| {
+        use horizon_core::geometry::Vec3;
+        loaded_guests(game);
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let stone = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:stone")
+            .unwrap();
+        game.world.set(3, 63, 5, stone).unwrap();
+        let motion =
+            horizon_client::motion::PlayerMotion::new(game.motion, Vec3::new(3.5, 64.0, 5.5))
+                .unwrap();
+        update_guest12(game, |g| {
+            g.position = [3.5, 64.0, 5.5];
+            g.loaded = true;
+            g.moves_from_ground = false;
+            g.moves.push(([0.0, -5.0, 0.0], true));
+            g.motion = Some(Box::new(motion));
+            if creative {
+                g.game_mode = 1;
+                g.abilities.update_for_mode(1);
+            }
+        });
+        game.guest_server_tick(12);
+        health = guest12(game, |g| g.health);
+    });
+    let heard = std::mem::take(&mut *heard.lock().unwrap());
+    (health, heard)
+}
+
+/// `player_flyable_fall`: a guest allowed to fly who lands from a fall takes no fall damage and
+/// the mods hear the distance; a guest who is not allowed to fly takes the damage and the mods
+/// hear nothing.
+#[test]
+#[ignore = "daily"]
+fn a_flying_capable_guest_landing_takes_no_damage_and_tells_the_mods_the_fall() {
+    let (health, heard) = landing(true);
+    assert_eq!(heard, ["guest12 5 1"], "health {health}");
+    assert_eq!(health, 20.0);
+    let (health, heard) = landing(false);
+    assert!(heard.is_empty(), "{heard:?}");
+    assert!(health < 20.0, "the survival guest was hurt: {health}");
+}
+
+/// `container_mouse_input_pre` (client): a mouse press on an open container screen is offered
+/// to the mods with the menu, button and modifiers; the game drops it when one cancels.
+#[test]
+#[ignore = "daily"]
+fn a_mod_cancels_a_press_on_an_open_container_screen() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn container_mouse_input_pre(
+            &self,
+            _: &mut dyn mod_api::ClientHost,
+            event: &mut mod_api::ContainerMouseInputPreEvent,
+        ) -> mod_api::Flow {
+            self.0.lock().unwrap().push(format!("{:?}", event.input));
+            if matches!(event.input, mod_api::ContainerMouseInput::Button { button: 1, .. }) {
+                mod_api::Flow::Cancel
+            } else {
+                mod_api::Flow::Continue
+            }
+        }
+    }
+    let heard = Heard::default();
+    let mods: mod_api::Mods = vec![ModEntry::new("coverage", Box::new(Listen(heard.clone())))].into();
+    mod_platform::testing::with_mods(mods.clone(), || {
+        crate::game::api_values::install_parts(&mods).unwrap();
+        crate::game::native_entity_refs::tests::with_client_game(|game| {
+            let (client, _server) = horizon_protocol::connection::Pipe::pair();
+            game.connect_local(client, "MouseTest").unwrap();
+            let remote = game.remote.as_mut().unwrap();
+            remote.logged_in = true;
+            remote.entity_id = 7;
+            remote.profile = 42;
+            game.title = None;
+            game.player = Some(
+                horizon_client::motion::PlayerMotion::new(
+                    game.motion,
+                    horizon_core::geometry::Vec3::ZERO,
+                )
+                .unwrap(),
+            );
+            game.screen = crate::game::Screen::Inventory;
+            use crate::game::native_hooks::ScreenMousePost as Post;
+            let left = Post::Button { button: 0, pressed: true };
+            let right = Post::Button { button: 1, pressed: true };
+            assert!(!game.container_mouse_input_pre(&left), "a left press goes through");
+            assert!(game.container_mouse_input_pre(&right), "a cancelled press is dropped");
+            assert_eq!(
+                *heard.lock().unwrap(),
+                [
+                    "Button { button: 0, pressed: true }",
+                    "Button { button: 1, pressed: true }"
+                ]
+            );
+        });
+    });
 }
