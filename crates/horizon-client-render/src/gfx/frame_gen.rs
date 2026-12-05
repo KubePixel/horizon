@@ -102,9 +102,10 @@ struct Gpu {
     /// The frame-generation frames' own post: its pipelines write their surface
     /// format, where the renderer's `Post` writes the frame's (a pack's float
     /// one). The groups it binds sample the same float textures.
-    present: super::world_post::Post,
-    present_world: wgpu::BindGroup,
-    present_output: wgpu::BindGroup,
+    present: Present,
+    /// The same onto a target in the frame's format (the renderer's frame, HDR's float
+    /// one), where that is not the surface's: HDR10's surface is 10-bit under a float frame.
+    present_frame: Option<Present>,
     size: [u32; 2],
     format: wgpu::TextureFormat,
     flow: optical_flow::OpticalFlow,
@@ -114,6 +115,24 @@ struct Gpu {
     world: wgpu::TextureView,
     /// The next interpolation has no previous frame.
     reset: bool,
+}
+
+/// A `Post` whose pipelines write one format, and its bindings of the world and of the
+/// interpolation's output.
+struct Present {
+    post: super::world_post::Post,
+    world: wgpu::BindGroup,
+    output: wgpu::BindGroup,
+}
+
+impl Gpu {
+    /// The post that draws onto the frame's format (`frame`), else onto the surface's.
+    fn present(&self, frame: bool) -> &Present {
+        self.present_frame
+            .as_ref()
+            .filter(|_| frame)
+            .unwrap_or(&self.present)
+    }
 }
 
 /// This frame's camera, for the interpolation.
@@ -326,16 +345,22 @@ impl FrameGen {
                 })
                 .create_view(&Default::default());
             let interpolation = interpolation::Interpolation::new(device, size);
-            let present = super::world_post::Post::new(device, config.format);
-            let present_world = present.bind(device, &world);
-            let present_output = present.bind(device, interpolation.output());
+            let present = |format| {
+                let post = super::world_post::Post::new(device, format);
+                Present {
+                    world: post.bind(device, &world),
+                    output: post.bind(device, interpolation.output()),
+                    post,
+                }
+            };
+            let present_frame = (format != config.format).then(|| present(format));
+            let present = present(config.format);
             self.gpu = Some(Gpu {
                 size,
                 format,
                 flow: optical_flow::OpticalFlow::new(device, size),
                 present,
-                present_world,
-                present_output,
+                present_frame,
                 interpolation,
                 world,
                 reset: true,
@@ -345,7 +370,7 @@ impl FrameGen {
     }
 
     /// Copy this frame's world onto `screen` for the real frame, or the made frame's
-    /// (`made`, after `generate`).
+    /// (`made`, after `generate`). `screen` is in the frame's format (`world`).
     pub fn show_world(
         &self,
         encoder: &mut wgpu::CommandEncoder,
@@ -353,16 +378,18 @@ impl FrameGen {
         made: bool,
     ) {
         let gpu = self.gpu.as_ref().expect("world() ran this frame");
+        let present = gpu.present(true);
         let group = if made {
-            &gpu.present_output
+            &present.output
         } else {
-            &gpu.present_world
+            &present.world
         };
-        gpu.present.finish_with(encoder, screen, group, None);
+        present.post.finish_with(encoder, screen, group, None);
     }
 
     /// Draw the made frame's world onto `generated`. `peak`: on the float frame, the
-    /// display's peak in paper whites (`OpticalFlow::dispatch`). Returns false when there is
+    /// display's peak in paper whites (`OpticalFlow::dispatch`); `generated` is then in the
+    /// frame's format (HDR's frame), else in the surface's. Returns false when there is
     /// no made frame (the first after a reset): `generated` then holds this frame's world.
     #[allow(clippy::too_many_arguments)]
     pub fn generate(
@@ -412,18 +439,18 @@ impl FrameGen {
             },
         );
         gpu.reset = false;
+        let present = gpu.present(peak.is_some());
         if debug() == Some("motion") {
-            let group = gpu.present.bind(device, &object_motion);
-            gpu.present.finish_with(encoder, generated, &group, None);
+            let group = present.post.bind(device, &object_motion);
+            (present.post).finish_with(encoder, generated, &group, None);
             return true;
         }
-        if reset {
-            gpu.present
-                .finish_with(encoder, generated, &gpu.present_world, None);
+        let group = if reset {
+            &present.world
         } else {
-            gpu.present
-                .finish_with(encoder, generated, &gpu.present_output, None);
-        }
+            &present.output
+        };
+        (present.post).finish_with(encoder, generated, group, None);
         !reset
     }
 
