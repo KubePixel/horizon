@@ -2490,3 +2490,1666 @@ fn a_guests_rocket_explodes_once_and_the_mods_hear_it() {
         assert_eq!(heard.lock().unwrap().len(), 1, "one explosion, one report");
     });
 }
+
+/// `hopper_inventory_search`: a hopper pushing into the chest below asks the mods which container
+/// it searches, and the stack moves into that chest.
+#[test]
+#[ignore = "daily"]
+fn a_hopper_pushing_into_a_chest_tells_the_mods_which_chest() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn hopper_inventory_search(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::HopperInventorySearchEvent,
+        ) {
+            self.0.lock().unwrap().push(format!(
+                "{:?} {:?} {:?}",
+                event.hopper, event.container, event.entity
+            ));
+        }
+    }
+    let heard = Heard::default();
+    let mods: mod_api::Mods =
+        vec![ModEntry::new("coverage", Box::new(Listen(heard.clone())))].into();
+    mod_platform::testing::with_mods(mods.clone(), || {
+        crate::game::api_values::install_parts(&mods).unwrap();
+        crate::game::native_entity_refs::tests::with_game(|game| {
+            game.world
+                .chunks
+                .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+            let base = game
+                .pack
+                .assets
+                .registry
+                .default_state("minecraft:hopper")
+                .unwrap();
+            let facing_down = game.with_props(base, &[("facing", "down")]).unwrap();
+            game.world.set(8, 64, 8, facing_down).unwrap();
+            let chest = game
+                .pack
+                .assets
+                .registry
+                .default_state("minecraft:chest")
+                .unwrap();
+            game.world.set(8, 63, 8, chest).unwrap();
+            game.hoppers
+                .insert((8, 64, 8), crate::game::machines::HopperState::default());
+            game.world.block_entities.insert(
+                (8, 64, 8),
+                horizon_client::containers::BlockEntity::Chest(vec![
+                    Some(horizon_client::items::ItemStack::new("minecraft:stone", 1)),
+                    None,
+                    None,
+                    None,
+                    None,
+                ]),
+            );
+            game.world.block_entities.insert(
+                (8, 63, 8),
+                horizon_client::containers::BlockEntity::Chest(vec![None; 27]),
+            );
+            game.tick_hopper((8, 64, 8));
+            let Some(horizon_client::containers::BlockEntity::Chest(below)) =
+                game.world.block_entities.get(&(8, 63, 8))
+            else {
+                panic!("the chest is still there");
+            };
+            let moved: Vec<_> = below
+                .iter()
+                .flatten()
+                .map(|s| (s.item.to_string(), s.count))
+                .collect();
+            assert_eq!(moved, [("minecraft:stone".to_string(), 1)]);
+        });
+    });
+    assert_eq!(*heard.lock().unwrap(), ["[8, 64, 8] Some([8, 63, 8]) None"]);
+}
+
+/// `player_recipe_book_click`: a guest's recipe book asks for a known recipe to be placed in their
+/// grid; the mods hear the recipe, and the grid gets its ingredients from the inventory.
+#[test]
+#[ignore = "daily"]
+fn a_guests_recipe_book_click_places_the_recipe_and_tells_the_mods() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_recipe_book_click(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerRecipeBookClickEvent<'_>,
+        ) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{} {} {}", event.name, event.recipe, event.all));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        game.set_allow_commands(true);
+        game.run_command("recipe give guest12 minecraft:stick");
+        let display = game
+            .res
+            .stations()
+            .recipe_index
+            .display_ids("minecraft:stick")
+            .start;
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .update_guest(12, |g| {
+                g.inventory[0] = Some(horizon_client::items::ItemStack::new(
+                    "minecraft:oak_planks",
+                    2,
+                ));
+            })
+            .unwrap();
+        game.lan_guest_packet(
+            12,
+            S::PlaceRecipe(horizon_protocol::packets::recipes::PlaceRecipe {
+                container: 0,
+                recipe: display,
+                use_max: false,
+            }),
+        );
+        let planks_in_grid: u32 = (1..=4)
+            .filter_map(|slot| guest_slot(game, 12, slot))
+            .map(|s| s.count)
+            .sum();
+        assert_eq!(planks_in_grid, 2, "the recipe's planks are in the grid");
+        let planks_left: u32 = game
+            .lan
+            .as_ref()
+            .unwrap()
+            .hub
+            .guests
+            .iter()
+            .find(|g| g.conn == 12)
+            .unwrap()
+            .inventory
+            .iter()
+            .flatten()
+            .filter(|s| &*s.item == "minecraft:oak_planks")
+            .map(|s| s.count)
+            .sum();
+        assert_eq!(planks_left, 0, "the planks left the inventory");
+        assert_eq!(*heard.lock().unwrap(), ["guest12 minecraft:stick false"]);
+    });
+}
+
+/// Opens the workstation `block` for guest 12 through a real use packet and returns its window.
+fn open_station_block(game: &mut Game<'_>, block: &str) -> i32 {
+    game.world
+        .chunks
+        .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+    let id = game.pack.assets.registry.default_state(block).unwrap();
+    game.world.set(3, 63, 6, id).unwrap();
+    game.lan_guest_packet(
+        12,
+        S::UseItemOn(play::UseItemOn {
+            hand: 0,
+            pos: [3, 63, 6],
+            face: 1,
+            cursor: [0.5, 0.5, 0.5],
+            inside: false,
+            world_border: false,
+            sequence: 1,
+        }),
+    );
+    game.lan.as_ref().unwrap().menus[&12]
+        .station
+        .as_ref()
+        .unwrap_or_else(|| panic!("{block} did not open"))
+        .window
+}
+
+fn station_click(game: &mut Game<'_>, window: i32, slot: i16) {
+    game.lan_guest_packet(
+        12,
+        S::ContainerClick(play::ContainerClick {
+            container: window,
+            state: 0,
+            slot,
+            button: 0,
+            input: 0,
+            changed: Vec::new(),
+            carried: None,
+        }),
+    );
+}
+
+/// Moves guest 12's whole hotbar stack `hotbar` into the station's own slot `own`
+/// (`own_slots` is how many slots the menu has before the player's inventory).
+fn station_put(game: &mut Game<'_>, window: i32, own_slots: i16, hotbar: i16, own: i16) {
+    station_click(game, window, own_slots + 27 + hotbar);
+    station_click(game, window, own);
+}
+
+fn station_slot(game: &Game<'_>, slot: usize) -> Stack {
+    game.lan.as_ref().unwrap().menus[&12]
+        .station
+        .as_ref()
+        .unwrap()
+        .menu
+        .slot(slot)
+        .cloned()
+}
+
+fn guest_levels(game: &Game<'_>) -> i32 {
+    let hub = &game.lan.as_ref().unwrap().hub;
+    hub.guests.iter().find(|g| g.conn == 12).unwrap().xp_level
+}
+
+/// `player_enchant_item`: a guest with levels and lapis who clicks a table's row gets the
+/// enchantments the mods are told, in the item, and pays the row's levels and lapis.
+#[test]
+#[ignore = "daily"]
+fn an_enchanting_table_click_enchants_the_item_and_tells_the_mods_what_it_gave() {
+    struct Listen(Arc<Mutex<Vec<Vec<(String, u32)>>>>);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_enchant_item(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerEnchantItemEvent<'_>,
+        ) {
+            self.0.lock().unwrap().push(
+                event
+                    .enchantments
+                    .iter()
+                    .map(|(id, level)| (id.to_string(), *level))
+                    .collect(),
+            );
+        }
+    }
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    with_listener(Listen(heard.clone()), |game| {
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .update_guest(12, |g| {
+                g.xp_level = 30;
+                g.inventory[0] = Some(horizon_client::items::ItemStack::new(
+                    "minecraft:diamond_sword",
+                    1,
+                ));
+                g.inventory[1] = Some(horizon_client::items::ItemStack::new(
+                    "minecraft:lapis_lazuli",
+                    3,
+                ));
+            })
+            .unwrap();
+        let window = open_station_block(game, "minecraft:enchanting_table");
+        station_put(game, window, 2, 0, 0);
+        station_put(game, window, 2, 1, 1);
+        let cost = game.lan.as_ref().unwrap().menus[&12]
+            .station
+            .as_ref()
+            .unwrap()
+            .menu
+            .data[2];
+        assert!(cost > 0, "the sword is offered an enchantment on row 2");
+        game.lan_guest_packet(
+            12,
+            S::ContainerButtonClick(play::ContainerButtonClick {
+                container: window,
+                button: 2,
+            }),
+        );
+        let sword = station_slot(game, 0).expect("the sword stays in the table");
+        assert!(!sword.enchantments().is_empty(), "{sword:?}");
+        let given: Vec<(String, u32)> = sword
+            .enchantments()
+            .iter()
+            .map(|(id, level)| (id.to_string(), *level))
+            .collect();
+        assert_eq!(*heard.lock().unwrap(), [given]);
+        assert_eq!(station_slot(game, 1), None, "three lapis paid for row 2");
+        assert_eq!(guest_levels(game), 27);
+    });
+}
+
+/// `player_change_beacon_effect`: a guest's SetBeacon with a payment in the beacon's slot and a
+/// one-layer pyramid stores speed as the primary power, uses the payment, and tells the mods.
+#[test]
+#[ignore = "daily"]
+fn a_guests_beacon_choice_is_stored_and_tells_the_mods() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_change_beacon_effect(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerChangeBeaconEffectEvent<'_>,
+        ) {
+            self.0.lock().unwrap().push(format!(
+                "{} {:?} {} {}",
+                event.name,
+                event.pos,
+                event.primary.is_some(),
+                event.secondary.is_some()
+            ));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        // The pyramid's levels are the block entity's (BeaconBlockEntity.levels).
+        game.world.block_entities.insert(
+            (3, 63, 6),
+            horizon_client::containers::BlockEntity::Beacon(Box::new(
+                horizon_client::containers::Beacon {
+                    levels: 1,
+                    ..Default::default()
+                },
+            )),
+        );
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .update_guest(12, |g| {
+                g.inventory[0] = Some(horizon_client::items::ItemStack::new(
+                    "minecraft:iron_ingot",
+                    2,
+                ));
+            })
+            .unwrap();
+        let window = open_station_block(game, "minecraft:beacon");
+        station_put(game, window, 1, 0, 0);
+        let speed = game
+            .lan
+            .as_ref()
+            .unwrap()
+            .hub
+            .registry_id("minecraft:mob_effect", "minecraft:speed")
+            .expect("speed has a network id");
+        game.lan_guest_packet(
+            12,
+            S::SetBeacon(play::SetBeacon {
+                primary: Some(speed),
+                secondary: None,
+            }),
+        );
+        let Some(horizon_client::containers::BlockEntity::Beacon(beacon)) =
+            game.world.block_entities.get(&(3, 63, 6))
+        else {
+            panic!("the beacon is still there");
+        };
+        assert_eq!(beacon.primary.as_deref(), Some("minecraft:speed"));
+        assert_eq!(beacon.secondary, None);
+        // The payment slot holds one item (PaymentSlot.getMaxStackSize), updateEffects uses it, and
+        // the other ingot stayed on the cursor.
+        assert_eq!(station_slot(game, 0), None, "the payment was used");
+        let hub = &game.lan.as_ref().unwrap().hub;
+        let carried = hub.guests.iter().find(|g| g.conn == 12).unwrap().carried.clone();
+        assert_eq!(carried.map(|s| s.count), Some(1));
+        assert_eq!(*heard.lock().unwrap(), ["guest12 [3, 63, 6] true false"]);
+    });
+}
+
+/// `player_loom_pattern_select`: a banner and a dye in the loom, then a pattern button, put the
+/// patterned banner in the result slot and tell the mods the pattern index.
+#[test]
+#[ignore = "daily"]
+fn a_loom_pattern_button_shows_the_patterned_banner_and_tells_the_mods() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_loom_pattern_select(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerLoomPatternSelectEvent<'_>,
+        ) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{} {}", event.name, event.pattern));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .update_guest(12, |g| {
+                g.inventory[0] = Some(horizon_client::items::ItemStack::new(
+                    "minecraft:white_banner",
+                    1,
+                ));
+                g.inventory[1] = Some(horizon_client::items::ItemStack::new(
+                    "minecraft:red_dye",
+                    1,
+                ));
+            })
+            .unwrap();
+        let window = open_station_block(game, "minecraft:loom");
+        station_put(game, window, 4, 0, 0);
+        station_put(game, window, 4, 1, 1);
+        assert_eq!(station_slot(game, 3), None, "no pattern, no result");
+        game.lan_guest_packet(
+            12,
+            S::ContainerButtonClick(play::ContainerButtonClick {
+                container: window,
+                button: 2,
+            }),
+        );
+        let result = station_slot(game, 3).expect("the patterned banner is the result");
+        assert_eq!(&*result.item, "minecraft:white_banner");
+        assert_ne!(Some(&result), station_slot(game, 0).as_ref());
+        assert_eq!(*heard.lock().unwrap(), ["guest12 2"]);
+    });
+}
+
+fn update_guest12(game: &mut Game<'_>, f: impl FnOnce(&mut horizon_client::lan::guest::Guest)) {
+    game.lan.as_mut().unwrap().hub.update_guest(12, f).unwrap();
+}
+
+fn guest12<R>(game: &Game<'_>, f: impl FnOnce(&horizon_client::lan::guest::Guest) -> R) -> R {
+    let hub = &game.lan.as_ref().unwrap().hub;
+    f(hub.guests.iter().find(|g| g.conn == 12).unwrap())
+}
+
+fn inv0(game: &Game<'_>) -> Stack {
+    guest12(game, |g| g.inventory[0].clone())
+}
+
+/// Guests the server has finished loading take damage and are tracked (a fresh guest is
+/// invulnerable and tracks nothing until its client says it has loaded).
+fn loaded_guests(game: &mut Game<'_>) {
+    let dimension = game.dim.id().to_owned();
+    for conn in [12, 13] {
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .update_guest(conn, |g| {
+                g.loaded = true;
+                g.load_timeout = 0;
+                g.dimension.clone_from(&dimension);
+            })
+            .unwrap();
+    }
+}
+
+fn use_item_packet() -> S {
+    S::UseItem(play::UseItem {
+        hand: 0,
+        sequence: 1,
+        yaw: 0.0,
+        pitch: 0.0,
+    })
+}
+
+/// `player_totem`: a hit that would kill a guest holding a totem leaves them alive on 1 health
+/// with the totem used up, and the mods are told.
+#[test]
+#[ignore = "daily"]
+fn a_totem_saves_a_guest_from_a_killing_hit_and_tells_the_mods() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_totem(&self, _: &mut dyn ServerHost, event: &mut mod_api::PlayerTotemEvent<'_>) {
+            self.0.lock().unwrap().push(event.name.to_owned());
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        loaded_guests(game);
+        update_guest12(game, |g| {
+            g.inventory[0] = Some(horizon_client::items::ItemStack::new(
+                "minecraft:totem_of_undying",
+                1,
+            ));
+            g.selected = 0;
+        });
+        let kill = |game: &mut Game<'_>| {
+            game.as_guest(12, |g| {
+                g.hurt_player_from(100.0, Some([20.0, 64.0, 5.0]), "minecraft:generic", Some(None), false)
+            })
+            .unwrap()
+        };
+        assert!(kill(game), "the hit landed");
+        assert!(!guest12(game, |g| g.dead), "the totem saved them");
+        assert!(guest12(game, |g| g.health) > 0.0);
+        assert_eq!(inv0(game), None, "the totem was used up");
+        assert_eq!(*heard.lock().unwrap(), ["guest12"]);
+        // Without a totem the same hit kills, once the hurt immunity is over.
+        for _ in 0..30 {
+            game.tick().unwrap();
+        }
+        assert!(kill(game), "the second hit landed");
+        assert!(guest12(game, |g| g.health <= 0.0));
+        assert_eq!(heard.lock().unwrap().len(), 1, "no totem, no report");
+    });
+}
+
+/// `player_pickup_arrow`: a guest touching an arrow stuck in a block takes it into their
+/// inventory, the arrow leaves the world, and the mods are told its id and item.
+#[test]
+#[ignore = "daily"]
+fn a_guest_touching_a_stuck_arrow_picks_it_up_and_tells_the_mods() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_pickup_arrow(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerPickupArrowEvent<'_>,
+        ) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{} {} {}", event.name, event.entity_id, event.item));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let stone = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:stone")
+            .unwrap();
+        game.world.set(4, 64, 5, stone).unwrap();
+        let mut arrow = horizon_client::projectiles::Projectile::new(
+            horizon_client::projectiles::ProjectileKind::Arrow {
+                base_damage: 2.0,
+                critical: false,
+                effect: None,
+            },
+            horizon_core::geometry::Vec3::new(4.1, 64.5, 5.5),
+            None,
+        );
+        arrow.id = 4242;
+        let state = arrow.arrow.as_mut().unwrap();
+        state.in_ground = true;
+        state.shake = 0;
+        state.pickup = horizon_client::arrows::Pickup::Allowed;
+        game.creatures.projectiles.push(arrow);
+        game.tick().unwrap();
+        assert!(
+            game.creatures.projectiles.iter().all(|p| p.id != 4242),
+            "the arrow left the world"
+        );
+        let arrows: u32 = guest12(game, |g| {
+            g.inventory
+                .iter()
+                .flatten()
+                .filter(|s| &*s.item == "minecraft:arrow")
+                .map(|s| s.count)
+                .sum()
+        });
+        assert_eq!(arrows, 1);
+        assert_eq!(*heard.lock().unwrap(), ["guest12 4242 minecraft:arrow"]);
+    });
+}
+
+/// `player_unleash_entity`: a guest who tied a lead to a sheep and uses the sheep again unties
+/// it: the sheep is free, and the mods hear it once.
+#[test]
+#[ignore = "daily"]
+fn untying_a_lead_frees_the_mob_and_tells_the_mods() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_unleash_entity(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerUnleashEntityEvent<'_>,
+        ) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{} {}", event.name, event.entity_id));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        game.mobs.push(horizon_client::mobs::Mob::new(
+            77,
+            game.res.mob_types().get("minecraft:sheep").unwrap().clone(),
+            horizon_core::geometry::Vec3::new(3.0, 64.0, 6.5),
+            0.0,
+        ));
+        update_guest12(game, |g| {
+            g.inventory[0] = Some(horizon_client::items::ItemStack::new("minecraft:lead", 1));
+            g.selected = 0;
+        });
+        interact(game, 77);
+        assert!(game.mobs[0].extra.leash.is_some(), "the lead was tied");
+        assert_eq!(inv0(game), None, "the lead left the hand");
+        assert!(heard.lock().unwrap().is_empty(), "tying is not untying");
+        interact(game, 77);
+        assert!(game.mobs[0].extra.leash.is_none(), "the lead was untied");
+        assert_eq!(*heard.lock().unwrap(), ["guest12 77"]);
+    });
+}
+
+/// `player_elytra_boost`: a gliding guest using a firework rocket launches it attached to them,
+/// uses the rocket up, and the mods are told.
+#[test]
+#[ignore = "daily"]
+fn a_gliding_guests_rocket_boosts_them_and_tells_the_mods() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_elytra_boost(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerElytraBoostEvent<'_>,
+        ) {
+            self.0.lock().unwrap().push(event.name.to_owned());
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        update_guest12(game, |g| {
+            g.inventory[0] = Some(horizon_client::items::ItemStack::new(
+                "minecraft:firework_rocket",
+                2,
+            ));
+            g.selected = 0;
+            g.fall_flying = true;
+        });
+        game.lan_guest_packet(12, use_item_packet());
+        assert_eq!(game.rockets.len(), 1, "the rocket was launched");
+        assert_eq!(game.rockets[0].guest, Some(12), "it follows the guest");
+        assert_eq!(inv0(game).map(|s| s.count), Some(1));
+        assert_eq!(*heard.lock().unwrap(), ["guest12"]);
+    });
+}
+
+/// `player_riptide`: releasing a riptide trident in water launches the guest (spin attack), wears
+/// the trident by one, and tells the mods.
+#[test]
+#[ignore = "daily"]
+fn a_riptide_trident_in_water_spins_the_guest_and_tells_the_mods() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_riptide(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerRiptideEvent<'_>,
+        ) {
+            self.0.lock().unwrap().push(event.name.to_owned());
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let mut trident = horizon_client::items::ItemStack::new("minecraft:trident", 1);
+        trident
+            .data_mut()
+            .enchantments
+            .push(("minecraft:riptide".into(), 1));
+        update_guest12(game, |g| {
+            g.inventory[0] = Some(trident.clone());
+            g.selected = 0;
+        });
+        // TridentItem.use refuses a riptide trident out of the water or rain.
+        let wet = |game: &mut Game<'_>| {
+            game.as_guest(12, |g| {
+                g.player.as_mut().unwrap().fluids.was_touching_water = true;
+            })
+            .unwrap();
+        };
+        wet(game);
+        game.lan_guest_packet(12, use_item_packet());
+        for _ in 0..12 {
+            game.tick().unwrap();
+        }
+        assert!(
+            game.as_guest(12, |g| g.using.is_some()).unwrap(),
+            "the trident is being used"
+        );
+        wet(game);
+        game.lan_guest_packet(
+            12,
+            S::PlayerAction(play::PlayerAction {
+                action: 6,
+                pos: [0, 0, 0],
+                direction: 0,
+                sequence: 0,
+            }),
+        );
+        assert_eq!(*heard.lock().unwrap(), ["guest12"]);
+        assert_eq!(
+            inv0(game).map(|s| s.damage),
+            Some(1),
+            "the trident wore by one"
+        );
+        let spinning = guest12(game, |g| {
+            g.motion.as_ref().map(|m| m.auto_spin_attack_ticks)
+        });
+        assert!(spinning.is_some_and(|t| t > 0), "{spinning:?}");
+    });
+}
+
+/// `mod_slot_will_change` and `mod_slot_changed`: a mod asks its listeners before writing a slot
+/// of its own (the answer says whether it may), then tells them what it wrote.
+#[test]
+#[ignore = "daily"]
+fn a_mods_own_slot_change_is_asked_and_then_told_to_the_listeners() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn mod_slot_will_change(
+            &self,
+            _: &dyn mod_api::Host,
+            event: &mut mod_api::ModSlotWillChangeEvent<'_>,
+        ) -> mod_api::Flow {
+            self.0.lock().unwrap().push(format!(
+                "will {} {} {} {} {}",
+                event.slot,
+                event.index,
+                event.cosmetic,
+                event.old.is_some(),
+                event.source
+            ));
+            if event.source == "deny" {
+                mod_api::Flow::Cancel
+            } else {
+                mod_api::Flow::Continue
+            }
+        }
+        fn mod_slot_changed(&self, _: &dyn mod_api::Host, event: &mut mod_api::ModSlotChangedEvent<'_>) {
+            self.0.lock().unwrap().push(format!(
+                "changed {} {} {}",
+                event.slot,
+                event.new.is_some(),
+                event.source
+            ));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        use crate::game::api_values::TryIntoApi;
+        let holder = mod_api::EntityRef::new(game.native_lifecycle.epoch().unwrap(), 12);
+        let stone: mod_api::ItemStack =
+            horizon_client::items::ItemStack::new("minecraft:stone", 1)
+                .try_into_api()
+                .unwrap();
+        let host: &mut dyn ServerHost = game;
+        let allowed = host.mod_slot_will_change(
+            holder,
+            "ring",
+            2,
+            false,
+            Some(stone.clone()),
+            None,
+            "allow",
+        );
+        assert!(allowed, "no listener cancelled");
+        let denied = host.mod_slot_will_change(holder, "ring", 2, true, None, None, "deny");
+        assert!(!denied, "a listener cancelled the change");
+        host.mod_slot_changed(holder, "ring", 2, false, None, Some(stone), "allow");
+        assert_eq!(
+            *heard.lock().unwrap(),
+            [
+                "will ring 2 false true allow",
+                "will ring 2 true false deny",
+                "changed ring true allow"
+            ]
+        );
+    });
+}
+
+/// What a guest's blocked axe hit did: the shield's cooldown on the victim, and what the mods
+/// heard (`player_shield_disable` ticks, `player_item_cooldown` item and ticks).
+fn blocked_axe_hit(cancel_cooldown: bool) -> (u32, Vec<String>) {
+    struct Listen(Heard, bool);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_shield_disable(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerShieldDisableEvent<'_>,
+        ) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("disable {} {}", event.name, event.ticks));
+        }
+        fn player_item_cooldown(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerItemCooldownEvent<'_>,
+        ) -> mod_api::Flow {
+            self.0.lock().unwrap().push(format!(
+                "cooldown {} {} {}",
+                event.name, event.item, event.ticks
+            ));
+            if self.1 {
+                mod_api::Flow::Cancel
+            } else {
+                mod_api::Flow::Continue
+            }
+        }
+    }
+    let heard = Heard::default();
+    let mut cooldown = 0;
+    with_listener(Listen(heard.clone(), cancel_cooldown), |game| {
+        loaded_guests(game);
+        update_guest12(game, |g| {
+            g.inventory[0] = Some(horizon_client::items::ItemStack::new("minecraft:shield", 1));
+            g.selected = 0;
+            g.yaw = 0.0;
+            g.position = [3.0, 64.0, 5.0];
+        });
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .update_guest(13, |g| {
+                g.inventory[0] = Some(horizon_client::items::ItemStack::new(
+                    "minecraft:netherite_axe",
+                    1,
+                ));
+                g.selected = 0;
+                g.position = [3.0, 64.0, 6.0];
+            })
+            .unwrap();
+        game.lan_guest_packet(12, use_item_packet());
+        for _ in 0..8 {
+            game.tick().unwrap();
+        }
+        game.lan_guest_packet(13, S::Attack(play::Attack { id: 12 }));
+        cooldown = game.as_guest(12, |g| g.shield_cooldown).unwrap();
+    });
+    let heard = std::mem::take(&mut *heard.lock().unwrap());
+    (cooldown, heard)
+}
+
+/// `player_shield_disable` and `player_item_cooldown`: an axe hit another guest's raised shield
+/// blocks disables the shield for the axe's seconds; the mods hear the ticks, and a cancelled
+/// cooldown leaves the shield usable.
+#[test]
+#[ignore = "daily"]
+fn an_axe_hit_on_a_blocking_guest_disables_the_shield_unless_a_mod_cancels_the_cooldown() {
+    let (cooldown, heard) = blocked_axe_hit(false);
+    assert_eq!(
+        heard,
+        [
+            "disable guest12 100".to_string(),
+            "cooldown guest12 minecraft:shield 100".to_string()
+        ]
+    );
+    assert!(cooldown > 0, "the shield is on cooldown");
+    let (cooldown, heard) = blocked_axe_hit(true);
+    assert_eq!(heard.len(), 2, "{heard:?}");
+    assert_eq!(cooldown, 0, "the cancelled cooldown never started");
+}
+
+/// `player_item_smithed`: taking the smithing table's result gives the guest the upgraded item,
+/// uses up the three inputs, and tells the mods the inputs and result.
+#[test]
+#[ignore = "daily"]
+fn taking_a_smithing_result_upgrades_the_item_and_tells_the_mods() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_item_smithed(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerItemSmithedEvent<'_>,
+        ) {
+            self.0.lock().unwrap().push(format!(
+                "{} {:?} {}",
+                event.player_entity_id,
+                event.inputs.iter().map(Option::is_some).collect::<Vec<_>>(),
+                event.result.count()
+            ));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        update_guest12(game, |g| {
+            g.inventory[0] = Some(horizon_client::items::ItemStack::new(
+                "minecraft:netherite_upgrade_smithing_template",
+                1,
+            ));
+            g.inventory[1] = Some(horizon_client::items::ItemStack::new(
+                "minecraft:diamond_sword",
+                1,
+            ));
+            g.inventory[2] = Some(horizon_client::items::ItemStack::new(
+                "minecraft:netherite_ingot",
+                1,
+            ));
+        });
+        let window = open_station_block(game, "minecraft:smithing_table");
+        for (hotbar, own) in [(0, 0), (1, 1), (2, 2)] {
+            station_put(game, window, 4, hotbar, own);
+        }
+        let result = station_slot(game, 3).expect("the upgrade's result is shown");
+        assert_eq!(&*result.item, "minecraft:netherite_sword");
+        assert!(heard.lock().unwrap().is_empty(), "showing is not taking");
+        station_click(game, window, 3);
+        let carried = guest12(game, |g| g.carried.clone()).expect("the result is on the cursor");
+        assert_eq!(&*carried.item, "minecraft:netherite_sword");
+        assert_eq!(
+            [0, 1, 2].map(|slot| station_slot(game, slot)),
+            [None, None, None],
+            "the inputs were used"
+        );
+        assert_eq!(*heard.lock().unwrap(), ["12 [true, true, true] 1"]);
+    });
+}
+
+/// `player_start_tracking` and `player_stop_tracking`: a mob that appears near the guests is
+/// told to each as it starts being tracked, with its id, uuid and type, and again when it is gone.
+#[test]
+#[ignore = "daily"]
+fn a_mob_entering_and_leaving_is_told_as_tracking_started_and_stopped() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_start_tracking(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerStartTrackingEvent<'_>,
+        ) {
+            self.0.lock().unwrap().push(format!(
+                "start {} {} {} {}",
+                event.name, event.entity, event.uuid != 0, event.kind
+            ));
+        }
+        fn player_stop_tracking(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerStopTrackingEvent<'_>,
+        ) {
+            self.0.lock().unwrap().push(format!(
+                "stop {} {} {} {}",
+                event.name, event.entity, event.uuid != 0, event.kind
+            ));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        game.options.dedicated = Some(Vec::new());
+        game.options.execution_role = crate::game::execution_role::ExecutionRole::DedicatedServer;
+        // The tracker pairs only entity types the registries know.
+        game.build_registries();
+        loaded_guests(game);
+        // A client tracks only what is in chunks it was sent.
+        for conn in [12, 13] {
+            game.lan
+                .as_mut()
+                .unwrap()
+                .hub
+                .update_guest(conn, |g| {
+                    g.sent_chunks.insert((0, 0));
+                })
+                .unwrap();
+        }
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        game.mobs.push(horizon_client::mobs::Mob::new(
+            77,
+            game.res.mob_types().get("minecraft:sheep").unwrap().clone(),
+            horizon_core::geometry::Vec3::new(3.0, 64.0, 6.5),
+            0.0,
+        ));
+        for _ in 0..3 {
+            game.tick().unwrap();
+        }
+        let tracked = game.lan.as_ref().unwrap().hub.tracking_ticks();
+        let mut started = std::mem::take(&mut *heard.lock().unwrap());
+        assert!(tracked.is_some(), "the tracker ran: {started:?}");
+        let all = started.clone();
+        started.retain(|l| l.ends_with("minecraft:sheep"));
+        started.sort();
+        assert_eq!(
+            started,
+            [
+                "start guest12 77 true minecraft:sheep",
+                "start guest13 77 true minecraft:sheep"
+            ],
+            "{all:?} {tracked:?}"
+        );
+        game.mobs.clear();
+        for _ in 0..3 {
+            game.tick().unwrap();
+        }
+        let mut stopped = std::mem::take(&mut *heard.lock().unwrap());
+        stopped.retain(|l| l.ends_with("minecraft:sheep"));
+        stopped.sort();
+        assert_eq!(
+            stopped,
+            [
+                "stop guest12 77 true minecraft:sheep",
+                "stop guest13 77 true minecraft:sheep"
+            ]
+        );
+    });
+}
+
+/// [`with_listener`]'s game with guest 12's outgoing packets kept: `drain` decodes what was sent
+/// to it since the last call.
+fn with_listener_and_packets(
+    listener: impl Hooks + 'static,
+    test: impl FnOnce(&mut Game<'_>, &mut dyn FnMut() -> Vec<play::Clientbound>),
+) {
+    use horizon_client::lan::{Joined, NetConfig, PlayerSender, guest::Guest, hub::HubConfig};
+    use horizon_protocol::packets::configuration::ClientInformation;
+    use std::sync::atomic::{AtomicI32, AtomicUsize};
+    let mods: mod_api::Mods = vec![ModEntry::new("coverage", Box::new(listener))].into();
+    mod_platform::testing::with_mods(mods.clone(), || {
+        crate::game::api_values::install_parts(&mods).unwrap();
+        let root = std::path::PathBuf::from(std::env::var_os("HORIZON_TEST_RESOURCES").unwrap());
+        crate::game::native_entity_refs::tests::with_game_at(root, |game| {
+            let settings = crate::game::lan::LanSettings {
+                port: 0,
+                guest_commands: false,
+                force_game_mode: false,
+            };
+            let net = NetConfig {
+                listen: false,
+                announce: false,
+                lod_distance: 0,
+                ..NetConfig::lan(0, String::new(), 2)
+            };
+            let config = HubConfig {
+                default_game_mode: 0,
+                guest_commands: false,
+                force_game_mode: false,
+                hardcore: false,
+                view_distance: 2,
+                simulation_distance: 2,
+                dimension: game.dim.id().to_owned(),
+                allow_flight: true,
+                seed: 0,
+                max_players: 2,
+                integrated: true,
+                levels: game.level_shapes,
+                level_seeds: game.levels.runtime.seeds(),
+            };
+            game.lan_host(settings, net, config).unwrap();
+            let (tx, rx) = std::sync::mpsc::channel();
+            let mut guest = Guest::new(
+                Joined {
+                    conn: 12,
+                    uuid: 12,
+                    name: "guest12".into(),
+                    properties: Vec::new(),
+                    info: ClientInformation::new(8),
+                    brand: "horizon".into(),
+                    sender: PlayerSender::new(tx, Arc::new(AtomicUsize::new(0))),
+                    latency: Arc::new(AtomicI32::new(0)),
+                    address: "127.0.0.1:1".parse().unwrap(),
+                    expected: false,
+                },
+                12,
+                [3.0, 64.0, 5.0],
+                10,
+            );
+            guest.placed = true;
+            game.lan.as_mut().unwrap().hub.guests.push(guest);
+            let mut drain = move || {
+                rx.try_iter()
+                    .filter_map(|out| match out {
+                        horizon_client::lan::Out::Packet(body) => {
+                            play::Clientbound::decode(body[0] as i32, &body[1..]).ok()
+                        }
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+            };
+            test(game, &mut drain);
+        });
+    });
+}
+
+/// Registers the mod menu type `ext:machine` and a barrel at (3, 63, 6) that opens it.
+fn place_machine_barrel(game: &mut Game<'_>) {
+    assert!(horizon_client::containers::register_mod_menu_types([(
+        "ext:machine".to_owned(),
+        1,
+        0,
+        Vec::new(),
+        None,
+        None,
+    )]));
+    game.world
+        .chunks
+        .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+    let barrel = game
+        .pack
+        .assets
+        .registry
+        .default_state("minecraft:barrel")
+        .unwrap();
+    game.world.set(3, 63, 6, barrel).unwrap();
+    game.world.block_entities.set_mod_containers(
+        [(
+            barrel.0,
+            Arc::new(horizon_client::containers::ModContainer {
+                slots: 1,
+                inputs: vec![0],
+                outputs: vec![0],
+                faces: std::array::from_fn(|_| vec![0]),
+                menu: Some("ext:machine".into()),
+            }),
+        )]
+        .into_iter()
+        .collect(),
+    );
+    game.world.block_entities.insert(
+        (3, 63, 6),
+        horizon_client::containers::BlockEntity::Mod(Box::new(
+            horizon_client::containers::ModBlockEntity::new(
+                "ext:machine_entity".into(),
+                Default::default(),
+            ),
+        )),
+    );
+    game.world
+        .block_entities
+        .mod_container(barrel.0)
+        .expect("the barrel is a mod container");
+}
+
+fn open_machine_barrel(game: &mut Game<'_>) {
+    assert!(game.lan_open_container(12, (3, 63, 6)));
+}
+
+/// `menu_extra_data` and `mod_container_viewers`: a guest opening a mod container block's menu is
+/// sent the bytes the mod wrote with the window, and the mods hear the viewers go 0 to 1 and back
+/// to 0 as the guest opens and closes it.
+#[test]
+#[ignore = "daily"]
+fn a_mod_container_menu_carries_the_mods_bytes_and_counts_its_viewers() {
+    crate::game::in_own_process(
+        "game::neoforge_coverage_players_tests::a_mod_container_menu_carries_the_mods_bytes_and_counts_its_viewers",
+        a_mod_container_menu_carries_the_mods_bytes_and_counts_its_viewers_isolated,
+    );
+}
+
+fn a_mod_container_menu_carries_the_mods_bytes_and_counts_its_viewers_isolated() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn menu_extra_data(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::MenuExtraDataEvent<'_>,
+        ) -> Option<Vec<u8>> {
+            self.0.lock().unwrap().push(format!(
+                "extra {} {} {:?}",
+                event.menu, event.block, event.pos
+            ));
+            Some(vec![7, 8, 9])
+        }
+        fn mod_container_viewers(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::ModContainerViewersEvent<'_>,
+        ) {
+            self.0.lock().unwrap().push(format!(
+                "viewers {} {:?} {} {}",
+                event.dimension, event.pos, event.previous, event.viewers
+            ));
+        }
+    }
+    let heard = Heard::default();
+    with_listener_and_packets(Listen(heard.clone()), |game, drain| {
+        place_machine_barrel(game);
+        drain();
+        open_machine_barrel(game);
+        let window = guest_menu_window(game, 12).expect("the guest has the menu open");
+        let menu = guest12(game, |g| g.menu.as_ref().unwrap().registry_id.to_string());
+        let extra = drain()
+            .into_iter()
+            .find_map(|packet| match packet {
+                play::Clientbound::CustomPayload(p)
+                    if p.channel == horizon_protocol::menu_extra::CHANNEL =>
+                {
+                    horizon_protocol::menu_extra::decode_legacy(&p.data).ok()
+                }
+                _ => None,
+            })
+            .expect("the menu's extra data was sent");
+        assert_eq!(
+            (extra.window, extra.pos, extra.data),
+            (window, Some([3, 63, 6]), vec![7, 8, 9])
+        );
+        game.tick().unwrap();
+        game.lan_guest_packet(
+            12,
+            S::ContainerClose(play::ContainerClose { container: window }),
+        );
+        game.tick().unwrap();
+        assert_eq!(
+            *heard.lock().unwrap(),
+            [
+                &format!("extra {menu} minecraft:barrel [3, 63, 6]"),
+                "viewers minecraft:overworld [3, 63, 6] 0 1",
+                "viewers minecraft:overworld [3, 63, 6] 1 0"
+            ]
+        );
+    });
+}
+
+/// `player_load_from_file`: a guest who joins with a saved player file has it read and applied
+/// before the mods hear of it, with the folder it was read from.
+#[test]
+#[ignore = "daily"]
+fn a_joining_guests_saved_file_is_applied_and_the_mods_hear_its_folder() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_load_from_file(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerLoadFromFileEvent<'_>,
+        ) {
+            self.0.lock().unwrap().push(format!(
+                "{} {}",
+                event.name,
+                event.directory.display()
+            ));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        game.world_root = game.save.root.clone();
+        let root = game.world_root.clone();
+        update_guest12(game, |g| {
+            g.inventory[0] = Some(horizon_client::items::ItemStack::new("minecraft:stone", 3));
+        });
+        guest12(game, |g| horizon_client::lan::playerdata::save_now(g, &root)).unwrap();
+        update_guest12(game, |g| {
+            g.inventory[0] = None;
+            g.placed = false;
+        });
+        game.lan_guest_joined(12, &[], [0.5, 64.0, 0.5]);
+        assert_eq!(
+            inv0(game).map(|s| (s.item.to_string(), s.count)),
+            Some(("minecraft:stone".to_owned(), 3)),
+            "the saved inventory was applied"
+        );
+        let directory = horizon_client::lan::playerdata::directory(&root);
+        assert_eq!(
+            *heard.lock().unwrap(),
+            [format!("guest12 {}", directory.display())]
+        );
+    });
+}
+
+/// `player_tab_list_name_format`: the name a mod gives the Tab list is the one sent to the
+/// clients in the player info update, in place of the game's own.
+#[test]
+#[ignore = "daily"]
+fn a_mod_formats_the_name_the_tab_list_sends() {
+    struct Listen;
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_tab_list_name_format(
+            &self,
+            _: &dyn mod_api::LoopContext,
+            event: &mut mod_api::PlayerTabListNameFormatEvent<'_>,
+        ) {
+            *event.display_name = Some(mod_api::Text::literal(format!("[VIP] {}", event.name)));
+        }
+    }
+    // The hub asks the mods through the client library's hooks.
+    crate::entry::install_client_hooks();
+    with_listener_and_packets(Listen, |game, drain| {
+        drain();
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .set_list_name(12, Some(horizon_client::text::Text::literal("Plain")));
+        let sent = drain()
+            .into_iter()
+            .find_map(|packet| match packet {
+                play::Clientbound::PlayerInfoUpdate(update) if update.actions == 0x20 => {
+                    update.entries.into_iter().next()
+                }
+                _ => None,
+            })
+            .expect("the list name update was sent");
+        let expected = horizon_client::scoreboard::component_tag(
+            &horizon_client::text::Text::literal("[VIP] guest12").component(),
+        );
+        assert_eq!(sent.display_name, Some(Some(expected)));
+    });
+}
+
+/// `menu_background` (client): a mod sets the blur radius the game draws a menu with; a radius
+/// the game cannot draw (out of 1..=64 or not a number) is ignored.
+#[test]
+#[ignore = "daily"]
+fn a_mod_sets_the_menu_blur_radius_the_game_validates() {
+    struct Listen(Arc<Mutex<Option<f32>>>);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn menu_background(
+            &self,
+            _: &dyn mod_api::ClientHost,
+            event: &mut mod_api::MenuBackgroundEvent<'_>,
+        ) {
+            if let Some(radius) = *self.0.lock().unwrap() {
+                *event.radius = Some(radius);
+            }
+        }
+    }
+    let answer = Arc::new(Mutex::new(None));
+    let mods: mod_api::Mods = vec![ModEntry::new("coverage", Box::new(Listen(answer.clone())))].into();
+    mod_platform::testing::with_mods(mods.clone(), || {
+        crate::game::api_values::install_parts(&mods).unwrap();
+        crate::game::native_entity_refs::tests::with_client_game(|game| {
+            game.settings.menu_blur = 5;
+            assert_eq!(game.menu_blur(), None, "no screen blurs the world");
+            for (radius, shown) in [
+                (8.0, Some(8.0)),
+                (64.0, Some(64.0)),
+                (100.0, None),
+                (0.5, None),
+                (f32::NAN, None),
+            ] {
+                *answer.lock().unwrap() = Some(radius);
+                assert_eq!(game.menu_blur(), shown, "a mod answer of {radius}");
+            }
+        });
+    });
+}
+
+/// `register_client_commands`: a client command a mod registers is in the tree the chat box
+/// parses with; one that asks for an operator level is left out.
+#[test]
+#[ignore = "daily"]
+fn a_mods_client_command_joins_the_chat_tree_unless_it_needs_a_level() {
+    struct Listen;
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn register_client_commands(
+            &self,
+            _: &mut dyn mod_api::ClientHost,
+            event: &mut mod_api::RegisterClientCommandsEvent<'_>,
+        ) {
+            event.commands.push(mod_api::Command::new("coverageclient <mode:word>"));
+            let mut op = mod_api::Command::new("coverageop");
+            op.level = 2;
+            event.commands.push(op);
+        }
+    }
+    let mods: mod_api::Mods = vec![ModEntry::new("coverage", Box::new(Listen))].into();
+    mod_platform::testing::with_mods(mods.clone(), || {
+        crate::game::api_values::install_parts(&mods).unwrap();
+        crate::game::native_entity_refs::tests::with_client_game(|game| {
+            let tree = game.chat_tree_for(None);
+            assert!(tree.find("coverageclient").is_some(), "the mod's command is there");
+            assert!(tree.find("coverageop").is_none(), "a level-2 command is left out");
+            assert!(tree.find("gamemode").is_some(), "the game's own commands stay");
+        });
+    });
+}
+
+/// `calculate_player_turn` (client): a mod changes the sensitivity a grabbed mouse turns the
+/// player with, so the same movement turns the view further.
+#[test]
+#[ignore = "daily"]
+fn a_mod_changes_how_far_the_mouse_turns_the_player() {
+    struct Listen(Arc<Mutex<Option<f64>>>);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn calculate_player_turn(
+            &self,
+            _: &dyn mod_api::ClientHost,
+            event: &mut mod_api::CalculatePlayerTurnEvent,
+        ) {
+            assert_eq!(event.player_uuid, 42);
+            if let Some(sensitivity) = *self.0.lock().unwrap() {
+                event.mouse_sensitivity = sensitivity;
+            }
+        }
+    }
+    let answer = Arc::new(Mutex::new(None));
+    let mods: mod_api::Mods = vec![ModEntry::new("coverage", Box::new(Listen(answer.clone())))].into();
+    mod_platform::testing::with_mods(mods.clone(), || {
+        crate::game::api_values::install_parts(&mods).unwrap();
+        crate::game::native_entity_refs::tests::with_client_game(|game| {
+            let (client, _server) = horizon_protocol::connection::Pipe::pair();
+            game.connect_local(client, "TurnTest").unwrap();
+            let remote = game.remote.as_mut().unwrap();
+            remote.logged_in = true;
+            remote.entity_id = 7;
+            remote.profile = 42;
+            game.title = None;
+            game.player = Some(
+                horizon_client::motion::PlayerMotion::new(
+                    game.motion,
+                    horizon_core::geometry::Vec3::ZERO,
+                )
+                .unwrap(),
+            );
+            game.screen = crate::game::Screen::Playing;
+            game.agent_pointer = true;
+            game.settings.sensitivity = 0.5;
+            let turned = |game: &mut Game<'_>| {
+                game.yaw = 0.0;
+                game.mouse.add_motion(10.0, 0.0);
+                game.apply_mouse_look();
+                game.yaw
+            };
+            // MouseHandler.turnPlayer: sens = (s * 0.6 + 0.2)^3 * 8, Entity.turn: x * 0.15.
+            let expected = |s: f64| (10.0 * ((s * 0.6 + 0.2).powi(3) * 8.0) * 0.15) as f32;
+            let plain = turned(game);
+            assert!((plain - expected(0.5)).abs() < 0.01, "{plain}");
+            *answer.lock().unwrap() = Some(1.0);
+            let faster = turned(game);
+            assert!((faster - expected(1.0)).abs() < 0.01, "{faster}");
+            assert!(faster > plain);
+        });
+    });
+}
+
+/// `export_ended` (client): when a mod's export settles the game tells the mods its request,
+/// final state and frames and keeps the status for `export_status`.
+#[test]
+#[ignore = "daily"]
+fn a_finished_mod_export_is_told_to_the_mods_and_kept_as_the_last_status() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn export_ended(
+            &self,
+            _: &mut dyn mod_api::ClientHost,
+            event: &mut mod_api::ExportEndedEvent,
+        ) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{} {:?} {}", event.request, event.state, event.frames));
+        }
+    }
+    let heard = Heard::default();
+    let mods: mod_api::Mods = vec![ModEntry::new("coverage", Box::new(Listen(heard.clone())))].into();
+    mod_platform::testing::with_mods(mods.clone(), || {
+        crate::game::api_values::install_parts(&mods).unwrap();
+        crate::game::native_entity_refs::tests::with_client_game(|game| {
+            assert!(game.mod_export_status().is_none());
+            let status = mod_api::__private::built::export_status(
+                5,
+                "clip".to_owned(),
+                mod_api::ExportState::Finished,
+                [30, 30],
+                [640, 360],
+                (30, 1),
+                1234,
+            );
+            game.finish_mod_export(status);
+            let last = game.mod_export_status().expect("the status is kept");
+            assert_eq!(last.request, 5);
+                        assert_eq!(*heard.lock().unwrap(), ["5 Finished 30"]);
+        });
+    });
+}
+
+/// A guest standing in an End gateway block for a few ticks: what the mods heard and whether the
+/// gateway still has no cooldown (a cancelled visit never entered it).
+fn gateway_visit(cancel: bool) -> (Vec<String>, bool) {
+    struct Listen(Heard, bool);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_teleport_end_gateway(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerTeleportEndGatewayEvent<'_>,
+        ) -> mod_api::Flow {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{} {:?}", event.name, event.gateway));
+            if self.1 {
+                mod_api::Flow::Cancel
+            } else {
+                mod_api::Flow::Continue
+            }
+        }
+    }
+    let heard = Heard::default();
+    let mut available = true;
+    with_listener(Listen(heard.clone(), cancel), |game| {
+        game.options.dedicated = Some(Vec::new());
+        loaded_guests(game);
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let gateway = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:end_gateway")
+            .unwrap();
+        game.world.set(3, 64, 5, gateway).unwrap();
+        game.world.block_entities.insert(
+            (3, 64, 5),
+            horizon_client::containers::BlockEntity::EndGateway(Default::default()),
+        );
+        update_guest12(game, |g| {
+            g.previous_position = g.position;
+            g.first_good = g.position;
+        });
+        for _ in 0..5 {
+            game.tick().unwrap();
+        }
+        available = game.gateway_available([3, 64, 5]);
+    });
+    let heard = std::mem::take(&mut *heard.lock().unwrap());
+    (heard, available)
+}
+
+/// `player_teleport_end_gateway`: a guest in an End gateway is told to the mods before it takes
+/// them; a mod that cancels keeps the gateway unused (no cooldown started).
+#[test]
+#[ignore = "daily"]
+fn a_mod_can_cancel_a_guests_trip_through_an_end_gateway() {
+    let (heard, available) = gateway_visit(true);
+    assert_eq!(heard[0], "guest12 [3, 64, 5]", "{heard:?}");
+    assert!(available, "a cancelled trip never entered the gateway");
+    let (heard, available) = gateway_visit(false);
+    assert_eq!(heard[0], "guest12 [3, 64, 5]", "{heard:?}");
+    assert!(!available, "the trip entered the gateway and started its cooldown");
+}
+
+/// A creative or survival guest landing from a 5-block fall: its health afterwards and what the
+/// mods heard of the fall as `player_flyable_fall`.
+fn landing(creative: bool) -> (f32, Vec<String>) {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_flyable_fall(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerFlyableFallEvent<'_>,
+        ) {
+            self.0.lock().unwrap().push(format!(
+                "{} {} {}",
+                event.name, event.distance, event.multiplier
+            ));
+        }
+    }
+    let heard = Heard::default();
+    let mut health = 0.0;
+    // The movement loop asks the mods through the client library's hooks.
+    crate::entry::install_client_hooks();
+    with_listener(Listen(heard.clone()), |game| {
+        use horizon_core::geometry::Vec3;
+        loaded_guests(game);
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        let stone = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:stone")
+            .unwrap();
+        game.world.set(3, 63, 5, stone).unwrap();
+        let motion =
+            horizon_client::motion::PlayerMotion::new(game.motion, Vec3::new(3.5, 64.0, 5.5))
+                .unwrap();
+        update_guest12(game, |g| {
+            g.position = [3.5, 64.0, 5.5];
+            g.loaded = true;
+            g.moves_from_ground = false;
+            g.moves.push(([0.0, -5.0, 0.0], true));
+            g.motion = Some(Box::new(motion));
+            if creative {
+                g.game_mode = 1;
+                g.abilities.update_for_mode(1);
+            }
+        });
+        game.guest_server_tick(12);
+        health = guest12(game, |g| g.health);
+    });
+    let heard = std::mem::take(&mut *heard.lock().unwrap());
+    (health, heard)
+}
+
+/// `player_flyable_fall`: a guest allowed to fly who lands from a fall takes no fall damage and
+/// the mods hear the distance; a guest who is not allowed to fly takes the damage and the mods
+/// hear nothing.
+#[test]
+#[ignore = "daily"]
+fn a_flying_capable_guest_landing_takes_no_damage_and_tells_the_mods_the_fall() {
+    let (health, heard) = landing(true);
+    assert_eq!(heard, ["guest12 5 1"], "health {health}");
+    assert_eq!(health, 20.0);
+    let (health, heard) = landing(false);
+    assert!(heard.is_empty(), "{heard:?}");
+    assert!(health < 20.0, "the survival guest was hurt: {health}");
+}
+
+/// `container_mouse_input_pre` (client): a mouse press on an open container screen is offered
+/// to the mods with the menu, button and modifiers; the game drops it when one cancels.
+#[test]
+#[ignore = "daily"]
+fn a_mod_cancels_a_press_on_an_open_container_screen() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn container_mouse_input_pre(
+            &self,
+            _: &mut dyn mod_api::ClientHost,
+            event: &mut mod_api::ContainerMouseInputPreEvent,
+        ) -> mod_api::Flow {
+            self.0.lock().unwrap().push(format!("{:?}", event.input));
+            if matches!(event.input, mod_api::ContainerMouseInput::Button { button: 1, .. }) {
+                mod_api::Flow::Cancel
+            } else {
+                mod_api::Flow::Continue
+            }
+        }
+    }
+    let heard = Heard::default();
+    let mods: mod_api::Mods = vec![ModEntry::new("coverage", Box::new(Listen(heard.clone())))].into();
+    mod_platform::testing::with_mods(mods.clone(), || {
+        crate::game::api_values::install_parts(&mods).unwrap();
+        crate::game::native_entity_refs::tests::with_client_game(|game| {
+            let (client, _server) = horizon_protocol::connection::Pipe::pair();
+            game.connect_local(client, "MouseTest").unwrap();
+            let remote = game.remote.as_mut().unwrap();
+            remote.logged_in = true;
+            remote.entity_id = 7;
+            remote.profile = 42;
+            game.title = None;
+            game.player = Some(
+                horizon_client::motion::PlayerMotion::new(
+                    game.motion,
+                    horizon_core::geometry::Vec3::ZERO,
+                )
+                .unwrap(),
+            );
+            game.screen = crate::game::Screen::Inventory;
+            use crate::game::native_hooks::ScreenMousePost as Post;
+            let left = Post::Button { button: 0, pressed: true };
+            let right = Post::Button { button: 1, pressed: true };
+            assert!(!game.container_mouse_input_pre(&left), "a left press goes through");
+            assert!(game.container_mouse_input_pre(&right), "a cancelled press is dropped");
+            assert_eq!(
+                *heard.lock().unwrap(),
+                [
+                    "Button { button: 0, pressed: true }",
+                    "Button { button: 1, pressed: true }"
+                ]
+            );
+        });
+    });
+}
