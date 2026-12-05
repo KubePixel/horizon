@@ -1027,8 +1027,7 @@ fn a_mod_extends_the_chat_history_the_client_keeps() {
                 *sink.lock().unwrap() = game.ui.chat.recent.len();
             });
         });
-        let n = *out.lock().unwrap();
-        n
+        *out.lock().unwrap()
     };
     assert_eq!(kept(None), 100);
     assert_eq!(kept(Some(500)), 500);
