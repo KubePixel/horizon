@@ -27,3 +27,4 @@ horizon-client game::neoforge_coverage_blocks_tests::a_mod_hears_the_whitelist_c
 horizon-client game::neoforge_coverage_blocks_tests::a_mod_locks_a_container_against_a_guest lib daily resources
 horizon-client game::neoforge_coverage_blocks_tests::a_mod_rewrites_and_cancels_a_players_note_block_tuning lib daily resources
 horizon-client game::neoforge_coverage_blocks_tests::a_plant_part_answers_survival_and_the_ground_rule_in_a_real_level lib daily resources
+horizon-client game::neoforge_coverage_blocks_tests::a_player_stepping_on_a_mods_block_is_heard_with_the_block_it_stands_on lib daily resources
