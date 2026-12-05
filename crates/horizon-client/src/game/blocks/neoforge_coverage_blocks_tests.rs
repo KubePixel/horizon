@@ -1463,3 +1463,100 @@ fn a_block_part_throws_a_player_who_lands_on_its_block() {
         assert!(hay > 65.3, "the hay throws the player up: {hay}");
     });
 }
+
+// ------------------------------------------------------------------ block_step_on
+
+const STEP_MUD: &str = "step_test:mud";
+
+/// (dimension, entity, kind, block state ordinal, position) of a `block_step_on`.
+type Step = (String, i32, String, u16, [i32; 3]);
+
+/// A mod's block shaped like stone, and what its listener heard stepped on.
+struct StepListener(Arc<Mutex<Vec<Step>>>);
+
+#[mod_api::__subscriptions]
+impl Hooks for StepListener {
+    fn blocks(&self, _: &mod_api::RegistrationContext, event: &mut mod_api::BlocksEvent<'_>) {
+        event
+            .blocks
+            .push(mod_api::Block::new(STEP_MUD, "minecraft:stone"));
+    }
+    fn block_step_on(&self, event: &mut mod_api::BlockStepOnEvent<'_>) {
+        self.0.lock().unwrap().push((
+            event.dimension.to_owned(),
+            event.entity,
+            event.kind.to_owned(),
+            event.state.ordinal(),
+            event.position,
+        ));
+    }
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_player_stepping_on_a_mods_block_is_heard_with_the_block_it_stands_on() {
+    if crate::game::native_entity_refs::tests::run_fresh_cases(
+        "game::neoforge_coverage_blocks_tests::a_player_stepping_on_a_mods_block_is_heard_with_the_block_it_stands_on",
+        "HORIZON_COVERAGE_STEP_CHILD",
+        &["valid"],
+    ) {
+        return;
+    }
+    crate::entry::install_client_hooks();
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let mods: mod_api::Mods = vec![mod_api::ModEntry::new(
+        "step_test",
+        Box::new(StepListener(heard.clone())),
+    )]
+    .into();
+    mod_platform::__private::install(mods.clone());
+    crate::game::api_values::install_parts(&mods).unwrap();
+    crate::game::native_hooks::install_block_contact_hooks();
+    let base = std::path::PathBuf::from(std::env::var_os("HORIZON_TEST_RESOURCES").unwrap());
+    let root = crate::game::mods::content_root(&base, &Default::default())
+        .unwrap()
+        .prepared()
+        .to_path_buf();
+    crate::game::native_entity_refs::tests::with_game_at(root, |game| {
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+        let registry = game.pack.assets.registry;
+        let mud = registry.default_state(STEP_MUD).unwrap();
+        let stone = registry.default_state("minecraft:stone").unwrap();
+        for z in 0..10 {
+            game.world.set(5, 63, z, mud).unwrap();
+            game.world.set(9, 63, z, stone).unwrap();
+        }
+        let keys = horizon_client::sprint::Keys {
+            forward: true,
+            ..Default::default()
+        };
+        let dimension = game.dim.id();
+        let walked = horizon_client::block_contact::in_level(Some(dimension), || {
+            simulate(game, Vec3::new(5.5, 64.0, 0.5), keys, 40)
+        });
+        assert!(walked.z > 3.0, "the player walked over the mod's block: {walked:?}");
+        let steps: Vec<Step> = std::mem::take(&mut *heard.lock().unwrap());
+        assert!(!steps.is_empty(), "the mod heard the step");
+        for (dim, entity, kind, state, [x, y, z]) in &steps {
+            assert_eq!(dim.as_str(), dimension);
+            assert_eq!(*entity, 3, "the walking player");
+            assert_eq!(kind, "minecraft:player");
+            // The ordinal is the state within its block: a stone-shaped block without properties has its default at 0.
+            assert_eq!(*state, 0, "the default state of the mod's block");
+            assert_eq!((*x, *y), (5, 63));
+            assert!((0..10).contains(z));
+        }
+        assert!(
+            steps.iter().any(|(_, _, _, _, [_, _, z])| *z >= 3),
+            "steps along the walk: {steps:?}"
+        );
+        // Vanilla stone is not a mod block: walking on it tells the mod nothing.
+        let on_stone = horizon_client::block_contact::in_level(Some(dimension), || {
+            simulate(game, Vec3::new(9.5, 64.0, 0.5), keys, 40)
+        });
+        assert!(on_stone.z > 3.0, "{on_stone:?}");
+        assert!(heard.lock().unwrap().is_empty(), "vanilla stone steps are not reported");
+    });
+}
