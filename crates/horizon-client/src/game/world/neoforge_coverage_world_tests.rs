@@ -873,3 +873,72 @@ fn a_mod_hears_a_timed_world_border_change_finish_once_at_its_final_size() {
         assert_eq!(told_at_size, [100.0]);
     });
 }
+
+struct PortalProbe(Arc<Mutex<Vec<(String, [i32; 3])>>>);
+#[mod_api::__subscriptions]
+impl Hooks for PortalProbe {
+    fn portal_create(
+        &self,
+        _: &mut dyn mod_api::ServerHost,
+        event: &mut mod_api::PortalCreateEvent<'_>,
+    ) {
+        self.0
+            .lock()
+            .unwrap()
+            .push((event.dimension.to_owned(), event.pos));
+    }
+}
+
+/// A player arriving in the End is given the obsidian platform below `END_SPAWN_POINT`
+/// (`EndPlatformFeature.createEndPlatform`): the 5x5 obsidian floor and the air above it exist
+/// when the mod hears `portal_create` with the platform's origin, and a platform that already
+/// stands is rebuilt (told again), blocks in the way destroyed.
+#[test]
+#[ignore = "daily"]
+fn an_end_arrival_builds_the_obsidian_platform_and_the_mod_hears_its_origin() {
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let mut floor = Vec::new();
+    let mut blocked = String::new();
+    let mut after_rebuild = String::new();
+    let mods: mod_api::Mods =
+        vec![mod_api::ModEntry::new("coverage", Box::new(PortalProbe(heard.clone())))].into();
+    mod_platform::testing::with_mods(mods, || {
+        with_game(|game| {
+            game.options.dedicated = Some(Vec::new());
+            game.build_registries();
+            game.dim = crate::game::Dim::End;
+            for cz in -1..=0 {
+                game.world
+                    .chunks
+                    .insert((6, cz), Arc::new(Chunk::empty(6, cz)));
+            }
+            let name = |game: &Game<'_>, p: [i32; 3]| game.block_name(p).to_string();
+            let (target, yaw) = game
+                .end_arrival(Vec3::new(100.5, 49.0, 0.5), &mut None)
+                .unwrap()
+                .expect("an arrival");
+            assert_eq!(yaw, Some(90.0));
+            assert_eq!((target.x, target.y, target.z), (100.5, 49.0, 0.5));
+            for dz in -2..=2 {
+                for dx in -2..=2 {
+                    floor.push((name(game, [100 + dx, 48, dz]), name(game, [100 + dx, 49, dz]), name(game, [100 + dx, 51, dz])));
+                }
+            }
+            // Something in the way of the second arrival is cleared and the mod is told again.
+            game.set_state_named([101, 50, 1], "minecraft:stone", &[]).unwrap();
+            blocked = name(game, [101, 50, 1]);
+            game.end_arrival(Vec3::new(100.5, 49.0, 0.5), &mut None).unwrap();
+            after_rebuild = name(game, [101, 50, 1]);
+        })
+    });
+    assert_eq!(floor.len(), 25);
+    assert!(floor.iter().all(|(f, a, b)| f == "minecraft:obsidian" && a == "minecraft:air" && b == "minecraft:air"), "{floor:?}");
+    assert_eq!((blocked.as_str(), after_rebuild.as_str()), ("minecraft:stone", "minecraft:air"));
+    assert_eq!(
+        *heard.lock().unwrap(),
+        [
+            ("minecraft:the_end".to_owned(), [100, 49, 0]),
+            ("minecraft:the_end".to_owned(), [100, 49, 0])
+        ]
+    );
+}

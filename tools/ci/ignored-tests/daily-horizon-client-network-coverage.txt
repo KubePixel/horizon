@@ -4,3 +4,4 @@ horizon-client game::lan::tests::a_mod_cancels_player_login_and_the_guest_is_dis
 horizon-client game::lan::tests::a_mod_rewrites_or_refuses_a_login_connections_handshake lib daily resources
 horizon-client game::lan::tests::with_no_player_login_listener_the_joining_guest_is_not_refused lib daily resources
 horizon-client game::payload_transport::extension_send_tests::a_plain_send_reaches_the_wire_and_an_undeclared_channel_is_refused_by_name lib daily resources
+horizon-client game::payload_transport::send_tracking_tests::a_tracking_send_reaches_the_other_player_and_not_the_entitys_own lib daily resources
