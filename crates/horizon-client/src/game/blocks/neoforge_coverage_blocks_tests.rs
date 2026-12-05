@@ -1251,6 +1251,51 @@ impl BlockPart for Rooted {
     }
 }
 
+/// Stone that reads as a comparator source of 9, and gold that gives a redstone signal.
+#[derive(Clone)]
+struct Gauge;
+#[derive(Clone)]
+struct Source;
+
+#[mod_api::horizon_part]
+impl BlockPart for Gauge {
+    fn has_analog_output(&self, _: &dyn LevelHost, event: &mut mod_api::HasAnalogOutputEvent) {
+        event.output = true;
+    }
+    fn analog_output(&self, _: &dyn LevelHost, event: &mut mod_api::AnalogOutputEvent) {
+        event.output = 9;
+    }
+}
+
+#[mod_api::horizon_part]
+impl BlockPart for Source {
+    fn is_signal_source(&self, _: &dyn LevelHost, event: &mut mod_api::IsSignalSourceEvent) {
+        event.source = true;
+    }
+}
+
+/// Hay that throws whoever lands on it up at half speed.
+#[derive(Clone)]
+struct Springy;
+
+#[mod_api::horizon_part]
+impl BlockPart for Springy {
+    fn bounce_restitution(
+        &self,
+        _: mod_api::LevelSide,
+        event: &mut mod_api::BounceRestitutionEvent<'_>,
+    ) {
+        event.factor = 1.0;
+    }
+    fn bounce_on(
+        &self,
+        _: &mut dyn mod_api::LevelRandomHost,
+        event: &mut mod_api::BounceOnEvent<'_>,
+    ) {
+        event.movement[1] = 0.5;
+    }
+}
+
 struct Gadgets;
 
 #[mod_api::__subscriptions]
@@ -1262,6 +1307,12 @@ impl Hooks for Gadgets {
         r.block_part(poppy, Standing);
         let dandelion = r.block_key("minecraft:dandelion");
         r.block_part(dandelion, Rooted);
+        let stone = r.block_key("minecraft:stone");
+        r.block_part(stone, Gauge);
+        let gold = r.block_key("minecraft:gold_block");
+        r.block_part(gold, Source);
+        let hay = r.block_key("minecraft:hay_block");
+        r.block_part(hay, Springy);
     }
 }
 
@@ -1323,3 +1374,92 @@ fn a_plant_part_answers_survival_and_the_ground_rule_in_a_real_level() {
     });
 }
 
+
+#[test]
+#[ignore = "daily"]
+fn a_block_part_gives_a_comparator_its_analog_signal_and_the_comparator_reads_it() {
+    isolated_gadgets("a_block_part_gives_a_comparator_its_analog_signal_and_the_comparator_reads_it", |game| {
+        game.set_allow_commands(true);
+        game.build_registries();
+        assert!(game.run_command("setblock 5 64 5 minecraft:stone"));
+        // The comparator faces west, so it reads the stone beside it.
+        assert!(game.run_command("setblock 6 64 5 minecraft:comparator[facing=west]"));
+        let comparator = BlockPos::new(6, 64, 5);
+        game.with_level(|b, level, ticks| b.scheduled_block_tick(level, ticks, comparator));
+        assert_eq!(game.block_ticks.comparator_outputs.get(&comparator).copied().unwrap_or(0), 9);
+    });
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_block_part_connects_a_redstone_wire_as_a_signal_source() {
+    isolated_gadgets("a_block_part_connects_a_redstone_wire_as_a_signal_source", |game| {
+        game.set_allow_commands(true);
+        game.build_registries();
+        for x in [6, 9] {
+            assert!(game.run_command(&format!("setblock {x} 63 5 minecraft:stone")));
+        }
+        // Gold is a source by the part; iron is not, and the wire beside it stays unconnected.
+        assert!(game.run_command("setblock 5 64 5 minecraft:gold_block"));
+        assert!(game.run_command("setblock 6 64 5 minecraft:redstone_wire"));
+        assert!(game.run_command("setblock 8 64 5 minecraft:iron_block"));
+        assert!(game.run_command("setblock 9 64 5 minecraft:redstone_wire"));
+        assert_eq!(property_of(game, [6, 64, 5], "west"), "side");
+        assert_eq!(property_of(game, [9, 64, 5], "west"), "none");
+    });
+}
+
+/// The highest the player gets once they have landed on `floor` from a fall of several blocks.
+fn highest_after_landing(game: &mut Game<'_>, floor: &str) -> f64 {
+    game.world
+        .chunks
+        .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+    let state = game.pack.assets.registry.default_state(floor).unwrap();
+    game.world.set(5, 64, 5, state).unwrap();
+    let mut player = PlayerMotion::new(game.motion, Vec3::new(5.5, 70.0, 5.5)).unwrap();
+    player.entity_id = 3;
+    let mut world = horizon_client::motion::MotionWorld {
+        entities: &[],
+        player: &mut player,
+        scene: &mut game.world,
+        assets: &game.pack.assets,
+        collision_binding: game.collision,
+        resources: game.motion,
+        health: &game.health_resources,
+        loop_context: &game.loop_context,
+        damage_hooks: &game.damage_hooks,
+        tag_items: Some(game.res.items()),
+        block_registries: Some(&game.pack.block_registries),
+    };
+    let mut highest = f64::MIN;
+    // The fall takes about a second; the bounce, if any, is after it. The server's level
+    // scope is what lets a landing reach the mods' bounce parts.
+    let dimension = game.dim.id();
+    horizon_client::block_contact::in_level(Some(dimension), || {
+        for tick in 0..90 {
+            world
+                .controlled_simulation_tick(horizon_client::sprint::Keys::default())
+                .unwrap();
+            if tick >= 40 {
+                highest = highest.max(world.player.position.y);
+            }
+        }
+    });
+    highest
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_block_part_throws_a_player_who_lands_on_its_block() {
+    isolated_gadgets("a_block_part_throws_a_player_who_lands_on_its_block", |game| {
+        // The landing asks the parts through the block contact hooks, which the client's
+        // install does not bind.
+        crate::game::native_hooks::install_block_contact_hooks();
+        // Vanilla dirt does not bounce a player; the hay's part sends the player up from the
+        // landing, so they rise above the block's top at y 65.
+        let dirt = highest_after_landing(game, "minecraft:dirt");
+        let hay = highest_after_landing(game, "minecraft:hay_block");
+        assert!(dirt < 65.1, "dirt keeps the player on the ground: {dirt}");
+        assert!(hay > 65.3, "the hay throws the player up: {hay}");
+    });
+}
