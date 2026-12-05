@@ -4,7 +4,7 @@
 //! answer (a cancelled action did not happen).
 use super::Game;
 use crate::game::InteractTarget;
-use crate::game::native_entity_refs::tests::with_game;
+use crate::game::native_entity_refs::tests::{with_client_game, with_game};
 use horizon_client::{
     items::ItemStack,
     mobs::Mob,
@@ -17,7 +17,7 @@ use horizon_core::{
     geometry::Vec3,
     position::{BlockPos, ChunkPos},
 };
-use mod_api::{Flow, Hooks, ServerHost};
+use mod_api::{DataMap as _, Flow, Hooks, ModEntry, ServerHost};
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, Ordering},
@@ -655,6 +655,10 @@ struct ClientPlan {
     left: Arc<Mutex<u32>>,
     /// The player's field-of-view scale the listener answers, when set.
     modifier: Arc<Mutex<Option<f32>>>,
+    /// The blink the listener answers for the health row, when set.
+    blink: Arc<Mutex<Option<bool>>>,
+    /// The hands of each right click on empty space the listener heard, in order.
+    right: Arc<Mutex<Vec<String>>>,
 }
 
 struct ClientListener(ClientPlan);
@@ -686,6 +690,14 @@ impl Hooks for ClientListener {
         if let Some(modifier) = *self.0.modifier.lock().unwrap() {
             event.modifier = modifier;
         }
+    }
+    fn heart_blink(&self, _: &mut dyn mod_api::ClientHost, event: &mut mod_api::HeartBlinkEvent) {
+        if let Some(blink) = *self.0.blink.lock().unwrap() {
+            event.blink = blink;
+        }
+    }
+    fn right_click_empty(&self, _: &mut dyn mod_api::ClientHost, event: &mut mod_api::RightClickEmptyEvent) {
+        self.0.right.lock().unwrap().push(format!("{:?}", event.hand));
     }
     fn music_layers(&self, _: &dyn mod_api::ClientHost, event: &mut mod_api::MusicLayersEvent<'_>) {
         event.layers.extend(self.0.music.lock().unwrap().iter().cloned());
@@ -911,5 +923,231 @@ fn a_mod_scales_the_player_field_of_view_and_the_camera_eases_to_it() {
         *handle.modifier.lock().unwrap() = Some(0.5);
         let scaled = settle(game);
         assert!((scaled - 35.0).abs() < 0.5, "the mod halves it: {scaled}");
+    });
+}
+
+/// `heart_blink`: the mod's answer is the blink the health row draws. The HUD frame changes
+/// with the answer (the blinking sprites are other pictures), and a false answer is vanilla's.
+#[test]
+#[ignore = "daily"]
+fn a_mod_sets_the_heart_blink_and_the_health_row_draws_the_blinking_containers() {
+    let plan = ClientPlan::default();
+    let handle = plan.clone();
+    with_client_plan(plan, |game| {
+        game.set_mode_id(0);
+        game.screen = crate::game::Screen::Playing;
+        game.player = Some(PlayerMotion::new(game.motion, Vec3::new(8.5, 64.0, 12.5)).unwrap());
+        let frame = |game: &mut Game<'_>| {
+            game.hud_layers([320, 240])
+                .vertices
+                .iter()
+                .map(|v| (v.pos, v.uv, v.color))
+                .collect::<Vec<_>>()
+        };
+        let vanilla = frame(game);
+        *handle.blink.lock().unwrap() = Some(false);
+        assert_eq!(frame(game), vanilla, "a false answer is vanilla's frame");
+        *handle.blink.lock().unwrap() = Some(true);
+        let blinking = frame(game);
+        assert_eq!(blinking.len(), vanilla.len(), "the same sprites, blinking");
+        assert_ne!(blinking, vanilla, "the mod's blink changes the health row");
+    });
+}
+
+/// Fuel values: a data pack file gives coal 10 and every log 5; a `/reload` gives coal 25 and
+/// takes the logs away. The map is typed on items.
+struct FuelMap;
+impl mod_api::DataMap for FuelMap {
+    type Entry = mod_api::ItemKey;
+    type Value = i64;
+    fn id(&self) -> &str {
+        "probe:fuel"
+    }
+    fn decode(&self, value: &mod_api::Tag) -> Option<i64> {
+        match value {
+            mod_api::Tag::Int(value) => Some(i64::from(*value)),
+            _ => None,
+        }
+    }
+}
+
+struct FuelProbe(Arc<std::sync::atomic::AtomicUsize>);
+#[mod_api::__subscriptions]
+impl Hooks for FuelProbe {
+    fn data_map_types(&self, _: &mut dyn ServerHost, event: &mut mod_api::DataMapTypesEvent<'_>) {
+        event.types.push(FuelMap.ty());
+    }
+    fn data_pack_files(&self, _: &mut dyn ServerHost, event: &mut mod_api::DataPackFilesEvent<'_>) {
+        let load = self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        let file: &[u8] = if load == 1 {
+            br##"{"values":{"minecraft:coal":10,"#minecraft:logs":5}}"##
+        } else {
+            br##"{"values":{"minecraft:coal":25},"remove":["#minecraft:logs"]}"##
+        };
+        event.files.push(("data_maps/probe:item/fuel".into(), file.to_vec()));
+    }
+}
+
+fn fuel_request(root: &std::path::Path) -> crate::game::world_loading::WorldRequest {
+    let mut request = crate::game::world_loading::WorldRequest::new(
+        "test",
+        Some("test"),
+        Some(1),
+        true,
+        None,
+        Arc::new(horizon_client::gamerules::RuleRegistry::vanilla()),
+    )
+    .unwrap();
+    request.save_root = root.to_owned();
+    request
+}
+
+/// `IRegistryExtension.getDataMap`: a server lists every entry a data map gives a value, in id
+/// order, with the value as `data_map_value` reads it. A `/reload` replaces the values; a game
+/// that is not a server answers nothing, and an unregistered map is refused.
+#[test]
+#[ignore = "daily"]
+fn data_map_entries_list_the_server_values_in_id_order_and_a_reload_replaces_them() {
+    use mod_api::{DataMapError, Tag};
+    let loads = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let mods: mod_api::Mods = vec![ModEntry::new("fuel_probe", Box::new(FuelProbe(loads)))].into();
+    mod_platform::testing::with_mods(mods, || {
+        with_game(|game| {
+            game.options.dedicated = Some(Vec::new());
+            let root = std::env::temp_dir().join(format!("data-map-entries-{}", std::process::id()));
+            game.load_world(fuel_request(&root)).unwrap();
+            let values = |game: &Game<'_>| {
+                game.data_map_entries("minecraft:item", "probe:fuel").unwrap()
+            };
+            let ids = |entries: &[(String, Tag)]| entries.iter().map(|(id, _)| id.clone()).collect::<Vec<_>>();
+            let first = values(game);
+            assert!(first.len() > 1, "coal and the logs have values: {first:?}");
+            assert!(ids(&first).windows(2).all(|w| w[0] < w[1]), "in id order");
+            let value_of = |entries: &[(String, Tag)], id: &str| {
+                entries.iter().find(|(e, _)| e == id).map(|(_, v)| match v {
+                    Tag::Int(v) => *v,
+                    _ => panic!("a fuel value is an int"),
+                })
+            };
+            assert_eq!(value_of(&first, "minecraft:coal"), Some(10));
+            assert_eq!(
+                game.data_map_value("minecraft:item", "minecraft:coal", "probe:fuel").map(|v| v.is_some()),
+                Ok(true),
+                "the single read agrees with the list"
+            );
+            assert!(run_reload(game));
+            let second = values(game);
+            assert_eq!(ids(&second), ["minecraft:coal"], "the reload takes the logs away");
+            assert_eq!(value_of(&second, "minecraft:coal"), Some(25));
+            assert_eq!(
+                game.data_map_entries("minecraft:item", "probe:unregistered").map(|_| ()),
+                Err(DataMapError::UnknownType)
+            );
+            game.options.dedicated = None;
+            assert_eq!(
+                game.data_map_entries("minecraft:item", "probe:fuel").map(|_| ()),
+                Err(DataMapError::Unavailable),
+                "a game that is not a server holds no maps it may answer"
+            );
+            let _ = std::fs::remove_dir_all(root);
+        });
+    });
+}
+
+fn run_reload(game: &mut Game<'_>) -> bool {
+    game.run_command("reload")
+}
+
+/// Adds one map decoration type: a treasure icon that is not drawn on a map in an item frame.
+struct Treasure;
+#[mod_api::__subscriptions]
+impl Hooks for Treasure {
+    fn map_decoration_types(
+        &self,
+        _: &mod_api::RegistrationContext,
+        event: &mut mod_api::MapDecorationTypesEvent<'_>,
+    ) {
+        event.types.push(mod_api::MapDecorationType {
+            id: "coverage:treasure".into(),
+            sprite: "coverage:gui/treasure".into(),
+            show_on_item_frame: false,
+        });
+    }
+}
+
+/// `map_decoration_types`: the types a mod adds are registered once at start, and each keeps
+/// the sprite it draws with and whether it shows in an item frame.
+#[test]
+#[ignore = "daily"]
+fn a_mod_map_decoration_type_is_registered_with_its_sprite_and_frame_visibility() {
+    use horizon_client::map_decoration_types;
+    if crate::game::native_entity_refs::tests::run_fresh_cases(
+        "game::neoforge_coverage_data_tests::a_mod_map_decoration_type_is_registered_with_its_sprite_and_frame_visibility",
+        "HORIZON_DECORATION_TYPE_CHILD",
+        &["game"],
+    ) {
+        return;
+    }
+    mod_platform::__private::install(vec![ModEntry::new("coverage", Box::new(Treasure))].into());
+    crate::game::mods::register_map_decoration_types();
+    let registered = map_decoration_types::registered();
+    assert_eq!(registered.sprite("coverage:treasure"), Some("coverage:gui/treasure"));
+    assert_eq!(registered.id_of("coverage:gui/treasure"), Some("coverage:treasure"));
+    assert_eq!(registered.shown_on_frame("coverage:gui/treasure"), Some(false));
+}
+
+/// A mod's F3 entry: its lines come from `debug_entry_lines` and join the memory group.
+struct TickCost;
+#[mod_api::__subscriptions]
+impl Hooks for TickCost {
+    fn register_debug_entries(
+        &self,
+        _: &mod_api::RegistrationContext,
+        event: &mut mod_api::RegisterDebugEntriesEvent<'_>,
+    ) {
+        event.entries.push(mod_api::DebugEntry {
+            id: "coverage:tick_cost".into(),
+            group: mod_api::DebugGroup::Memory,
+        });
+    }
+    fn debug_entry_lines(&self, _: &dyn mod_api::ClientHost, event: &mut mod_api::DebugEntryLinesEvent<'_>) {
+        if event.id == "coverage:tick_cost" {
+            event.lines.push("tick 3ms".into());
+        }
+    }
+}
+
+/// `debug_entry_lines`: an enabled entry's lines are on the F3 overlay, and a disabled entry is
+/// never asked and shows nothing.
+#[test]
+#[ignore = "daily"]
+fn a_mod_debug_entry_lines_show_on_the_overlay_only_while_the_entry_is_enabled() {
+    use horizon_client::{debug_entries::Status, debug_overlay::Displayer};
+    if crate::game::native_entity_refs::tests::run_fresh_cases(
+        "game::neoforge_coverage_data_tests::a_mod_debug_entry_lines_show_on_the_overlay_only_while_the_entry_is_enabled",
+        "HORIZON_DEBUG_ENTRY_CHILD",
+        &["game"],
+    ) {
+        return;
+    }
+    mod_platform::__private::install(vec![ModEntry::new("coverage", Box::new(TickCost))].into());
+    with_client_game(|game| {
+        crate::game::mods::register_debug_entries(
+            crate::game::execution_role::ExecutionRole::Client,
+        );
+        let shown = |game: &Game<'_>| {
+            let mut d = Displayer::default();
+            game.debug_entry_lines(&mut d, [320, 240]);
+            let (left, right) = d.columns(&[]);
+            left.into_iter().chain(right).collect::<Vec<_>>()
+        };
+        game.debug_entries
+            .set_status("coverage:tick_cost", Status::AlwaysOn);
+        assert!(shown(game).iter().any(|l| l == "tick 3ms"), "the mod's line is on the overlay");
+        game.debug_entries.set_status("coverage:tick_cost", Status::Never);
+        assert!(
+            !shown(game).iter().any(|l| l == "tick 3ms"),
+            "a disabled entry is not asked and shows nothing"
+        );
     });
 }

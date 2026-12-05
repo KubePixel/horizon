@@ -1490,7 +1490,7 @@ impl Game<'_> {
     fn patched_held_use(&self, stack: &ItemStack) -> bool {
         self.patched_held_use_body(stack)
     }
-    fn remote_use_hands(&mut self, attempt: mod_api::InteractionAttempt) {
+    pub(in crate::game) fn remote_use_hands(&mut self, attempt: mod_api::InteractionAttempt) {
         self.remote_use_hands_body(attempt)
     }
     fn remote_tick_using(&mut self) {

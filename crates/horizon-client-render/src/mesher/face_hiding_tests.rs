@@ -284,3 +284,79 @@ fn with_no_hider_nothing_is_asked() {
     assert_eq!(w.vertices(&blocks, &mut scratch), plain);
     assert_eq!(hider.asked.load(Ordering::Relaxed), 0);
 }
+
+/// Glass hides every face of a neighbour that accepts external hiding.
+struct GlassHides;
+impl FaceHider for GlassHides {
+    fn hides_neighbor_face(
+        &self,
+        _: &dyn BlockAndTintGetter,
+        _: [i32; 3],
+        _: &ModState,
+        _: &ModState,
+        _: horizon_core::geometry::Direction,
+    ) -> bool {
+        true
+    }
+}
+
+/// Stone with its own `supportsExternalFaceHiding` answer; it hides nothing itself.
+struct StoneAccepts(bool);
+impl FaceHider for StoneAccepts {
+    fn hides_neighbor_face(
+        &self,
+        _: &dyn BlockAndTintGetter,
+        _: [i32; 3],
+        _: &ModState,
+        _: &ModState,
+        _: horizon_core::geometry::Direction,
+    ) -> bool {
+        false
+    }
+    fn supports_external_face_hiding(&self, _: &ModState) -> bool {
+        self.0
+    }
+}
+
+fn native_glass_and_stone(w: &mut World, stone_accepts: bool) {
+    w.tables.mod_tints.values = Some(tint_values(w.assets.registry));
+    let hiders = BTreeMap::from([
+        (
+            "minecraft:glass".to_owned(),
+            Arc::new(NativeHider::new(Arc::new(GlassHides))),
+        ),
+        (
+            "minecraft:stone".to_owned(),
+            Arc::new(NativeHider::new(Arc::new(StoneAccepts(stone_accepts)))),
+        ),
+    ]);
+    w.tables
+        .apply_face_hiding(w.assets.registry, &[], &hiders);
+}
+
+/// A native block's `supportsExternalFaceHiding` answer decides whether a glass neighbour hides
+/// its face: accepted, the seam quad goes; refused, the face stays, as with a rule's opt-out.
+#[test]
+fn a_native_block_that_refuses_external_hiding_keeps_its_face() {
+    let Some(root) = resources() else {
+        return;
+    };
+    let mut w = world(&root);
+    let mut scratch = MeshScratch::default();
+    let blocks = pair(&w);
+    let plain = w.vertices(&blocks, &mut scratch);
+    let one_stone = w.vertices(&[([5, 5], w.stone)], &mut scratch);
+    let quad = one_stone / 6;
+    native_glass_and_stone(&mut w, true);
+    assert_eq!(
+        w.vertices(&blocks, &mut scratch),
+        plain - quad,
+        "the glass hides the stone's face toward it"
+    );
+    native_glass_and_stone(&mut w, false);
+    assert_eq!(
+        w.vertices(&blocks, &mut scratch),
+        plain,
+        "stone refused external hiding: its face stays"
+    );
+}
