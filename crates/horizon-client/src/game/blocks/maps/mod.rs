@@ -1182,7 +1182,7 @@ impl Game<'_> {
         id
     }
     /// `EmptyMapItem.use`: a new map centred around the player.
-    pub(super) fn use_empty_map(&mut self, stack: &ItemStack) -> bool {
+    pub(in crate::game) fn use_empty_map(&mut self, stack: &ItemStack) -> bool {
         if &*stack.item != "minecraft:map" {
             return false;
         }
@@ -1956,7 +1956,7 @@ impl Game<'_> {
     /// The icons `native_map_decorations` adds to map `id`, as it is drawn
     /// (`frame`: in an item frame or on a screen, which show only what
     /// `shown_on_frame` allows).
-    pub(super) fn mod_map_decorations(&self, id: i32, frame: bool) -> Vec<mod_api::MapDecoration> {
+    pub(in crate::game) fn mod_map_decorations(&self, id: i32, frame: bool) -> Vec<mod_api::MapDecoration> {
         let Some(map) = self.maps.data.get(&id) else {
             return Vec::new();
         };

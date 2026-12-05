@@ -480,6 +480,9 @@ mod extension_send_tests;
 #[path = "payload_transport/disconnect_tests.rs"]
 mod disconnect_tests;
 #[cfg(test)]
+#[path = "payload_transport/group_send_tests.rs"]
+mod group_send_tests;
+#[cfg(test)]
 #[path = "payload_transport/raw_fault_tests.rs"]
 mod raw_fault_tests;
 #[cfg(test)]

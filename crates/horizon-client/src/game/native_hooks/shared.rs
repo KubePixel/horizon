@@ -3526,7 +3526,7 @@ impl Game<'_> {
     }
     /// Setting `j` of native mod `i`'s page (its index in Options > Mods) changed on the page:
     /// kept as the mod registered it, then the mod is told (`setting_changed`).
-    pub(super) fn native_setting_event(&mut self, i: usize, j: usize) {
+    pub(in crate::game) fn native_setting_event(&mut self, i: usize, j: usize) {
         let Some(row) = self.settings.mods.installed.get(i) else {
             return;
         };

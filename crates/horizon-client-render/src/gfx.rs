@@ -1699,6 +1699,8 @@ struct SkyDeferral {
     has_stars: bool,
     core_sky_draws_disc: bool,
     core_sky_draws_stars: bool,
+    /// A mod listens to `celestial_sky`: its triangles draw in the undeferred sky pass.
+    mod_celestial: bool,
 }
 
 /// Whether the vanilla sky pass can run after solid and cutout terrain so
@@ -1717,6 +1719,7 @@ fn should_defer_sky(s: SkyDeferral) -> bool {
         && !s.gl_backend
         && !s.core_sky_draws_disc
         && !(s.has_stars && s.core_sky_draws_stars)
+        && !s.mod_celestial
 }
 
 pub struct Renderer {
@@ -10917,6 +10920,7 @@ impl Renderer {
             has_stars: frame.stars.is_some(),
             core_sky_draws_disc: self.core_sky.as_ref().is_some_and(|c| c.draws_disc()),
             core_sky_draws_stars: self.core_sky.as_ref().is_some_and(|c| c.draws_stars()),
+            mod_celestial: self.mod_celestial.is_some(),
         });
         let pack_tilt = self
             .external
@@ -16509,6 +16513,7 @@ mod tests {
             has_stars: true,
             core_sky_draws_disc: false,
             core_sky_draws_stars: false,
+            mod_celestial: false,
         }
     }
     #[test]
@@ -16621,6 +16626,13 @@ mod tests {
                 super::SkyDeferral {
                     has_stars: true,
                     core_sky_draws_stars: true,
+                    ..base
+                },
+            ),
+            (
+                "mod_celestial",
+                super::SkyDeferral {
+                    mod_celestial: true,
                     ..base
                 },
             ),

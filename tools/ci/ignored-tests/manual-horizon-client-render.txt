@@ -11,3 +11,4 @@ horizon-client-render a_world_drawn_listener_gets_the_frame_and_its_draw_is_in_t
 horizon-client-render a_hand_drawn_listener_runs_after_the_world_and_its_draw_is_in_the_picture by-hand manual # requires a Vulkan/Metal/DX12 adapter; cargo test -p horizon-client-render --test gpu_hand_drawn -- --ignored
 horizon-client-render a_world_view_drawn_listener_gets_its_view_and_its_draw_is_in_the_view by-hand manual # requires a Vulkan/Metal/DX12 adapter; cargo test -p horizon-client-render --test gpu_world_view_drawn -- --ignored
 horizon-client-render a_render_needs_answer_of_world_depth_is_the_depth_the_frame_draws by-hand manual # requires a Vulkan/Metal/DX12 adapter; cargo test -p horizon-client-render --test gpu_render_needs -- --ignored
+horizon-client-render a_celestial_sky_listener_draws_camera_relative_triangles_into_the_sky_pass by-hand manual # requires a Vulkan/Metal/DX12 adapter; cargo test -p horizon-client-render --test gpu_celestial_sky -- --ignored
