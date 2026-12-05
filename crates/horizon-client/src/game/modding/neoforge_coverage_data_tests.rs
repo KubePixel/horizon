@@ -659,6 +659,8 @@ struct ClientPlan {
     blink: Arc<Mutex<Option<bool>>>,
     /// The hands of each right click on empty space the listener heard, in order.
     right: Arc<Mutex<Vec<String>>>,
+    /// The play packets the client sent that the listener saw, by their id path.
+    sent: Arc<Mutex<Vec<String>>>,
 }
 
 struct ClientListener(ClientPlan);
@@ -701,6 +703,14 @@ impl Hooks for ClientListener {
     }
     fn music_layers(&self, _: &dyn mod_api::ClientHost, event: &mut mod_api::MusicLayersEvent<'_>) {
         event.layers.extend(self.0.music.lock().unwrap().iter().cloned());
+    }
+    fn client_packet_send(
+        &self,
+        _: &dyn mod_api::ClientHost,
+        event: &mut mod_api::ClientPacketSendEvent<'_>,
+    ) -> Flow {
+        self.0.sent.lock().unwrap().push(event.packet.id.path().to_owned());
+        Flow::Continue
     }
 }
 
@@ -1149,5 +1159,57 @@ fn a_mod_debug_entry_lines_show_on_the_overlay_only_while_the_entry_is_enabled()
             !shown(game).iter().any(|l| l == "tick 3ms"),
             "a disabled entry is not asked and shows nothing"
         );
+    });
+}
+
+/// Connects the test client to a local pipe, as the client menu tests do, so its play packets
+/// are sent (a client that is not connected sends nothing, and the spy hears nothing).
+fn connected_client(game: &mut Game<'_>) -> horizon_protocol::connection::ConnReader {
+    let (server, _writer) = crate::game::remote::tests::connect_menu_test(game);
+    game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 64.0, 3.5)).unwrap());
+    game.set_mode_id(0);
+    game.world
+        .chunks
+        .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+    game.offhand = None;
+    server
+}
+
+/// The local player right-clicks empty space with an empty main hand and an empty off hand: the
+/// listener hears each hand once, in order, and no use packet is sent for either, as vanilla's
+/// `Minecraft.startUseItem` sends nothing for an empty hand.
+#[test]
+#[ignore = "daily"]
+fn a_mod_hears_a_right_click_on_empty_space_per_empty_hand_and_no_use_is_sent() {
+    let plan = ClientPlan::default();
+    let handle = plan.clone();
+    with_client_plan(plan, |game| {
+        let _server = connected_client(game);
+        game.inventory[game.selected] = None;
+        assert!(game.pick().is_none(), "the test player aims at nothing");
+        game.remote_use(mod_api::InteractionAttempt::Press);
+        assert_eq!(*handle.right.lock().unwrap(), ["Main", "Off"]);
+        let sent = handle.sent.lock().unwrap().clone();
+        assert!(!sent.iter().any(|p| p == "use_item"), "an empty hand sends no use: {sent:?}");
+    });
+}
+
+/// With a stick in the main hand a right click on empty space is an item use, not an empty
+/// click: the listener hears no main hand, and the use packet for the stick is sent.
+#[test]
+#[ignore = "daily"]
+fn a_held_stick_right_click_on_empty_space_is_a_use_and_not_an_empty_click() {
+    let plan = ClientPlan::default();
+    let handle = plan.clone();
+    with_client_plan(plan, |game| {
+        let _server = connected_client(game);
+        game.inventory[game.selected] = Some(ItemStack::new("minecraft:stick", 1));
+        game.remote_use(mod_api::InteractionAttempt::Press);
+        assert!(
+            !handle.right.lock().unwrap().iter().any(|h| h == "Main"),
+            "a held item is not an empty main hand"
+        );
+        let sent = handle.sent.lock().unwrap().clone();
+        assert!(sent.iter().any(|p| p == "use_item"), "the stick's use is sent: {sent:?}");
     });
 }
