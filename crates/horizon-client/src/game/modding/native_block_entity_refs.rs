@@ -402,6 +402,8 @@ impl Game<'_> {
     ) {
         self.journal_block_entity(key);
         self.edit_mod_block_entity(key, edit);
+        // A silent storage write sends no notice, but the chunk must still save it.
+        self.world.modified.insert((key.0 >> 4, key.2 >> 4));
     }
 
     /// `edit` on a resolved mod holder; the caller journaled the storage. Notification is the
