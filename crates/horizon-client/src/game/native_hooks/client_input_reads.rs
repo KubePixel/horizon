@@ -337,4 +337,43 @@ mod keygrid_host_tests {
                 .is_none()
         );
     }
+
+    #[test]
+    fn a_mod_mapping_keeps_its_default_modifiers_and_conflicts_with_the_modifier_key() {
+        let mut settings = Settings::default();
+        settings.mods.installed.push(Installed {
+            id: "demo".into(),
+            title: "Demo 1.0".into(),
+            description: String::new(),
+            problem: None,
+            dev: false,
+            native: Some(NativePage {
+                mappings: vec![PkgKeyMapping {
+                    id: "boost".into(),
+                    label: "key.demo.boost".into(),
+                    key: "key.keyboard.r".into(),
+                    modifiers: 1,
+                    context: PkgContext::Gui,
+                    category: String::new(),
+                }],
+                settings: Vec::new(),
+            }),
+        });
+        let find = |settings: &Settings| {
+            let list = build_all_keybinds(settings);
+            let boost = list.iter().find(|b| b.owner == "demo").unwrap().clone();
+            let sneak = list.iter().find(|b| b.id == "key.sneak").unwrap().clone();
+            (boost, sneak)
+        };
+        // Shift + R against sneak on Shift: the modifier set holds the other mapping's key.
+        let (boost, sneak) = find(&settings);
+        assert_eq!((boost.default_modifiers, boost.modifiers), (1, 1));
+        assert!(boost.has_key_modifier_conflict(&sneak));
+        assert!(sneak.has_key_modifier_conflict(&boost));
+        // The player drops the modifier: the default stays Shift, and the conflict goes.
+        assert!(apply_keybind_change(&mut settings, "demo", "boost", "key.keyboard.r", 0));
+        let (boost, sneak) = find(&settings);
+        assert_eq!((boost.default_modifiers, boost.modifiers), (1, 0));
+        assert!(!boost.has_key_modifier_conflict(&sneak));
+    }
 }

@@ -954,3 +954,110 @@ fn a_components_tooltip_through_the_host_is_only_that_components_lines() {
         assert_eq!(lines("minecraft:bees"), Some(0), "the other components are not in it");
     });
 }
+
+/// `camera_submersion`: the fluid the camera is in is the fog type a mod answers, here lava and
+/// water for a camera in dry air; no answer leaves vanilla's.
+#[test]
+#[ignore = "daily"]
+fn a_mod_sets_the_fluid_the_camera_is_in() {
+    use horizon_client_render::camera::CameraFluid;
+    use mod_api::client::fog::FogType;
+    use std::sync::atomic::{AtomicU8, Ordering};
+    struct Submersion(Arc<AtomicU8>);
+    #[mod_api::__subscriptions]
+    impl Hooks for Submersion {
+        fn camera_submersion(
+            &self,
+            _: &dyn ClientHost,
+            event: &mut mod_api::CameraSubmersionEvent<'_>,
+        ) {
+            match self.0.load(Ordering::SeqCst) {
+                1 => *event.fog_type = FogType::Lava,
+                2 => *event.fog_type = FogType::Water,
+                _ => {}
+            }
+        }
+    }
+    let mode = Arc::new(AtomicU8::new(0));
+    let mods: mod_api::Mods = vec![ModEntry::new("submersion", Box::new(Submersion(mode.clone())))].into();
+    mod_platform::testing::with_mods(mods, || {
+        with_client_game(|game| {
+            joined_client(game);
+            let at = [0.5, 300.0, 0.5];
+            assert_eq!(game.camera_fluid(at), CameraFluid::None);
+            mode.store(1, Ordering::SeqCst);
+            assert_eq!(game.camera_fluid(at), CameraFluid::Lava);
+            mode.store(2, Ordering::SeqCst);
+            assert_eq!(game.camera_fluid(at), CameraFluid::Water);
+            mode.store(0, Ordering::SeqCst);
+            assert_eq!(game.camera_fluid(at), CameraFluid::None);
+        });
+    });
+}
+
+/// `chat_history_capacity`: the client asks once at startup and the answer sizes the submitted
+/// message history (clamped to 100..=16384); with no mod it keeps 100.
+#[test]
+#[ignore = "daily"]
+fn a_mod_extends_the_chat_history_the_client_keeps() {
+    struct Capacity(u32);
+    #[mod_api::__subscriptions]
+    impl Hooks for Capacity {
+        fn chat_history_capacity(
+            &self,
+            _: &dyn ClientHost,
+            _: &mut mod_api::ChatHistoryCapacityEvent,
+        ) -> Option<u32> {
+            Some(self.0)
+        }
+    }
+    let kept = |asked: Option<u32>| {
+        let mods: mod_api::Mods = match asked {
+            Some(n) => vec![ModEntry::new("capacity", Box::new(Capacity(n)))].into(),
+            None => Vec::new().into(),
+        };
+        let out = Arc::new(Mutex::new(0));
+        let sink = out.clone();
+        mod_platform::testing::with_mods(mods, || {
+            with_client_game(|game| {
+                game.configure_chat_history();
+                for i in 0..20_000 {
+                    game.ui.chat.add_recent(&format!("sent-{i}"));
+                }
+                *sink.lock().unwrap() = game.ui.chat.recent.len();
+            });
+        });
+        let n = *out.lock().unwrap();
+        n
+    };
+    assert_eq!(kept(None), 100);
+    assert_eq!(kept(Some(500)), 500);
+    assert_eq!(kept(Some(1_000_000)), 16_384, "a request above the maximum is clamped");
+    assert_eq!(kept(Some(10)), 100, "a request below vanilla keeps vanilla's");
+}
+
+/// `client_started`: what a mod does at startup through the host (here turning fullbright on) is
+/// in the engine's state once the client has started, and a splitscreen guest's start leaves it off.
+#[test]
+#[ignore = "daily"]
+fn a_mod_acts_at_client_start_and_the_engine_keeps_what_it_set() {
+    struct Bright;
+    #[mod_api::__subscriptions]
+    impl Hooks for Bright {
+        fn client_started(&self, host: &mut dyn ClientHost, _: &mut mod_api::ClientStartedEvent) {
+            host.set_fullbright(true);
+        }
+    }
+    let mods: mod_api::Mods = vec![ModEntry::new("bright", Box::new(Bright))].into();
+    mod_platform::testing::with_mods(mods, || {
+        with_client_game(|game| {
+            assert!(!game.fullbright());
+            game.options.split_guest = true;
+            game.native_client_started();
+            assert!(!game.fullbright(), "a splitscreen guest is not the client");
+            game.options.split_guest = false;
+            game.native_client_started();
+            assert!(game.fullbright(), "the client's start ran the mod's answer");
+        });
+    });
+}

@@ -19,15 +19,15 @@ A test is then evidence for a hook when that union names `fire_<hook>`, `native_
 - All 896 hooks also have a generated dispatch fixture (`crates/horizon-mod-api-gen/dispatch-tests`, stubs compile and dispatch); it is a baseline and not counted.
 - Remaining limits: reach is by name, not by type checking, so it over-approximates (a common helper name or a fixture type name shared by two files of a tree attributes both) and under-approximates when a helper lives outside the module tree, is named by a macro or constant, or a route is exercised only by a hook that the listener never names; a helper's assertion is credited to every test calling it even if that assertion is about another route; data fields and systems are matched by name patterns and are coarse; client vs server comes from the test body (`with_client_game`, `LoopSide::Client`, client-only crates), not from the hook. `python tools/neoforge_test_coverage.py --self-test` checks each resolution rule on synthetic snippets.
 
-Tests scanned: 23101 `#[test]` fns in 3891 files (3033 wasm, 20068 native, 5434 client-side).
+Tests scanned: 23106 `#[test]` fns in 3891 files (3034 wasm, 20072 native, 5438 client-side).
 
 ## Totals
 
 | Units | Count | behaviour | dispatch | none | behaviour % |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| hooks (all declared) | 929 | 923 | 6 | 0 | 99% |
-| NeoForge events | 379 | 377 | 2 | 0 | 99% |
-| extension rows (Covered) | 394 | 388 | 4 | 2 | 98% |
+| hooks (all declared) | 929 | 927 | 2 | 0 | 100% |
+| NeoForge events | 379 | 378 | 1 | 0 | 100% |
+| extension rows (Covered) | 394 | 393 | 0 | 1 | 100% |
 | parity systems | 47 | 43 | 2 | 2 | 91% |
 
 Events: 389 total, 10 "not needed" are excluded above. Extension rows: Covered rows of the page (394 including the 56 state mirrors). Systems: parity rows that name a pattern; rows that only point at the event and extension tables are left out.
@@ -43,7 +43,7 @@ Events: 389 total, 10 "not needed" are excluded above. Extension rows: Covered r
 | networking | - | - | - | - |
 | registries | - | - | - | - |
 | lifecycle | - | - | - | - |
-| client rendering | - | - | - | - |
+| client rendering | 2 | 1 | 5 | - |
 | players | - | - | - | - |
 | living | - | - | - | - |
 | entities | - | - | - | - |
@@ -51,8 +51,8 @@ Events: 389 total, 10 "not needed" are excluded above. Extension rows: Covered r
 | blocks | - | - | - | - |
 | data | - | - | - | - |
 | world | - | - | - | - |
-| other | - | - | - | - |
-| total | 0 | 0 | 0 | 0 |
+| other | 1 | - | - | - |
+| total | 3 | 1 | 5 | 0 |
 
 ### Regression list
 
@@ -62,9 +62,9 @@ Routes earlier versions of the tool wrongly reported as `none` / `dispatch`; eac
 
 | Units with behaviour evidence | native | wasm | client | server | native-only (no wasm at all) | wasm-only |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| hooks (all declared) | 784 | 486 | 703 | 476 | 319 | 117 |
-| NeoForge events | 323 | 226 | 280 | 238 | 109 | 39 |
-| extension rows (Covered) | 355 | 179 | 371 | 184 | 178 | 33 |
+| hooks (all declared) | 787 | 487 | 707 | 476 | 319 | 115 |
+| NeoForge events | 323 | 227 | 281 | 238 | 109 | 39 |
+| extension rows (Covered) | 360 | 179 | 374 | 186 | 179 | 33 |
 | parity systems | 43 | 30 | 38 | 41 | 10 | 0 |
 
 Hooks declared `side = "both"`: 127; with a client-side test of any kind: 113; with behaviour on the client: 108; server behaviour: 66.
@@ -82,7 +82,7 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | networking | 8/0/0 | 7/0/0 | 8/0/0 | 2/0/1 |
 | registries | 41/0/0 | 31/0/0 | 22/0/0 | 2/0/0 |
 | lifecycle | 17/0/0 | 11/0/0 | - | 1/0/0 |
-| client rendering | 147/2/0 | 91/1/0 | 47/4/1 | 12/0/0 |
+| client rendering | 149/0/0 | 92/0/0 | 52/0/0 | 12/0/0 |
 | players | 116/2/0 | 45/1/0 | 9/0/0 | 1/0/0 |
 | living | 95/0/0 | 45/0/0 | 13/0/0 | 4/0/0 |
 | entities | 70/0/0 | 28/0/0 | 34/0/0 | - |
@@ -90,7 +90,7 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | blocks | 79/0/0 | 13/0/0 | 124/0/0 | 0/0/1 |
 | data | 25/0/0 | 12/0/0 | 2/0/0 | 11/1/0 |
 | world | 21/0/0 | 13/0/0 | 13/0/0 | 1/0/0 |
-| other | 128/2/0 | 35/0/0 | - | 2/0/0 |
+| other | 130/0/0 | 35/0/0 | - | 2/0/0 |
 
 ### commands
 
@@ -153,7 +153,7 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | `Capabilities (item / fluid / energy on blocks, entities, items)` | system | behaviour | behaviour | behaviour | 67 | capabilit |
 | `Client extensions: fluids (textures, tint, fog)` | system | behaviour | behaviour | behaviour | 19 | fluid_model|fluid.*fog |
 | `CreateFluidSourceEvent` | event | behaviour | behaviour | none | 1 | create_fluid_source |
-| `Fluid types (`FluidType`)` | system | behaviour | behaviour | behaviour | 218 | fluid_type|fluid_file|fluid |
+| `Fluid types (`FluidType`)` | system | behaviour | behaviour | behaviour | 219 | fluid_type|fluid_file|fluid |
 | `FluidTooltipEvent` | event | behaviour | behaviour | none | 3 | fluid_tooltip |
 | `IBucketPickupExtension.getPickupSound(BlockState)` | extension | behaviour | behaviour | behaviour | 1401 | bucket_pickup_sound,tags,fluid_pickup_sound,fluid |
 | `IFluidExtension.appendHoverText(stack, context, display, lines, flag)` | extension | behaviour | behaviour | none | 5 | fluid_hover_text,fluid_tooltip |
@@ -281,12 +281,6 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 
 | Unit | Kind | Now | native | wasm | tests | Route |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `IKeyMappingExtension.getDefaultKeyModifier()` | extension | none | none | none | 0 | default_modifiers |
-| `ClientStartedEvent` | event | dispatch | dispatch | dispatch | 19 | client_started |
-| `IKeyMappingExtension.hasKeyModifierConflict(KeyMapping)` | extension | dispatch | dispatch | none | 2 | has_key_modifier_conflict,has_key_modifier_conflict |
-| `IRenderStateExtension.getRenderData(ContextKey<T>)` | extension | dispatch | dispatch | none | 2 | get_key,get_key |
-| `IRenderStateExtension.getRenderDataOrDefault(ContextKey<T>, T)` | extension | dispatch | dispatch | none | 2 | get_key_or,get_key_or |
-| `IRenderStateExtension.getRenderDataOrThrow(ContextKey<T>)` | extension | dispatch | dispatch | none | 2 | get_key_or_throw,get_key_or_throw |
 | `AddAttributeTooltipsEvent` | event | behaviour | behaviour | none | 4 | add_attribute_tooltips |
 | `Block entity renderers` | system | behaviour | behaviour | none | 71 | block_entity_render|block_entity_draw |
 | `CalculateDetachedCameraDistanceEvent` | event | behaviour | behaviour | dispatch | 13 | camera_distance |
@@ -305,6 +299,7 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | `ClientPlayerNetworkEvent.LoggingIn` | event | behaviour | behaviour | none | 1 | client_player_logging_in |
 | `ClientPlayerNetworkEvent.LoggingOut` | event | behaviour | behaviour | none | 2 | client_player_logging_out,client_disconnecting |
 | `ClientResourceLoadFinishedEvent` | event | behaviour | behaviour | none | 6 | client_resources_reloaded |
+| `ClientStartedEvent` | event | behaviour | dispatch | behaviour | 20 | client_started |
 | `ClientStoppedEvent` | event | behaviour | behaviour | none | 1 | client_stopped |
 | `ClientStoppingEvent` | event | behaviour | behaviour | none | 5 | client_stopping |
 | `ClientTickEvent.Post` | event | behaviour | behaviour | dispatch | 19 | client_tick_post |
@@ -315,7 +310,7 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | `Entity renderers and layers` | system | behaviour | behaviour | dispatch | 52 | entity_render |
 | `EntityRenderersEvent.CreateSkullModels` | event | behaviour | behaviour | none | 1 | create_skull_models |
 | `ExtractBlockScreenEffectEvent` | event | behaviour | behaviour | none | 4 | extract_block_screen_effect |
-| `ExtractLevelRenderStateEvent` | event | behaviour | behaviour | none | 1 | extract_level_render_state |
+| `ExtractLevelRenderStateEvent` | event | behaviour | behaviour | none | 2 | extract_level_render_state |
 | `GUI layers` | system | behaviour | behaviour | none | 4 | gui_layer |
 | `GatherEffectScreenTooltipsEvent` | event | behaviour | behaviour | none | 5 | gather_effect_screen_tooltips |
 | `GatherSkippedAttributeTooltipsEvent` | event | behaviour | behaviour | none | 4 | gather_skipped_attribute_tooltips |
@@ -353,10 +348,12 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | `IClientPacketListenerExtension.getSessionData()` | extension | behaviour | behaviour | none | 3 | client_session_set,client_session_get,client_session_remove |
 | `IFontExtension.ellipsize(FormattedText, int)` | extension | behaviour | behaviour | none | 1 | text_ellipsize |
 | `IItemPropertiesExtensions.component(Supplier<? extends DataComponentType<T>>, T)` | extension | behaviour | behaviour | behaviour | 958 | components |
+| `IKeyMappingExtension.getDefaultKeyModifier()` | extension | behaviour | behaviour | none | 1 | default_modifiers |
 | `IKeyMappingExtension.getDisplayName()` | extension | behaviour | behaviour | behaviour | 682 | label |
 | `IKeyMappingExtension.getKey()` | extension | behaviour | behaviour | behaviour | 999 | key |
 | `IKeyMappingExtension.getKeyConflictContext()` | extension | behaviour | behaviour | behaviour | 67 | context |
 | `IKeyMappingExtension.getKeyModifier()` | extension | behaviour | behaviour | behaviour | 120 | modifiers,modifiers |
+| `IKeyMappingExtension.hasKeyModifierConflict(KeyMapping)` | extension | behaviour | behaviour | none | 4 | has_key_modifier_conflict,has_key_modifier_conflict |
 | `IKeyMappingExtension.isActiveAndMatches(InputConstants.Key)` | extension | behaviour | behaviour | behaviour | 480 | key_active_and_matches,mod_id |
 | `IKeyMappingExtension.isConflictContextAndModifierActive()` | extension | behaviour | behaviour | behaviour | 480 | key_active,mod_id |
 | `IKeyMappingExtension.setKeyConflictContext(IKeyConflictContext)` | extension | behaviour | behaviour | behaviour | 547 | context,set_key_context,mod_id |
@@ -365,7 +362,10 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | `IMinecraftApiExtension.server()` | extension | behaviour | behaviour | none | 5 | call_with_server,rpc_method,call_with_server |
 | `IMinecraftExtension.getLocale()` | extension | behaviour | none | behaviour | 1 | client_language |
 | `IMinecraftServerExtension.getSessionData()` | extension | behaviour | behaviour | behaviour | 21 | Level |
-| `IRenderStateExtension.setRenderData(ContextKey<T>, T)` | extension | behaviour | behaviour | none | 178 | set_key,set_key |
+| `IRenderStateExtension.getRenderData(ContextKey<T>)` | extension | behaviour | behaviour | none | 4 | get_key,get_key |
+| `IRenderStateExtension.getRenderDataOrDefault(ContextKey<T>, T)` | extension | behaviour | behaviour | none | 4 | get_key_or,get_key_or |
+| `IRenderStateExtension.getRenderDataOrThrow(ContextKey<T>)` | extension | behaviour | behaviour | none | 4 | get_key_or_throw,get_key_or_throw |
+| `IRenderStateExtension.setRenderData(ContextKey<T>, T)` | extension | behaviour | behaviour | none | 180 | set_key,set_key |
 | `InputEvent.InteractionKeyMappingTriggered` | event | behaviour | behaviour | behaviour | 58 | interaction_key_mapping_triggered,key_mapping_pre |
 | `Item decorations and tooltips` | system | behaviour | behaviour | behaviour | 118 | item_decoration|tooltip |
 | `ItemTooltipEvent` | event | behaviour | behaviour | behaviour | 1098 | tooltip,item_tooltip |
@@ -381,7 +381,7 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | `RegisterDimensionTransitionScreenEvent` | event | behaviour | behaviour | none | 5 | dimension_transition_screen_draw,register_dimension_transition_screen |
 | `RegisterMapDecorationRenderersEvent` | event | behaviour | behaviour | none | 1 | map_decoration_draw |
 | `RegisterRangeSelectItemModelPropertyEvent` | event | behaviour | behaviour | none | 10 | item_model_range_property,register_range_select_item_model_property |
-| `RegisterRenderStateModifiersEvent` | event | behaviour | behaviour | none | 1 | extract_entity_render_state |
+| `RegisterRenderStateModifiersEvent` | event | behaviour | behaviour | none | 2 | extract_entity_render_state |
 | `RegisterSelectItemModelPropertyEvent` | event | behaviour | behaviour | none | 10 | item_model_select_property,register_select_item_model_property |
 | `Render pipelines and shaders` | system | behaviour | behaviour | behaviour | 5 | render_pipeline|shader_param |
 | `RenderArmEvent` | event | behaviour | behaviour | none | 1 | render_arm |
@@ -734,7 +734,7 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | `ItemInstanceExtension.canPerformAction(ItemAbility)` | extension | behaviour | behaviour | none | 52 | can_perform_action,block_tool_modification |
 | `ItemInstanceExtension.getCraftingRemainder()` | extension | behaviour | behaviour | behaviour | 145 | crafting_remainder |
 | `ItemInstanceExtension.getEnchantmentLevel(Holder<Enchantment>)` | extension | behaviour | behaviour | behaviour | 35 | get_enchantment_level,get_enchantment_level_for |
-| `ItemInstanceExtension.getTagEnchantments()` | extension | behaviour | behaviour | behaviour | 7902 | get,enchantments |
+| `ItemInstanceExtension.getTagEnchantments()` | extension | behaviour | behaviour | behaviour | 7903 | get,enchantments |
 | `ItemStackedOnOtherEvent` | event | behaviour | behaviour | dispatch | 4 | item_stacked_on_other |
 | `ItemTossEvent` | event | behaviour | behaviour | behaviour | 154 | item_toss |
 | `PlayerEvent.ItemCraftedEvent` | event | behaviour | dispatch | behaviour | 50 | item_crafted |
@@ -1025,7 +1025,7 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | Item abilities | ✅ | behaviour | 4 |
 | Villager trades, brewing, fuel | ✅ | behaviour | 83 |
 | Custom stats, game rules, creative tabs, sound events | ✅ | behaviour | 48 |
-| Fluid types (`FluidType`) | ✅ | behaviour | 218 |
+| Fluid types (`FluidType`) | ✅ | behaviour | 219 |
 | Chunk data load/save (`ChunkDataEvent`) | ✅ | behaviour | 3 |
 | GUI layers | ✅ | behaviour | 4 |
 | Key mappings | ✅ | behaviour | 6 |
@@ -1049,18 +1049,14 @@ Systems marked `none` with 0 tests and "see events / extension units" are aggreg
 
 ## Ranked: untested or dispatch-only hooks
 
-6 of 929 hooks have no behaviour evidence (0 none, 6 dispatch-only). Ranked by strength, then by the number of NeoForge events/rows that name the hook. Top 150 here; every hook is in the TSV (`kind=hook`).
+2 of 929 hooks have no behaviour evidence (0 none, 2 dispatch-only). Ranked by strength, then by the number of NeoForge events/rows that name the hook. Top 150 here; every hook is in the TSV (`kind=hook`).
 
 | # | Hook | Now | Area | NeoForge rows naming it | Side |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 1 | `client_started` | dispatch | client rendering | 1 | client |
-| 2 | `player_spawn_phantoms` | dispatch | players | 1 | server |
-| 3 | `camera_submersion` | dispatch | client rendering | 0 | client |
-| 4 | `celestial_sky` | dispatch | other | 0 | client |
-| 5 | `chat_history_capacity` | dispatch | other | 0 | client |
-| 6 | `player_stays_on_ground_surface` | dispatch | players | 0 | both |
+| 1 | `player_spawn_phantoms` | dispatch | players | 1 | server |
+| 2 | `player_stays_on_ground_surface` | dispatch | players | 0 | both |
 
-Weak hooks by area: client rendering 0 none + 2 dispatch, players 0 none + 2 dispatch, other 0 none + 2 dispatch.
+Weak hooks by area: players 0 none + 2 dispatch.
 
 ## Work packages
 
@@ -1073,9 +1069,9 @@ Split of the untested and weak routes (hooks, host and Registrar methods that Ne
 | [entities](design/mod-api/test-packages/entities.md) | `crates/horizon-client/src/game/entities/neoforge_coverage_entities_tests.rs` | 0 | 0 | 0 |
 | [players-and-menus](design/mod-api/test-packages/players-and-menus.md) | `crates/horizon-client/src/game/interface/neoforge_coverage_players_tests.rs` | 2 | 2 | 0 |
 | [world-and-fluids](design/mod-api/test-packages/world-and-fluids.md) | `crates/horizon-client/src/game/world/neoforge_coverage_world_tests.rs` | 1 | 1 | 0 |
-| [client-rendering](design/mod-api/test-packages/client-rendering.md) | `crates/horizon-client/src/game/interface/neoforge_coverage_client_tests.rs` | 1 | 1 | 0 |
+| [client-rendering](design/mod-api/test-packages/client-rendering.md) | `crates/horizon-client/src/game/interface/neoforge_coverage_client_tests.rs` | 0 | 0 | 0 |
 | [networking-and-registries](design/mod-api/test-packages/networking-and-registries.md) | `crates/horizon-client/src/game/network/neoforge_coverage_network_tests.rs` | 0 | 0 | 0 |
-| [data-and-other](design/mod-api/test-packages/data-and-other.md) | `crates/horizon-client/src/game/modding/neoforge_coverage_data_tests.rs` | 10 | 10 | 0 |
+| [data-and-other](design/mod-api/test-packages/data-and-other.md) | `crates/horizon-client/src/game/modding/neoforge_coverage_data_tests.rs` | 0 | 0 | 0 |
 
 ## Other findings
 
@@ -1282,7 +1278,7 @@ Split of the untested and weak routes (hooks, host and Registrar methods that Ne
 | `launcher/tests/startup.rs` | `cli_settings_work_with_one_mib_process_stack` | the Windows launcher-processes job runs it by name |
 | `launcher/tests/startup.rs` | `hardware_probes_run_hidden_after_the_first_frame` | requires an interactive Windows desktop and graphics adapter |
 
-### Hooks whose doc claims behaviour no test checks (6)
+### Hooks whose doc claims behaviour no test checks (2)
 
 Hooks without behaviour evidence whose doc comment is longer than 160 characters (it describes engine behaviour: what is read where, what is dropped, what cancel does), longest doc first; top 60 shown with the first claim sentence.
 
@@ -1290,10 +1286,6 @@ Hooks without behaviour evidence whose doc comment is longer than 160 characters
 | --- | ---: | ---: | ---: |
 | `player_stays_on_ground_surface` | dispatch | 686 | isStayingOnGroundSurface`, vanilla: the shift key is down). |
 | `player_spawn_phantoms` | dispatch | 504 | `result` starts empty, meaning `Default` (skylight and sea level check); `Allow` skips that check and `Deny` stops the attempt. |
-| `chat_history_capacity` | dispatch | 423 | Each keeps up to the same number of entries. |
-| `client_started` | dispatch | 253 | The client has fully started, once per game process on the render thread: after `client_setup` and the client configs' load, before the first screen, connection |
-| `camera_submersion` | dispatch | 249 | Camera submersion fog type (`Camera.getFluidInCamera`), checked before fog and camera fluid effects are set up. Allows native mods (such as Freecam) to clear un |
-| `celestial_sky` | dispatch | 162 | Add textured triangles to the main view's camera-relative sky, before the celestial bodies. Native only: the renderer lends a bounded geometry batch, not the GP |
 
 ### Named APIs that do not exist in the code
 

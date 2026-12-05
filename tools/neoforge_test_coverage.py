@@ -212,6 +212,7 @@ class Body:
         for b in BIND.finditer(body):
             if not EMPTY_CLOSURE.match(body, b.end()):
                 (self.bound_closure if body.startswith('|', b.end()) else self.bound).add(b.group(1))
+        self.bound.update(re.findall(r'(\w+)::install\s*\(\s*\|', body))  # `<hook>::install(|| .. Some(draw))`
         self.client = bool(CLIENT.search(body))
         self.wasm = any(i.lower().startswith('wasm') or i == 'guest' for i in self.ids)
 
@@ -1157,6 +1158,13 @@ def self_test():
     invoked = closure.replace('assert_eq!', 'native_invoke_draw_pixel(); assert_eq!')
     r = run({'crates/horizon-world/tests/it/h.rs': invoked}, 'draw_pixel')
     assert r['strength'] == 'behaviour', ('invoked closure field', r)
+    # a render slot installed through `<hook>::install(|| ... )` is a listener in an integration test
+    slot = ('fn draw(_: &mut Frame) {}\n'
+            '#[test] fn t() { slot_hook::install(|| Some(draw)); assert_eq!(pixel(0, 0), [1, 2, 3, 4]); }\n')
+    r = run({'crates/horizon-client-render/tests/g_gpu.rs': slot}, 'slot_hook')
+    assert r['strength'] == 'behaviour', ('install slot', r)
+    r = run({'crates/horizon-client-render/src/g_tests.rs': slot}, 'slot_hook')
+    assert r['strength'] == 'dispatch', ('install slot outside tests/', r)
     print('self-test ok')
 
 
