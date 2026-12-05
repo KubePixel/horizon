@@ -2263,7 +2263,7 @@ fn a_guests_tool_that_breaks_on_a_block_is_gone_and_the_mods_hear_it() {
         assert_eq!(g.inventory[selected], None, "the worn-out pickaxe is gone");
         assert_eq!(
             *heard.lock().unwrap(),
-            [format!("guest12 minecraft:wooden_pickaxe mainhand")]
+            ["guest12 minecraft:wooden_pickaxe mainhand"]
         );
     });
 }
@@ -2361,7 +2361,11 @@ fn a_guests_synced_motion_is_told_to_the_mods_as_sent() {
         let g = hub.guests.iter().find(|g| g.conn == 12).unwrap();
         let motion = g.motion.as_ref().expect("the guest has a body");
         let told = heard.lock().unwrap().clone();
-        assert_eq!(told, [motion.velocity.y], "the synced motion is the guest's motion");
+        assert_eq!(
+            told,
+            [motion.velocity.y],
+            "the synced motion is the guest's motion"
+        );
         assert!(told[0] > 0.0, "{told:?}");
     });
 }
