@@ -2226,11 +2226,10 @@ var<private> params: ReferenceParams;
         let t = hdr.targets.as_ref().unwrap();
         let mut encoder = device.create_command_encoder(&Default::default());
         fill(&mut encoder, &frame, [r, g, b, 1.0]);
-        fill(
-            &mut encoder,
-            t.hud.as_ref().unwrap(),
-            [r.min(1.0), g.min(1.0), b.min(1.0), 0.0],
-        );
+        // The HUD's backdrop as the renderer leaves it: of the half floats the frame holds.
+        // A fill with `world` itself is another 8-bit value where they round apart (0.1 is
+        // 25.5 of 255, its half float 25.49), which the screenshot rightly reads as HUD.
+        hdr.hud_backdrop(&mut encoder, None);
         fill(&mut encoder, t.coverage.as_ref().unwrap(), [0.0; 4]);
         let copy = hdr
             .sdr_screenshot(device, &mut encoder, F::Rgba16Float, false)
@@ -2404,8 +2403,15 @@ var<private> params: ReferenceParams;
         hdr.hud_backdrop(&mut encoder, None);
         let hud = hdr.hud().unwrap().clone();
         // The blurred world keeps its light, and the HUD's backdrop starts again from it.
+        // Within a half-float step for each of the blur's 6 passes (`menu_blur::PASSES`). The
+        // box's weights sum to 1, but a pass divides by radius + 0.5, which Vulkan lets be 2.5
+        // ULP of f32 off, and stores a half float, where a driver may take either neighbour:
+        // AMD's divides 14 by 3.5 to a hair under 4 and cuts it to the half float below. That
+        // is 6 steps of 2^-9 under 4 at most, 0.3%, and no more on the next frame, which blurs
+        // a new picture.
         let [r, ..] = texel(&device, &queue, encoder, &frame);
-        assert!((r - 4.0).abs() < 0.01, "{r}");
+        let steps = |v: f32| i32::from(half::f16::from_f32(v).to_bits());
+        assert!((steps(r) - steps(4.0)).abs() <= 6, "{r}");
         let encoder = device.create_command_encoder(&Default::default());
         assert_eq!(texel(&device, &queue, encoder, &hud), [1.0, 1.0, 1.0, 0.0]);
     }

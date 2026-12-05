@@ -121,10 +121,19 @@ fn calibrating(pos: vec4<f32>) -> bool {
     return params.calibration.x > 0.5 && pos.y < size.y * params.calibration.z;
 }
 
+// The PQ signal `e` as the swapchain's 10 bits take it: on its nearest code, a quarter code
+// above it, so the conversion to 10 bits lands on that code however the driver rounds. Vulkan
+// lets the conversion take either neighbouring code, and AMD's driver first cuts the value to a
+// half float, half a code apart from code 512 up: left to it, everything from 92 nits showed
+// half a code dark, dithered or not.
+fn coded(e: vec3<f32>) -> vec3<f32> {
+    return (floor(clamp(e, vec3(0.0), vec3(1.0)) * 1023.0 + 0.5) + 0.25) / 1023.0;
+}
+
 fn calibration_picture(pos: vec4<f32>) -> vec4<f32> {
     let nits = vec3(calibration_nits(pos.xy, vec2<f32>(textureDimensions(frame))));
     if params.pq > 0.5 {
-        return vec4(pq(nits), 1.0);
+        return vec4(coded(pq(nits)), 1.0);
     }
     return vec4(nits / 80.0 * params.scrgb_gain, 1.0);
 }
@@ -176,9 +185,9 @@ fn display(light: vec3<f32>, pos: vec4<f32>) -> vec4<f32> {
         let e = pq(BT709_TO_BT2020 * scrgb * 80.0);
         let lifted = select(e, lift_black(e), params.black > 0.0);
         if pq_dither {
-            return vec4(dithered(lifted, pos.xy), 1.0);
+            return vec4(coded(dithered(lifted, pos.xy)), 1.0);
         }
-        return vec4(lifted, 1.0);
+        return vec4(coded(lifted), 1.0);
     }
     if params.black > 0.0 {
         let lifted = pq_nits(lift_black(pq(BT709_TO_BT2020 * scrgb * 80.0)));
@@ -196,9 +205,9 @@ fn display_boosted(light: vec3<f32>, pos: vec4<f32>) -> vec4<f32> {
         let e = pq(nits);
         let lifted = select(e, lift_black(e), params.black > 0.0);
         if pq_dither {
-            return vec4(dithered(lifted, pos.xy), 1.0);
+            return vec4(coded(dithered(lifted, pos.xy)), 1.0);
         }
-        return vec4(lifted, 1.0);
+        return vec4(coded(lifted), 1.0);
     }
     let lifted = select(nits, pq_nits(lift_black(pq(nits))), params.black > 0.0);
     return vec4(BT2020_TO_BT709 * lifted / 80.0 * params.scrgb_gain, 1.0);
