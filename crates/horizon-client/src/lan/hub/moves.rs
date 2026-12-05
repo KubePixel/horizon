@@ -6,6 +6,7 @@ impl Hub {
     /// `ServerGamePacketListenerImpl.tickPlayer`'s flying check: a player the
     /// last move left hovering for more than `getMaximumFlyingTicks` ticks is
     /// kicked.
+    #[horizon_mod_api_macros::replaceable]
     pub(super) fn tick_floating(&mut self, i: usize, events: &mut Vec<HostEvent>) {
         let kick = self.guests.update(i, |g| {
             if g.client_is_floating && !g.sleeping && g.vehicle.is_none() && !g.dead {

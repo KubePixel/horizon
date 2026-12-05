@@ -1748,6 +1748,7 @@ impl Recipes {
     /// vanilla's or an installed code mod's namespace claims refuses the generation, as that code
     /// was to register it; a carried content mod's own type is skipped with the malformed files.
     /// root and overlay give the enchantment tags the tables keep.
+    #[horizon_mod_api_macros::replaceable]
     pub fn from_resolved(
         root: &Path,
         items: &Items,

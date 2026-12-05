@@ -6,6 +6,8 @@ mod game_modules;
 #[cfg(test)]
 mod interface_cache_tests;
 #[cfg(test)]
+mod native_rows_tests;
+#[cfg(test)]
 mod listener_output_fixture;
 #[cfg(feature = "mixed-output-fixture")]
 mod mixed_output_fixture;
