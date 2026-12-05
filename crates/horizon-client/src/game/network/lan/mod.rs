@@ -3753,6 +3753,19 @@ impl Game<'_> {
 
 #[cfg(test)]
 mod tests {
+    /// The prepared game files: `HORIZON_TEST_RESOURCES` as every other resource-backed test reads it,
+    /// else the checkout's default `.local/horizon-client/<version>`.
+    fn prepared_root() -> std::path::PathBuf {
+        std::env::var_os("HORIZON_TEST_RESOURCES").map_or_else(
+            || {
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../.local/horizon-client")
+                    .join(horizon_core::VANILLA_VERSION)
+            },
+            std::path::PathBuf::from,
+        )
+    }
+
     use super::{EventTimings, OFFHAND_SLOT, equipment_slot_name, living_flags, mob_freeze_meta};
 
     #[test]
@@ -3969,10 +3982,8 @@ mod tests {
             sync::{SyncCache, cached_sync_data, initialize_world_sync_data},
         };
         use horizon_world::loot::PackOverlay;
-        use std::{path::Path, sync::Arc};
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../.local/horizon-client")
-            .join(horizon_core::VANILLA_VERSION);
+        use std::sync::Arc;
+        let root = prepared_root();
         let item_data = sync_test_items(&root);
         let preloaded = Arc::new(
             SyncData::load(
@@ -4016,12 +4027,9 @@ mod tests {
         };
         use horizon_world::loot::PackOverlay;
         use std::{
-            path::Path,
             sync::{Arc, Barrier, Mutex},
         };
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../.local/horizon-client")
-            .join(horizon_core::VANILLA_VERSION);
+        let root = prepared_root();
         let item_data = sync_test_items(&root);
         let preloaded = Arc::new(
             SyncData::load(
@@ -4110,10 +4118,8 @@ mod tests {
             sync::{SyncCache, initialize_world_sync_data},
         };
         use horizon_world::{damage_source::Catalog, loot::PackOverlay};
-        use std::{path::Path, sync::Arc};
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../.local/horizon-client")
-            .join(horizon_core::VANILLA_VERSION);
+        use std::sync::Arc;
+        let root = prepared_root();
         let item_data = sync_test_items(&root);
         let damage = Catalog::load(&root, &PackOverlay::NONE).unwrap();
         let preloaded = Arc::new(
@@ -4171,10 +4177,7 @@ mod tests {
             SyncCache, cached_sync_data, initialize_world_sync_data, prepare_sync_reload,
         };
         use horizon_world::{damage_source::Catalog, loot::PackOverlay};
-        use std::path::Path;
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../.local/horizon-client")
-            .join(horizon_core::VANILLA_VERSION);
+        let root = prepared_root();
         let item_data = sync_test_items(&root);
         let damage = Catalog::load(&root, &PackOverlay::NONE).unwrap();
         let initial = vec![(
@@ -4301,13 +4304,7 @@ mod tests {
             }
         }
 
-        let prepared = std::env::var_os("HORIZON_TEST_RESOURCES")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| {
-                Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../../.local/horizon-client")
-                    .join(horizon_core::VANILLA_VERSION)
-            });
+        let prepared = prepared_root();
         let root = std::env::temp_dir().join(format!(
             "horizon-lazy-wire-{}-{}",
             std::process::id(),
@@ -4352,9 +4349,7 @@ mod tests {
     }
 
     fn mob_of(kind: &str) -> Option<Mob> {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../.local/horizon-client")
-            .join(horizon_core::VANILLA_VERSION);
+        let root = prepared_root();
         let types = horizon_client::mobs::MobTypes::load(&root).ok()?;
         let t = std::sync::Arc::new(types.types.get(kind)?.clone());
         Some(Mob::new(
@@ -5384,17 +5379,6 @@ mod tests {
             ]
             .into();
             mod_platform::testing::with_mods(mods, || {
-                // The game fixture bypasses content_root, which normally resolves
-                // the particle registry before any hook converts particle values.
-                let particles: Vec<_> = ParticleType::ALL
-                    .iter()
-                    .map(|ty| format!("minecraft:{}", ty.name()))
-                    .collect();
-                mod_api::__private::resolve_particles(particles.iter().map(String::as_str), |id| {
-                    ParticleType::from_name(id)
-                        .map(|ty| mod_api::__private::ParticleKind::Vanilla(ty as u32))
-                })
-                .unwrap();
                 // The zombie's speed is replaced, its hidden strength shown,
                 // its omen back at the default and its regeneration hidden,
                 // and the strength it shows keeps the flag off. The guest's
