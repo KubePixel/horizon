@@ -120,6 +120,17 @@ impl Hooks for Listener {
         self.0
             .say(format!("extract {} {:?} {} {}", event.name, event.pos, event.item, event.count));
     }
+    fn village_siege(
+        &self,
+        _: &mut dyn ServerHost,
+        event: &mut mod_api::VillageSiegeEvent<'_>,
+    ) -> Flow {
+        self.0
+            .say(format!("siege {} {:?}", event.dimension, event.attempted_pos))
+    }
+    fn vault_loot(&self, _: &mut dyn ServerHost, event: &mut mod_api::VaultLootEvent<'_>) {
+        self.0.say(format!("loot {:?} {}", event.pos, event.item));
+    }
     fn sculk_bloom(&self, _: &mut dyn ServerHost, event: &mut mod_api::SculkBloomEvent<'_>) {
         self.0.say(format!("bloom {} {:?}", event.dimension, event.pos));
     }
@@ -642,6 +653,8 @@ struct ClientPlan {
     music: Arc<Mutex<Vec<mod_api::MusicLayer>>>,
     /// How many left clicks on empty space the listener heard.
     left: Arc<Mutex<u32>>,
+    /// The player's field-of-view scale the listener answers, when set.
+    modifier: Arc<Mutex<Option<f32>>>,
 }
 
 struct ClientListener(ClientPlan);
@@ -664,6 +677,15 @@ impl Hooks for ClientListener {
     }
     fn left_click_empty(&self, _: &mut dyn mod_api::ClientHost, _: &mut mod_api::LeftClickEmptyEvent) {
         *self.0.left.lock().unwrap() += 1;
+    }
+    fn compute_fov_modifier(
+        &self,
+        _: &dyn mod_api::ClientHost,
+        event: &mut mod_api::ComputeFovModifierEvent<'_>,
+    ) {
+        if let Some(modifier) = *self.0.modifier.lock().unwrap() {
+            event.modifier = modifier;
+        }
     }
     fn music_layers(&self, _: &dyn mod_api::ClientHost, event: &mut mod_api::MusicLayersEvent<'_>) {
         event.layers.extend(self.0.music.lock().unwrap().iter().cloned());
@@ -769,5 +791,125 @@ fn a_mod_hears_a_left_click_on_empty_space_and_the_miss_is_swung_as_vanilla() {
         game.remote_start_attack();
         assert_eq!(*handle.left.lock().unwrap(), 1);
         assert_eq!(game.clicks.miss_time, 10, "a miss starts the miss cooldown");
+    });
+}
+
+/// Villagers on a grid of homes every 16 blocks, so every spot a siege picks is in a village
+/// section, with their chunks loaded.
+fn village_grid(game: &mut Game<'_>) {
+    let kind = game.res.mob_types().get("minecraft:villager").unwrap().clone();
+    let steps: Vec<i32> = (-3..=3).map(|i| i * 16).collect();
+    for cx in -4..=3 {
+        for cz in -4..=3 {
+            game.world
+                .chunks
+                .insert((cx, cz), Arc::new(Chunk::empty(cx, cz)));
+        }
+    }
+    // A grass floor under the grid, so a zombie has ground to stand on.
+    let grass = game.pack.assets.registry.default_state("minecraft:grass_block").unwrap();
+    for x in -56..=56 {
+        for z in -56..=56 {
+            game.world.set(x, 63, z, grass).unwrap();
+        }
+    }
+    for &x in &steps {
+        for &z in &steps {
+            game.next_entity += 1;
+            let id = game.next_entity;
+            let mut villager = Mob::new(id, kind.clone(), Vec3::new(f64::from(x) + 0.5, 64.0, f64::from(z) + 0.5), 0.0);
+            villager.no_ai = true;
+            villager.extra.home = Some([x, 64, z]);
+            game.mobs.push(villager);
+        }
+    }
+}
+
+fn zombies(game: &Game<'_>) -> usize {
+    game.mobs
+        .iter()
+        .filter(|m| m.species() == horizon_client::mobs::Species::Zombie)
+        .count()
+}
+
+/// Runs one siege night: the listener answers `cancel`; returns the zombies spawned and what
+/// the listener heard.
+fn siege_night(cancel: bool) -> (usize, Vec<String>) {
+    let mut out = (0, Vec::new());
+    with_probe(|game, probe| {
+        village_grid(game);
+        game.player = Some(PlayerMotion::new(game.motion, Vec3::new(8.5, 64.0, 12.5)).unwrap());
+        game.world.day_time = 18001;
+        probe.cancels(cancel);
+        assert!(game.arm_village_siege());
+        for _ in 0..80 {
+            game.tick_village_siege();
+        }
+        out = (zombies(game), probe.take());
+    });
+    out
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_mod_cancels_a_village_siege_and_no_zombie_comes() {
+    let (cancelled, heard) = siege_night(true);
+    assert_eq!(cancelled, 0, "a cancelled siege spawns nothing");
+    // The spot is asked on every tick until a siege starts, and a refusal is asked again.
+    assert!(!heard.is_empty(), "the siege asked the mod");
+    assert!(heard.iter().all(|l| l.starts_with("siege minecraft:overworld [")), "{heard:?}");
+    let (uncancelled, _) = siege_night(false);
+    assert!(uncancelled > 0, "an uncancelled siege spawns its zombies");
+}
+
+/// A vault that wakes for a player and takes a trial key ejects its loot: the listener hears
+/// each item it ejects, and each one is a dropped item in the world.
+#[test]
+#[ignore = "daily"]
+fn a_mod_hears_each_loot_item_a_vault_ejects_and_each_one_is_dropped() {
+    with_probe(|game, probe| {
+        game.load_server_loot();
+        command(game, "setblock 5 64 5 minecraft:vault");
+        game.player = Some(PlayerMotion::new(game.motion, Vec3::new(6.5, 64.0, 5.5)).unwrap());
+        for _ in 0..60 {
+            game.world.game_time += 1;
+            game.tick_vault((5, 64, 5)).unwrap();
+        }
+        probe.take();
+        let key = ItemStack::new("minecraft:trial_key", 1);
+        assert!(game.use_vault([5, 64, 5], Some(&key)).unwrap(), "the active vault took the key");
+        for _ in 0..200 {
+            game.world.game_time += 1;
+            game.tick_vault((5, 64, 5)).unwrap();
+        }
+        let heard = probe.take();
+        assert!(!heard.is_empty(), "the vault ejected loot");
+        assert!(heard.iter().all(|l| l.starts_with("loot [5, 64, 5] minecraft:")), "{heard:?}");
+        assert_eq!(game.dropped.iter().count(), heard.len(), "every loot item is dropped in the world");
+    });
+}
+
+/// A mod's player field-of-view scale reaches the camera over the next client ticks: the field of
+/// view is the option's 70 degrees times the scale the camera eased to.
+#[test]
+#[ignore = "daily"]
+fn a_mod_scales_the_player_field_of_view_and_the_camera_eases_to_it() {
+    let plan = ClientPlan::default();
+    let handle = plan.clone();
+    with_client_plan(plan, |game| {
+        game.settings.fov = 70.0;
+        game.player = Some(PlayerMotion::new(game.motion, Vec3::new(8.5, 64.0, 12.5)).unwrap());
+        let camera = [8.5, 64.0, 12.5];
+        let settle = |game: &mut Game<'_>| {
+            for _ in 0..60 {
+                game.tick_fov();
+            }
+            game.fov_degrees(1.0, camera)
+        };
+        let plain = settle(game);
+        assert!((plain - 70.0).abs() < 0.5, "no mod: the option's 70 degrees, got {plain}");
+        *handle.modifier.lock().unwrap() = Some(0.5);
+        let scaled = settle(game);
+        assert!((scaled - 35.0).abs() < 0.5, "the mod halves it: {scaled}");
     });
 }

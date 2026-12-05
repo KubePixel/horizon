@@ -166,7 +166,7 @@ impl Game<'_> {
     }
     /// `VaultBlock.useItemOn` with `held` in the hand that acts: true when the
     /// vault took the click (an active vault, with anything in the hand).
-    pub(super) fn use_vault(&mut self, pos: [i32; 3], held: Option<&ItemStack>) -> Result<bool> {
+    pub(in crate::game) fn use_vault(&mut self, pos: [i32; 3], held: Option<&ItemStack>) -> Result<bool> {
         let Some(stack) = held.cloned() else {
             return Ok(false);
         };

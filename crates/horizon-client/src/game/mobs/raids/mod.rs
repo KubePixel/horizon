@@ -1399,7 +1399,7 @@ impl Game<'_> {
     }
     /// `VillageSiege.tick`: at midnight one night in ten, 20 zombies spawn
     /// two ticks apart near a village 32 blocks from a player standing in it.
-    pub(super) fn tick_village_siege(&mut self) {
+    pub(in crate::game) fn tick_village_siege(&mut self) {
         horizon_gameplay::village_siege::tick(self);
     }
     /// `ServerLevel.isVillage`: within one section of a village.
