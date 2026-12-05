@@ -19,7 +19,9 @@ fn pack(outputs: u32) -> Post {
         .map(|i| format!("varying vec4 v{i};\n"))
         .collect();
     let written: String = (0..outputs).map(|i| format!("v{i}=vec4({i}.0);")).collect();
-    let read: String = (0..outputs).map(|i| format!("+v{i}")).collect();
+    // One statement an output: a single sum of them all nests deeper than the GLSL frontend
+    // allows (32 levels, third_party/naga) on a GPU with 31 outputs or more.
+    let read: String = (0..outputs).map(|i| format!("c+=v{i};")).collect();
     add(
         "shadow.vsh",
         &format!(
@@ -28,7 +30,9 @@ fn pack(outputs: u32) -> Post {
     );
     add(
         "shadow.fsh",
-        &format!("#version 120\n{declared}void main() {{ gl_FragData[0]=vec4(0.0){read}; }}\n"),
+        &format!(
+            "#version 120\n{declared}void main() {{ vec4 c=vec4(0.0); {read} gl_FragData[0]=c; }}\n"
+        ),
     );
     add(
         "final.vsh",

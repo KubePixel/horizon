@@ -88,11 +88,28 @@ pub(crate) fn device(adapter: &wgpu::Adapter) -> (wgpu::Device, wgpu::Queue) {
 /// The game runs there on Vulkan or DirectX 12 unless neither works.
 /// `WGPU_BACKEND` and the other `WGPU_*` variables still apply, as in the game.
 pub(crate) fn instance() -> wgpu::Instance {
+    wgpu::Instance::new(descriptor())
+}
+
+#[cfg(test)]
+fn descriptor() -> wgpu::InstanceDescriptor {
     let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
     if cfg!(windows) {
         descriptor.backends = wgpu::Backends::PRIMARY;
     }
-    wgpu::Instance::new(descriptor.with_env())
+    descriptor.with_env()
+}
+
+/// `instance`, with shaders compiled as a release build's are: without wgpu's `DEBUG`, on in
+/// debug builds, which has FXC skip optimization. From that unoptimized bytecode AMD's
+/// DirectX 12 driver (26.11.2, a Radeon RX 9070 XT) sets bit 9 of a 16-bit integer field
+/// whose bits are a half float's signalling NaN (0x7cc9 came out 0x7ec9), where the same
+/// bytecode is right on WARP and the optimized one right on that driver.
+#[cfg(test)]
+pub(crate) fn release_instance() -> wgpu::Instance {
+    let mut descriptor = descriptor();
+    descriptor.flags.remove(wgpu::InstanceFlags::DEBUG);
+    wgpu::Instance::new(descriptor)
 }
 
 /// The adapters players' shaders compile for, those this machine has: Vulkan,

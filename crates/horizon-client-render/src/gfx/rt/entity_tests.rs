@@ -180,6 +180,16 @@ fn quad(x: f32, z: f32, layer: u32, color: u32) -> [Vertex; 4] {
     })
 }
 
+/// `got` is `want`, to the few ulps a driver's ray-triangle intersection may be off by: a
+/// hit's distance and barycentrics are the driver's own arithmetic, which Vulkan gives no
+/// precision for, and its colour, light and uv are sums weighted by those barycentrics. An AMD
+/// Radeon RX 9070 XT answers 3.9999998 for a quad 4 away and 1.0000001 for white.
+#[track_caller]
+fn assert_near(got: [f32; 4], want: [f32; 4]) {
+    let near = |(g, w): (&f32, &f32)| (g - w).abs() <= 1e-5 * w.abs().max(1.0);
+    assert!(got.iter().zip(&want).all(near), "{got:?}, not {want:?}");
+}
+
 /// What the scene's WGSL makes of the layer, run on the GPU: rays over each layer mask, and
 /// `horizon_ray_entity_keeps` on cases of entity.wgsl's alpha test.
 const PROBE: &str = "
@@ -469,10 +479,10 @@ fn rays_reach_the_entity_layer_through_its_three_bases() {
     );
     // Through the unmarked quad to the red one; the green one at geometry 1's own base, not
     // the blue one before it.
-    assert_eq!(got[0], [4.0, 1.0, 1.0, 0.0]);
-    assert_eq!(got[1], [3.0, 1.0, 0.0, 1.0]);
+    assert_near(got[0], [4.0, 1.0, 1.0, 0.0]);
+    assert_near(got[1], [3.0, 1.0, 0.0, 1.0]);
     // Terrain's layers alone miss it; the hit's light is block 7.5, sky 15, nothing of a block's.
-    assert_eq!(got[2], [0.0, 0.5, 1.0, 0.0]);
+    assert_near(got[2], [0.0, 0.5, 1.0, 0.0]);
     // Kept at alpha 0.1; not at 0.5 * 0.15, nor unmarked, nor an unlit overlay (6, 9, 2, 4,
     // 10), whatever the kind bits; on the dissolve, kept where the tint reaches the mask and
     // the texel 0.1, the tint itself then counting as 1.
@@ -480,7 +490,7 @@ fn rays_reach_the_entity_layer_through_its_three_bases() {
     assert_eq!(got[4], [1.0, 0.0, 0.0, 0.0]);
     assert_eq!(got[5], [0.0, 0.0, 0.0, 1.0]);
     // The ray-only quad, at the third base.
-    assert_eq!(got[6], [5.0, 1.0, 1.0, 1.0]);
+    assert_near(got[6], [5.0, 1.0, 1.0, 1.0]);
 }
 
 /// Rays at the stream's quad and at two retained sections' (`retained.rs`).
@@ -617,13 +627,13 @@ fn rays_reach_retained_block_entities_through_their_sections() {
     // The stream's red quad at its own base; section a's green one, behind the text quad that
     // isn't the layer's; section b's blue one at its base, past a's quads, with solid terrain
     // named too.
-    assert_eq!(got[0], [4.0, 1.0, 1.0, 0.0]);
-    assert_eq!(got[1], [2.0, 1.0, 1.0, 0.0]);
-    assert_eq!(got[2], [3.0, 1.0, 1.0, 0.0]);
+    assert_near(got[0], [4.0, 1.0, 1.0, 0.0]);
+    assert_near(got[1], [2.0, 1.0, 1.0, 0.0]);
+    assert_near(got[2], [3.0, 1.0, 1.0, 0.0]);
     // Its light is the vertices' (block 7.5, sky 15), its uv theirs, its normal against the ray,
     // nothing of a block's, and the texel opaque; terrain's layers alone don't reach it.
-    assert_eq!(got[3], [0.5, 1.0, 0.25, 0.75]);
-    assert_eq!(got[4], [-1.0, 0.0, 0.0, 1.0]);
+    assert_near(got[3], [0.5, 1.0, 0.25, 0.75]);
+    assert_near(got[4], [-1.0, 0.0, 0.0, 1.0]);
     // Nothing changed: nothing is built, and the rays find the same.
     let (built, instances, again) = frame(&sections(2));
     assert_eq!((built, instances, &again), (0, 2, &got));
@@ -777,7 +787,7 @@ fn an_entity_hit_has_vanilla_s_shade_and_says_when_the_ray_met_its_back() {
                 shaded[..3].iter().all(|c| (c - shade).abs() < 1e-4),
                 "{case}, not {shade}"
             );
-            assert_eq!(shaded[3], 1.0, "{case}");
+            assert!((shaded[3] - 1.0).abs() < 1e-4, "{case}");
         }
     }
     // The cases tell the two lights and the two sides apart.

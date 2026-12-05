@@ -983,6 +983,11 @@ pub struct Writer {
     /// when `StorageInputOutput16` capability is not available.
     io_f16_polyfills: f16_polyfill::F16IoPolyfill,
 
+    /// The `SampleMask` built-in variables, each with the pointer type of its one element:
+    /// Vulkan has them as arrays of 32-bit integers (VUID-SampleMask-SampleMask-04359), and a
+    /// WGSL `sample_mask` is the first element.
+    sample_mask_vars: Vec<(Word, Word)>,
+
     /// Non semantic debug printf extension `OpExtInstImport`
     debug_printf: Option<Word>,
     pub(crate) ray_query_initialization_tracking: bool,

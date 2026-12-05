@@ -2364,7 +2364,8 @@ struct TestOut {{
             (false, false, false, false, false),
             false,
         ) + &entries(PREFIX);
-        let instance = crate::gfx::test_gpu::instance();
+        // The shaders players get: a debug build's unoptimized ones differ on one driver.
+        let instance = crate::gfx::test_gpu::release_instance();
         let mut tested = Vec::new();
         for adapter in pollster::block_on(instance.enumerate_adapters(wgpu::Backends::all())) {
             let info = adapter.get_info();
