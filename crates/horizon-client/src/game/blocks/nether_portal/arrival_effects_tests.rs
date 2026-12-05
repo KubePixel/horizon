@@ -408,3 +408,89 @@ fn portal_arrival_effects_nested_spawns_do_not_hide_the_real_arrival() {
         });
     }
 }
+
+struct PortalBuilt(std::sync::Arc<std::sync::Mutex<Vec<(String, [i32; 3])>>>);
+#[mod_api::__subscriptions]
+impl mod_api::Hooks for PortalBuilt {
+    fn portal_create(
+        &self,
+        _: &mut dyn mod_api::ServerHost,
+        event: &mut mod_api::PortalCreateEvent<'_>,
+    ) {
+        self.0
+            .lock()
+            .unwrap()
+            .push((event.dimension.to_owned(), event.pos));
+    }
+}
+
+/// `PortalForcer.createPortal`: an item entering an Overworld portal with no portal in the Nether
+/// to meet it gets one built; the mod is told the lower corner of the rectangle once the blocks
+/// stand (portal blocks inside an obsidian frame), and a second traveller finds that portal and
+/// causes no second build.
+#[test]
+#[ignore = "daily"]
+fn a_traveller_with_no_exit_portal_has_one_built_and_the_mod_hears_its_corner() {
+    let heard = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let mods: mod_api::Mods = vec![mod_api::ModEntry::new(
+        "coverage",
+        Box::new(PortalBuilt(heard.clone())),
+    )]
+    .into();
+    let mut built = None;
+    let mut after_first = 0;
+    mod_platform::testing::with_mods(mods, || {
+        with_game(|game| {
+            prepare(game);
+            game.spawn_item_own(ItemStack::new("minecraft:stick", 1), [8.5, 70.0, 8.5], 0);
+            let id = game.dropped[0].id;
+            let entry = BlockPos::new(8, 70, 8);
+            let portal = game
+                .pack
+                .assets
+                .registry
+                .default_state("minecraft:nether_portal")
+                .unwrap();
+            game.world.set(entry.x, entry.y, entry.z, portal).unwrap();
+            game.send_through_portal(id, entry);
+            game.enter_level(Dim::Nether).unwrap();
+            let plan = game.portals.arrivals[0].plan;
+            let (cx, cz) = (plan.approximate.x >> 4, plan.approximate.z >> 4);
+            for z in cz - 1..=cz + 1 {
+                for x in cx - 1..=cx + 1 {
+                    game.streaming
+                        .insert_remote(&mut game.world, Chunk::empty(x, z));
+                }
+            }
+            let Exit::Found(exit) = game.resolve_exit_portal(&plan) else {
+                panic!("exit portal built");
+            };
+            let corner = exit.min_corner;
+            let name = |game: &Game<'_>, p: BlockPos| {
+                game.pack
+                    .assets
+                    .registry
+                    .state(game.world.block(p.x, p.y, p.z))
+                    .map(|s| s.name.to_string())
+                    .unwrap()
+            };
+            built = Some((
+                [corner.x, corner.y, corner.z],
+                name(game, corner),
+                name(game, BlockPos::new(corner.x, corner.y - 1, corner.z)),
+            ));
+            after_first = heard.lock().unwrap().len();
+            // The portal now stands: another traveller meets it and nothing is built.
+            assert!(matches!(game.resolve_exit_portal(&plan), Exit::Found(_)));
+        })
+    });
+    let (corner, at_corner, below) = built.expect("built");
+    assert_eq!(at_corner, "minecraft:nether_portal");
+    assert_eq!(below, "minecraft:obsidian");
+    assert_eq!(after_first, 1);
+    assert_eq!(
+        *heard.lock().unwrap(),
+        [("minecraft:the_nether".to_owned(), corner)],
+        "told once, with the corner of the portal that stands"
+    );
+}
