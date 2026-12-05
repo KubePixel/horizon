@@ -41,7 +41,7 @@ pub(super) struct ServerDebug {
 
 impl Game<'_> {
     /// Every enabled entry's lines, by identifier.
-    pub(super) fn debug_entry_lines(&self, d: &mut Displayer, framebuffer: [i32; 2]) {
+    pub(in crate::game) fn debug_entry_lines(&self, d: &mut Displayer, framebuffer: [i32; 2]) {
         let reduced = self.reduced_debug_info();
         let mut paths: Vec<&str> = ENTRIES
             .iter()
