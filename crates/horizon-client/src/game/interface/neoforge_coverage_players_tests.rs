@@ -4153,3 +4153,141 @@ fn a_mod_cancels_a_press_on_an_open_container_screen() {
         });
     });
 }
+
+/// `player_spawn_phantoms`: a mod's count replaces the drawn group size, and `Deny` stops the
+/// attempt the default open-sky check would have made; the phantoms that stand in the world are what the answer decided.
+#[test]
+#[ignore = "daily"]
+fn a_mod_decides_whether_and_how_many_phantoms_spawn_near_a_player() {
+    use horizon_client::mobs::Species;
+    type Wanted = Arc<Mutex<(Option<mod_api::PhantomSpawnResult>, Option<i32>)>>;
+    struct Answer(Wanted);
+    #[mod_api::__subscriptions]
+    impl Hooks for Answer {
+        fn player_spawn_phantoms(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerSpawnPhantomsEvent<'_>,
+        ) -> Option<mod_api::PhantomSpawnResult> {
+            let (result, count) = *self.0.lock().unwrap();
+            if count.is_some() {
+                *event.phantoms = count;
+            }
+            result
+        }
+    }
+    let answer = Wanted::default();
+    with_listener(Answer(answer.clone()), |game| {
+        game.set_allow_commands(true);
+        assert!(game.run_command("difficulty hard"));
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        game.world.inhabited.insert((0, 0), 3_600_000);
+        game.world.day_time = 18000;
+        game.player = None;
+        let host = game.lan.as_mut().unwrap();
+        host.hub
+            .update_guest(12, |g| g.position = [2.5, 99.0, 2.5])
+            .unwrap();
+        host.hub
+            .update_guest(13, |g| g.game_mode = horizon_client::lan::guest::SPECTATOR)
+            .unwrap();
+        for conn in [12, 13] {
+            let mut play = crate::game::lan_actions::GuestPlay::default();
+            play.stats.custom("time_since_rest", i32::MAX);
+            host.play.insert(conn, play);
+        }
+        let phantoms = |game: &mut Game<'_>| {
+            game.mobs.clear();
+            // Enough attempts that the difficulty and position draws cannot decide the test.
+            for _ in 0..64 {
+                game.stats.set_phantom_tick(0);
+                game.spawn_phantoms();
+                let n = game
+                    .mobs
+                    .iter()
+                    .filter(|m| m.species() == Species::Phantom)
+                    .count();
+                if n > 0 {
+                    return n;
+                }
+            }
+            0
+        };
+        assert!(phantoms(game) > 0, "unanswered: the default open-sky check spawns");
+        *answer.lock().unwrap() = (Some(mod_api::PhantomSpawnResult::Allow), Some(3));
+        assert_eq!(phantoms(game), 3, "the count is the mod's");
+        *answer.lock().unwrap() = (Some(mod_api::PhantomSpawnResult::Allow), Some(5));
+        assert_eq!(phantoms(game), 5);
+        *answer.lock().unwrap() = (Some(mod_api::PhantomSpawnResult::Deny), Some(5));
+        assert_eq!(phantoms(game), 0, "Deny stops every attempt");
+    });
+}
+
+/// `player_stays_on_ground_surface`: the crouch edge backoff asks the mod, so a player who is not
+/// crouching but whom the mod says is staying stops at the edge of a one-block platform, while
+/// the player the mod leaves alone walks off it.
+#[test]
+#[ignore = "daily"]
+fn a_mod_can_make_an_upright_player_hold_to_a_ledge() {
+    use crate::motion::MotionWorld;
+    use horizon_client::motion::PlayerMotion;
+    use horizon_core::geometry::Vec3;
+    use horizon_world::entity_move::MoverType;
+    struct Holds;
+    #[mod_api::__subscriptions]
+    impl Hooks for Holds {
+        fn player_stays_on_ground_surface(
+            &self,
+            _: &dyn mod_api::LoopContext,
+            event: &mut mod_api::PlayerStaysOnGroundSurfaceEvent,
+        ) {
+            event.staying |= event.entity.is_multiple_of(2);
+        }
+    }
+    // The client library asks the mods through the executable's callbacks.
+    crate::entry::install_client_hooks();
+    with_listener(Holds, |game| {
+        let stone = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:stone")
+            .unwrap();
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+        game.world.set(5, 63, 5, stone).unwrap();
+        let walk = |game: &mut Game<'_>, id: i32, shift: bool| {
+            let mut player = PlayerMotion::new(game.motion, Vec3::new(5.5, 64.0, 5.5)).unwrap();
+            player.entity_id = id;
+            player.shift_key_down = shift;
+            player.ground.on_ground = true;
+            let mut world = MotionWorld {
+                entities: &[],
+                player: &mut player,
+                scene: &mut game.world,
+                assets: &game.pack.assets,
+                collision_binding: game.collision,
+                resources: game.motion,
+                health: &game.health_resources,
+                tag_items: Some(game.res.items()),
+                loop_context: &game.loop_context,
+                damage_hooks: &game.damage_hooks,
+                block_registries: Some(&game.ui.registries),
+            };
+            world
+                .lid_push(MoverType::SelfMovement, Vec3::new(1.0, 0.0, 0.0))
+                .unwrap();
+            player.position.x
+        };
+        // The 0.6 wide player box leaves the one-block platform past x = 6.3 (centre 6.5 unchecked).
+        // Upright and left alone: off the platform.
+        assert!(walk(game, 31, false) > 6.4);
+        // Crouching keeps vanilla's backoff.
+        assert!(walk(game, 31, true) < 6.4);
+        // Upright but held by the mod: stays on the stone.
+        assert!(walk(game, 30, false) < 6.4);
+    });
+}

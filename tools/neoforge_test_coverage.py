@@ -390,11 +390,15 @@ def route_refs(t, name, hook):
         return None
     if name in t.dots or name in t.fns or name in t.strs or ('_' in name and name in t.ids):
         return 'direct'
+    if name in DATA_TYPE and name in t.ids and DATA_TYPE[name] in t.ids:  # `AttachmentHolder::BlockEntity(..)`: a variant path
+        return 'direct'
     tail = name.split('_', 1)[-1]  # host method `entity_capture_drops` is called as the handle method `mob.capture_drops(game)`
     if '_' in tail and len(tail) >= 8 and tail in t.dots:
         return 'direct'
     return None
 
+
+DATA_TYPE = {}  # data member -> its type, set by routes_of: a CamelCase variant counts when a test names its type too
 
 NOEV = dict(strength='none', native='none', wasm='none', client='none', server='none', n=0, best=None, daily=False)
 
@@ -556,15 +560,15 @@ def parse_parity():
 SYSTEMS = [
     (r'^Mod loading', r'mod_manifest|manifest|dependency_order|mod_deps|load_order|mod_package'),
     (r'^Load phases', r'load_phase|common_setup|load_complete|imc|first_server_reload'),
-    (r'^Event bus', None), (r'^Built-in registries', r'registrar|register_(block|item|entity|menu|sound|particle|effect)|declare_(block|item)'),
+    (r'^Event bus', None), (r'^Built-in registries', r'registrar|register_(block|item|entity|menu|sound|particle|effect)|declare_(block|item)|native_registry_entries|mod_registry_entries'),
     (r'^Custom registries', r'mod_registr|declare_mod_registry|modregistry'),
-    (r'^Datapack registries', r'datapack_registr'), (r'^Config \(', r'mod_config|config_sync|configspec|mod_configs'),
+    (r'^Datapack registries', r'datapack_registr'), (r'^Config \(', r'mod_config|config_sync|configspec|mod_configs|native_config'),
     (r'^Load conditions', r'load_condition|conditions?_'), (r'^Networking', r'payload'),
     (r'^Configuration tasks', r'configuration_task|config_task'), (r'^Permissions', r'permission'),
     (r'^Commands', r'register_commands|client_commands|command_argument'), (r'^Game tests', r'game_test|register_game_tests'),
     (r'^Fake players', r'fake_player|fake_action'), (r'^Capabilities', r'capabilit'), (r'^Data attachments', r'attachment'),
     (r'^Data maps', r'data_map'), (r'^Tags', r'/tags?[/_]|_tags?_|tag_'),
-    (r'^Recipes \(', r'recipe_serializer|crafting_recipe|recipe_kind|ingredient'), (r'^Recipe book categories', r'recipe_book_categor'),
+    (r'^Recipes \(', r'recipe_serializer|crafting_recipe|recipe_kind|ingredient'), (r'^Recipe book categories', r'recipe_book_categor|book_screen/lifecycle'),
     (r'^Global loot modifiers', r'loot_modifier'), (r'^Biome modifiers', r'biome_modifier'),
     (r'^Structure modifiers', r'structure_modifier|structure'), (r'^Worldgen', r'chunk_generator|biome_source|density_function|structure_type|dimension'),
     (r'^Entity attributes', r'entity_attributes|spawn_placement'), (r'^Forced chunks', r'ticket_controller|forced_chunk'),
@@ -646,6 +650,8 @@ def routes_of(text, hooks, host, other):
                 out.append(('host', me))
         for ty, me in re.findall(r'\b([A-Z]\w*)(?:\.|::)([A-Za-z_]\w*)', sp):
             if (ty, me) in data_members() and ('data', me) not in out:
+                if me[0].isupper():
+                    DATA_TYPE[me] = ty
                 out.append(('data', me))
     for n in names:
         if n in seen2:
@@ -1157,6 +1163,14 @@ def self_test():
     invoked = closure.replace('assert_eq!', 'native_invoke_draw_pixel(); assert_eq!')
     r = run({'crates/horizon-world/tests/it/h.rs': invoked}, 'draw_pixel')
     assert r['strength'] == 'behaviour', ('invoked closure field', r)
+    # a CamelCase data route (an enum variant) is credited by a test naming its type and the variant
+    DATA_TYPE['Holdy'] = 'Holder'
+    r = summarize(Index(parse_tests([d + 'l_tests.rs'], {d + 'l_tests.rs': '#[test] fn t() { let h = Holder::Holdy(1); assert_eq!(get(h), 3); }'}.__getitem__),
+                        {}).evidence('Holdy', False))
+    assert r['strength'] == 'behaviour', ('variant path', r)
+    r = summarize(Index(parse_tests([d + 'l_tests.rs'], {d + 'l_tests.rs': '#[test] fn t() { let h = Holdy; assert_eq!(get(h), 3); }'}.__getitem__),
+                        {}).evidence('Holdy', False))
+    assert r['strength'] == 'none', ('variant without its type', r)
     print('self-test ok')
 
 
