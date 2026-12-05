@@ -145,3 +145,51 @@ fn an_expired_ip_ban_still_bans_the_address_until_it_is_removed() {
     assert!(!file.contains("1.2.3.4"), "{file}");
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// `permissions_changed`: `/op` on a dedicated server tells the mods the player and the old and
+/// new level before the operator list changes; a mod that cancels it keeps the list as it was.
+#[test]
+#[ignore = "daily"]
+fn a_mod_hears_an_op_and_can_cancel_it() {
+    use mod_api::{Flow, Hooks, ModEntry, ServerHost};
+    struct Listen(Arc<Mutex<Vec<String>>>, bool);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn permissions_changed(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PermissionsChangedEvent<'_>,
+        ) -> Flow {
+            self.0.lock().unwrap().push(format!(
+                "{} {:?} {:?}",
+                event.name, event.old, event.new
+            ));
+            if self.1 { Flow::Cancel } else { Flow::Continue }
+        }
+    }
+    for cancel in [true, false] {
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let mods: mod_api::Mods =
+            vec![ModEntry::new("coverage", Box::new(Listen(heard.clone(), cancel)))].into();
+        mod_platform::testing::with_mods(mods.clone(), || {
+            crate::game::api_values::install_parts(&mods).unwrap();
+            let mut game = host_game();
+            let dir = scratch(if cancel { "op-cancelled" } else { "op-allowed" });
+            let lists = lists(&dir);
+            game.server_lists = Some(lists.clone());
+            let result = run_dedicated(&mut game, "op @a[name=Guest]");
+            let ops = lists.lock().unwrap().ops.entries().len();
+            if cancel {
+                assert!(result.is_err(), "a cancelled op fails the command");
+                assert_eq!(ops, 0, "the operator list is unchanged");
+            } else {
+                assert_eq!(result.unwrap(), 1);
+                assert_eq!(ops, 1, "the player is an operator");
+            }
+            assert_eq!(heard.lock().unwrap().len(), 1);
+            let line = heard.lock().unwrap()[0].clone();
+            assert!(line.starts_with("Guest "), "{line}");
+            std::fs::remove_dir_all(&dir).ok();
+        });
+    }
+}

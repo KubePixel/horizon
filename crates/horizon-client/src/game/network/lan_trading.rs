@@ -1243,4 +1243,82 @@ mod tests {
             });
         });
     }
+
+    /// `player_trade`: taking a trade's result from the merchant window pays the villager (the
+    /// payment leaves the slot, the offer's uses go up), gives the guest the result, and tells the
+    /// mods once with the villager's id.
+    #[test]
+    #[ignore = "daily"]
+    fn taking_a_trades_result_pays_the_villager_and_tells_the_mods() {
+        use mod_api::Hooks;
+        struct Listen(Arc<std::sync::Mutex<Vec<(String, u32)>>>);
+        #[mod_api::__subscriptions]
+        impl Hooks for Listen {
+            fn player_trade(
+                &self,
+                _: &mut dyn ServerHost,
+                event: &mut mod_api::PlayerTradeEvent<'_>,
+            ) {
+                self.0
+                    .lock()
+                    .unwrap()
+                    .push((event.name.to_owned(), event.entity_id));
+            }
+        }
+        let heard = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mods: mod_api::Mods = vec![mod_api::ModEntry::new(
+            "trade-listener",
+            Box::new(Listen(heard.clone())),
+        )]
+        .into();
+        mod_platform::testing::with_mods(mods, || {
+            with_game(|game| {
+                let (_villager, _rx, _first) = open_trade(game, 1);
+                // The villager is within reach, as the window's validity needs.
+                game.mobs[0].position = horizon_core::geometry::Vec3::new(3.0, 64.0, 6.0);
+                // Selecting the trade moves the payment from the inventory into the slots.
+                game.lan.as_mut().unwrap().hub.guests.update(0, |g| {
+                    g.inventory[5] = Some(ItemStack::new("minecraft:wheat", 64));
+                });
+                game.lan_guest_packet(
+                    12,
+                    play::Serverbound::SelectTrade(play::SelectTrade { item: 0 }),
+                );
+                let shown = game.lan.as_ref().unwrap().play[&12]
+                    .merchant
+                    .as_ref()
+                    .unwrap()
+                    .slots
+                    .clone();
+                assert!(shown[0].is_some() && shown[2].is_some(), "{shown:?}");
+                game.lan_guest_packet(
+                    12,
+                    play::Serverbound::ContainerClick(play::ContainerClick {
+                        container: 3,
+                        state: 0,
+                        slot: 2,
+                        button: 0,
+                        input: 0,
+                        changed: vec![],
+                        carried: None,
+                    }),
+                );
+                let carried = game.lan.as_ref().unwrap().hub.guests[0].carried.clone();
+                assert_eq!(
+                    carried.map(|s| (s.item.to_string(), s.count)),
+                    Some(("minecraft:emerald".to_owned(), 1))
+                );
+                let gm = game.lan.as_ref().unwrap().play[&12]
+                    .merchant
+                    .as_ref()
+                    .unwrap();
+                assert_eq!(gm.merchant.session.offers[0].uses, 2, "the offer was used");
+                assert!(
+                    gm.slots[0].as_ref().is_none_or(|s| s.count < 64),
+                    "the payment left the slot"
+                );
+                assert_eq!(*heard.lock().unwrap(), [("guest12".to_owned(), 40)]);
+            });
+        });
+    }
 }
