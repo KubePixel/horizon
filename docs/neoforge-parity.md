@@ -138,6 +138,14 @@ drag stack (`AbstractContainerScreen#draggingItem`, 8) and the visible section l
 Several `hook` and `host` rows cover only part of what the mods do; their notes say so. The native target paths are
 found in the source but not yet built as mixins. Tracking: [KubePixel/horizon#4](https://github.com/KubePixel/horizon/issues/4).
 
+Beyond the 200, [`mod-api/mixin-candidates.tsv`](mod-api/mixin-candidates.tsv) lists 7,836 vanilla members that
+Horizon's own doc comments name as the method a function ports (`` /// `DropperBlock.dispenseFrom`: ``), each
+with the Horizon items that name it; only pairs whose class and member exist in the 26.3 jars are kept, and test
+files are left out. A row is a candidate route, not a checked one: a mod port confirms it with REA
+(`tools/rea_vanilla.py`) and then adds the member to `mixin-targets.tsv`. Against the same 324-jar census,
+the table and the candidates together give a starting point for 23% of the member records mods patch (the
+table alone: 9%). Regenerate with `python tools/mixin_doc_index.py` (needs `python tools/lab.py prepare`).
+
 ## Real gaps
 
 `ModelData`, custom armour 3D models, hidden neighbour faces, and about 20 extension methods tied to
