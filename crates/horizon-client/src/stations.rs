@@ -736,7 +736,7 @@ impl ParsedStationRecipe {
         }
     }
 
-    pub(crate) fn rule(&self) -> crate::crafting::RecipeRule {
+    pub fn rule(&self) -> crate::crafting::RecipeRule {
         match self {
             Self::Stonecutting(recipe) => crate::crafting::RecipeRule::Stonecutting {
                 input: recipe.input.clone(),

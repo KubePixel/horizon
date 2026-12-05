@@ -1015,7 +1015,7 @@ pub fn generate(
                     quote! {
                         #[doc(hidden)]
                         #[allow(non_camel_case_types)]
-                        pub trait #trait_name #impl_generics #where_clause {
+                        pub trait #trait_name #impl_generics: Sized #where_clause {
                             #declared;
                         }
                         impl #impl_generics #trait_name #type_generics for #self_ty #where_clause {
@@ -2688,7 +2688,7 @@ mod tests {
             [(published.entry.as_str(), true), (generic.as_str(), false)]
         );
         let lib = both.libs[0].1.replace(char::is_whitespace, "");
-        assert!(lib.contains("pubtrait__Fnr_Game_tick_block_entities_with{fntick_block_entities_with(&mutself,__a1:&mut__FnrLoopSlots_block_entities_tick,)->Result<()>;"), "{}", both.libs[0].1);
+        assert!(lib.contains("pubtrait__Fnr_Game_tick_block_entities_with:Sized{fntick_block_entities_with(&mutself,__a1:&mut__FnrLoopSlots_block_entities_tick,)->Result<()>;"), "{}", both.libs[0].1);
         assert!(lib.contains("|game,slots:&mut__FnrLoopSlots_block_entities_tick|{__Fnr_Game_tick_block_entities_with::tick_block_entities_with(game,slots,)}") || lib.contains("|game,slots:&mut__FnrLoopSlots_block_entities_tick|__Fnr_Game_tick_block_entities_with::tick_block_entities_with(game,slots,),"), "{}", both.libs[0].1);
         assert!(
             lib.contains("|game|game.tick_block_entities_with(&mut()),"),
