@@ -2490,3 +2490,152 @@ fn a_guests_rocket_explodes_once_and_the_mods_hear_it() {
         assert_eq!(heard.lock().unwrap().len(), 1, "one explosion, one report");
     });
 }
+
+/// `hopper_inventory_search`: a hopper pushing into the chest below asks the mods which container
+/// it searches, and the stack moves into that chest.
+#[test]
+#[ignore = "daily"]
+fn a_hopper_pushing_into_a_chest_tells_the_mods_which_chest() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn hopper_inventory_search(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::HopperInventorySearchEvent,
+        ) {
+            self.0.lock().unwrap().push(format!(
+                "{:?} {:?} {:?}",
+                event.hopper, event.container, event.entity
+            ));
+        }
+    }
+    let heard = Heard::default();
+    let mods: mod_api::Mods =
+        vec![ModEntry::new("coverage", Box::new(Listen(heard.clone())))].into();
+    mod_platform::testing::with_mods(mods.clone(), || {
+        crate::game::api_values::install_parts(&mods).unwrap();
+        crate::game::native_entity_refs::tests::with_game(|game| {
+            game.world
+                .chunks
+                .insert((0, 0), Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
+            let base = game
+                .pack
+                .assets
+                .registry
+                .default_state("minecraft:hopper")
+                .unwrap();
+            let facing_down = game.with_props(base, &[("facing", "down")]).unwrap();
+            game.world.set(8, 64, 8, facing_down).unwrap();
+            let chest = game
+                .pack
+                .assets
+                .registry
+                .default_state("minecraft:chest")
+                .unwrap();
+            game.world.set(8, 63, 8, chest).unwrap();
+            game.hoppers
+                .insert((8, 64, 8), crate::game::machines::HopperState::default());
+            game.world.block_entities.insert(
+                (8, 64, 8),
+                horizon_client::containers::BlockEntity::Chest(vec![
+                    Some(horizon_client::items::ItemStack::new("minecraft:stone", 1)),
+                    None,
+                    None,
+                    None,
+                    None,
+                ]),
+            );
+            game.world.block_entities.insert(
+                (8, 63, 8),
+                horizon_client::containers::BlockEntity::Chest(vec![None; 27]),
+            );
+            game.tick_hopper((8, 64, 8));
+            let Some(horizon_client::containers::BlockEntity::Chest(below)) =
+                game.world.block_entities.get(&(8, 63, 8))
+            else {
+                panic!("the chest is still there");
+            };
+            let moved: Vec<_> = below
+                .iter()
+                .flatten()
+                .map(|s| (s.item.to_string(), s.count))
+                .collect();
+            assert_eq!(moved, [("minecraft:stone".to_string(), 1)]);
+        });
+    });
+    assert_eq!(*heard.lock().unwrap(), ["[8, 64, 8] Some([8, 63, 8]) None"]);
+}
+
+/// `player_recipe_book_click`: a guest's recipe book asks for a known recipe to be placed in their
+/// grid; the mods hear the recipe, and the grid gets its ingredients from the inventory.
+#[test]
+#[ignore = "daily"]
+fn a_guests_recipe_book_click_places_the_recipe_and_tells_the_mods() {
+    struct Listen(Heard);
+    #[mod_api::__subscriptions]
+    impl Hooks for Listen {
+        fn player_recipe_book_click(
+            &self,
+            _: &mut dyn ServerHost,
+            event: &mut mod_api::PlayerRecipeBookClickEvent<'_>,
+        ) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{} {} {}", event.name, event.recipe, event.all));
+        }
+    }
+    let heard = Heard::default();
+    with_listener(Listen(heard.clone()), |game| {
+        game.set_allow_commands(true);
+        game.run_command("recipe give guest12 minecraft:stick");
+        let display = game
+            .res
+            .stations()
+            .recipe_index
+            .display_ids("minecraft:stick")
+            .start;
+        game.lan
+            .as_mut()
+            .unwrap()
+            .hub
+            .update_guest(12, |g| {
+                g.inventory[0] = Some(horizon_client::items::ItemStack::new(
+                    "minecraft:oak_planks",
+                    2,
+                ));
+            })
+            .unwrap();
+        game.lan_guest_packet(
+            12,
+            S::PlaceRecipe(horizon_protocol::packets::recipes::PlaceRecipe {
+                container: 0,
+                recipe: display,
+                use_max: false,
+            }),
+        );
+        let planks_in_grid: u32 = (1..=4)
+            .filter_map(|slot| guest_slot(game, 12, slot))
+            .map(|s| s.count)
+            .sum();
+        assert_eq!(planks_in_grid, 2, "the recipe's planks are in the grid");
+        let planks_left: u32 = game
+            .lan
+            .as_ref()
+            .unwrap()
+            .hub
+            .guests
+            .iter()
+            .find(|g| g.conn == 12)
+            .unwrap()
+            .inventory
+            .iter()
+            .flatten()
+            .filter(|s| &*s.item == "minecraft:oak_planks")
+            .map(|s| s.count)
+            .sum();
+        assert_eq!(planks_left, 0, "the planks left the inventory");
+        assert_eq!(*heard.lock().unwrap(), ["guest12 minecraft:stick false"]);
+    });
+}
