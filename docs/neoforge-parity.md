@@ -116,6 +116,28 @@ The other 53 interfaces (including the new fluid-state one), grouped by area:
 | --- | --- |
 | Moving structures (contraptions) | ✅ core done, explosions break carried blocks, carried block entities drawn and synced |
 
+## Mixins real mods use
+
+NeoForge's API is not the whole story: real mods also patch Minecraft with Mixin and access transformers.
+[`mod-api/mixin-targets.tsv`](mod-api/mixin-targets.tsv) maps the 200 Minecraft members that the most mods
+patch (census of 324 NeoForge 1.21.1 mod jars: 197 use Mixin, 143 use access transformers, 1303 distinct
+vanilla members) to their Horizon counterpart, each with the file and line it was found at:
+
+| Status | Rows | Meaning |
+| --- | ---: | --- |
+| hook | 74 | a mod-API hook answers the same purpose |
+| host | 58 | a host or registrar method gives the same data or action (most accessors and transformers) |
+| native | 10 | no API counterpart; a `[[native.mixin]]` row targets the Horizon function that does the job |
+| n/a | 52 | Horizon does not need it (data generation, Java GUI or model internals Horizon replaces) |
+| gap | 6 | nothing yet |
+
+194 of 200 have a counterpart. The gaps: a structure-start veto or replace (`ChunkGenerator#tryGenerateStructure`,
+8 mods), code-defined structure processor types (`StructureProcessor#getType`, 6), template placement
+(`StructureTemplate#placeInWorld`, 6), jigsaw pool element reads (`SinglePoolElement#template`, 5), the container
+drag stack (`AbstractContainerScreen#draggingItem`, 8) and the visible section list (`LevelRenderer#visibleSections`, 4).
+Several `hook` and `host` rows cover only part of what the mods do; their notes say so. The native target paths are
+found in the source but not yet built as mixins. Tracking: [KubePixel/horizon#4](https://github.com/KubePixel/horizon/issues/4).
+
 ## Real gaps
 
 `ModelData`, custom armour 3D models, hidden neighbour faces, and about 20 extension methods tied to
