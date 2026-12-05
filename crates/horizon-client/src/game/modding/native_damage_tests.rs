@@ -640,3 +640,82 @@ fn unsubscribed_damage_does_not_convert() {
         })
     });
 }
+
+/// Cancels a hit on any entity that wears boots (a player also needs leggings), reading the
+/// `equipment` of `living_incoming_damage` by `EquipmentSlot` ordinal.
+struct BootsGuard(Arc<Mutex<Vec<(i32, usize)>>>);
+
+#[mod_api::__subscriptions]
+impl Hooks for BootsGuard {
+    fn living_incoming_damage(
+        &self,
+        _: &mut dyn LevelRandomHost,
+        event: &mut LivingIncomingDamageEvent<'_>,
+    ) -> mod_api::Flow {
+        let has = |slot: usize| event.equipment.get(slot).is_some_and(|s| s.is_some());
+        self.0
+            .lock()
+            .unwrap()
+            .push((event.entity, event.equipment.len()));
+        let legs_needed = event.kind == "minecraft:player";
+        if has(2) && (has(3) || !legs_needed) {
+            return mod_api::Flow::Cancel;
+        }
+        mod_api::Flow::Continue
+    }
+}
+
+fn guarded(test: impl FnOnce(&mut super::Game<'_>)) -> Vec<(i32, usize)> {
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let mods: mod_api::Mods = vec![mod_api::ModEntry::new(
+        "boots",
+        Box::new(BootsGuard(log.clone())),
+    )]
+    .into();
+    mod_platform::testing::with_mods(mods, || with_game(test));
+    std::mem::take(&mut *log.lock().unwrap())
+}
+
+#[test]
+#[ignore = "daily"]
+fn the_incoming_hook_lists_what_a_hurt_mob_wears() {
+    let heard = guarded(|game| {
+        let mut shod = mob(game, 225101, "minecraft:zombie");
+        let boots = horizon_client::items::ItemStack::new("minecraft:iron_boots", 1);
+        assert!(shod.set_equipment_stack(2, Some(boots)));
+        let mut barefoot = mob(game, 225102, "minecraft:zombie");
+        let source = Damage::of(DamageKind::Generic);
+        // The listener cancels the shod zombie's hit only: it read the boots.
+        assert!(!shod.damage(damage_level_of!(game), 4.0, source));
+        assert_eq!(shod.health, 20.0);
+        assert!(barefoot.damage(damage_level_of!(game), 4.0, source));
+        assert_eq!(barefoot.health, 16.0);
+    });
+    assert_eq!(heard, [(225101, 8), (225102, 8)]);
+}
+
+#[test]
+#[ignore = "daily"]
+fn the_incoming_hook_lists_what_the_hurt_player_wears() {
+    let heard = guarded(|game| {
+        game.player = Some(PlayerMotion::new(game.motion, Vec3::ZERO).unwrap());
+        bind_local_player(game, 20, 123);
+        let piece = |name: &str| Some(horizon_client::items::ItemStack::new(name, 1));
+        let health = |game: &super::Game<'_>| game.player.as_ref().unwrap().health.health();
+        // Armor runs head, chest, legs, feet: boots alone do not satisfy the listener.
+        game.armor[3] = piece("minecraft:iron_boots");
+        game.hurt_player_by("minecraft:generic", 2.0);
+        let after_first = health(game);
+        assert!(after_first < 20.0, "boots without leggings: the hit lands");
+        game.player
+            .as_mut()
+            .unwrap()
+            .set_health(20.0, false)
+            .unwrap();
+        game.armor[2] = piece("minecraft:iron_leggings");
+        game.hurt_player_by("minecraft:generic", 2.0);
+        assert_eq!(health(game), 20.0, "leggings and boots: the listener cancels");
+    });
+    assert_eq!(heard.len(), 2);
+    assert!(heard.iter().all(|(_, len)| *len == 8));
+}

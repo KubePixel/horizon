@@ -19,7 +19,7 @@ A test is then evidence for a hook when that union names `fire_<hook>`, `native_
 - All 896 hooks also have a generated dispatch fixture (`crates/horizon-mod-api-gen/dispatch-tests`, stubs compile and dispatch); it is a baseline and not counted.
 - Remaining limits: reach is by name, not by type checking, so it over-approximates (a common helper name or a fixture type name shared by two files of a tree attributes both) and under-approximates when a helper lives outside the module tree, is named by a macro or constant, or a route is exercised only by a hook that the listener never names; a helper's assertion is credited to every test calling it even if that assertion is about another route; data fields and systems are matched by name patterns and are coarse; client vs server comes from the test body (`with_client_game`, `LoopSide::Client`, client-only crates), not from the hook. `python tools/neoforge_test_coverage.py --self-test` checks each resolution rule on synthetic snippets.
 
-Tests scanned: 23108 `#[test]` fns in 3891 files (3035 wasm, 20073 native, 5440 client-side).
+Tests scanned: 23110 `#[test]` fns in 3891 files (3035 wasm, 20075 native, 5440 client-side).
 
 ## Totals
 
@@ -43,7 +43,7 @@ Events: 389 total, 10 "not needed" are excluded above. Extension rows: Covered r
 | networking | - | - | - | - |
 | registries | - | - | - | - |
 | lifecycle | - | - | - | - |
-| client rendering | 2 | 1 | 5 | - |
+| client rendering | - | - | - | - |
 | players | - | - | - | - |
 | living | - | - | - | - |
 | entities | - | - | - | - |
@@ -51,8 +51,8 @@ Events: 389 total, 10 "not needed" are excluded above. Extension rows: Covered r
 | blocks | - | - | - | - |
 | data | - | - | - | - |
 | world | - | - | - | - |
-| other | 2 | - | - | - |
-| total | 4 | 1 | 5 | 0 |
+| other | - | - | - | - |
+| total | 0 | 0 | 0 | 0 |
 
 ### Regression list
 
@@ -210,10 +210,10 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | `EntityRenderersEvent.AddLayers` | event | behaviour | behaviour | dispatch | 19 | register_entity_layers |
 | `EntityRenderersEvent.RegisterLayerDefinitions` | event | behaviour | behaviour | dispatch | 19 | register_layer_definitions |
 | `IFriendlyByteBufExtension.readArray(IntFunction<T[]>, StreamDecoder<? super FriendlyByteBuf, T>)` | extension | behaviour | behaviour | behaviour | 780 | list |
-| `IFriendlyByteBufExtension.readMap(StreamDecoder<? super FriendlyByteBuf, K>, BiFunction<FriendlyByteBuf, K, V>)` | extension | behaviour | behaviour | behaviour | 10346 | map |
+| `IFriendlyByteBufExtension.readMap(StreamDecoder<? super FriendlyByteBuf, K>, BiFunction<FriendlyByteBuf, K, V>)` | extension | behaviour | behaviour | behaviour | 10348 | map |
 | `IFriendlyByteBufExtension.writeArray(T[], StreamEncoder<? super FriendlyByteBuf, T>)` | extension | behaviour | behaviour | behaviour | 3182 | list,items |
 | `IFriendlyByteBufExtension.writeByte(byte)` | extension | behaviour | behaviour | behaviour | 184 | u8,i8 |
-| `IFriendlyByteBufExtension.writeMap(Map<K, V>, StreamEncoder<? super FriendlyByteBuf, K>, TriConsumer<FriendlyByteBuf, K, V>)` | extension | behaviour | behaviour | behaviour | 10346 | map |
+| `IFriendlyByteBufExtension.writeMap(Map<K, V>, StreamEncoder<? super FriendlyByteBuf, K>, TriConsumer<FriendlyByteBuf, K, V>)` | extension | behaviour | behaviour | behaviour | 10348 | map |
 | `IHolderExtension.getKey()` | extension | behaviour | behaviour | behaviour | 5483 | id |
 | `IHolderExtension.key()` | extension | behaviour | behaviour | behaviour | 5483 | id |
 | `IHolderExtension.keyOrNull()` | extension | behaviour | behaviour | behaviour | 5483 | id |
@@ -462,7 +462,7 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | `IPlayerListExtension.broadcastAll(CustomPacketPayload)` | extension | behaviour | none | behaviour | 1 | send_to_all |
 | `IPlayerListExtension.broadcastAll(CustomPacketPayload, ResourceKey<Level>)` | extension | behaviour | behaviour | behaviour | 8 | send_in_level |
 | `ItemExpireEvent` | event | behaviour | behaviour | none | 6 | item_expire |
-| `LivingDeathEvent` | event | behaviour | behaviour | behaviour | 275 | player_died,mob_killed,mob_died,living_death |
+| `LivingDeathEvent` | event | behaviour | behaviour | behaviour | 277 | player_died,mob_killed,mob_died,living_death |
 | `LivingExperienceDropEvent` | event | behaviour | dispatch | behaviour | 37 | living_experience_drop |
 | `LivingSwapItemsEvent.Hands` | event | behaviour | behaviour | behaviour | 2 | player_swap_hands |
 | `MobEffectEvent.Expired` | event | behaviour | behaviour | behaviour | 83 | mob_effect_expired |
@@ -533,8 +533,8 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | `LivingChangeTargetEvent` | event | behaviour | behaviour | behaviour | 307 | living_change_target |
 | `LivingConversionEvent.Post` | event | behaviour | behaviour | behaviour | 38 | living_conversion_post |
 | `LivingConversionEvent.Pre` | event | behaviour | behaviour | behaviour | 37 | living_conversion_pre |
-| `LivingDamageEvent.Post` | event | behaviour | behaviour | behaviour | 58 | living_damage_post |
-| `LivingDamageEvent.Pre` | event | behaviour | behaviour | behaviour | 18 | living_damage_pre |
+| `LivingDamageEvent.Post` | event | behaviour | behaviour | behaviour | 60 | living_damage_post |
+| `LivingDamageEvent.Pre` | event | behaviour | behaviour | behaviour | 20 | living_damage_pre |
 | `LivingDestroyBlockEvent` | event | behaviour | behaviour | none | 2 | living_destroy_block |
 | `LivingDrownEvent` | event | behaviour | behaviour | dispatch | 2 | living_drown |
 | `LivingEntityUseItemEvent` | event | behaviour | behaviour | behaviour | 1949 | living_entity_use_item_finish,living_entity_use_item_start,living_enti |
@@ -548,9 +548,9 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | `LivingFallEvent` | event | behaviour | behaviour | behaviour | 46 | living_fall,fall_on |
 | `LivingGetProjectileEvent` | event | behaviour | behaviour | none | 1 | living_get_projectile |
 | `LivingHealEvent` | event | behaviour | behaviour | dispatch | 250 | living_heal |
-| `LivingIncomingDamageEvent` | event | behaviour | behaviour | behaviour | 1024 | living_incoming_damage |
+| `LivingIncomingDamageEvent` | event | behaviour | behaviour | behaviour | 1037 | living_incoming_damage |
 | `LivingKnockBackEvent` | event | behaviour | behaviour | behaviour | 49 | living_knockback |
-| `LivingShieldBlockEvent` | event | behaviour | behaviour | behaviour | 29 | living_shield_block |
+| `LivingShieldBlockEvent` | event | behaviour | behaviour | behaviour | 31 | living_shield_block |
 | `LivingUseTotemEvent` | event | behaviour | behaviour | behaviour | 11 | living_use_totem |
 | `MobDespawnEvent` | event | behaviour | behaviour | behaviour | 11 | mob_despawn |
 | `MobEffectEvent.Added` | event | behaviour | behaviour | none | 3 | mob_effect_added,mob_effect_added_detail |
@@ -661,7 +661,7 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | `IItemExtension.getAllEnchantments(stack, lookup)` | extension | behaviour | behaviour | behaviour | 32 | get_enchantment_level |
 | `IItemExtension.getCraftingRemainder(instance)` | extension | behaviour | behaviour | behaviour | 145 | crafting_remainder |
 | `IItemExtension.getCreatorModId(registries, stack)` | extension | behaviour | behaviour | none | 2 | creator_mod_id,creator_mod_id |
-| `IItemExtension.getDamage(stack)` | extension | behaviour | behaviour | behaviour | 582 | damage |
+| `IItemExtension.getDamage(stack)` | extension | behaviour | behaviour | behaviour | 583 | damage |
 | `IItemExtension.getDefaultAttributeModifiers(stack)` | extension | behaviour | behaviour | behaviour | 83 | default_attribute_modifiers,item_attribute_modifier |
 | `IItemExtension.getEnchantmentLevel(instance, enchantment)` | extension | behaviour | behaviour | behaviour | 35 | get_enchantment_level,get_enchantment_level_for |
 | `IItemExtension.getEntityLifespan(stack, level)` | extension | behaviour | behaviour | none | 20 | item_lifespan,item_expire |
@@ -675,7 +675,7 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | `IItemExtension.hasCustomEntity(stack)` | extension | behaviour | behaviour | none | 1 | create_item_entity |
 | `IItemExtension.isCombineRepairable(stack)` | extension | behaviour | behaviour | none | 1 | is_combine_repairable |
 | `IItemExtension.isDamageable(stack)` | extension | behaviour | behaviour | behaviour | 50 | damageable |
-| `IItemExtension.isDamaged(stack)` | extension | behaviour | behaviour | behaviour | 591 | damage,damage_component |
+| `IItemExtension.isDamaged(stack)` | extension | behaviour | behaviour | behaviour | 592 | damage,damage_component |
 | `IItemExtension.isGazeDisguise(stack, player, target)` | extension | behaviour | behaviour | none | 14 | is_gaze_disguise |
 | `IItemExtension.isNotReplaceableByPickAction(stack, player, slot)` | extension | behaviour | behaviour | none | 14 | is_not_replaceable_by_pick_action |
 | `IItemExtension.isPiglinCurrency(stack)` | extension | behaviour | behaviour | none | 4 | is_piglin_currency |
@@ -734,7 +734,7 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | `ItemInstanceExtension.canPerformAction(ItemAbility)` | extension | behaviour | behaviour | none | 52 | can_perform_action,block_tool_modification |
 | `ItemInstanceExtension.getCraftingRemainder()` | extension | behaviour | behaviour | behaviour | 145 | crafting_remainder |
 | `ItemInstanceExtension.getEnchantmentLevel(Holder<Enchantment>)` | extension | behaviour | behaviour | behaviour | 35 | get_enchantment_level,get_enchantment_level_for |
-| `ItemInstanceExtension.getTagEnchantments()` | extension | behaviour | behaviour | behaviour | 7905 | get,enchantments |
+| `ItemInstanceExtension.getTagEnchantments()` | extension | behaviour | behaviour | behaviour | 7907 | get,enchantments |
 | `ItemStackedOnOtherEvent` | event | behaviour | behaviour | dispatch | 4 | item_stacked_on_other |
 | `ItemTossEvent` | event | behaviour | behaviour | behaviour | 154 | item_toss |
 | `PlayerEvent.ItemCraftedEvent` | event | behaviour | dispatch | behaviour | 50 | item_crafted |

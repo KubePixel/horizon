@@ -23,12 +23,13 @@ impl Game<'_> {
         let helmet = self.armor[0]
             .as_ref()
             .is_some_and(|s| s.count > 0 && &*s.item != "minecraft:air");
+        let worn = self.victim_worn();
         let mut hit = self
             .player
             .as_mut()
             .ok_or("missing damage target")?
             .start_hurt(
-                crate::game::entity::damage_level_of!(self, attack),
+                crate::game::entity::damage_level_of!(self, attack, worn worn.as_ref()),
                 &self.health_resources,
                 rules,
                 source,

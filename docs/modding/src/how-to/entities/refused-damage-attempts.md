@@ -16,6 +16,14 @@ PvP-refused player wrappers do not suppress it. Ordinary mob hits also deliver i
 fire resistance, shield and cooldown refusal. Ghast and warden overrides deliver their complete
 invulnerability decision, including flagged ghasts, reflected fireballs and digging wardens.
 
+## Reading what the hurt entity wears
+
+NeoForge's `LivingIncomingDamageEvent.getEntity().getItemBySlot(slot)` is `event.equipment` on `living_incoming_damage`: 
+one `Option<ItemStack>` per `EquipmentSlot` ordinal (main hand 0, off hand 1, feet 2, legs 3, chest 4, head 5, body 6, saddle 7). 
+The list is filled for a mob and for the game's own player, and empty (`len() == 0`) for the ender dragon and for a hit on a player 
+from a site that does not know the player's gear. It is a copy taken before any listener runs, so a listener that 
+returns `Flow::Cancel` when `event.equipment.get(2)` holds boots cancels the hit before it does anything.
+
 ## Zero damage and projectile hits
 
 Zero-damage snowball, egg, ender-pearl and custom thrown collisions enter the player

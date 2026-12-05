@@ -19,7 +19,13 @@ pub trait Hooks {
     /// criteria); a canceled hit on the ender dragon still counts as landed (`EnderDragon.hurt`
     /// returns true whatever `reallyHurt` did). It fires on every damage route, for players,
     /// mobs and the ender dragon. The level is the hit's: its blocks, random and own
-    /// attachments; the hurt entity is in the middle of its hit.
+    /// attachments; the hurt entity is in the middle of its hit. `equipment` is what the
+    /// hurt entity holds and wears (NeoForge's `getEntity().getItemBySlot`), one entry per
+    /// `EquipmentSlot` ordinal: main hand, off hand, feet, legs, chest, head, body, saddle.
+    /// It is filled for a mob and for the game's own player, and empty for the ender dragon
+    /// and for a player hit from a site that does not know the player's gear; a mod that
+    /// reads a slot off an empty list sees no stack, so check `equipment.len()`. It is a
+    /// copy read before any listener runs, and it is only built while a mod listens.
     #[hook(
         side = "server",
         contract = "cancel",
@@ -36,6 +42,7 @@ pub trait Hooks {
         weapon: Option<&ItemStack>,
         container: &mut DamageContainer,
         canceled: &mut bool,
+        equipment: &[Option<ItemStack>],
     );
     /// An entity leaves the server level `dimension` (NeoForge's
     /// `EntityLeaveLevelEvent`): vanilla's `onTrackingEnd`, when it is removed

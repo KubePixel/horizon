@@ -495,6 +495,7 @@ fn incoming_damage_carries_the_attack_data() {
                 weapon,
                 container: &mut container,
                 canceled: &mut canceled,
+                equipment: &[],
             },
         );
         assert_eq!((container.0, canceled), (expected, false));
@@ -653,6 +654,7 @@ fn dispatch_contracts() {
             weapon: None,
             container: &mut container,
             canceled: &mut canceled,
+            equipment: &[],
         },
     );
     // Each mod sees the one before: (1 × 2 + 1) × 2 + 2, kept though mod 2 cancels.
@@ -683,6 +685,7 @@ fn dispatch_contracts() {
             weapon: None,
             container: &mut container,
             canceled: &mut canceled,
+            equipment: &[],
         },
     );
     assert_eq!(container.0, 9.0);

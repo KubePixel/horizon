@@ -1453,6 +1453,18 @@ pub(super) fn incoming_damage(
     if !mod_api::__private::listened(mod_api::HookId::LivingIncomingDamage) {
         return false;
     }
+    // The hurt entity's gear, slot by `EquipmentSlot` ordinal: a mob's own, or what the
+    // game lent for its player; empty when the hit's site does not know it.
+    let gear: Vec<Option<mod_api::ItemStack>> = match &hurting {
+        Hurting::Mob(mob, _) => mob
+            .equipment_stacks()
+            .iter()
+            .map(|s| s.try_into_api().ok().flatten())
+            .collect(),
+        _ => level.victim_worn().map_or_else(Vec::new, |w| {
+            w.iter().map(|s| s.try_into_api().ok().flatten()).collect()
+        }),
+    };
     let (entity, kind, source) = hurt_server_args(hurting, level.attack());
     let mut canceled = false;
     let attack = level.attack();
@@ -1469,6 +1481,7 @@ pub(super) fn incoming_damage(
             weapon: weapon.as_ref(),
             container: &mut snapshot,
             canceled: &mut canceled,
+            equipment: &gear,
         },
     );
     *container = snapshot
@@ -1542,6 +1555,22 @@ pub(super) fn shield_block(
 }
 
 impl Game<'_> {
+    /// What the game's own player wears and holds, in `EquipmentSlot` ordinals, for the
+    /// `equipment` of `living_incoming_damage`; none while no native mod listens to it.
+    pub(in crate::game) fn victim_worn(&self) -> Option<horizon_items::equipment::Equipment> {
+        use horizon_items::equipment::{CHEST, FEET, HEAD, LEGS, MAINHAND, OFFHAND};
+        if !mod_api::__private::listened(mod_api::HookId::LivingIncomingDamage) {
+            return None;
+        }
+        let mut worn = horizon_items::equipment::Equipment::default();
+        worn.set(MAINHAND, self.stack_in(self.selected).cloned());
+        worn.set(OFFHAND, self.offhand.clone());
+        // `armor` runs head, chest, legs, feet.
+        for (slot, i) in [(HEAD, 0), (CHEST, 1), (LEGS, 2), (FEET, 3)] {
+            worn.set(slot, self.armor[i].clone());
+        }
+        Some(worn)
+    }
     /// The [`Attack`] of `attacker` (an entity id, 0 for none) for the level a hit lands in
     /// ([`DamageLevel::attacked_by`]). While a native mod listens it also records what the
     /// attacker holds (the player's selected and off-hand stacks, a mob's main hand) for

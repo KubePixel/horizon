@@ -126,6 +126,9 @@ pub struct DamageLevel<'a> {
     /// Which entry of `LivingEntity.knockback` a push in progress came through, for
     /// `living_knockback` ([`Self::through_short_knockback`]).
     knock_entry: mod_api::KnockbackEntry,
+    /// What the hurt player wears and holds, lent by the site that knows it (the game's own
+    /// player); none for a hit on anything else, whose gear the hook reads off the entity.
+    worn: Option<&'a horizon_items::equipment::Equipment>,
 }
 impl<'a> DamageLevel<'a> {
     /// The level of `world`, whose blocks `registry` names.
@@ -159,6 +162,7 @@ impl<'a> DamageLevel<'a> {
             attack: &NO_ATTACK,
             client_side: false,
             knock_entry: mod_api::KnockbackEntry::Full,
+            worn: None,
         }
     }
     /// The level of `world`, with the random and attachments `lent` took out of it.
@@ -184,6 +188,7 @@ impl<'a> DamageLevel<'a> {
             attack: &NO_ATTACK,
             client_side: false,
             knock_entry: mod_api::KnockbackEntry::Full,
+            worn: None,
         }
     }
     /// A hookless level over `world` using `random`, for parallel mob lanes that run only while
@@ -212,6 +217,7 @@ impl<'a> DamageLevel<'a> {
             attack: &NO_ATTACK,
             client_side: false,
             knock_entry: mod_api::KnockbackEntry::Full,
+            worn: None,
         }
     }
     /// The same level, for a shorter borrow.
@@ -230,6 +236,7 @@ impl<'a> DamageLevel<'a> {
             attack: self.attack,
             client_side: self.client_side,
             knock_entry: self.knock_entry,
+            worn: self.worn,
         }
     }
     /// The same level with a task-local random, retaining its typed hook and attachment context.
@@ -251,6 +258,7 @@ impl<'a> DamageLevel<'a> {
             attack: self.attack,
             client_side: self.client_side,
             knock_entry: self.knock_entry,
+            worn: self.worn,
         }
     }
     /// Runs `push` as the short entry of `LivingEntity.knockback` (power and direction), which
@@ -282,6 +290,14 @@ impl<'a> DamageLevel<'a> {
     /// The same level for the hit `attack` describes.
     pub fn attacked_by(self, attack: &'a Attack) -> Self {
         Self { attack, ..self }
+    }
+    /// The same level for a hit on a player who wears and holds `worn`.
+    pub fn worn_by_victim(self, worn: Option<&'a horizon_items::equipment::Equipment>) -> Self {
+        Self { worn, ..self }
+    }
+    /// What the hurt player wears and holds, when the hit's site lent it.
+    pub fn victim_worn(&self) -> Option<&'a horizon_items::equipment::Equipment> {
+        self.worn
     }
     /// Who attacks in this hit and what they hold, for the damage hooks.
     pub fn attack(&self) -> &'a Attack {

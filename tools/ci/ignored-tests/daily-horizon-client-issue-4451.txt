@@ -1196,6 +1196,8 @@ horizon-client game::native_damage_tests::pre_fires_for_a_hit_its_reductions_too
 horizon-client game::native_damage_tests::pre_sets_the_health_lost_and_the_last_hurt_the_cooldown_compares lib daily resources
 horizon-client game::native_damage_tests::snapshot_crosses_the_real_damage_hook_with_reductions lib daily resources
 horizon-client game::native_damage_tests::the_container_names_what_armor_took lib daily resources
+horizon-client game::native_damage_tests::the_incoming_hook_lists_what_a_hurt_mob_wears lib daily resources
+horizon-client game::native_damage_tests::the_incoming_hook_lists_what_the_hurt_player_wears lib daily resources
 horizon-client game::native_damage_tests::the_original_damage_is_the_hit_before_the_incoming_hook lib daily resources
 horizon-client game::native_damage_tests::unsubscribed_damage_does_not_convert lib daily resources
 horizon-client game::native_data_bound::tests::a_remote_login_announces_the_client_cause_before_the_tags lib daily resources

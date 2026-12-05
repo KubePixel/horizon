@@ -1355,6 +1355,18 @@ macro_rules! damage_level_of {
         )
         .attacked_by($game.combat.attack())
     };
+    // The level of `$attack` for a hit on the game's player, who wears and holds `$worn`.
+    ($game:ident, $attack:expr, worn $worn:expr) => {
+        &mut horizon_client::health::DamageLevel::of(
+            &mut $game.world,
+            $game.pack.assets.registry,
+            Some(world_items!($game)),
+            Some(&$game.pack.block_registries),
+            &$game.damage_hooks,
+        )
+        .attacked_by($attack)
+        .worn_by_victim($worn)
+    };
     ($game:ident, $attack:expr) => {
         &mut horizon_client::health::DamageLevel::of(
             &mut $game.world,
