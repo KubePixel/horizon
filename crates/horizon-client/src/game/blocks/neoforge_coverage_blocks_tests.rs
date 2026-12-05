@@ -1212,3 +1212,254 @@ fn a_mod_declares_a_vanilla_blocks_collision_in_code_and_a_player_walks_through_
         assert!(blocked.z < 3.0, "glass still stops the player: {blocked:?}");
     });
 }
+
+/// Grass that always reads as snowy, a poppy that may stand on any ground and a dandelion that
+/// survives on any ground: the parts the shape, survival and ground tests below place.
+#[derive(Clone)]
+struct Snowy;
+#[derive(Clone)]
+struct Standing;
+#[derive(Clone)]
+struct Rooted;
+
+#[mod_api::horizon_part]
+impl BlockPart for Snowy {
+    fn update_shape(
+        &self,
+        level: &mut dyn mod_api::LevelTicksHost,
+        event: &mut mod_api::UpdateShapeEvent,
+    ) -> Option<mod_api::BlockState> {
+        level.state_with_property(event.state, "snowy", "true")
+    }
+}
+
+#[mod_api::horizon_part]
+impl BlockPart for Standing {
+    fn may_place_on(
+        &self,
+        _: &dyn LevelHost,
+        _: &mut mod_api::MayPlaceOnEvent,
+    ) -> Option<bool> {
+        Some(true)
+    }
+}
+
+#[mod_api::horizon_part]
+impl BlockPart for Rooted {
+    fn can_survive(&self, _: &dyn LevelHost, _: &mut mod_api::CanSurviveEvent) -> Option<bool> {
+        Some(true)
+    }
+}
+
+/// Stone that reads as a comparator source of 9, and gold that gives a redstone signal.
+#[derive(Clone)]
+struct Gauge;
+#[derive(Clone)]
+struct Source;
+
+#[mod_api::horizon_part]
+impl BlockPart for Gauge {
+    fn has_analog_output(&self, _: &dyn LevelHost, event: &mut mod_api::HasAnalogOutputEvent) {
+        event.output = true;
+    }
+    fn analog_output(&self, _: &dyn LevelHost, event: &mut mod_api::AnalogOutputEvent) {
+        event.output = 9;
+    }
+}
+
+#[mod_api::horizon_part]
+impl BlockPart for Source {
+    fn is_signal_source(&self, _: &dyn LevelHost, event: &mut mod_api::IsSignalSourceEvent) {
+        event.source = true;
+    }
+}
+
+/// Hay that throws whoever lands on it up at half speed.
+#[derive(Clone)]
+struct Springy;
+
+#[mod_api::horizon_part]
+impl BlockPart for Springy {
+    fn bounce_restitution(
+        &self,
+        _: mod_api::LevelSide,
+        event: &mut mod_api::BounceRestitutionEvent<'_>,
+    ) {
+        event.factor = 1.0;
+    }
+    fn bounce_on(
+        &self,
+        _: &mut dyn mod_api::LevelRandomHost,
+        event: &mut mod_api::BounceOnEvent<'_>,
+    ) {
+        event.movement[1] = 0.5;
+    }
+}
+
+struct Gadgets;
+
+#[mod_api::__subscriptions]
+impl Hooks for Gadgets {
+    fn register(&self, r: &mut dyn Registrar, _: &mod_api::RegistrationContext) {
+        let grass = r.block_key("minecraft:grass_block");
+        r.block_part(grass, Snowy);
+        let poppy = r.block_key("minecraft:poppy");
+        r.block_part(poppy, Standing);
+        let dandelion = r.block_key("minecraft:dandelion");
+        r.block_part(dandelion, Rooted);
+        let stone = r.block_key("minecraft:stone");
+        r.block_part(stone, Gauge);
+        let gold = r.block_key("minecraft:gold_block");
+        r.block_part(gold, Source);
+        let hay = r.block_key("minecraft:hay_block");
+        r.block_part(hay, Springy);
+    }
+}
+
+/// `isolated` for the parts of [`Gadgets`]: the same child-process run, with only those parts.
+fn isolated_gadgets(name: &str, body: impl FnOnce(&mut Game<'_>)) {
+    if crate::game::native_entity_refs::tests::run_fresh_cases(
+        &format!("game::neoforge_coverage_blocks_tests::{name}"),
+        "HORIZON_COVERAGE_BLOCKS_CHILD",
+        &["valid"],
+    ) {
+        return;
+    }
+    crate::entry::install_client_hooks();
+    let mods: mod_api::Mods = vec![mod_api::ModEntry::new("gadgets", Box::new(Gadgets))].into();
+    mod_platform::__private::install(mods.clone());
+    crate::game::api_values::install_parts(&mods).unwrap();
+    with_game(|game| {
+        game.options.dedicated = Some(Vec::new());
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+        body(game)
+    });
+}
+
+fn property_of(game: &Game<'_>, pos: [i32; 3], key: &str) -> String {
+    let state = game.world.block(pos[0], pos[1], pos[2]);
+    game.pack.assets.registry.state(state).unwrap().properties[key].to_string()
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_block_part_answers_a_neighbour_change_with_its_own_shape() {
+    isolated_gadgets("a_block_part_answers_a_neighbour_change_with_its_own_shape", |game| {
+        let registry = game.pack.assets.registry;
+        let grass = registry.default_state("minecraft:grass_block").unwrap();
+        let stone = registry.default_state("minecraft:stone").unwrap();
+        game.level_set([5, 64, 5], grass).unwrap();
+        // Vanilla's grass is snowy only under snow; a stone above is no snow, so the part's
+        // answer is the only way it turns snowy.
+        game.level_set([5, 65, 5], stone).unwrap();
+        assert_eq!(property_of(game, [5, 64, 5], "snowy"), "true");
+    });
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_plant_part_answers_survival_and_the_ground_rule_in_a_real_level() {
+    isolated_gadgets("a_plant_part_answers_survival_and_the_ground_rule_in_a_real_level", |game| {
+        let registry = game.pack.assets.registry;
+        let state = |name: &str| registry.default_state(name).unwrap();
+        game.world.set(5, 64, 5, state("minecraft:stone")).unwrap();
+        // The dandelion's part says it survives on stone, which vanilla refuses for a
+        // flower; the allium has no part and vanilla's answer stands.
+        assert!(game.level_can_survive([5, 65, 5], state("minecraft:dandelion")));
+        assert!(!game.level_can_survive([5, 65, 5], state("minecraft:allium")));
+        // The poppy has only a may-place-on part, which the survival rule asks for its ground.
+        assert!(game.level_can_survive([5, 65, 5], state("minecraft:poppy")));
+    });
+}
+
+
+#[test]
+#[ignore = "daily"]
+fn a_block_part_gives_a_comparator_its_analog_signal_and_the_comparator_reads_it() {
+    isolated_gadgets("a_block_part_gives_a_comparator_its_analog_signal_and_the_comparator_reads_it", |game| {
+        game.set_allow_commands(true);
+        game.build_registries();
+        assert!(game.run_command("setblock 5 64 5 minecraft:stone"));
+        // The comparator faces west, so it reads the stone beside it.
+        assert!(game.run_command("setblock 6 64 5 minecraft:comparator[facing=west]"));
+        let comparator = BlockPos::new(6, 64, 5);
+        game.with_level(|b, level, ticks| b.scheduled_block_tick(level, ticks, comparator));
+        assert_eq!(game.block_ticks.comparator_outputs.get(&comparator).copied().unwrap_or(0), 9);
+    });
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_block_part_connects_a_redstone_wire_as_a_signal_source() {
+    isolated_gadgets("a_block_part_connects_a_redstone_wire_as_a_signal_source", |game| {
+        game.set_allow_commands(true);
+        game.build_registries();
+        for x in [6, 9] {
+            assert!(game.run_command(&format!("setblock {x} 63 5 minecraft:stone")));
+        }
+        // Gold is a source by the part; iron is not, and the wire beside it stays unconnected.
+        assert!(game.run_command("setblock 5 64 5 minecraft:gold_block"));
+        assert!(game.run_command("setblock 6 64 5 minecraft:redstone_wire"));
+        assert!(game.run_command("setblock 8 64 5 minecraft:iron_block"));
+        assert!(game.run_command("setblock 9 64 5 minecraft:redstone_wire"));
+        assert_eq!(property_of(game, [6, 64, 5], "west"), "side");
+        assert_eq!(property_of(game, [9, 64, 5], "west"), "none");
+    });
+}
+
+/// The highest the player gets once they have landed on `floor` from a fall of several blocks.
+fn highest_after_landing(game: &mut Game<'_>, floor: &str) -> f64 {
+    game.world
+        .chunks
+        .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+    let state = game.pack.assets.registry.default_state(floor).unwrap();
+    game.world.set(5, 64, 5, state).unwrap();
+    let mut player = PlayerMotion::new(game.motion, Vec3::new(5.5, 70.0, 5.5)).unwrap();
+    player.entity_id = 3;
+    let mut world = horizon_client::motion::MotionWorld {
+        entities: &[],
+        player: &mut player,
+        scene: &mut game.world,
+        assets: &game.pack.assets,
+        collision_binding: game.collision,
+        resources: game.motion,
+        health: &game.health_resources,
+        loop_context: &game.loop_context,
+        damage_hooks: &game.damage_hooks,
+        tag_items: Some(game.res.items()),
+        block_registries: Some(&game.pack.block_registries),
+    };
+    let mut highest = f64::MIN;
+    // The fall takes about a second; the bounce, if any, is after it. The server's level
+    // scope is what lets a landing reach the mods' bounce parts.
+    let dimension = game.dim.id();
+    horizon_client::block_contact::in_level(Some(dimension), || {
+        for tick in 0..90 {
+            world
+                .controlled_simulation_tick(horizon_client::sprint::Keys::default())
+                .unwrap();
+            if tick >= 40 {
+                highest = highest.max(world.player.position.y);
+            }
+        }
+    });
+    highest
+}
+
+#[test]
+#[ignore = "daily"]
+fn a_block_part_throws_a_player_who_lands_on_its_block() {
+    isolated_gadgets("a_block_part_throws_a_player_who_lands_on_its_block", |game| {
+        // The landing asks the parts through the block contact hooks, which the client's
+        // install does not bind.
+        crate::game::native_hooks::install_block_contact_hooks();
+        // Vanilla dirt does not bounce a player; the hay's part sends the player up from the
+        // landing, so they rise above the block's top at y 65.
+        let dirt = highest_after_landing(game, "minecraft:dirt");
+        let hay = highest_after_landing(game, "minecraft:hay_block");
+        assert!(dirt < 65.1, "dirt keeps the player on the ground: {dirt}");
+        assert!(hay > 65.3, "the hay throws the player up: {hay}");
+    });
+}

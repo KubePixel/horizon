@@ -1,6 +1,10 @@
 # Daily rows for the block hook behaviour tests of the NeoForge test-coverage package.
 # PACKAGE TEST TARGET daily REASON; exact logical libtest identities, sorted.
+horizon-client game::neoforge_coverage_blocks_tests::a_block_part_answers_a_neighbour_change_with_its_own_shape lib daily resources
+horizon-client game::neoforge_coverage_blocks_tests::a_block_part_connects_a_redstone_wire_as_a_signal_source lib daily resources
+horizon-client game::neoforge_coverage_blocks_tests::a_block_part_gives_a_comparator_its_analog_signal_and_the_comparator_reads_it lib daily resources
 horizon-client game::neoforge_coverage_blocks_tests::a_block_part_slows_a_player_walking_on_its_block lib daily resources
+horizon-client game::neoforge_coverage_blocks_tests::a_block_part_throws_a_player_who_lands_on_its_block lib daily resources
 horizon-client game::neoforge_coverage_blocks_tests::a_mod_cancels_a_bell_ring_and_the_bell_stays_silent lib daily resources
 horizon-client game::neoforge_coverage_blocks_tests::a_mod_cancels_a_coral_block_dying lib daily resources
 horizon-client game::neoforge_coverage_blocks_tests::a_mod_cancels_a_guests_left_click_and_the_block_stays lib daily resources
@@ -22,3 +26,4 @@ horizon-client game::neoforge_coverage_blocks_tests::a_mod_hears_the_piston_afte
 horizon-client game::neoforge_coverage_blocks_tests::a_mod_hears_the_whitelist_change_only_when_it_changes lib daily resources
 horizon-client game::neoforge_coverage_blocks_tests::a_mod_locks_a_container_against_a_guest lib daily resources
 horizon-client game::neoforge_coverage_blocks_tests::a_mod_rewrites_and_cancels_a_players_note_block_tuning lib daily resources
+horizon-client game::neoforge_coverage_blocks_tests::a_plant_part_answers_survival_and_the_ground_rule_in_a_real_level lib daily resources

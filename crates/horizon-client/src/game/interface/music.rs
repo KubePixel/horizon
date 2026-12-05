@@ -11,7 +11,7 @@ use horizon_client::{
 
 impl Game<'_> {
     /// `Minecraft.tick` -> `MusicManager.tick`, once per client tick.
-    pub(super) fn tick_music(&mut self) {
+    pub(in crate::game) fn tick_music(&mut self) {
         // Splitscreen: one music, P1's.
         if self.options.split_guest {
             return;
