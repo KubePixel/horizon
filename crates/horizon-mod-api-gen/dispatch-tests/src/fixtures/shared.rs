@@ -320,6 +320,10 @@ impl Parts {
     fn entity<'k>(&self, _: impl FnOnce() -> Option<&'k str>) -> &[&'static dyn EntityPart] {
         &self.entities
     }
+    // No fixture attaches a mob effect Part; the generated client effect hooks only need the lookup.
+    fn mob_effect<'k>(&self, _: impl FnOnce() -> Option<&'k str>) -> &[&'static dyn MobEffectPart] {
+        &[]
+    }
 }
 fn entered_parts<'a, P: ?Sized>(
     parts: &'a [&'a P],
