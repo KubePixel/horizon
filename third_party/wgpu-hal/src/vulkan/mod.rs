@@ -461,6 +461,12 @@ bitflags::bitflags!(
         /// As such, we need to make sure all calls to vkCmdFillBuffer are aligned to 16 bytes
         /// if they cover a range of 4096 bytes or more.
         const FORCE_FILL_BUFFER_WITH_SIZE_GREATER_4096_ALIGNED_OFFSET_16 = 0x4;
+        /// AMD's proprietary driver (26.11.2, LLPC, on a Radeon RX 9070 XT) offers
+        /// `shaderZeroInitializeWorkgroupMemory`, yet `vkCreateGraphicsPipelines` returns
+        /// `VK_ERROR_INITIALIZATION_FAILED` for a mesh shader whose `Workgroup` variable
+        /// has an initializer, and every mesh shader naga writes has one, its outputs'.
+        /// Mesh and task shaders zero their workgroup memory themselves there.
+        const MESH_WORKGROUP_ZERO_POLYFILL = 0x8;
     }
 );
 

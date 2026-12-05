@@ -316,7 +316,11 @@ struct Color {
                     // Geometry covering half the pixel or more (its colour at `half` or past
                     // it) owns its depth and light code, as the pixel centre would; less, the sky
                     // keeps them, so what draws after the resolve isn't hidden behind the edge.
-                    let geometry = color[0] >= half - 1e-3;
+                    // Two samples of four give `half` to within the target's own steps (a
+                    // half float's are 1/512 or 1/256 here, and AMD's drivers round its stores
+                    // down);
+                    // one sample gives 3.5 of 5.0 and 2.6 of 3.5.
+                    let geometry = color[0] >= half - 1e-2;
                     kept_by[usize::from(geometry)] += 1;
                     assert_eq!(
                         (color[3], depth),
@@ -347,4 +351,45 @@ struct Color {
         kept_by.iter().all(|&n| n > 0),
         "edges kept by each: {kept_by:?}"
     );
+}
+
+/// Vulkan has the sample mask as an array of 32-bit integers (VUID-SampleMask-SampleMask-04359):
+/// declared as the integer itself, AMD's Windows driver crashed the game compiling the terrain's
+/// four-sample pipeline. The built-in's variable is an array in the SPIR-V the pipelines are
+/// made from.
+#[test]
+fn the_sample_mask_is_an_array_in_spir_v() {
+    let module = naga::front::wgsl::parse_str(
+        "@fragment fn f(@builtin(position) p: vec4<f32>) -> @builtin(sample_mask) u32 {
+            return u32(p.x) & 15u;
+        }",
+    )
+    .unwrap();
+    let info = naga::valid::Validator::new(
+        naga::valid::ValidationFlags::all(),
+        naga::valid::Capabilities::all(),
+    )
+    .validate(&module)
+    .unwrap();
+    let words = naga::back::spv::write_vec(&module, &info, &Default::default(), None).unwrap();
+    // Each instruction: its word count and opcode, then its operands.
+    let mut instructions = Vec::new();
+    let mut at = 5;
+    while at < words.len() {
+        let count = (words[at] >> 16) as usize;
+        instructions.push((words[at] & 0xffff, &words[at + 1..at + count]));
+        at += count;
+    }
+    let find = |opcode: u32, matches: &dyn Fn(&[u32]) -> bool| {
+        let mut found = instructions
+            .iter()
+            .filter(|(op, a)| *op == opcode && matches(a));
+        found.next().map(|(_, operands)| *operands)
+    };
+    // OpDecorate (71) with BuiltIn (11) SampleMask (20), its OpVariable (59), that one's
+    // OpTypePointer (32), and the pointee: an OpTypeArray (28).
+    let variable = find(71, &|a| a[1..] == [11, 20]).expect("a sample mask")[0];
+    let pointer = find(59, &|a| a[1] == variable).expect("its variable")[0];
+    let pointee = find(32, &|a| a[0] == pointer).expect("its pointer type")[2];
+    assert!(find(28, &|a| a[0] == pointee).is_some());
 }

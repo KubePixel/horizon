@@ -95,7 +95,9 @@ not refused. Its GL backend copies depth and stencil textures with a framebuffer
 `glCopyTexSubImage` read only colour and left the copy empty. Its DirectX 12 backend leaves out
 an adapter that offers neither `IDXGIAdapter4` nor `IDXGIAdapter3`, where an `unwrap` ended the
 program, and gives an intermediate texture-copy buffer's allocation back when its command
-encoder is reset, where only the resource was dropped and the allocation leaked. It is licensed under MIT or
+encoder is reset, where only the resource was dropped and the allocation leaked. On AMD its Vulkan
+backend has mesh and task shaders zero their workgroup memory themselves: AMD's Windows driver refused
+(`VK_ERROR_INITIALIZATION_FAILED`) every mesh pipeline whose workgroup variable had an initializer. It is licensed under MIT or
 Apache-2.0; both licenses are in that folder
 (`LICENSE.MIT`, `LICENSE.APACHE`).
 
@@ -120,6 +122,9 @@ including `int` for 1D and `int3` for 3D textures instead of always using `int2`
 The SPIR-V backend leaves out the counter and exit it adds to every loop (`force_loop_bounding`) where
 `back/bounded_loop.rs`, a module of Horizon's, proves that the loop ends by itself: a local integer
 counter that only the loop's own step changes, compared with a bound it cannot wrap past.
+The SPIR-V backend declares the `sample_mask` built-in as an array of one integer, as Vulkan requires
+(VUID-SampleMask-SampleMask-04359): AMD's Windows driver crashed compiling a fragment shader that
+stored a mask declared as the integer itself.
 
 ## DirectX Shader Compiler
 

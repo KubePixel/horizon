@@ -118,6 +118,7 @@ impl Writer {
             io_f16_polyfills: super::f16_polyfill::F16IoPolyfill::new(
                 options.use_storage_input_output_16,
             ),
+            sample_mask_vars: Vec::new(),
             debug_printf: None,
             task_dispatch_limits: options.task_dispatch_limits,
             mesh_shader_primitive_indices_clamp: options.mesh_shader_primitive_indices_clamp,
@@ -212,6 +213,7 @@ impl Writer {
             ray_tracing_functions: take(&mut self.ray_tracing_functions).reclaim(),
             has_ray_tracing_pipeline: false,
             io_f16_polyfills: take(&mut self.io_f16_polyfills).reclaim(),
+            sample_mask_vars: take(&mut self.sample_mask_vars).reclaim(),
             debug_printf: None,
         };
 
@@ -2983,7 +2985,19 @@ impl Writer {
         let ty_inner = &ir_module.types[ty].inner;
         let needs_polyfill = self.needs_f16_polyfill(ty_inner);
 
-        let pointer_type_id = if needs_polyfill {
+        let pointer_type_id = if *binding == crate::Binding::BuiltIn(crate::BuiltIn::SampleMask) {
+            // `gl_SampleMask`: an array, whose first element holds the mask. Declared as the
+            // scalar itself, AMD's Windows driver (26.11.2) crashed compiling any fragment
+            // shader that stored a mask that wasn't a constant.
+            let element_type_id = self.get_handle_type_id(ty);
+            let length_id = self.get_index_constant(1);
+            let array_type_id = self.id_gen.next();
+            Instruction::type_array(array_type_id, element_type_id, length_id)
+                .to_words(&mut self.logical_layout.declarations);
+            let element_pointer_type_id = self.get_pointer_type_id(element_type_id, class);
+            self.sample_mask_vars.push((id, element_pointer_type_id));
+            self.get_pointer_type_id(array_type_id, class)
+        } else if needs_polyfill {
             let f32_value_local =
                 super::f16_polyfill::F16IoPolyfill::create_polyfill_type(ty_inner)
                     .expect("needs_polyfill returned true but create_polyfill_type returned None");
@@ -3359,6 +3373,27 @@ impl Writer {
         }
     }
 
+    /// What an IO variable is loaded from and stored to: itself, or the first element of a
+    /// `SampleMask` built-in's array.
+    fn sample_mask_element(&mut self, body: &mut Vec<Instruction>, varying_id: Word) -> Word {
+        let Some(&(_, pointer_type_id)) = self
+            .sample_mask_vars
+            .iter()
+            .find(|&&(var, _)| var == varying_id)
+        else {
+            return varying_id;
+        };
+        let zero_id = self.get_index_constant(0);
+        let element_id = self.id_gen.next();
+        body.push(Instruction::access_chain(
+            pointer_type_id,
+            element_id,
+            varying_id,
+            &[zero_id],
+        ));
+        element_id
+    }
+
     /// Load an IO variable, converting from `f32` to `f16` if polyfill is active.
     /// Returns the id of the loaded value matching `target_type_id`.
     pub(super) fn load_io_with_f16_polyfill(
@@ -3367,6 +3402,7 @@ impl Writer {
         varying_id: Word,
         target_type_id: Word,
     ) -> Word {
+        let varying_id = self.sample_mask_element(body, varying_id);
         let tmp = self.id_gen.next();
         if let Some(f32_ty) = self.io_f16_polyfills.get_f32_io_type(varying_id) {
             body.push(Instruction::load(f32_ty, tmp, varying_id, None));
@@ -3391,6 +3427,7 @@ impl Writer {
         varying_id: Word,
         value_id: Word,
     ) {
+        let varying_id = self.sample_mask_element(body, varying_id);
         if let Some(f32_ty) = self.io_f16_polyfills.get_f32_io_type(varying_id) {
             let converted = self.id_gen.next();
             super::f16_polyfill::F16IoPolyfill::emit_f16_to_f32_conversion(
