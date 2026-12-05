@@ -661,7 +661,6 @@ mod tests {
 
         let mut first = Anticheat::new(config.clone());
         assert_eq!(first.strike(1, Check::Ground), (1, false));
-        let before = std::fs::read(&path).unwrap();
 
         // Pointing at a directory fails to read; in-memory counts still advance
         // and the existing path is left intact rather than overwritten.
@@ -691,6 +690,8 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
+            // The last complete file the first strike published (only this block reads it).
+            let before = std::fs::read(&path).unwrap();
             let locked_dir = dir.path().join("locked");
             std::fs::create_dir(&locked_dir).unwrap();
             let locked_path = locked_dir.join("strikes.json");
