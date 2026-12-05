@@ -1,0 +1,2 @@
+# The composition an open book (no text field) takes reaches screen_preedit_post: prepared assets, a window and Vulkan.
+horizon-client game::native_client_screens::book_preedit_post_tests::a_composition_no_text_field_takes_reaches_the_post_hook_unless_pre_cancels lib daily resources

@@ -1374,5 +1374,37 @@
     "path": "crates/horizon-client/src/game/modding/model_data_wasm_tests.rs",
     "reason": "needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD",
     "rationale": "Existing separately supplied input HORIZON_WASM_FIXTURE in tools/ci/ignored-tests/wasm-fixture.txt; its dedicated workflow/harness must supply this input, which ordinary prepared resources do not contain. needs prepared resources and compiled HORIZON_WASM_FIXTURE/HORIZON_WASM_STD"
+  },
+  {
+    "package": "horizon-client-render",
+    "target": "test:gpu_world_drawn",
+    "test": "a_world_drawn_listener_gets_the_frame_and_its_draw_is_in_the_picture",
+    "path": "crates/horizon-client-render/tests/gpu_world_drawn.rs",
+    "reason": "requires a Vulkan/Metal/DX12 adapter",
+    "rationale": "Explicit manual runner by-hand in tools/ci/ignored-tests/manual-horizon-client-render.txt: requires a Vulkan/Metal/DX12 adapter; cargo test -p horizon-client-render --test gpu_world_drawn -- --ignored. Not selected by daily shards."
+  },
+  {
+    "package": "horizon-client-render",
+    "target": "test:gpu_hand_drawn",
+    "test": "a_hand_drawn_listener_runs_after_the_world_and_its_draw_is_in_the_picture",
+    "path": "crates/horizon-client-render/tests/gpu_hand_drawn.rs",
+    "reason": "requires a Vulkan/Metal/DX12 adapter",
+    "rationale": "Explicit manual runner by-hand in tools/ci/ignored-tests/manual-horizon-client-render.txt: requires a Vulkan/Metal/DX12 adapter; cargo test -p horizon-client-render --test gpu_hand_drawn -- --ignored. Not selected by daily shards."
+  },
+  {
+    "package": "horizon-client-render",
+    "target": "test:gpu_world_view_drawn",
+    "test": "a_world_view_drawn_listener_gets_its_view_and_its_draw_is_in_the_view",
+    "path": "crates/horizon-client-render/tests/gpu_world_view_drawn.rs",
+    "reason": "requires a Vulkan/Metal/DX12 adapter",
+    "rationale": "Explicit manual runner by-hand in tools/ci/ignored-tests/manual-horizon-client-render.txt: requires a Vulkan/Metal/DX12 adapter; cargo test -p horizon-client-render --test gpu_world_view_drawn -- --ignored. Not selected by daily shards."
+  },
+  {
+    "package": "horizon-client-render",
+    "target": "test:gpu_render_needs",
+    "test": "a_render_needs_answer_of_world_depth_is_the_depth_the_frame_draws",
+    "path": "crates/horizon-client-render/tests/gpu_render_needs.rs",
+    "reason": "requires a Vulkan/Metal/DX12 adapter",
+    "rationale": "Explicit manual runner by-hand in tools/ci/ignored-tests/manual-horizon-client-render.txt: requires a Vulkan/Metal/DX12 adapter; cargo test -p horizon-client-render --test gpu_render_needs -- --ignored. Not selected by daily shards."
   }
 ]
