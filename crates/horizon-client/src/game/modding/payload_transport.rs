@@ -477,6 +477,9 @@ mod config_tests;
 #[path = "payload_transport/extension_send_tests.rs"]
 mod extension_send_tests;
 #[cfg(test)]
+#[path = "payload_transport/send_tracking_tests.rs"]
+mod send_tracking_tests;
+#[cfg(test)]
 #[path = "payload_transport/disconnect_tests.rs"]
 mod disconnect_tests;
 #[cfg(test)]

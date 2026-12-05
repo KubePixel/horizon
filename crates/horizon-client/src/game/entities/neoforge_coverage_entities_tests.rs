@@ -2033,6 +2033,7 @@ fn an_arrow_hitting_a_target_block_is_reported_with_the_power_it_gave() {
     };
     let heard = Arc::new(Mutex::new(Vec::new()));
     let mut power = String::new();
+    let mut stat = 0;
     with_probe(TargetProbe(heard.clone()), |game| {
         game.options.dedicated = Some(Vec::new());
         creative_player(game);
@@ -2071,7 +2072,9 @@ fn an_arrow_hitting_a_target_block_is_reported_with_the_power_it_gave() {
             .cloned()
             .unwrap();
         power = state.properties.get("power").cloned().unwrap_or_default();
+        stat = game.stats.get("custom", "minecraft:target_hit");
     });
+    assert_eq!(stat, 1, "a player's arrow counts as a target hit");
     let heard = heard.lock().unwrap();
     assert_eq!(heard.len(), 1, "{heard:?}");
     assert_eq!(heard[0].0, [8, 64, 8]);
@@ -2787,4 +2790,95 @@ fn a_guest_riding_a_boat_hears_it_move_once_a_tick() {
     let after = after.unwrap();
     assert_eq!(*to, [after.x, after.y, after.z]);
     assert!(to[0] > from[0], "{from:?} to {to:?}");
+}
+
+// ------------------------------------------------------------------ enchant_effect
+
+type Sparks = Arc<Mutex<Vec<(String, String, u32, u32)>>>;
+struct SparkProbe(Sparks);
+#[mod_api::__subscriptions]
+impl Hooks for SparkProbe {
+    fn data_pack_files(&self, _: &mut dyn ServerHost, event: &mut mod_api::DataPackFilesEvent<'_>) {
+        let definition = serde_json::json!({
+            "description":"Spark", "supported_items":"minecraft:diamond_sword", "weight":1,
+            "max_level":3, "min_cost":{"base":1,"per_level_above_first":0},
+            "max_cost":{"base":1,"per_level_above_first":0}, "anvil_cost":1, "slots":["mainhand"],
+            "effects":{"minecraft:post_attack":[{"enchanted":"attacker","affected":"victim",
+                "effect":{"type":"testmod:spark","amount":7}}]}
+        });
+        event.files.push((
+            "enchantment/testmod:spark".into(),
+            serde_json::to_vec(&definition).unwrap(),
+        ));
+    }
+    fn enchant_effect(&self, _: &mut dyn ServerHost, event: &mut mod_api::EnchantEffectEvent<'_>) {
+        assert_eq!(event.data.get("amount"), Some(&horizon_core::nbt::Tag::Byte(7)));
+        self.0.lock().unwrap().push((
+            event.enchantment.to_owned(),
+            event.kind.to_owned(),
+            event.level,
+            event.victim,
+        ));
+    }
+}
+
+/// `EnchantmentHelper.doPostAttackEffects`: an enchantment a mod contributes as world data
+/// (`data_pack_files`) with a `minecraft:post_attack` effect of its own kind, on a sword a player
+/// hits a pig with, tells the listener the enchantment, kind, level and the pig's id, and the
+/// hurt still lands; a sword without the enchantment tells it nothing.
+#[test]
+#[ignore = "daily"]
+fn a_swords_data_enchantment_of_a_mod_kind_is_heard_when_it_hits_a_mob() {
+    let heard: Sparks = Default::default();
+    let (mut plain, mut enchanted, mut told_before) = ((0.0f32, 0.0f32), 0.0f32, 0usize);
+    let mut pig_id = 0u32;
+    with_probe(SparkProbe(heard.clone()), |game| {
+        game.options.dedicated = Some(Vec::new());
+        let root = std::env::temp_dir().join(format!("horizon-spark-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        game.world_root = root.clone();
+        let stack = game.reload_datapacks(false, &[]).unwrap();
+        let resources = game.options.resources.clone();
+        game.world_tables = game.stage_world_tables(&stack, false, &resources).unwrap().0;
+        assert!(game.stations().enchantments.get("testmod:spark").is_some());
+        let mut player = PlayerMotion::new(game.motion, Vec3::new(0.0, 64.0, 0.0)).unwrap();
+        player.entity_id = 7;
+        player.ground.on_ground = true;
+        game.player = Some(player);
+        crate::game::native_entity_refs::tests::bind_local_player(game, 7, 1);
+        game.lan_acting_uuid = Some(1);
+        game.lan_acting_entity = Some(7);
+        game.lan_acting_name = Some("attacker".into());
+        let pig = game.res.mob_types().get("minecraft:pig").unwrap().clone();
+        let hit = |game: &mut Game<'_>, enchanted: bool| {
+            game.mobs.clear();
+            game.mobs.push(horizon_client::mobs::Mob::new(
+                21,
+                pig.clone(),
+                Vec3::new(1.0, 64.0, 0.0),
+                0.0,
+            ));
+            let before = game.mobs[0].health;
+            let mut sword = ItemStack::new("minecraft:diamond_sword", 1);
+            if enchanted {
+                sword.data_mut().enchantments = vec![("testmod:spark".into(), 2)];
+            }
+            game.inventory[game.selected] = Some(sword);
+            game.attack_ticks = 100;
+            game.attack_mob(0);
+            (before, game.mobs[0].health)
+        };
+        plain = hit(game, false);
+        told_before = heard.lock().unwrap().len();
+        let (before, after) = hit(game, true);
+        enchanted = before - after;
+        pig_id = game.mobs[0].id;
+        std::fs::remove_dir_all(root).unwrap();
+    });
+    assert!(plain.0 - plain.1 > 0.0 && enchanted > 0.0, "the sword hurt the pig");
+    assert_eq!(told_before, 0, "a plain sword is not an enchant_effect");
+    assert_eq!(
+        *heard.lock().unwrap(),
+        [("testmod:spark".to_owned(), "testmod:spark".to_owned(), 2, pig_id)]
+    );
 }

@@ -90,6 +90,9 @@ impl Hooks for Listener {
         self.0
             .say(format!("ignite {:?} {}", event.pos, event.cause))
     }
+    fn block_form(&self, _: &dyn LevelHost, event: &mut mod_api::BlockFormEvent) -> Flow {
+        self.0.say(format!("form {:?} {:?} {:?}", event.pos, event.from, event.to))
+    }
     fn block_fade(&self, _: &dyn LevelHost, event: &mut mod_api::BlockFadeEvent) -> Flow {
         self.0.say(format!("fade {:?}", event.pos))
     }
@@ -1559,4 +1562,50 @@ fn a_player_stepping_on_a_mods_block_is_heard_with_the_block_it_stands_on() {
         assert!(on_stone.z > 3.0, "{on_stone:?}");
         assert!(heard.lock().unwrap().is_empty(), "vanilla stone steps are not reported");
     });
+}
+
+/// A pond (one water source on stone, air above) in a snowy column, random-ticked until the
+/// column is drawn: whether it froze and what the mod heard.
+fn cold_pond(cancel: bool) -> (String, Vec<String>) {
+    let mut ended = String::new();
+    let mut heard = Vec::new();
+    with_probe(|game, probe| {
+        for cx in -1..=1 {
+            for cz in -1..=1 {
+                let mut chunk = Chunk::empty(cx, cz);
+                chunk.lit = true;
+                game.world.chunks.insert((cx, cz), Arc::new(chunk));
+                let _ = game.block_ticks.add_empty_chunk(ChunkPos::new(cx, cz));
+            }
+        }
+        super::growth::install_live_features(&game.res, &game.pack, &game.options, &Default::default());
+        command(game, "fillbiome 0 56 0 15 72 15 minecraft:snowy_plains");
+        command(game, "gamerule random_tick_speed 4096");
+        command(game, "fill 0 62 0 15 62 15 stone");
+        command(game, "setblock 5 63 5 minecraft:water");
+        game.update_chunk_tickets();
+        probe.cancels(cancel);
+        for _ in 0..400 {
+            game.tick_blocks().unwrap();
+            if block_at(game, [5, 63, 5]) == "minecraft:ice" {
+                break;
+            }
+        }
+        ended = block_at(game, [5, 63, 5]);
+        heard = probe.take().into_iter().filter(|l| l.starts_with("form ")).collect();
+    });
+    (ended, heard)
+}
+
+/// `Biome.shouldFreeze` at a random tick: a lone water source under open sky in a snowy biome
+/// turns to ice and the mod hears the old and new state; a cancelling mod keeps the water.
+#[test]
+#[ignore = "daily"]
+fn a_mod_hears_a_pond_freeze_and_can_keep_it_water() {
+    let (ended, heard) = cold_pond(false);
+    assert_eq!(ended, "minecraft:ice");
+    assert!(heard.len() == 1 && heard[0].starts_with("form BlockPos { x: 5, y: 63, z: 5 }"), "{heard:?}");
+    let (ended, heard) = cold_pond(true);
+    assert_eq!(ended, "minecraft:water");
+    assert!(!heard.is_empty(), "the mod was asked");
 }
