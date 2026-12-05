@@ -1406,5 +1406,13 @@
     "path": "crates/horizon-client-render/tests/gpu_render_needs.rs",
     "reason": "requires a Vulkan/Metal/DX12 adapter",
     "rationale": "Explicit manual runner by-hand in tools/ci/ignored-tests/manual-horizon-client-render.txt: requires a Vulkan/Metal/DX12 adapter; cargo test -p horizon-client-render --test gpu_render_needs -- --ignored. Not selected by daily shards."
+  },
+  {
+    "package": "horizon-client-render",
+    "target": "test:gpu_celestial_sky",
+    "test": "a_celestial_sky_listener_draws_camera_relative_triangles_into_the_sky_pass",
+    "path": "crates/horizon-client-render/tests/gpu_celestial_sky.rs",
+    "reason": "requires a Vulkan/Metal/DX12 adapter",
+    "rationale": "Explicit manual runner by-hand in tools/ci/ignored-tests/manual-horizon-client-render.txt: requires a Vulkan/Metal/DX12 adapter; cargo test -p horizon-client-render --test gpu_celestial_sky -- --ignored. Not selected by daily shards."
   }
 ]

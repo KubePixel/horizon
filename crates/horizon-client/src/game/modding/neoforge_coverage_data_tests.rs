@@ -659,6 +659,18 @@ struct ClientPlan {
     blink: Arc<Mutex<Option<bool>>>,
     /// The hands of each right click on empty space the listener heard, in order.
     right: Arc<Mutex<Vec<String>>>,
+    /// The play packets the client sent that the listener saw, by their id path.
+    sent: Arc<Mutex<Vec<String>>>,
+    /// The panel events the listener heard, as `mod_id` and what the player did.
+    panel: Arc<Mutex<Vec<String>>>,
+    /// The recipe types of each recipes-received event the listener heard.
+    recipes: Arc<Mutex<Vec<Vec<String>>>>,
+    /// The icons the listener adds to every map it is asked about.
+    decorations: Arc<Mutex<Vec<mod_api::MapDecoration>>>,
+    /// Whether each map the listener was asked about was in an item frame.
+    map_frames: Arc<Mutex<Vec<bool>>>,
+    /// The settings the listener heard change, as `mod_id` and key.
+    settings: Arc<Mutex<Vec<String>>>,
 }
 
 struct ClientListener(ClientPlan);
@@ -701,6 +713,41 @@ impl Hooks for ClientListener {
     }
     fn music_layers(&self, _: &dyn mod_api::ClientHost, event: &mut mod_api::MusicLayersEvent<'_>) {
         event.layers.extend(self.0.music.lock().unwrap().iter().cloned());
+    }
+    fn client_packet_send(
+        &self,
+        _: &dyn mod_api::ClientHost,
+        event: &mut mod_api::ClientPacketSendEvent<'_>,
+    ) -> Flow {
+        self.0.sent.lock().unwrap().push(event.packet.id.path().to_owned());
+        Flow::Continue
+    }
+    fn register(&self, registrar: &mut dyn mod_api::Registrar, _: &mod_api::RegistrationContext) {
+        registrar
+            .register_setting(mod_api::SettingSpec::toggle("auto_sort", "key.coverage.auto_sort", false))
+            .unwrap();
+    }
+    fn setting_changed(&self, _: &mut dyn mod_api::ClientHost, event: &mut mod_api::SettingChangedEvent<'_>) {
+        self.0.settings.lock().unwrap().push(format!("{} {}", event.mod_id, event.key));
+    }
+    fn panel_event(&self, _: &mut dyn mod_api::ClientHost, event: &mut mod_api::PanelEventEvent<'_>) {
+        let what = match event.event {
+            mod_api::PanelEvent::Clicked { index, right } => format!("click {index} {right}"),
+            mod_api::PanelEvent::Search(text) => format!("search {text}"),
+            _ => "other".to_owned(),
+        };
+        self.0.panel.lock().unwrap().push(format!("{} {what}", event.mod_id));
+    }
+    fn recipes_received(
+        &self,
+        _: &mut dyn mod_api::ClientHost,
+        event: &mut mod_api::RecipesReceivedEvent<'_>,
+    ) {
+        self.0.recipes.lock().unwrap().push(event.recipe_types.to_vec());
+    }
+    fn map_decorations(&self, _: &dyn mod_api::ClientHost, event: &mut mod_api::MapDecorationsEvent<'_>) {
+        self.0.map_frames.lock().unwrap().push(event.map.in_frame);
+        event.decorations.extend(self.0.decorations.lock().unwrap().iter().cloned());
     }
 }
 
@@ -1150,4 +1197,281 @@ fn a_mod_debug_entry_lines_show_on_the_overlay_only_while_the_entry_is_enabled()
             "a disabled entry is not asked and shows nothing"
         );
     });
+}
+
+/// Connects the test client to a local pipe, as the client menu tests do, so its play packets
+/// are sent (a client that is not connected sends nothing, and the spy hears nothing).
+fn connected_client(game: &mut Game<'_>) -> horizon_protocol::connection::ConnReader {
+    let (server, _writer) = crate::game::remote::tests::connect_menu_test(game);
+    game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 64.0, 3.5)).unwrap());
+    game.set_mode_id(0);
+    game.world
+        .chunks
+        .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+    game.offhand = None;
+    server
+}
+
+/// The local player right-clicks empty space with an empty main hand and an empty off hand: the
+/// listener hears each hand once, in order, and no use packet is sent for either, as vanilla's
+/// `Minecraft.startUseItem` sends nothing for an empty hand.
+#[test]
+#[ignore = "daily"]
+fn a_mod_hears_a_right_click_on_empty_space_per_empty_hand_and_no_use_is_sent() {
+    let plan = ClientPlan::default();
+    let handle = plan.clone();
+    with_client_plan(plan, |game| {
+        let _server = connected_client(game);
+        game.inventory[game.selected] = None;
+        assert!(game.pick().is_none(), "the test player aims at nothing");
+        game.remote_use(mod_api::InteractionAttempt::Press);
+        assert_eq!(*handle.right.lock().unwrap(), ["Main", "Off"]);
+        let sent = handle.sent.lock().unwrap().clone();
+        assert!(!sent.iter().any(|p| p == "use_item"), "an empty hand sends no use: {sent:?}");
+    });
+}
+
+/// With a stick in the main hand a right click on empty space is an item use, not an empty
+/// click: the listener hears no main hand, and the use packet for the stick is sent.
+#[test]
+#[ignore = "daily"]
+fn a_held_stick_right_click_on_empty_space_is_a_use_and_not_an_empty_click() {
+    let plan = ClientPlan::default();
+    let handle = plan.clone();
+    with_client_plan(plan, |game| {
+        let _server = connected_client(game);
+        game.inventory[game.selected] = Some(ItemStack::new("minecraft:stick", 1));
+        game.remote_use(mod_api::InteractionAttempt::Press);
+        assert!(
+            !handle.right.lock().unwrap().iter().any(|h| h == "Main"),
+            "a held item is not an empty main hand"
+        );
+        let sent = handle.sent.lock().unwrap().clone();
+        assert!(sent.iter().any(|p| p == "use_item"), "the stick's use is sent: {sent:?}");
+    });
+}
+
+/// A panel click and a search on the mod's own panel reach the mod as the player made them.
+#[test]
+#[ignore = "daily"]
+fn a_mod_hears_the_panel_events_the_game_sends_for_its_panel() {
+    use crate::game::native_hooks::PanelEvent;
+    use crate::game::native_panel::Owner;
+    let plan = ClientPlan::default();
+    let handle = plan.clone();
+    with_client_plan(plan, |game| {
+        let own = Owner::Native("coverage".to_owned());
+        game.panel_event(&own, PanelEvent::Clicked { index: 2, right: true });
+        game.panel_event(&own, PanelEvent::Search("iron".to_owned()));
+        assert_eq!(
+            *handle.panel.lock().unwrap(),
+            ["coverage click 2 true", "coverage search iron"]
+        );
+    });
+}
+
+/// The server's recipes of a type replace the window's own for the recipe helpers, the mod hears
+/// the types once the last part lands, and a part with no type gives the window's own back.
+#[test]
+#[ignore = "daily"]
+fn a_mod_hears_the_server_recipe_types_and_the_reset_gives_the_window_its_recipes_back() {
+    let plan = ClientPlan::default();
+    let handle = plan.clone();
+    with_client_plan(plan, |game| {
+        if game.player.is_none() {
+            game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 64.0, 0.5)).unwrap());
+        }
+        let own = game.recipes_of_type("minecraft:smelting").0.len();
+        assert!(own > 1, "the window has its own smelting recipes: {own}");
+        let types = ["minecraft:smelting".to_owned()];
+        let sent = [(
+            "coverage:coal_to_diamond".to_owned(),
+            serde_json::json!({
+                "type": "minecraft:smelting",
+                "cookingtime": 100,
+                "experience": 0.1,
+                "ingredient": "minecraft:coal_block",
+                "result": {"id": "minecraft:diamond"}
+            }),
+        )];
+        for part in horizon_client::lan::recipes::encode_content(&types, &sent, false) {
+            game.remote_recipe_content(&part);
+        }
+        game.recipes_received_now();
+        assert_eq!(*handle.recipes.lock().unwrap(), [types.to_vec()]);
+        assert!(game.synced_recipes().is_some(), "the server's recipes are in use");
+        assert_eq!(game.recipes_of_type("minecraft:smelting").0.len(), 1, "the server's one recipe replaced the window's");
+        for part in horizon_client::lan::recipes::encode_content(&[], &[], true) {
+            game.remote_recipe_content(&part);
+        }
+        game.recipes_received_now();
+        assert!(game.synced_recipes().is_none(), "back on the window's own recipes");
+        assert_eq!(game.recipes_of_type("minecraft:smelting").0.len(), own);
+        assert_eq!(handle.recipes.lock().unwrap().last(), Some(&Vec::new()));
+    });
+}
+
+/// A map's icons from a mod: asked each time the map is drawn, only the rotation's low four bits
+/// kept, and an icon not shown on frames left out of an item frame.
+#[test]
+#[ignore = "daily"]
+fn a_mod_map_decoration_keeps_four_rotation_bits_and_shows_in_a_frame_only_when_allowed() {
+    let plan = ClientPlan::default();
+    let handle = plan.clone();
+    with_client_plan(plan, |game| {
+        game.player = Some(PlayerMotion::new(game.motion, Vec3::new(8.5, 64.0, 12.5)).unwrap());
+        game.creative = false;
+        let empty = ItemStack::new("minecraft:map", 1);
+        *game.held_mut() = Some(empty.clone());
+        assert!(game.use_empty_map(&empty), "an empty map is made");
+        let id = game
+            .held()
+            .and_then(|s| s.data().and_then(|d| d.map_id))
+            .expect("the held map has its id");
+        let decoration = |sprite: &str, rot, shown_on_frame| mod_api::MapDecoration {
+            sprite: sprite.to_owned(),
+            x: 3,
+            y: -4,
+            rot,
+            shown_on_frame,
+        };
+        *handle.decorations.lock().unwrap() = vec![
+            decoration("coverage:gui/treasure", 18, false),
+            decoration("coverage:gui/beacon", 2, true),
+        ];
+        let on_map = game.mod_map_decorations(id, false);
+        assert_eq!(
+            on_map.iter().map(|d| (d.sprite.as_str(), d.rot)).collect::<Vec<_>>(),
+            [("coverage:gui/treasure", 2), ("coverage:gui/beacon", 2)]
+        );
+        let in_frame = game.mod_map_decorations(id, true);
+        assert_eq!(
+            in_frame.iter().map(|d| d.sprite.as_str()).collect::<Vec<_>>(),
+            ["coverage:gui/beacon"],
+            "a decoration not shown on frames is left out of an item frame"
+        );
+        assert_eq!(*handle.map_frames.lock().unwrap(), [false, true]);
+    });
+}
+
+/// The section geometry a mod adds is kept for the mesher on a client only. The store is kept
+/// once per process, so each run is a fresh one.
+#[test]
+#[ignore = "daily"]
+fn a_mod_section_geometry_renderer_is_kept_on_the_client_and_not_on_a_server() {
+    use crate::game::execution_role::ExecutionRole;
+    if crate::game::native_entity_refs::tests::run_fresh_cases(
+        "game::neoforge_coverage_data_tests::a_mod_section_geometry_renderer_is_kept_on_the_client_and_not_on_a_server",
+        "HORIZON_SECTION_GEOMETRY_CHILD",
+        &["game"],
+    ) {
+        return;
+    }
+    struct Quads;
+    impl mod_api::SectionGeometry for Quads {
+        fn add(&self, _: [i32; 3], _: &mut dyn mod_api::SectionGeometryContext) {}
+    }
+    struct Geometry;
+    #[mod_api::__subscriptions]
+    impl Hooks for Geometry {
+        fn add_section_geometry(
+            &self,
+            _: &mod_api::RegistrationContext,
+            event: &mut mod_api::AddSectionGeometryEvent<'_>,
+        ) {
+            event.renderers.register(Arc::new(Quads));
+        }
+    }
+    let mods: mod_api::Mods = vec![ModEntry::new("coverage", Box::new(Geometry))].into();
+    mod_platform::testing::with_mods(mods, || {
+        assert!(!crate::mesher::has_section_geometry());
+        crate::game::mods::add_section_geometry(ExecutionRole::DedicatedServer);
+        assert!(!crate::mesher::has_section_geometry(), "a server keeps no section geometry");
+        crate::game::mods::add_section_geometry(ExecutionRole::Client);
+        assert!(crate::mesher::has_section_geometry(), "the client keeps the mod's renderer");
+    });
+}
+
+/// A game folder of this test's own, so what the game saves lands there.
+fn with_scratch_game_dir(test: impl FnOnce(&mut Game<'_>, &std::path::Path)) {
+    let scratch = tempfile::tempdir().unwrap();
+    crate::game::options::TEST_GAME_DIR.set(Some(scratch.path().to_path_buf()));
+    with_client_plan(ClientPlan::default(), |game| test(game, scratch.path()));
+    crate::game::options::TEST_GAME_DIR.set(None);
+}
+
+/// A native mod's page: one key mapping (default R) as the game lists it.
+fn coverage_page_row() -> horizon_mod_package::mod_list::Installed {
+    use horizon_mod_package::mod_list::{Installed, KeyConflictContext, KeyMapping, NativePage};
+    Installed {
+        id: "coverage".into(),
+        title: "Coverage 1.0".into(),
+        description: String::new(),
+        problem: None,
+        dev: false,
+        native: Some(NativePage {
+            mappings: vec![KeyMapping {
+                id: "sort".into(),
+                label: "key.coverage.sort".into(),
+                key: "key.keyboard.r".into(),
+                modifiers: 0,
+                context: KeyConflictContext::Gui,
+                category: String::new(),
+            }],
+            settings: Vec::new(),
+        }),
+    }
+}
+
+/// A key binding set for a mod's row is kept and saved into the game folder; an unknown key or
+/// mapping is refused and saves nothing; setting the default key is the reset.
+#[test]
+#[ignore = "daily"]
+fn a_host_key_binding_is_kept_for_the_mod_row_and_the_default_resets_it() {
+    with_scratch_game_dir(|game, dir| {
+        game.settings.mods.installed.push(coverage_page_row());
+        let binding = |game: &Game<'_>| game.settings.mods.binding("coverage", "sort", ("key.keyboard.r", 0));
+        assert!(!game.set_keybind("coverage", "sort", "not.a.key", 0), "an unknown key is refused");
+        assert!(!game.set_keybind("coverage", "missing", "key.keyboard.g", 0), "an unknown mapping is refused");
+        assert!(!dir.join("options.txt").exists(), "a refusal saves nothing");
+        assert_eq!(binding(game), ("key.keyboard.r".to_owned(), 0));
+        assert!(game.set_keybind("coverage", "sort", "key.keyboard.g", 1 | 8));
+        assert_eq!(binding(game), ("key.keyboard.g".to_owned(), 1), "only shift, control and alt count");
+        assert!(dir.join("options.txt").exists(), "the change is saved in the game folder");
+        assert!(game.set_keybind("coverage", "sort", "key.keyboard.r", 0));
+        assert_eq!(binding(game), ("key.keyboard.r".to_owned(), 0), "the default is the reset");
+    });
+}
+
+/// The player changes a mod's setting on its page: the value is kept in the mod's data folder
+/// as the mod registered it, then the mod hears it. A setting the mod never registered is
+/// kept nowhere and heard by nobody.
+#[test]
+#[ignore = "daily"]
+fn a_changed_setting_is_kept_in_the_mod_data_and_the_mod_hears_it_only_for_a_registered_key() {
+    use horizon_mod_package::mod_list::{NativeSetting, NativeSettingValue};
+    let plan = ClientPlan::default();
+    let handle = plan.clone();
+    let scratch = tempfile::tempdir().unwrap();
+    crate::game::options::TEST_GAME_DIR.set(Some(scratch.path().to_path_buf()));
+    with_client_plan(plan, |game| {
+        let mut row = coverage_page_row();
+        let setting = |key: &str, on| NativeSetting {
+            key: key.to_owned(),
+            label: "key.coverage.auto_sort".to_owned(),
+            tooltip: None,
+            value: NativeSettingValue::Toggle(on),
+        };
+        row.native.as_mut().unwrap().settings = vec![setting("auto_sort", true), setting("unregistered", true)];
+        game.settings.mods.installed.clear();
+        game.settings.mods.installed.push(row);
+        let kept = scratch.path().join(horizon_mod_package::mod_list::DIR).join(".horizon-mod-data").join("coverage");
+        game.native_setting_event(0, 1);
+        assert!(!kept.join("unregistered").exists(), "an unregistered key is kept nowhere");
+        assert!(handle.settings.lock().unwrap().is_empty(), "and heard by nobody");
+        game.native_setting_event(0, 0);
+        assert_eq!(*handle.settings.lock().unwrap(), ["coverage auto_sort"]);
+        assert_eq!(std::fs::read_to_string(kept.join("auto_sort")).unwrap(), "true");
+    });
+    crate::game::options::TEST_GAME_DIR.set(None);
 }

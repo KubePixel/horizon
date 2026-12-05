@@ -701,7 +701,7 @@ fn register_block_tint_sources(role: ExecutionRole) {
 }
 /// The native mods' section geometry renderers (`native_add_section_geometry`), kept once at
 /// start, before resources load; every mesh of a section asks them to add their quads.
-fn add_section_geometry(role: ExecutionRole) {
+pub(in crate::game) fn add_section_geometry(role: ExecutionRole) {
     if !role.is_client() {
         return;
     }

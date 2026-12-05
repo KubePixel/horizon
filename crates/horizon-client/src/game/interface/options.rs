@@ -20,6 +20,15 @@ pub(super) const CONTROL_HELP: &[&str] = &[
     "options-set KEY VALUE          set an option (enums by name, keys as key.keyboard.w, lists as JSON), apply and save it",
 ];
 
+// A test's own game folder: what `Game::game_dir` and `Game::options_path` answer on this
+// thread while it is set, so a test that saves settings or a mod's files writes under a
+// scratch folder, not the working directory.
+#[cfg(test)]
+thread_local! {
+    pub(in crate::game) static TEST_GAME_DIR: std::cell::RefCell<Option<std::path::PathBuf>> =
+        const { std::cell::RefCell::new(None) };
+}
+
 impl Game<'_> {
     pub(super) fn save_title_options(&mut self) {
         if let Some(title) = &self.title
@@ -96,6 +105,10 @@ impl Game<'_> {
     /// This player's `options.txt`: in the game folder, or in `--player-dir` when several
     /// players share one (`logging::set_player_dir`).
     pub(super) fn options_path() -> std::path::PathBuf {
+        #[cfg(test)]
+        if let Some(dir) = TEST_GAME_DIR.with_borrow(Clone::clone) {
+            return dir.join("options.txt");
+        }
         // Splitscreen's second player has its own options (`split::options_path`).
         if let Some(path) = super::split::options_path() {
             return path;
@@ -104,6 +117,10 @@ impl Game<'_> {
     }
     /// The game folder (the working directory): what its players share, saves, packs, mods.
     pub(super) fn game_dir() -> std::path::PathBuf {
+        #[cfg(test)]
+        if let Some(dir) = TEST_GAME_DIR.with_borrow(Clone::clone) {
+            return dir;
+        }
         std::env::current_dir().unwrap_or_default()
     }
     /// `shaderpacks/` in the game folder.
