@@ -164,8 +164,7 @@ impl Game<'_> {
     ) {
         // AnvilUpdateEvent after createResult; a cancelled take's undo
         // is no createResult.
-        let anvil_created =
-            kind == StationKind::Anvil && menu.anvil_created() && !cancelled;
+        let anvil_created = kind == StationKind::Anvil && menu.anvil_created() && !cancelled;
         if anvil_created
             && mod_api::__private::listened(mod_api::HookId::AnvilUpdate)
             && let Some(mut update) = menu.anvil_update()
@@ -765,9 +764,101 @@ impl Game<'_> {
 
     /// A click on the guest's station window; false for other windows.
     pub(super) fn lan_station_click(&mut self, conn: u32, p: &play::ContainerClick) -> bool {
-        self.lan_station_op(conn, Some(p.container), |menu, env| {
+        let output = self.lan_station_output(conn, p.container);
+        let handled = self.lan_station_op(conn, Some(p.container), |menu, env| {
             let _ = menu.click(env, i32::from(p.slot), i32::from(p.button), input(p.input));
-        })
+        });
+        if let Some((menu, pos, slot, before, held)) = output
+            && i32::from(p.slot) == slot as i32
+            && handled
+        {
+            self.lan_station_take(conn, menu, pos, slot, before, held);
+        }
+        handled
+    }
+
+    /// The station's output slot a click on `window` may take from, before the click: the menu
+    /// name, its block (none for a mod's portable station), the slot, the stack in it, and how
+    /// many of that item the guest holds (`guest_held`). None for a station with no output (an
+    /// enchanting table, a beacon) or another window.
+    fn lan_station_output(
+        &self,
+        conn: u32,
+        window: i32,
+    ) -> Option<(&'static str, Option<[i32; 3]>, usize, ItemStack, u32)> {
+        let host = self.lan.as_ref()?;
+        let gs = host.menus.get(&conn)?.station.as_ref()?;
+        if gs.window != window
+            || !matches!(
+                gs.kind,
+                StationKind::Loom
+                    | StationKind::Stonecutter
+                    | StationKind::Grindstone
+                    | StationKind::Anvil
+                    | StationKind::Smithing
+                    | StationKind::Cartography
+            )
+        {
+            return None;
+        }
+        let (menu, _, inputs) = menu_of(gs.kind)?;
+        let pos = (!self.is_portable_station(conn, window)).then_some(gs.pos);
+        let slot = inputs.end;
+        let before = gs.menu.slot(slot).cloned()?;
+        let held = self.guest_held(conn, &before.item);
+        Some((menu, pos, slot, before, held))
+    }
+
+    /// How many of `item` the guest holds in the inventory and on the cursor.
+    fn guest_held(&self, conn: u32, item: &str) -> u32 {
+        let Some(g) = self.lan.as_ref().and_then(|h| h.hub.guest(conn)) else {
+            return 0;
+        };
+        g.inventory
+            .iter()
+            .flatten()
+            .chain(g.carried.iter())
+            .filter(|s| &*s.item == item)
+            .map(|s| s.count)
+            .sum()
+    }
+
+    /// `Slot.onTake` for a click that took the station's output: the count the guest now holds
+    /// more of, told to the mods with the stack and what the output holds after (a recipe the
+    /// inputs still allow refills it). A click that took nothing tells nothing.
+    fn lan_station_take(
+        &mut self,
+        conn: u32,
+        menu: &str,
+        pos: Option<[i32; 3]>,
+        slot: usize,
+        before: ItemStack,
+        held_before: u32,
+    ) {
+        let Some(taken_count) = self
+            .guest_held(conn, &before.item)
+            .checked_sub(held_before)
+            .filter(|n| *n > 0)
+        else {
+            return;
+        };
+        let Some(uuid) = self
+            .lan
+            .as_ref()
+            .and_then(|h| h.hub.guest(conn))
+            .map(|g| g.uuid)
+        else {
+            return;
+        };
+        let left = self
+            .lan
+            .as_ref()
+            .and_then(|h| h.menus.get(&conn))
+            .and_then(|m| m.station.as_ref())
+            .and_then(|gs| gs.menu.slot(slot).cloned());
+        let mut taken = before;
+        taken.count = taken_count;
+        self.native_menu_slot_take(uuid, menu, pos, slot as i32, &taken, left.as_ref());
     }
 
     /// `ServerGamePacketListenerImpl.handleContainerButtonClick`:
@@ -821,12 +912,9 @@ impl Game<'_> {
         // `menu_button_clicked`; with the menu's window open, nothing else takes the id.
         let blockless = self.lan.as_ref().and_then(|host| {
             let g = host.hub.guest(conn)?;
-            let menu = g
-                .menu
-                .as_ref()
-                .filter(|m| {
-                    m.window == window && m.slots == horizon_client::lan::menu::Slots::Native
-                })?;
+            let menu = g.menu.as_ref().filter(|m| {
+                m.window == window && m.slots == horizon_client::lan::menu::Slots::Native
+            })?;
             let valid = !g.spectator() && menu.still_valid(&host.hub.loop_context, &self.world, g);
             Some((menu.registry_id.to_string(), g.uuid, valid))
         });
