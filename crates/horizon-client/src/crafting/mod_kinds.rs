@@ -68,7 +68,7 @@ pub fn recipe_type(file: &str, serializer: &str) -> Result<Reading, String> {
 pub(super) fn load(file: &str, json: &Value) -> Option<Recipe> {
     decode(file, json).map(Recipe::Mod)
 }
-pub(super) fn decode(file: &str, json: &Value) -> Option<ModRecipe> {
+pub fn decode(file: &str, json: &Value) -> Option<ModRecipe> {
     decode_reported(&source_path(file), json, &mut |message| {
         log::error!("{message}")
     })

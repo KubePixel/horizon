@@ -5594,7 +5594,7 @@ pub(crate) const INBOX_LIMIT: usize = 20 * PACKETS_PER_TICK;
 pub(crate) const INBOX_BYTES: usize = 16 << 20;
 
 /// The `minecraft:gravity` attribute of a player.
-const PLAYER_GRAVITY: f64 = 0.08;
+pub const PLAYER_GRAVITY: f64 = 0.08;
 
 /// `ServerGamePacketListenerImpl.getMaximumFlyingTicks`: 80 ticks, more where
 /// gravity is weaker, none at all (never kicked) without gravity.
@@ -5610,7 +5610,7 @@ pub fn no_blocks_in(world: &World, lo: [f64; 3], hi: [f64; 3], air: &ChunkEncode
     })
 }
 
-fn maximum_flying_ticks(gravity: f64) -> i32 {
+pub fn maximum_flying_ticks(gravity: f64) -> i32 {
     if gravity < f64::from(1.0E-5_f32) {
         return i32::MAX;
     }

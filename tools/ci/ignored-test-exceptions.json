@@ -1042,6 +1042,14 @@
   {
     "package": "horizon-mod-api-gen",
     "target": "lib",
+    "test": "native_rows_tests::tests::every_native_row_applies_with_the_pinned_tool",
+    "path": "crates/horizon-mod-api-gen/src/native_rows_tests.rs",
+    "reason": "manual: needs HORIZON_MIXINS_BIN, the patched horizon-mixins tool",
+    "rationale": "Explicit manual runner by-hand in tools/ci/ignored-tests/manual-horizon-mod-api-gen.txt: it runs the pinned horizon-mixins executable, which the daily shards do not build. Not selected by daily shards."
+  },
+  {
+    "package": "horizon-mod-api-gen",
+    "target": "lib",
     "test": "patch::spike::write_patch_crate",
     "path": "crates/horizon-mod-api-gen/src/patch.rs",
     "reason": "manual: writes a patch crate",
