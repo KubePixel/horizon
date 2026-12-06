@@ -4,7 +4,10 @@ pub trait Notes {
 `LevelRef::bone_meal(host, pos)` runs the whole bone meal sequence on one block for a mod that
 grows things itself (a sprinkler, a growth totem), so it neither reimplements the checks nor
 skips `bonemeal` listeners. It takes no stack: nothing is consumed, and a hook that edits the
-stack it is shown edits a throwaway one."#]
+stack it is shown edits a throwaway one.
+
+`LevelRef::grow_sapling_tree(host, pos)` is `SaplingBlock.advanceTree` with no roll: the stage first, then
+the tree. It returns false for a block that is not a sapling and for a tree that does not fit."#]
     fn level_block_writes_note0();
     #[notes = r#"## Setting a biome
 

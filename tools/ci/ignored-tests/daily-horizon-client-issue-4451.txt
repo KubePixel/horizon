@@ -974,6 +974,7 @@ horizon-client game::machines::crafter::tests::a_slot_toggled_in_the_menu_lands_
 horizon-client game::machines::hopper_cart_transfer_tests::chest_boat_automation_does_not_award_player_loot lib daily resources
 horizon-client game::machines::hopper_cart_transfer_tests::chest_boat_with_items_drops_pending_table_without_rolling lib daily resources
 horizon-client game::machines::hopper_cart_transfer_tests::hopper_cart_takes_one_item_a_tick lib daily resources
+horizon-client game::machines::machines_chest_cat_tests::a_comparator_facing_a_chest_with_items_lights_a_lamp lib daily resources
 horizon-client game::machines::machines_chest_cat_tests::a_conductor_above_a_chest_still_silences_the_comparator lib daily resources
 horizon-client game::machines::machines_chest_cat_tests::a_sitting_cat_leaves_the_hopper_and_the_menu_alone lib daily resources
 horizon-client game::machines::machines_chest_cat_tests::a_sitting_cat_silences_the_comparator_reading_a_chest lib daily resources
@@ -1284,6 +1285,7 @@ horizon-client game::native_entity_refs::tests::a_level_bone_meals_a_block_and_s
 horizon-client game::native_entity_refs::tests::a_level_can_survive_asks_the_blocks_own_rule lib daily resources
 horizon-client game::native_entity_refs::tests::a_level_fills_a_box_of_biome_cells_and_refuses_whole lib daily resources
 horizon-client game::native_entity_refs::tests::a_level_generates_an_oak_tree_and_refuses_an_unknown_feature lib daily resources
+horizon-client game::native_entity_refs::tests::a_level_grows_a_sapling_into_its_tree_without_a_roll lib daily resources
 horizon-client game::native_entity_refs::tests::a_level_handle_reads_redstone_as_signal_getter_does lib daily resources
 horizon-client game::native_entity_refs::tests::a_level_handle_reads_redstone_through_should_check_weak_power lib daily resources
 horizon-client game::native_entity_refs::tests::a_level_handle_updates_neighbours_as_vanillas_writes_do lib daily resources
@@ -2540,6 +2542,7 @@ horizon-client game::startup_menu::tests::resource_pack_drops_import_from_startu
 horizon-client game::startup_menu::tests::title_splash_reads_the_selected_text_through_native_and_wasm_render_hooks lib daily resources
 horizon-client game::state_at_viewpoint_tests::the_camera_reads_the_state_a_block_part_says_it_sees lib daily resources
 horizon-client game::stateful_block_entity_tests::stateful_creation_uses_actual_state_and_preserves_existing_entity lib daily resources
+horizon-client game::station_control::tests::click_slot_in_a_mod_menu_uses_menu_indices lib daily resources
 horizon-client game::stations::anvil::remote_anvil_tests::a_servers_custom_enchantment_book_gives_an_anvil_result lib daily resources
 horizon-client game::stations::brewing_changed_tests::starting_a_brew_marks_the_chunk lib daily resources
 horizon-client game::stations::cycling_tests::a_tooltip_pre_answer_moves_or_cancels_the_tooltip lib daily resources

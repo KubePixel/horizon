@@ -43,6 +43,21 @@ fn stack_json(s: &ItemStack) -> Value {
 }
 
 impl Game<'_> {
+    /// The slot id `click-slot N` means. In an open mod menu `N` is the menu's own index (its
+    /// container slots, then the inventory, as `menu_slot_index` counts), which would otherwise
+    /// fall through the stock layouts; elsewhere it is an id `menu` lists. `None`: no such slot.
+    pub(super) fn click_slot_id(&self, slot: usize) -> Option<usize> {
+        let menu = self.remote.as_ref().and_then(|r| r.menu.as_ref());
+        if let Some((_, name)) = menu
+            && horizon_client::containers::mod_menu_type(name).is_some()
+            && let Some(id) = i32::try_from(slot)
+                .ok()
+                .and_then(|s| Self::inventory_screen_slot(name, s))
+        {
+            return Some(id);
+        }
+        self.slots().contains(&slot).then_some(slot)
+    }
     fn click_at(&mut self, x: f32, y: f32, right: bool, shift: bool) {
         use winit::keyboard::KeyCode;
         let saved = self.cursor;
@@ -149,6 +164,9 @@ impl Game<'_> {
             }
             "click-slot" => {
                 let slot: usize = arg(1)?.parse()?;
+                let slot = self
+                    .click_slot_id(slot)
+                    .ok_or_else(|| format!("no slot {slot} in this menu (see `menu`)"))?;
                 let (ox, oy) = self.gui_origin()?;
                 let (sx, sy) = self.slot_position(slot);
                 self.click_at(ox + sx + 8.0, oy + sy + 8.0, flag("right"), flag("shift"));
@@ -282,5 +300,45 @@ impl Game<'_> {
             }
             _ => Ok(None),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+
+    /// A 54-slot mod menu: `click-slot` takes the menu's own index (container 0..54, then the
+    /// inventory), and an index past the menu is refused instead of reaching the stock layouts
+    /// (`slot_position` used to subtract 100 from it).
+    #[test]
+    #[ignore = "daily"]
+    fn click_slot_in_a_mod_menu_uses_menu_indices() {
+        crate::game::in_own_process(
+            "game::station_control::tests::click_slot_in_a_mod_menu_uses_menu_indices",
+            || {
+                crate::game::native_entity_refs::tests::with_client_game(|game| {
+                    let name = "click_fixture:big";
+                    assert!(horizon_client::containers::register_mod_menu_types([(
+                        name.into(),
+                        54,
+                        0,
+                        Vec::new(),
+                        None,
+                        None,
+                    )]));
+                    let (pipe, _server) = horizon_protocol::connection::Pipe::pair();
+                    game.connect_local(pipe, "ClickSlot").unwrap();
+                    game.remote.as_mut().unwrap().menu.set(Some((7, name.into())));
+                    assert_eq!(game.click_slot_id(0), Some(300));
+                    assert_eq!(game.click_slot_id(53), Some(353));
+                    assert_eq!(game.click_slot_id(54), Some(9));
+                    assert_eq!(game.click_slot_id(80), Some(35));
+                    assert_eq!(game.click_slot_id(81), Some(0));
+                    assert_eq!(game.click_slot_id(89), Some(8));
+                    assert_eq!(game.click_slot_id(90), None);
+                    // No slot of any layout: off screen, no panic.
+                    assert_eq!(game.slot_position(50), (-1000.0, -1000.0));
+                });
+            },
+        );
     }
 }

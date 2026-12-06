@@ -512,24 +512,25 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
     }
     /// `SaplingBlock.advanceTree` with the grower run inline when features are
     /// installed; otherwise reported as [`LevelEvent::GrowTree`].
-    pub(crate) fn advance_tree(&mut self, pos: BlockPos, state: BlockStateId) {
+    pub(crate) fn advance_tree(&mut self, pos: BlockPos, state: BlockStateId) -> bool {
         let b = self.b;
         if b.table.int(state, b.props.stage) == 0 {
             self.set_block(pos, b.table.cycle(state, b.props.stage), flags::UPDATE_NONE);
-            return;
+            return true;
         }
         let Some(name) = b.data(state).feature.clone() else {
-            return;
+            return false;
         };
         match grower(&name) {
-            Some(g) if b.live_features().is_some() => {
-                self.grow_tree(g, pos, state);
+            Some(g) if b.live_features().is_some() => self.grow_tree(g, pos, state),
+            _ => {
+                self.emit(LevelEvent::GrowTree {
+                    pos,
+                    state,
+                    grower: name,
+                });
+                true
             }
-            _ => self.emit(LevelEvent::GrowTree {
-                pos,
-                state,
-                grower: name,
-            }),
         }
     }
     /// `MushroomBlock.growMushroom`.
