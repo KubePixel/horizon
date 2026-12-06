@@ -1247,7 +1247,7 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
     fn can_be_nylium(&self, state: BlockStateId, pos: BlockPos) -> bool {
         self.top_face_lets_light(state, self.above_state(pos))
     }
-    fn snowy_can_stay_alive(&self, state: BlockStateId, pos: BlockPos) -> bool {
+    pub(crate) fn snowy_can_stay_alive(&self, state: BlockStateId, pos: BlockPos) -> bool {
         let b = self.b;
         let above_state = self.above_state(pos);
         if b.is_block(above_state, b.named.snow) && b.table.int(above_state, b.props.layers) == 1 {

@@ -70,6 +70,15 @@ pub trait MerchantsBackend {
 #[horizon_mod_api_macros::host_area]
 pub trait MerchantsBackendMut {
     /// Side: server.
+    /// `Villager.increaseMerchantCareer`: the villager's level goes up by one and the offers of the
+    /// new level's trade set are added to its own (`merchant_set_level` only stores a level), so a
+    /// mod that levels a villager up for its own reasons gets the new trades at once. The offers
+    /// roll from the world's sequence for that set. False for a wandering trader, a stale handle,
+    /// a villager without a resolved profession, one with a trading screen open, and one already
+    /// at level 5, which cannot level up.
+    #[access(WorldOnly)]
+    fn merchant_level_up(&mut self, merchant: MerchantRef) -> bool;
+    /// Side: server.
     /// Replaces offer `index` (a player trading with it is sent the new
     /// offers). False for an index past the end, a stale handle, or an offer
     /// without a real item in `base_cost_a` or `result` (or `cost_b` when set).

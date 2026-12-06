@@ -245,6 +245,45 @@ impl Game<'_> {
         self.register_exploration_maps(made);
         offers
     }
+    /// `Villager.increaseMerchantCareer`: the villager at `index` goes up one level and adds the
+    /// offers of the new level's trade set. False for a wandering trader, a villager without a
+    /// resolved profession or with a trading screen open, and one at the top level.
+    pub(in crate::game) fn villager_level_up(&mut self, index: usize) -> bool {
+        let m = &self.mobs[index];
+        let level = m.extra.villager_level.max(1);
+        if m.species() != Species::Villager
+            || m.extra.flag2
+            || self.lan_trade_conn(m.id).is_some()
+            || self
+                .stations()
+                .professions
+                .state_index(&m.extra.profession)
+                .is_none()
+            || !merchant::can_level_up(level)
+        {
+            return false;
+        }
+        self.ensure_offers(index);
+        let m = &self.mobs[index];
+        let variant = format!(
+            "minecraft:{}",
+            VILLAGER_TYPES[m.extra.variant as usize % VILLAGER_TYPES.len()]
+        );
+        let origin = [m.position.x, m.position.y, m.position.z];
+        let set = self
+            .stations()
+            .trades
+            .set_for(&m.extra.profession.id(), level + 1);
+        let offers = if self.stations().trades.sets.contains_key(&set) {
+            self.offers_from_set(&set, &variant, origin)
+        } else {
+            Vec::new()
+        };
+        let m = &mut self.mobs[index];
+        m.extra.villager_level = level + 1;
+        m.extra.trade.get_or_insert_default().offers.extend(offers);
+        true
+    }
     /// `AbstractVillager.getOffers`: generated on first use.
     pub(super) fn ensure_offers(&mut self, index: usize) {
         let species = self.mobs[index].species();

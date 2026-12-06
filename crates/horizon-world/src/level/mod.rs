@@ -1718,6 +1718,29 @@ impl Behaviours {
     ) -> BlockStateId {
         self.sim(level, ticks).fire_state_for(pos)
     }
+    /// `FireBlock.getStateWithAge(level, pos, age)`: the fire (or soul fire) `getState` shapes for
+    /// `pos`, with `age` on a fire block.
+    pub fn fire_state_with_age<L: LevelAccess + ?Sized>(
+        &self,
+        level: &mut L,
+        ticks: &mut Ticks,
+        pos: BlockPos,
+        age: i32,
+    ) -> BlockStateId {
+        self.sim(level, ticks).fire_state_with_age(pos, age)
+    }
+    /// `SpreadingSnowyDirtBlock.canBeGrass` for the block at `pos`: a snow layer of one above
+    /// it, or no full fluid and light that gets through its top face.
+    pub fn can_be_grass<L: LevelAccess + ?Sized>(
+        &self,
+        level: &mut L,
+        ticks: &mut Ticks,
+        pos: BlockPos,
+    ) -> bool {
+        let sim = self.sim(level, ticks);
+        let state = sim.state(pos);
+        sim.snowy_can_stay_alive(state, pos)
+    }
     /// `BaseFireBlock.canBePlacedAt(level, pos, forwardDirection)`.
     pub fn fire_can_be_placed_at<L: LevelAccess + ?Sized>(
         &self,

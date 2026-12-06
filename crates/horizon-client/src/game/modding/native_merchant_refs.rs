@@ -352,6 +352,16 @@ impl Game<'_> {
         })
     }
 
+    /// `Villager.increaseMerchantCareer`: the level goes up by one and the new level's trades
+    /// are added to the offers. False for a wandering trader, a stale handle, a level that can't
+    /// go up (5 and above) or a villager with a trading screen open.
+    pub(super) fn merchant_level_up(&mut self, merchant: MerchantRef) -> bool {
+        let Some(index) = self.native_villager_index(merchant) else {
+            return false;
+        };
+        self.villager_level_up(index)
+    }
+
     /// `VillagerData.type`, a registry id (`minecraft:plains`). On a client,
     /// the type the server last synced to it.
     pub(super) fn merchant_villager_type(&self, merchant: MerchantRef) -> Option<String> {
@@ -581,6 +591,18 @@ pub(super) mod tests {
             assert!(villager.set_profession(game, "minecraft:farmer"));
             assert_eq!(villager.offers(game).unwrap().len(), 1);
 
+            // GAPS: a level-up adds the new level's trades; none at the top, none for a trader.
+            assert_eq!(villager.level(game), Some(1));
+            assert!(game.mobs[0].extra.trade.as_ref().unwrap().offers.len() == 1);
+            assert!(villager.level_up(game));
+            assert_eq!(villager.level(game), Some(2));
+            assert!(villager.offers(game).unwrap().len() > 1, "the new level's offers");
+            assert!(!trader.level_up(game));
+            assert!(villager.set_level(game, 5));
+            assert!(!villager.level_up(game));
+            assert_eq!(villager.level(game), Some(5));
+            assert!(villager.set_level(game, 1));
+            game.mobs[0].extra.trade.as_mut().unwrap().offers.truncate(1);
             assert_eq!(villager.level(game), Some(1));
             assert!(villager.set_level(game, 4));
             assert_eq!(villager.level(game), Some(4));

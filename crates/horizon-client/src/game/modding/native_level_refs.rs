@@ -1220,6 +1220,29 @@ impl Game<'_> {
         let _ = self.process_level_events();
         true
     }
+    /// `FireBlock.getStateWithAge` at `pos` in the level in place.
+    pub(super) fn level_fire_state_with_age(
+        &mut self,
+        level: LevelRef,
+        pos: [i32; 3],
+        age: u8,
+    ) -> Option<BlockStateId> {
+        if age > 15 || !self.native_level_tick_allowed(level, pos) {
+            return None;
+        }
+        let at = block_pos(pos);
+        Some(self.with_level(|b, level, ticks| {
+            b.fire_state_with_age(level, ticks, at, i32::from(age))
+        }))
+    }
+    /// `SpreadingSnowyDirtBlock.canBeGrass` at `pos` in the level in place.
+    pub(super) fn level_can_be_grass(&mut self, level: LevelRef, pos: [i32; 3]) -> Option<bool> {
+        if !self.native_level_tick_allowed(level, pos) {
+            return None;
+        }
+        let at = block_pos(pos);
+        Some(self.with_level(|b, level, ticks| b.can_be_grass(level, ticks, at)))
+    }
     /// Whether a tick may run at `pos`: a current handle of the level in place on the server,
     /// a loaded position inside the build height.
     fn native_level_tick_allowed(&self, level: LevelRef, pos: [i32; 3]) -> bool {
@@ -3203,6 +3226,51 @@ mod tests {
             game.validate_mod_chunk_tickets(game.dim);
             assert!(!game.streaming.forced.contains(&(7, 7)), "saved one pruned");
             assert!(game.streaming.forced.contains(&(6, 6)), "fresh one kept");
+        });
+    }
+
+    /// `fire_state_with_age` shapes the fire from the neighbours and sets its age; `can_be_grass`
+    /// reads the cover above (GAPS rows `getStateWithAge`, `canBeGrass`).
+    #[test]
+    #[ignore = "daily"]
+    fn a_mod_asks_for_fire_with_an_age_and_the_grass_test() {
+        use horizon_client::chunk::Chunk;
+        use std::sync::Arc;
+        with_game(|game| {
+            game.options.dedicated = Some(Vec::new());
+            game.world
+                .chunks
+                .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+            let level = game.level(game.dim.id()).unwrap();
+            let y = game.world.bottom_y() + 1;
+            let put = |game: &mut crate::game::Game<'_>, name: &str, pos: [i32; 3]| {
+                let state = game.pack.assets.registry.default_state(name).unwrap();
+                game.world.set(pos[0], pos[1], pos[2], state).unwrap();
+            };
+            // Air below and a plank beside: fire with the east flag, at the age asked.
+            put(game, "minecraft:oak_planks", [2, y, 1]);
+            let fire = level.fire_state_with_age(game, [1, y, 1], 7).unwrap();
+            let host: &dyn mod_api::Host = game;
+            let text = host.block_state_string(fire).unwrap();
+            assert!(text.starts_with("minecraft:fire["), "{text}");
+            assert!(text.contains("age=7") && text.contains("east=true"), "{text}");
+            assert!(text.contains("west=false"), "{text}");
+            assert_eq!(level.fire_state_with_age(game, [1, y, 1], 16), None);
+            // Over a soul-fire base block it is soul fire.
+            put(game, "minecraft:soul_sand", [5, y - 1, 5]);
+            let soul = level.fire_state_with_age(game, [5, y, 5], 3).unwrap();
+            let host: &dyn mod_api::Host = game;
+            assert!(host
+                .block_state_string(soul)
+                .unwrap()
+                .starts_with("minecraft:soul_fire"));
+
+            // Grass lives under air, not under stone.
+            put(game, "minecraft:grass_block", [8, y, 8]);
+            assert_eq!(level.can_be_grass(game, [8, y, 8]), Some(true));
+            put(game, "minecraft:stone", [8, y + 1, 8]);
+            assert_eq!(level.can_be_grass(game, [8, y, 8]), Some(false));
+            assert_eq!(level.can_be_grass(game, [1_000_000, 64, 1_000_000]), None);
         });
     }
 

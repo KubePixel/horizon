@@ -1333,6 +1333,27 @@ pub trait LevelsBackendMut {
     #[access(WorldOnly)]
     fn level_set_weather_levels(&mut self, level: LevelRef, rain: f32, thunder: f32) -> bool;
     /// Side: server.
+    /// `FireBlock.getStateWithAge(level, pos, age)`: the fire `BaseFireBlock.getState` would
+    /// place at `pos` (soul fire over a soul-fire base block, otherwise `minecraft:fire` with its
+    /// side flags set from the neighbours that burn), with `age` (0 to 15) on a fire block, for a
+    /// mod's own fire blocks and liquids that light fires of a given age. Reads the level in
+    /// place only. None for another level, a stale handle, a client, an age past 15 and an
+    /// unloaded or out-of-height position.
+    #[access(WorldOnly)]
+    fn level_fire_state_with_age(
+        &mut self,
+        level: LevelRef,
+        pos: [i32; 3],
+        age: u8,
+    ) -> Option<BlockState>;
+    /// Side: server.
+    /// `SpreadingSnowyDirtBlock.canBeGrass` for the block at `pos`: whether grass could stay
+    /// alive there (a snow layer of one above counts, a full fluid above does not, otherwise the
+    /// light that gets through the top face decides), the test a mod's own spreading block runs in
+    /// its random tick. Reads the level in place only. None as for `level_fire_state_with_age`.
+    #[access(WorldOnly)]
+    fn level_can_be_grass(&mut self, level: LevelRef, pos: [i32; 3]) -> Option<bool>;
+    /// Side: server.
     /// Random-tick `pos` now, as `ServerLevel.tickChunk` does for a position it picked: the
     /// block's `randomTick` when it ticks randomly (its part first), then lava's fluid random
     /// tick, with the same random draws and level events. False as for `block_tick`.
