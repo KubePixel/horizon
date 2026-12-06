@@ -175,3 +175,4 @@ horizon-client-lib vanillagen::lod::tests::end_far_columns_keep_real_chorus_plan
 horizon-client-lib vanillagen::lod::tests::end_small_islands_are_estimated_over_the_void lib daily resources
 horizon-client-lib vanillagen::lod::tests::end_small_islands_from_decoration_survive_far_columns lib daily resources
 horizon-client-lib vanillagen::saved_biome_tests::restored_proto_keeps_saved_biomes_when_saved_again_and_finished lib daily resources
+horizon-client-lib mod_content::tests::biome_modifier_tests::remove_spawns_of_a_nested_mod_tag_clears_the_real_biomes lib daily resources
