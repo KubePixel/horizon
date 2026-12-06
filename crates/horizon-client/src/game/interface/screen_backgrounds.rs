@@ -97,8 +97,24 @@ impl Game<'_> {
         }
         std::iter::once("minecraft:end_of_frame".to_owned())
             .chain(self.post_effects.iter().cloned())
+            .chain(self.mod_post_effect.clone())
             .chain(self.spectated_post_effect.map(str::to_owned))
             .collect()
+    }
+    /// `ClientHost::set_screen_post_effect`: false on the title screen or without a world.
+    pub(in crate::game) fn set_screen_post_effect(
+        &mut self,
+        effect: Option<&mod_api::Identifier>,
+    ) -> bool {
+        if self.title.is_some() || self.player.is_none() {
+            return false;
+        }
+        self.mod_post_effect = effect.map(ToString::to_string);
+        true
+    }
+    /// `GameRenderer.postEffect`: the mod's chain, if it set one.
+    pub(in crate::game) fn screen_post_effect(&self) -> Option<mod_api::Identifier> {
+        mod_api::Identifier::parse(self.mod_post_effect.as_deref()?).ok()
     }
     /// `Screen.extractBlurredBackground` over the panorama or the world and
     /// HUD, when `menuBackgroundBlurriness` is at least 1.

@@ -84,6 +84,65 @@ fn player_list(players: &serde_json::Value, online: i64) -> Vec<Text> {
     lines
 }
 type Pings = Arc<Mutex<HashMap<String, Ping>>>;
+
+/// What a server answered to a list ping, kept by address for the mods
+/// (`ServerData` of `OnlineServerEntry`): the game thread reads it for the row decorations and
+/// `server_status_received`.
+#[derive(Clone, Debug)]
+#[doc(hidden)]
+pub struct StatusRecord {
+    pub motd: Text,
+    pub version: String,
+    pub protocol: i32,
+    pub players: Option<(i32, i32)>,
+    pub ping_ms: u32,
+    /// The status object's other top level fields, as NBT.
+    pub extra: Option<horizon_core::nbt::Compound>,
+}
+#[derive(Default)]
+struct StatusStore {
+    by_address: HashMap<String, StatusRecord>,
+    /// Addresses answered since the game last took them.
+    fresh: Vec<String>,
+}
+fn status_store() -> &'static Mutex<StatusStore> {
+    static STORE: std::sync::OnceLock<Mutex<StatusStore>> = std::sync::OnceLock::new();
+    STORE.get_or_init(Mutex::default)
+}
+/// The last status `address` answered with.
+#[doc(hidden)]
+pub fn status_of(address: &str) -> Option<StatusRecord> {
+    status_store().lock().ok()?.by_address.get(address).cloned()
+}
+/// The addresses that answered since the last call, each with its status, oldest first.
+#[doc(hidden)]
+pub fn take_fresh_statuses() -> Vec<(String, StatusRecord)> {
+    let Ok(mut store) = status_store().lock() else {
+        return Vec::new();
+    };
+    let fresh = std::mem::take(&mut store.fresh);
+    fresh
+        .into_iter()
+        .filter_map(|a| store.by_address.get(&a).cloned().map(|s| (a, s)))
+        .collect()
+}
+/// A ping's answer: the status object's fields but the ones the row shows by itself.
+fn status_extra(json: &serde_json::Value) -> Option<horizon_core::nbt::Compound> {
+    let mut rest = json.as_object()?.clone();
+    for key in ["description", "players", "version", "favicon"] {
+        rest.remove(key);
+    }
+    if rest.is_empty() {
+        return None;
+    }
+    horizon_core::json_nbt::json_to_compound(&rest).ok()
+}
+fn keep_status(address: &str, record: StatusRecord) {
+    if let Ok(mut store) = status_store().lock() {
+        store.by_address.insert(address.to_owned(), record);
+        store.fresh.push(address.to_owned());
+    }
+}
 /// A saved server being dragged: where it is now, and whether it moved.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Held {
@@ -364,6 +423,22 @@ fn ping_all(servers: &[ServerEntry], pings: &Pings, icons: &Icons, file: &Path) 
                                 save_icon(&file, &address, icon);
                             }
                         }
+                        keep_status(
+                            &address,
+                            StatusRecord {
+                                motd: motd.clone(),
+                                version: version.clone(),
+                                protocol: i32::try_from(protocol).unwrap_or(0),
+                                players: players.map(|(online, max)| {
+                                    (
+                                        i32::try_from(online).unwrap_or(i32::MAX),
+                                        i32::try_from(max).unwrap_or(i32::MAX),
+                                    )
+                                }),
+                                ping_ms: u32::try_from(ms).unwrap_or(u32::MAX),
+                                extra: status_extra(&json),
+                            },
+                        );
                         // OnlineServerEntry: SUCCESSFUL only for this game's protocol.
                         let joinable = protocol == i64::from(horizon_protocol::PROTOCOL_VERSION)
                             || (crate::net::older_servers_enabled()

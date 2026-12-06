@@ -91,7 +91,10 @@ impl Game<'_> {
         })? {
             return Ok(());
         }
-        self.connect_server(address, name)?;
+        self.connecting_quick_play = true;
+        let joined = self.connect_server(address, name);
+        self.connecting_quick_play = false;
+        joined?;
         if let Some(remote) = self.remote.as_mut() {
             remote.quick_play = true;
         }
@@ -116,6 +119,13 @@ impl Game<'_> {
         lan: bool,
         realm: bool,
     ) -> Result<()> {
+        // `ConnectScreen.startConnecting` at HEAD: a mod may stop the attempt.
+        let mut canceled = false;
+        let quick_play = self.connecting_quick_play;
+        self.native_client_connecting(address, name, quick_play, &mut canceled);
+        if canceled {
+            return Ok(());
+        }
         super::super::world_loading::preload_server_loot(
             &self.options.resources,
             &self.res.core.item_data,

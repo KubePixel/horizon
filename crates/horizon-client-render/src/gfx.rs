@@ -6644,6 +6644,19 @@ impl Renderer {
             .map(|v| [v.key.0, low + v.key.1, v.key.2])
             .collect()
     }
+    /// `Frustum.isVisible(AABB)` for the last world frame's culling frustum (`LevelRenderer.cullingFrustum`,
+    /// the camera's and its water mirror's): whether the world box `min`..`max` touches it. False
+    /// before a world frame and on the title screen, and for a box with a non-finite corner.
+    pub fn frustum_contains_box(&self, min: [f64; 3], max: [f64; 3]) -> bool {
+        let Some((camera, _, frusta, _)) = self.last_walk else {
+            return false;
+        };
+        if !min.iter().chain(&max).all(|v| v.is_finite()) {
+            return false;
+        }
+        let relative = |p: [f64; 3]| (DVec3::from_array(p) - camera).as_vec3();
+        frustum::Cull::intersects(&frusta, relative(min), relative(max))
+    }
     /// Block-entity blocks of every meshed section (see `SectionMesh::block_entities`).
     pub fn block_entities(&self) -> impl Iterator<Item = &([i32; 3], u32)> {
         self.block_entities.values().flatten()

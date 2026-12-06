@@ -35,6 +35,17 @@ impl Game<'_> {
         let draws = self.titles.overlay_message(w, h, partial, font, background);
         hud_layout::paint(batch, &self.gui.atlas, &draws);
     }
+    /// `Gui.overlayMessageString`: the action bar line while its time runs (`overlayMessageTime`).
+    pub(in crate::game) fn action_bar_message(&self) -> Option<Text> {
+        self.titles
+            .overlay
+            .clone()
+            .filter(|_| self.titles.overlay_time > 0)
+    }
+    /// `Gui.toolHighlightTimer`: ticks the selected item's name still shows.
+    pub(in crate::game) fn selected_item_name_ticks(&self) -> i32 {
+        self.tool_highlight.timer.max(0)
+    }
     /// `Hud.extractTitle`.
     pub(super) fn draw_title(&self, batch: &mut HudBatch) {
         let (w, h) = (batch.width as i32, batch.height as i32);

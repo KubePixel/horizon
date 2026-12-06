@@ -1,0 +1,13 @@
+# Daily rows for the client UI gap APIs: widget alpha, hint, spans and scrolling text, the HUD text reads, the creative tab, screen post effects, sprite animation, advancement progress, connecting, mouse look, map colours and the server list status.
+# PACKAGE TEST TARGET daily REASON; exact logical libtest identities, sorted.
+horizon-client game::client_ui_gap_tests::a_mod_hears_a_server_status_with_its_extra_fields lib daily resources
+horizon-client game::client_ui_gap_tests::a_mod_hears_and_cancels_a_connect_attempt lib daily resources
+horizon-client game::client_ui_gap_tests::a_mod_hears_and_swallows_the_mouse_look_delta lib daily resources
+horizon-client game::client_ui_gap_tests::a_mod_reads_advancement_progress_and_hears_the_update lib daily resources
+horizon-client game::client_ui_gap_tests::a_mod_reads_selects_and_hears_the_creative_tab_and_the_destroy_slot lib daily resources
+horizon-client game::client_ui_gap_tests::a_mod_reads_the_frames_of_an_animated_sprite lib daily resources
+horizon-client game::client_ui_gap_tests::a_mod_sets_and_reads_a_screen_post_effect lib daily resources
+horizon-client game::client_ui_gap_tests::no_box_is_in_the_frustum_before_a_world_frame lib daily resources
+horizon-client game::client_ui_gap_tests::the_action_bar_text_and_the_held_name_ticks_are_readable lib daily resources
+horizon-client game::maps::client_view_tests::a_mod_reads_map_colours_and_rewrites_the_texture_pixels lib daily resources
+horizon-client game::native_client_services::tests::widget_alpha_hint_spans_and_scrolling_text_reach_the_geometry lib daily resources

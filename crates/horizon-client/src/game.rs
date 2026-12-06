@@ -1566,6 +1566,11 @@ struct Game<'a> {
     /// `LocalPlayer.postEffects`: the chains the server has the screen run
     /// (`ClientboundPostEffectsPacket`), in order.
     post_effects: Vec<String>,
+    /// `GameRenderer.postEffect` set by a mod (`ClientHost::set_screen_post_effect`): one more
+    /// chain composed after the server's.
+    mod_post_effect: Option<String>,
+    /// A quick play join is going through `connect_server` (told to `client_connecting`).
+    connecting_quick_play: bool,
     /// The game time (ticks and partial) of the last frame, for `PolyDeltaTime`.
     polytone_post_ticks: f64,
     /// `GameRenderer.spectatedEntityPostEffect` (`checkEntityPostEffect`).
@@ -4973,6 +4978,7 @@ impl Game<'_> {
             // draws the toast manager on every screen, so a pack download or a
             // resource-reload failure still shows on the title (#4428).
             let drawn = self.draw_title_screen_with_pre_hook(batch);
+            self.tell_server_statuses();
             if drawn && let Some(title) = &self.title {
                 let mut decorate = |row: horizon_client::multiplayer::SavedServerRow<'_>,
                                     batch: &mut HudBatch| {
@@ -5765,8 +5771,40 @@ impl Game<'_> {
                     p.z + (q.z - p.z) * a,
                 )
             };
-            let mut casters: Vec<(glam::DVec3, f32, f32)> =
-                horizon_client::shadows::mob_casters(self.drawn_mobs(), a).collect();
+            let shadow_hook = mod_api::__private::listened(mod_api::HookId::EntityShadow);
+            let mut casters: Vec<(glam::DVec3, f32, f32)> = if shadow_hook {
+                // `EntityRenderDispatcher.renderShadow`: each mob's shadow goes past the mods.
+                self.drawn_mobs()
+                    .filter_map(|m| {
+                        let (pos, engine_radius, engine_strength) =
+                            horizon_client::shadows::mob_casters(std::iter::once(m), a).next()?;
+                        let (mut radius, mut strength) = (engine_radius, engine_strength);
+                        let mut cancel = false;
+                        if let Some(entity) = self.entity(m.id) {
+                            self.native_entity_shadow(
+                                entity,
+                                &mut radius,
+                                &mut strength,
+                                &mut cancel,
+                            );
+                        }
+                        // A number that is not one keeps the engine's value.
+                        let radius = if radius.is_finite() {
+                            radius
+                        } else {
+                            engine_radius
+                        };
+                        let strength = if strength.is_finite() {
+                            strength
+                        } else {
+                            engine_strength
+                        };
+                        (!cancel).then_some((pos, radius, strength))
+                    })
+                    .collect()
+            } else {
+                horizon_client::shadows::mob_casters(self.drawn_mobs(), a).collect()
+            };
             let item = horizon_client::shadows::shadow_params("minecraft:item");
             casters.extend(
                 self.dropped
@@ -11540,6 +11578,8 @@ impl<'a> Game<'a> {
             sequence_frame_roll: None,
             sequence_frame_asks: None,
             post_effects: Vec::new(),
+            mod_post_effect: None,
+            connecting_quick_play: false,
             polytone_post_ticks: 0.0,
             spectated_post_effect: None,
             experience_display: Default::default(),

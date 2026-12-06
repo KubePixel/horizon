@@ -1550,3 +1550,38 @@ pub struct ClientTargeting {
     /// Stale, self, unsupported, out-of-reach or occluded targets cannot be attacked.
     pub entity: Option<EntityRef>,
 }
+
+/// How far the local player is through one advancement, as the client knows it
+/// (`ClientAdvancements`' `AdvancementProgress`), as `ClientHost::advancement_progress` answers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+// exhaustive: the game builds it with a literal; mods only read it
+#[derive(horizon_mod_api_macros::Wire)]
+pub struct AdvancementProgressView {
+    /// Every requirement is met (`AdvancementProgress.isDone`).
+    pub done: bool,
+    /// Each criterion of the advancement, in its declared order, with whether the player has it
+    /// (`AdvancementProgress.getCriterion(name).isDone`).
+    pub criteria: Vec<(String, bool)>,
+}
+
+/// What a server answered to a Multiplayer list ping (`ServerStatus` as `ServerStatusPinger` stores
+/// it in the row's `ServerData`): `ClientHost` hooks `server_status_received` and
+/// `server_list_row_decorations` hand it over.
+#[derive(Clone, Debug, PartialEq)]
+// exhaustive: the game builds it with a literal; mods only read it
+#[derive(horizon_mod_api_macros::Wire)]
+pub struct ServerListStatus {
+    /// The server's description (`ServerStatus.description`).
+    pub motd: Text,
+    /// The server's version name (`ServerStatus.version().name()`; `?` when it sent none).
+    pub version: String,
+    /// The protocol number it speaks (`ServerStatus.version().protocol()`, 0 when it sent none).
+    pub protocol: i32,
+    /// Players online and the maximum, None when the status has no `players`.
+    pub players: Option<(i32, i32)>,
+    /// The round trip of the ping, in milliseconds.
+    pub ping_ms: u32,
+    /// Every other top level field of the status object (`enforcesSecureChat`, `previewsChat`, a
+    /// loader's mod information...) as NBT, None when there are none. `favicon` is left out.
+    pub extra: Option<Compound>,
+}
