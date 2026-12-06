@@ -2,6 +2,7 @@
 //! references, terrain adaptation and per-chunk piece placement.
 use crate::{
     heightmap::HeightmapType,
+    native_worldgen_hooks,
     worldgen::{
         DecodeError,
         anchor::WorldGenerationContext,
@@ -160,7 +161,21 @@ enum Placement {
     /// being the chunk of the NoiseSpawnFinder position). The type has no
     /// salt, frequency reduction or exclusion zone: the chunk alone decides.
     DimensionOrigin,
+    /// A mod's own `isPlacementChunk` (`Registrar::register_structure_placement_type`).
+    Mod(ModPlacement),
     Unsupported,
+}
+/// A mod placement type with the set's decoded definition.
+struct ModPlacement {
+    ty: Arc<dyn super::mod_rules::ModPlacementType>,
+    config: Arc<horizon_core::nbt::Tag>,
+}
+impl std::fmt::Debug for ModPlacement {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ModPlacement")
+            .field("type", &self.config.get("type"))
+            .finish()
+    }
 }
 /// Concentric ring chunk positions by structure set name.
 pub type Rings = BTreeMap<String, Vec<ChunkPos>>;
@@ -473,7 +488,12 @@ impl StructureRegistry {
         }
         let index = |name: &str| defs.iter().position(|d| d.name == name);
         let mut out = Vec::new();
+        let rules = super::mod_rules::mod_structure_rules();
         for (name, json) in sets {
+            // A mod switched this set off (`Registrar::disable_structure_set`).
+            if rules.disabled_sets.contains(name) {
+                continue;
+            }
             let v: Value = serde_json::from_str(json)?;
             let p = &v["placement"];
             // AbstractSpreadingStructurePlacement's codec: `frequency` is a
@@ -511,7 +531,15 @@ impl StructureRegistry {
                     count: p["count"].as_i64().unwrap_or(0) as i32,
                     preferred: biome_set(&p["preferred_biomes"])?,
                 },
-                _ => Placement::Unsupported,
+                other => match rules.placements.get(other) {
+                    Some(ty) => Placement::Mod(ModPlacement {
+                        ty: ty.clone(),
+                        config: ty.prepare_config(p).map_err(|error| {
+                            DecodeError::Registry(format!("structure set {name}: {error}"))
+                        })?,
+                    }),
+                    None => Placement::Unsupported,
+                },
             };
             let mut structures = Vec::new();
             for entry in v["structures"].as_array().into_iter().flatten() {
@@ -717,6 +745,9 @@ impl StructureRegistry {
             Placement::ConcentricRings { .. } => rings
                 .get(&set.name)
                 .is_some_and(|r| r.contains(&ChunkPos::new(x, z))),
+            Placement::Mod(ref m) => {
+                m.ty.is_placement_chunk(seed, set.salt, &m.config, ChunkPos::new(x, z), self.origin)
+            }
             Placement::Unsupported => false,
         };
         if !placed {
@@ -1197,16 +1228,30 @@ pub(crate) fn create_starts_with_saved(
         {
             continue;
         }
-        if set.structures.len() == 1 {
-            if let Some(start) = try_generate(
-                registry,
-                resources,
-                bindings,
-                context,
-                set.structures[0].0,
+        // `structure_start_check`: a mod may veto a start before it is built; a vetoed
+        // structure counts as one that could not start here.
+        let allowed = |structure: usize| {
+            let request = native_worldgen_hooks::StartCheck {
+                structure: &registry.structures[structure].name,
+                set: &set.name,
                 chunk,
-                false,
-            ) {
+                seed,
+            };
+            native_worldgen_hooks::structure_start_allowed(&request)
+        };
+        if set.structures.len() == 1 {
+            if allowed(set.structures[0].0)
+                && let Some(start) = try_generate(
+                    registry,
+                    resources,
+                    bindings,
+                    context,
+                    set.structures[0].0,
+                    chunk,
+                    false,
+                )
+            {
+                announce(registry, &start);
                 starts.push(start);
             }
             continue;
@@ -1219,9 +1264,12 @@ pub(crate) fn create_starts_with_saved(
                 break;
             };
             let selected = options[index];
-            if let Some(start) = try_generate(
-                registry, resources, bindings, context, selected.0, chunk, false,
-            ) {
+            if allowed(selected.0)
+                && let Some(start) = try_generate(
+                    registry, resources, bindings, context, selected.0, chunk, false,
+                )
+            {
+                announce(registry, &start);
                 starts.push(start);
                 break;
             }
@@ -1230,6 +1278,52 @@ pub(crate) fn create_starts_with_saved(
     }
     starts.extend(saved);
     starts
+}
+/// `jigsaw_pool_expanded`: tell mods what pieces a freshly built jigsaw start laid out. Only
+/// starts generation builds come here, never saved ones.
+fn announce(registry: &StructureRegistry, start: &StructureStart) {
+    use super::jigsaw::PoolElement;
+    let pieces: Vec<_> = start
+        .pieces
+        .iter()
+        .filter_map(|piece| {
+            let Piece::Pool(piece) = piece else {
+                return None;
+            };
+            let (kind, template, processors, projection) = match piece.element.as_ref() {
+                PoolElement::Empty => ("empty", "", String::new(), "rigid"),
+                PoolElement::Single {
+                    template,
+                    processors_source,
+                    projection,
+                    ..
+                } => (
+                    "single",
+                    template.id(),
+                    processors_source.to_string(),
+                    projection.saved_name(),
+                ),
+                PoolElement::Feature { projection, .. } => {
+                    ("feature", "", String::new(), projection.saved_name())
+                }
+                PoolElement::List { projection, .. } => {
+                    ("list", "", String::new(), projection.saved_name())
+                }
+            };
+            Some(native_worldgen_hooks::PoolPieceInfo {
+                kind,
+                template,
+                processors,
+                projection,
+                position: piece.position,
+                rotation: piece.rotation,
+                bounds: piece.bounding_box,
+            })
+        })
+        .collect();
+    if !pieces.is_empty() {
+        native_worldgen_hooks::pool_expanded(&registry.structures[start.structure].name, start.chunk, &pieces);
+    }
 }
 // StructureSet uses a list of positive-int entries, not WeightedList: vanilla
 // does not reject oversized totals in its codec. Keep vanilla's int draw below
