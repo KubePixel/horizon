@@ -195,8 +195,12 @@ let options = FluidBoxOptions::new(false, 4.0 / 1024.0);
 draw.fluid_box(&tank.stack, [0.125, 0.0625, 0.125, 0.875, level, 0.875], options)?;
 ```
 
-- The stack is `minecraft:water` or `minecraft:lava` with no components. Any other fluid,
+- The stack is `minecraft:water`, `minecraft:lava` or a mod fluid whose look
+  (`data/<mod>/horizon/fluid/<name>.json`) names a sprite, with no components. Any other fluid,
   an unresolved one or a component patch is `FluidBoxError::UnsupportedFluid`.
+  `draw.fluid_box_sprite(sprite, argb, bounds, options)` draws any fluid: the same box with the
+  block-atlas sprite and `0xAARRGGBB` tint the caller passes (`options.argb` replaces the tint),
+  for a tank of a fluid whose still sprite and colour the port reads from its own client extension.
 - Each face tiles the fluid's animated still sprite once per block, cut at whole-block lines.
   Each tile keeps its place in the sprite. The box is not inset. `uv_shrink_ratio` is the
   sprite's `TextureAtlasSprite.uvShrinkRatio` (`0.0..=1.0`), and `render_bottom` adds the bottom face.

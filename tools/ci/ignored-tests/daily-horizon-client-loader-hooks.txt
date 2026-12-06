@@ -206,3 +206,4 @@ horizon-client game::neoforge_coverage_players_tests::a_flying_capable_guest_lan
 horizon-client game::neoforge_coverage_players_tests::a_mod_cancels_a_press_on_an_open_container_screen lib daily resources
 horizon-client game::neoforge_coverage_players_tests::a_mod_decides_whether_and_how_many_phantoms_spawn_near_a_player lib daily resources
 horizon-client game::neoforge_coverage_players_tests::a_mod_can_make_an_upright_player_hold_to_a_ledge lib daily resources
+horizon-client game::native_hooks::on_remove_tests::on_remove_carries_the_removed_block_entity lib daily resources

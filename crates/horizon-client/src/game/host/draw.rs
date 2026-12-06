@@ -547,6 +547,16 @@ impl BlockEntityDrawContext for GameBlockEntityDrawContext<'_, '_> {
         self.game
             .native_draw_fluid_box(&mut *self.surface, stack, bounds, options)
     }
+    fn fluid_box_sprite(
+        &mut self,
+        sprite: &str,
+        argb: u32,
+        bounds: [f32; 6],
+        options: FluidBoxOptions,
+    ) -> Result<(), FluidBoxError> {
+        self.game
+            .native_draw_fluid_box_sprite(&mut *self.surface, sprite, argb, bounds, options)
+    }
 }
 /// [`CameraDrawContext`] on the game's `crate::screen_effects::CameraQuads`.
 pub(crate) struct GameCameraDrawContext<'a, 'g> {

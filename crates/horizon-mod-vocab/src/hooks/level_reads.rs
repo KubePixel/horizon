@@ -97,6 +97,11 @@ with a sturdy underside is 1), and `fluid_can_be_replaced_with(host, pos, fluid,
 `FluidState.canBeReplacedWith`: water yields to a non-water fluid flowing down, lava to water from 4/9
 of a block high, the empty fluid to anything and a mod's fluid to nothing.
 
+`new_liquid(host, pos, state)` is `FlowingFluid.getNewLiquid` for the fluid the block `state` holds at `pos`:
+the fluid the cell takes from its neighbours (`Some` of the empty fluid for a cell nothing feeds, a source for
+two sources over a solid block or a source where the rule allows it, falling fluid, else flowing fluid one
+step below the highest neighbour). `create_fluid_source` listeners need a writing host and are not asked.
+
 World-independent facts are in the fluid service (`host.fluid_states()`): `type_properties(key)` now
 also carries `explosion_resistance` (100 for water and lava, a mod's world fluid's declared value, 0 for the empty one), `randomly_ticks` (lava
 only) and `drip_particle` (`minecraft:dripping_water`, `minecraft:dripping_lava`, else none), and

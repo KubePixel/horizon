@@ -56,6 +56,9 @@ pub(super) fn mod_entity_row(
     if let Some(category) = &t.category {
         fields.insert("category".into(), to_raw_value(category).map_err(fail)?);
     }
+    if let Some(immune) = t.fire_immune {
+        fields.insert("fire_immune".into(), to_raw_value(&immune).map_err(fail)?);
+    }
     fields.insert("template".into(), to_raw_value(&t.template).map_err(fail)?);
     if t.sounds != Default::default() {
         fields.insert("sounds".into(), to_raw_value(&t.sounds).map_err(fail)?);

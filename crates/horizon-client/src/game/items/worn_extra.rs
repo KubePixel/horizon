@@ -52,7 +52,16 @@ impl Game<'_> {
     /// item's `is_gaze_disguise` part says) and the head slot is not.
     pub(crate) fn gaze_head(&self) -> Option<Arc<str>> {
         let head = self.armor[0].as_ref().map(|s| s.item.clone());
-        let extra = self.player_extra_worn();
+        self.gaze_head_of(head, self.player_extra_worn())
+    }
+
+    /// [`Self::gaze_head`] for any player: its head slot's item and the stacks a mod has it wear
+    /// elsewhere.
+    pub(crate) fn gaze_head_of(
+        &self,
+        head: Option<Arc<str>>,
+        extra: Vec<ItemStack>,
+    ) -> Option<Arc<str>> {
         if extra.is_empty() {
             return head;
         }

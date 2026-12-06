@@ -45,10 +45,10 @@ impl FluidBoxOptions {
 #[non_exhaustive]
 #[derive(horizon_mod_api_macros::Wire)]
 pub enum FluidBoxError {
-    /// The stack is not `minecraft:water` or `minecraft:lava` without components: an
-    /// unresolved fluid, another fluid, or one with a component patch.
+    /// The stack is not water, lava or a mod fluid whose look names a sprite, or has a
+    /// component patch: an unresolved fluid or another fluid.
     UnsupportedFluid,
-    /// The loaded resources have no still sprite for the fluid.
+    /// The loaded block atlas has no sprite of that name (the fluid's, or the one passed).
     MissingSprite,
     /// A bound is not finite or beyond 1,048,576 blocks, a minimum exceeds its maximum, the
     /// box would tile into more than 65,536 quads, or the shrink ratio is outside `0.0..=1.0`.

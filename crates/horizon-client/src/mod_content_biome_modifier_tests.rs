@@ -758,13 +758,11 @@ fn biome_modifiers_find_the_built_in_convention_biome_tags() {
     let scratch = base.parent().unwrap().to_owned();
     let m = zinc_mod(
         &scratch.join("zinc"),
-        &[
-            (
-                "hot",
-                r##"{"type":"neoforge:add_features","biomes":"#c:is_hot",
+        &[(
+            "hot",
+            r##"{"type":"neoforge:add_features","biomes":"#c:is_hot",
                     "features":"zinc:ore_zinc","step":"underground_ores"}"##,
-            ),
-        ],
+        )],
     );
     let out = scratch.join("out");
     build_fixture(&base, Path::new(""), &[m], &out).unwrap();
@@ -784,5 +782,115 @@ fn biome_modifiers_find_the_built_in_convention_biome_tags() {
     let tags: BTreeMap<String, String> =
         serde_json::from_slice(&fs::read(out.join("worldgen/biome_tags.json")).unwrap()).unwrap();
     assert!(tags["c:is_hot/overworld"].contains("minecraft:desert"));
+    let _ = fs::remove_dir_all(&scratch);
+}
+
+/// A `remove_spawns` whose `biomes` is a mod tag of tags (Enderman Overhaul's
+/// `#endermanoverhaul:all_spawns`, 16 nested tags) expands the nesting as NeoForge's
+/// `TagLoader` does: a vanilla tag two levels down, the same tag reached twice, and optional
+/// entries naming unknown tags or biomes left out.
+#[test]
+fn remove_spawns_expands_nested_biome_tags() {
+    let base = biome_base("biome-nested-remove");
+    let scratch = base.parent().unwrap().to_owned();
+    let files: &[(&str, &str)] = &[
+        ("horizon-mod.toml", &manifest("zinc", "")),
+        (
+            "data/zinc/tags/worldgen/biome/all.json",
+            r##"{"values":["#zinc:a","#zinc:b"]}"##,
+        ),
+        (
+            "data/zinc/tags/worldgen/biome/a.json",
+            r##"{"values":["#zinc:b",{"id":"#c:nope","required":false},{"id":"mod:x","required":false},{"id":"#forge:is_snowy","required":false}]}"##,
+        ),
+        (
+            "data/zinc/tags/worldgen/biome/b.json",
+            r##"{"values":["#minecraft:is_plains_like",{"id":"#byg:icy","required":false}]}"##,
+        ),
+        (
+            "data/zinc/neoforge/biome_modifier/none.json",
+            r##"{"type":"neoforge:remove_spawns","biomes":"#zinc:all","entity_types":"minecraft:skeleton"}"##,
+        ),
+    ];
+    let m = folder_mod(&scratch.join("zinc"), files);
+    let out = scratch.join("out");
+    let warnings = build_fixture(&base, Path::new(""), &[m], &out).unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let bundle: BTreeMap<String, String> =
+        serde_json::from_slice(&fs::read(out.join("worldgen/biomes.json")).unwrap()).unwrap();
+    let plains: serde_json::Value = serde_json::from_str(&bundle["minecraft:plains"]).unwrap();
+    let monsters = &plains["attributes"]["minecraft:gameplay/natural_mob_spawns"]["argument"]["spawns_by_category"]
+        ["monster"];
+    assert_eq!(
+        monsters,
+        &serde_json::json!([{"type": "minecraft:zombie", "count": 4, "weight": 95}])
+    );
+    let _ = fs::remove_dir_all(&scratch);
+}
+
+/// Over the real prepared biomes: Enderman Overhaul's `default_remove` (a tag of tags, with
+/// vanilla `has_structure` tags and optional foreign entries) takes vanilla's enderman out of
+/// every biome the nested tags reach (snowy plains through `village_snowy`, desert through
+/// `desert_pyramid`) and leaves the others (plains) as they were.
+#[test]
+#[ignore = "daily"]
+fn remove_spawns_of_a_nested_mod_tag_clears_the_real_biomes() {
+    let Some(base) = prepared() else {
+        return;
+    };
+    let scratch =
+        std::env::temp_dir().join(format!("horizon-nested-remove-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&scratch);
+    let tag = |path: &str, values: &str| {
+        (
+            format!("data/ender/tags/worldgen/biome/{path}.json"),
+            format!(r#"{{"values":{values}}}"#),
+        )
+    };
+    let files = [
+        ("horizon-mod.toml".to_owned(), manifest("ender", "")),
+        tag(
+            "all_spawns",
+            r##"["#ender:desert_spawns","#ender:cave_spawns","#ender:snowy_spawns"]"##,
+        ),
+        tag(
+            "desert_spawns",
+            r##"["#minecraft:has_structure/desert_pyramid",{"id":"#c:desert","required":false},{"id":"#forge:is_desert","required":false},{"id":"terralith:lush_desert","required":false}]"##,
+        ),
+        tag(
+            "cave_spawns",
+            r##"["#ender:desert_spawns","#ender:snowy_spawns","minecraft:dripstone_caves",{"id":"#forge:is_cave","required":false}]"##,
+        ),
+        tag(
+            "snowy_spawns",
+            r##"["#minecraft:has_structure/village_snowy",{"id":"#c:snowy","required":false},{"id":"#byg:is_icy","required":false}]"##,
+        ),
+        (
+            "data/ender/neoforge/biome_modifier/default_remove.json".to_owned(),
+            r##"{"type":"neoforge:remove_spawns","biomes":"#ender:all_spawns","entity_types":"minecraft:enderman"}"##.to_owned(),
+        ),
+    ];
+    let files: Vec<(&str, &str)> = files
+        .iter()
+        .map(|(a, b)| (a.as_str(), b.as_str()))
+        .collect();
+    let m = folder_mod(&scratch.join("ender"), &files);
+    let out = scratch.join("out");
+    let warnings = build_fixture(&base, Path::new(""), &[m], &out).unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let enderman_in = |root: &Path, biome: &str| -> bool {
+        let bundle: BTreeMap<String, String> =
+            serde_json::from_slice(&fs::read(root.join("worldgen/biomes.json")).unwrap()).unwrap();
+        bundle[biome].contains("minecraft:enderman")
+    };
+    for biome in [
+        "minecraft:snowy_plains",
+        "minecraft:desert",
+        "minecraft:dripstone_caves",
+    ] {
+        assert!(enderman_in(&base, biome), "{biome} has one to remove");
+        assert!(!enderman_in(&out, biome), "{biome}");
+    }
+    assert!(enderman_in(&out, "minecraft:plains"));
     let _ = fs::remove_dir_all(&scratch);
 }

@@ -1164,6 +1164,8 @@ pub(super) fn content_root(
             .collect::<Vec<_>>()
             .join("\n")
     })?;
+    // The fluid tags the mods' data lists include the fluids they declared in code.
+    horizon_core::declared_fluids::install(mod_api::__private::declared_fluid_ids());
     register_entity_types(&overlay.mods);
     register_menu_types(&overlay.mods)?;
     register_iterated_registries(overlay.root.prepared())?;

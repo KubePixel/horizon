@@ -40,6 +40,10 @@ pub struct EntityType {
     /// `ambient`, `water_creature`...), in place of its template's.
     #[serde(default)]
     pub category: Option<String>,
+    /// a living type's `EntityType.fireImmune`, in place of its template's: `true` never
+    /// burns (no fire or lava damage, fire resistance's answers), `false` burns as a zombie does.
+    #[serde(default)]
+    pub fire_immune: Option<bool>,
     /// passenger attachment points (`passenger_attachments`).
     #[serde(default, deserialize_with = "deserialize_passenger_attachments")]
     pub passenger_attachments: Vec<[f32; 3]>,
@@ -145,9 +149,9 @@ impl EntityType {
 
 impl EntityType {
     pub(super) fn validate_thrown_attachments_and_sounds(&self, name: &str) -> Result<(), String> {
-        if self.dimensions.is_some() || self.category.is_some() {
+        if self.dimensions.is_some() || self.category.is_some() || self.fire_immune.is_some() {
             return Err(format!(
-                "{name}: only a living type has dimensions and a category"
+                "{name}: only a living type has dimensions, a category and fire immunity"
             ));
         }
         if self.shadow_radius.is_some() || self.shadow_strength.is_some() {

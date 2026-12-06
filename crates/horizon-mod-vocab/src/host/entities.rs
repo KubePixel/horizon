@@ -308,6 +308,18 @@ pub trait EntitiesBackend {
     #[access(WorldOnly)]
     fn entity_eye_position(&self, entity: EntityRef) -> Option<[f64; 3]>;
     /// Side: server.
+    /// `EnderMan.isLookingAtMe(player)` for the mob `entity`, as the enderman's own anger check
+    /// asks it (the engine's `isBeingStaredBy`): whether `player` stares at it. The player must be
+    /// alive and wear no gaze disguise (`#minecraft:gaze_disguise_equipment`, or an item whose
+    /// `is_gaze_disguise` part says so, in the head slot or among the stacks a mod has it wear
+    /// elsewhere); the player's look lies within a cone of 0.025 over the distance of the mob's
+    /// eyes; and nothing that collides lies between the eyes. A listener of `enderman_anger` may
+    /// keep the mob calm (the read is then false). Any mob, so a port's enderman-like type may
+    /// ask for its own. None for an entity that is not a mob or a player no longer there, and on
+    /// a client.
+    #[access(WorldOnly)]
+    fn entity_is_looking_at_me(&self, entity: EntityRef, player: PlayerRef) -> Option<bool>;
+    /// Side: server.
     /// The unit vector the entity looks along (`Entity.getViewVector`, from
     /// its pitch and yaw). API 379.
     #[access(WorldOnly)]
