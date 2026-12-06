@@ -1057,7 +1057,9 @@ pub trait EntitiesBackendMut {
     #[access(WorldOnly)]
     fn entity_broadcast_event(&mut self, entity: EntityRef, id: u8) -> bool;
     /// Side: server.
-    /// Sets the remaining fire ticks (`Entity.setRemainingFireTicks`).
+    /// Sets the remaining fire ticks (`Entity.setRemainingFireTicks`). A rise is first told
+    /// to `entity_set_fire_ticks`, whose listeners may change the ticks or veto it (false,
+    /// nothing changed).
     #[access(WorldOnly)]
     fn entity_set_remaining_fire_ticks(&mut self, entity: EntityRef, ticks: i32) -> bool;
     /// Side: server.

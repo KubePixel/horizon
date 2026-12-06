@@ -6490,7 +6490,9 @@ impl Game<'_> {
     }
     fn tick_mobs(&mut self) -> Result<()> {
         self.sync_mob_death_protection();
+        let fire = self.fire_watch();
         self.tick_creatures()?;
+        self.fire_settle(fire);
         if !self.entity_attachments.is_empty() {
             self.prune_entity_attachments();
         }
