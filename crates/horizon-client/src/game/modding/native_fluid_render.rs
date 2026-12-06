@@ -19,32 +19,49 @@ impl Game<'_> {
         bounds: [f32; 6],
         options: FluidBoxOptions,
     ) -> Result<(), FluidBoxError> {
+        draw_fluid_box(draw, |s| self.block_sprite_layer(s), stack, bounds, options)
+    }
+
+    /// Draws a box of block-atlas sprite `sprite` tinted `argb` (`options.argb` replaces it) under
+    /// `draw`'s pose, as [`Self::native_draw_fluid_box`] draws a stack. See
+    /// `BlockEntityDrawContext::fluid_box_sprite`.
+    pub(super) fn native_draw_fluid_box_sprite(
+        &self,
+        draw: &mut BlockEntityDraw,
+        sprite: &str,
+        argb: u32,
+        bounds: [f32; 6],
+        options: FluidBoxOptions,
+    ) -> Result<(), FluidBoxError> {
+        let layer = self
+            .block_sprite_layer(sprite)
+            .ok_or(FluidBoxError::MissingSprite)?;
+        draw_sprite_box(draw, layer, argb, 0, bounds, options)
+    }
+
+    fn block_sprite_layer(&self, sprite: &str) -> Option<u32> {
         let layers = &self.pack.render.sprite_layers;
-        draw_fluid_box(
-            draw,
-            |sprite| {
-                layers
-                    .get(sprite)
-                    .or_else(|| layers.get(sprite.strip_prefix("minecraft:")?))
-                    .copied()
-            },
-            stack,
-            bounds,
-            options,
-        )
+        layers
+            .get(sprite)
+            .or_else(|| layers.get(sprite.strip_prefix("minecraft:")?))
+            .copied()
     }
 }
 
-/// The still sprite, `0xAARRGGBB` stack tint and luminosity of a fluid the engine draws.
+/// The still sprite, `0xAARRGGBB` stack tint and luminosity of a fluid the engine draws: water,
+/// lava, and a mod fluid whose look (`data/<mod>/horizon/fluid/<name>.json`) names a sprite.
 /// Components and other fluids are refused rather than guessed.
-fn fluid_visual(stack: &FluidStack) -> Option<(&'static str, u32, u8)> {
+fn fluid_visual(stack: &FluidStack) -> Option<(String, u32, u8)> {
     if stack.has_components() {
         return None;
     }
     match mod_api::__private::fluid_id(stack.key()?)? {
-        "minecraft:water" => Some(("minecraft:block/water_still", 0xFF3F_76E4, 0)),
-        "minecraft:lava" => Some(("minecraft:block/lava_still", 0xFFFF_FFFF, 15)),
-        _ => None,
+        "minecraft:water" => Some(("minecraft:block/water_still".into(), 0xFF3F_76E4, 0)),
+        "minecraft:lava" => Some(("minecraft:block/lava_still".into(), 0xFFFF_FFFF, 15)),
+        id => {
+            let look = horizon_client::mod_content::fluid_look(id)?;
+            Some((look.sprite?, look.tint.unwrap_or(0xFFFF_FFFF), 0))
+        }
     }
 }
 
@@ -59,7 +76,18 @@ fn draw_fluid_box(
     if stack.amount == 0 {
         return Ok(());
     }
-    let layer = sprite_layer(sprite).ok_or(FluidBoxError::MissingSprite)?;
+    let layer = sprite_layer(&sprite).ok_or(FluidBoxError::MissingSprite)?;
+    draw_sprite_box(draw, layer, tint, luminosity, bounds, options)
+}
+
+fn draw_sprite_box(
+    draw: &mut BlockEntityDraw,
+    layer: u32,
+    tint: u32,
+    luminosity: u8,
+    bounds: [f32; 6],
+    options: FluidBoxOptions,
+) -> Result<(), FluidBoxError> {
     let pose = draw.pose();
     let light = fluid_light(draw.light(), luminosity);
     let argb = options.argb.unwrap_or(tint);
@@ -228,6 +256,30 @@ mod tests {
                 options
             ),
             Err(FluidBoxError::MissingSprite)
+        );
+        assert!(draw.into_vertices().is_empty());
+    }
+
+    /// A tank of a fluid the host knows no look for draws with the sprite and tint the mod passes
+    /// (`fluid_box_sprite`): tiled in the fluid material under the pose, light as the draw's own.
+    #[test]
+    fn a_passed_sprite_and_tint_draw_any_fluid() {
+        let mut draw = frame();
+        let options = FluidBoxOptions::new(false, 0.0);
+        assert_eq!(
+            draw_sprite_box(&mut draw, 9, 0xCC10_2030, 0, [0.0, 0.0, 0.0, 1.0, 0.5, 1.0], options),
+            Ok(())
+        );
+        let vertices = draw.into_vertices();
+        assert_eq!(vertices.len(), 5 * 4);
+        assert!(vertices.iter().all(|v| v.layer == FLUID_OVERLAY
+            && v.glint_uv == [9.0, 0.0]
+            && v.color == 0xCC30_2010
+            && v.light == 0x30C0));
+        let mut draw = frame();
+        assert_eq!(
+            draw_sprite_box(&mut draw, 9, 0, 0, [1.0, 0.0, 0.0, 0.0, 1.0, 1.0], options),
+            Err(FluidBoxError::InvalidBox)
         );
         assert!(draw.into_vertices().is_empty());
     }

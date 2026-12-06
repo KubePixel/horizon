@@ -600,7 +600,10 @@ pub trait BlockEntityDrawContext {
     /// fluid's own (15 for lava). No face is shaded by direction. Faces are sorted far to
     /// near, alpha blended, culled from behind and write depth, drawn with the block entities
     /// before the level's translucent terrain. A stack of 0 draws nothing and is `Ok` without
-    /// checking `bounds`; a refusal draws nothing.
+    /// checking `bounds`; a refusal draws nothing. A mod fluid whose look
+    /// (`data/<mod>/horizon/fluid/<name>.json`) names a sprite draws with it and its tint; one
+    /// without is `UnsupportedFluid`. [`fluid_box_sprite`](Self::fluid_box_sprite) draws any
+    /// sprite.
     fn fluid_box(
         &mut self,
         stack: &FluidStack,
@@ -608,6 +611,22 @@ pub trait BlockEntityDrawContext {
         options: FluidBoxOptions,
     ) -> Result<(), FluidBoxError> {
         unimplemented!("BlockEntityDrawContext::draw_fluid_box")
+    }
+    /// Draws a still fluid box of any fluid: [`fluid_box`](Self::fluid_box)'s box, tiling, light
+    /// and sorting with the block-atlas sprite `sprite` (`namespace:block/fluid/honey_still`; a
+    /// bare path is `minecraft:`) tinted `argb` (`0xAARRGGBB`; `options.argb`, when set,
+    /// replaces it). A port passes the still sprite and tint its fluid's client extension names,
+    /// for a tank of a fluid the host draws no look for. The box fills `bounds`, so the caller
+    /// has already scaled it by the amount. Block light is the draw's own. An unknown sprite is
+    /// `MissingSprite`; a bad box or ratio is `InvalidBox`; a refusal draws nothing.
+    fn fluid_box_sprite(
+        &mut self,
+        sprite: &str,
+        argb: u32,
+        bounds: [f32; 6],
+        options: FluidBoxOptions,
+    ) -> Result<(), FluidBoxError> {
+        unimplemented!("BlockEntityDrawContext::draw_fluid_box_sprite")
     }
 }
 /// What `block_screen_effect_draw` draws with, one per hook call: quads in camera space, in
