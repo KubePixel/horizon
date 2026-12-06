@@ -230,7 +230,7 @@ impl Game<'_> {
                     (154.0, 28.0)
                 }
             }
-            _ => {
+            100..=108 => {
                 let g = i - 100;
                 let (r, c) = (g / self.craft_size, g % self.craft_size);
                 if table {
@@ -238,6 +238,11 @@ impl Game<'_> {
                 } else {
                     (98.0 + c as f32 * 18.0, 18.0 + r as f32 * 18.0)
                 }
+            }
+            _ => {
+                // No such slot in any layout: off screen, so a click on it hits nothing.
+                log::warn!("slot_position: unknown slot {i}");
+                (-1000.0, -1000.0)
             }
         }
     }
