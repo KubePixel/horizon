@@ -21,4 +21,24 @@ pub trait ModEnchantmentsServerHost {
         target: Option<&Identifier>,
         enchantments: &mut ItemEnchantments,
     );
+    /// Side: server.
+    /// Runs the value effects of `effect_component` (`minecraft:damage`,
+    /// `minecraft:knockback`, `minecraft:item_damage`...) of every enchantment on `stack`
+    /// over `base`, as vanilla's `EnchantmentHelper.modifyDamage`, `modifyKnockback` and
+    /// the other `EnchantmentHelper.modify*` do: each enchantment's value effects in
+    /// order, their requirements judged against `victim` (the entity the effect is
+    /// "this" for; None when there is none) and `stack`'s item, at the levels the stack
+    /// holds (`get_enchantment_level` answers included). Pure: it draws from a copy of the
+    /// level's random, so the same call twice gives the same value, and mutates nothing.
+    /// Returns `base` for a component no enchantment on the stack has, and for a stale
+    /// `victim` entity it treats as none. A mod's custom
+    /// `register_enchantment_damage_effects` nodes are not run (they need an attacker).
+    #[access(WorldOnly)]
+    fn enchantment_modify_value(
+        &self,
+        stack: &ItemStack,
+        effect_component: &str,
+        base: f32,
+        victim: Option<EntityRef>,
+    ) -> f32;
 }
