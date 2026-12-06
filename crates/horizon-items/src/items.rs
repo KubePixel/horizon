@@ -799,7 +799,11 @@ fn frozen_registry_ids(root: &Path, kind: &str) -> Option<HashSet<String>> {
         .ok()?;
     let ids: Ids =
         serde_json::from_str(export.by_registry.get(&format!("minecraft:{kind}"))?.get()).ok()?;
-    Some(ids.ids.iter().map(|id| qualify(id)).collect())
+    let mut known: HashSet<String> = ids.ids.iter().map(|id| qualify(id)).collect();
+    if kind == "fluid" {
+        known.extend(horizon_core::declared_fluids::all());
+    }
+    Some(known)
 }
 /// An entity type id or `#tag` as the set of entity type ids it names.
 fn entity_spec(tags: &HashMap<String, HashSet<String>>, spec: &str) -> HashSet<String> {

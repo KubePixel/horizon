@@ -452,6 +452,16 @@ pub fn resolve_fluids(ids: &[&str], world_fluids: &[&str]) -> Result<(), Vec<Unk
     Ok(())
 }
 
+/// The ids mods declared in code with `declare_fluid` or `declare_world_fluid`, flowing forms
+/// included.
+pub fn declared_fluid_ids() -> Vec<String> {
+    crate::parts::requested_keys()
+        .declared_fluids
+        .keys()
+        .cloned()
+        .collect()
+}
+
 /// Resolve an engine fluid kind through the load-owned mapping.
 pub fn world_fluid_key(index: usize) -> Option<FluidKey> {
     crate::parts::resolved_fluids()

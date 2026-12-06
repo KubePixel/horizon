@@ -224,3 +224,28 @@ fn enchantment_tag_diamond_preserves_first_seen_order_at_depth() {
         ]
     );
 }
+
+/// A fluid a mod declared in code is in no data export, yet the tag files of its data list it
+/// (Create's `#c:honey`): it counts as a fluid once the game installs the declared ids.
+#[test]
+fn fluid_tags_keep_fluids_a_mod_declared_in_code() {
+    let root = std::env::temp_dir().join(format!("horizon-fluid-tags-{}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    fs::write(
+        root.join("command-registries.json"),
+        r#"{"by_registry":{"minecraft:fluid":{"ids":["minecraft:water"]}}}"#,
+    )
+    .unwrap();
+    let files = [tag(
+        "fluid",
+        "c:honey",
+        vec![json!({"values": ["maker:honey", "maker:flowing_honey"]})],
+    )];
+    let load = || load_tag_lists(&root, "fluid", &PackOverlay::new(&files)).unwrap();
+    assert!(load()["c:honey"].is_empty());
+    horizon_core::declared_fluids::install(["maker:honey".into(), "maker:flowing_honey".into()]);
+    let tags = load();
+    horizon_core::declared_fluids::install([]);
+    fs::remove_dir_all(&root).unwrap();
+    assert_eq!(tags["c:honey"], ["maker:honey", "maker:flowing_honey"]);
+}
