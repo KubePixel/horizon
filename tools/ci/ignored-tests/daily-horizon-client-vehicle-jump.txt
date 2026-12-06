@@ -1,0 +1,4 @@
+# Daily rows for the vehicle jump hooks: vehicle_can_jump, vehicle_riding_jump, vehicle_jump_released and set_local_vehicle_velocity.
+# PACKAGE TEST TARGET daily REASON; exact logical libtest identities, sorted.
+horizon-client game::neoforge_coverage_entities_tests::a_mod_hears_a_guests_riding_jump_on_an_oak_boat_only lib daily resources
+horizon-client game::neoforge_coverage_entities_tests::a_mod_makes_a_steered_oak_boat_jump_with_a_predicted_push lib daily resources
