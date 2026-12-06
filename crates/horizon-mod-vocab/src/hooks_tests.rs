@@ -673,6 +673,30 @@ fn clock_marker_time_takes_a_host(
     level.clock_marker_time(host, marker)
 }
 
+/// Compile-only: a mod asks what fluid a cell takes from its neighbours (`FlowingFluid.getNewLiquid`).
+#[allow(dead_code)]
+fn new_liquid_takes_a_host(
+    host: &dyn Host,
+    level: LevelRef,
+    state: BlockState,
+) -> Option<FluidState> {
+    level.new_liquid(host, [0, 64, 0], state)
+}
+
+/// Compile-only: a mod queues a block entity's data for the clients, and asks whether a player stares at a mob.
+#[allow(dead_code)]
+fn sync_and_stare_take_hosts(
+    server: &mut dyn ServerHost,
+    level: LevelRef,
+    mob: EntityRef,
+    player: PlayerRef,
+) -> (bool, Option<bool>) {
+    (
+        level.queue_block_entity_sync(server, [0, 64, 0]),
+        mob.is_looking_at_me(server, player),
+    )
+}
+
 /// Compile-only: a mod reads a level's sea level from a handle on a shared host.
 #[allow(dead_code)]
 fn sea_level_takes_a_host(host: &dyn Host, level: LevelRef) -> Option<i32> {
@@ -762,7 +786,6 @@ fn level_queries_take_their_hosts(
     let _: Option<f32> = level.fluid_height_for_camera(read, [0, 64, 0]);
     let _: Option<bool> =
         level.fluid_can_be_replaced_with(read, [0, 64, 0], FluidKey(0), Direction::Down);
-    let _: Option<FluidState> = level.new_liquid(read, [0, 64, 0], BlockState::default());
     let _: Option<bool> = level.has_collisions(read, [0.0, 64.0, 0.0, 1.0, 65.0, 1.0]);
     let _: Option<Vec<EntityRayHit>> =
         level.ray_trace_entities(read, [0.0; 3], [8.0, 0.0, 0.0], 0.3, Some(shooter));

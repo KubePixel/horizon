@@ -848,7 +848,7 @@ fn remove_spawns_of_a_nested_mod_tag_clears_the_real_biomes() {
             format!(r#"{{"values":{values}}}"#),
         )
     };
-    let mut files = vec![
+    let files = [
         ("horizon-mod.toml".to_owned(), manifest("ender", "")),
         tag(
             "all_spawns",
@@ -871,7 +871,6 @@ fn remove_spawns_of_a_nested_mod_tag_clears_the_real_biomes() {
             r##"{"type":"neoforge:remove_spawns","biomes":"#ender:all_spawns","entity_types":"minecraft:enderman"}"##.to_owned(),
         ),
     ];
-    files.sort();
     let files: Vec<(&str, &str)> = files.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
     let m = folder_mod(&scratch.join("ender"), &files);
     let out = scratch.join("out");
