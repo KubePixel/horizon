@@ -135,3 +135,28 @@ fn a_conductor_above_a_chest_still_silences_the_comparator() {
     poke(&mut game, "stone");
     assert_eq!(wire_power(&game), 0, "a conductor above blocks the chest");
 }
+
+fn lamp_lit(game: &Game<'_>) -> bool {
+    let state = game.world.block(WIRE.0, WIRE.1, WIRE.2);
+    let info = game.pack.assets.registry.state(state).unwrap();
+    assert_eq!(info.name, "minecraft:redstone_lamp");
+    info.properties["lit"] == "true"
+}
+
+/// A chest with items, a comparator whose `facing` points at it, and a lamp on the comparator's
+/// output side lights the lamp. `facing` is the side the comparator READS from
+/// (`DiodeBlock.getInputSignal` reads `pos.relative(facing)`), so a comparator "facing away
+/// from the chest" reads the lamp's side and leaves the lamp dark.
+#[test]
+#[ignore = "daily"]
+fn a_comparator_facing_a_chest_with_items_lights_a_lamp() {
+    let mut resources = None;
+    let mut game = game(&mut resources);
+    assert!(game.run_command("setblock 2 64 0 minecraft:redstone_lamp"));
+    poke(&mut game, "glass");
+    assert!(lamp_lit(&game), "facing the chest");
+
+    assert!(game.run_command("setblock 1 64 0 minecraft:comparator[facing=east]"));
+    poke(&mut game, "stone");
+    assert!(!lamp_lit(&game), "facing away from the chest");
+}
