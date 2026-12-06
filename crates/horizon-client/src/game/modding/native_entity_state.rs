@@ -357,6 +357,14 @@ impl Game<'_> {
         entity: EntityRef,
         ticks: i32,
     ) -> bool {
+        // `entity_set_fire_ticks`: a mod may veto or change a rise in fire.
+        let ticks = match self.entity_fire_ticks(entity) {
+            Some(current) => match self.allowed_fire_ticks(entity, current, ticks) {
+                Some(ticks) => ticks,
+                None => return false,
+            },
+            None => ticks,
+        };
         match self.native_entity_target(entity) {
             Some(Target::Player) => self.player.as_mut().is_some_and(|p| {
                 p.fire_ticks = ticks;

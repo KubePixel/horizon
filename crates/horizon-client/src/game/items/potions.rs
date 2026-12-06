@@ -1461,6 +1461,23 @@ impl Game<'_> {
         self.effect_added_detail(id, None, amp, ticks, new, cause);
         changed
     }
+    /// `MobEffectInstance.duration = ticks` of the player's active `effect` (a registry
+    /// index); false when it has not got it.
+    pub(super) fn set_player_effect_duration(&mut self, effect: usize, ticks: i32) -> bool {
+        match self
+            .potions
+            .effects
+            .list
+            .iter_mut()
+            .find(|e| e.registry_index == Some(effect))
+        {
+            Some(e) => {
+                e.duration = ticks;
+                true
+            }
+            None => false,
+        }
+    }
     /// Removes one effect, or all effects, and refreshes the player's derived state.
     pub(super) fn remove_player_effects(&mut self, effect: Option<usize>) -> bool {
         let before = self.potions.effects.list.len();

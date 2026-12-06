@@ -173,6 +173,74 @@ impl Game<'_> {
         }
     }
 
+    /// The weaker instance `effect` hides (`MobEffectInstance.hiddenEffect`): a
+    /// player's or guest's `hidden` link, a mob's saved chain entry of that effect.
+    pub(super) fn living_hidden_effect(
+        &self,
+        living: LivingRef,
+        effect: EffectKey,
+    ) -> Option<ActiveEffect> {
+        let def = mod_api::__private::effect_index(effect)
+            .and_then(horizon_client_core::potions::effect_by_index)?;
+        match self.native_living_read_target(living)? {
+            t @ (Target::Player | Target::Guest(_)) => self
+                .native_living_player_effects(t)?
+                .get_registered(def.index)?
+                .hidden
+                .as_deref()
+                .map(active_effect),
+            Target::Mob(id) => {
+                let m = self.mobs.iter().find(|m| m.id == id && !m.removed)?;
+                m.extra
+                    .effect_chains
+                    .iter()
+                    .find(|e| e.registry_index == Some(def.index))
+                    .map(active_effect)
+            }
+            _ => None,
+        }
+    }
+
+    /// `MobEffectInstance.duration = ticks` on the active instance of `effect`.
+    pub(super) fn living_set_effect_duration(
+        &mut self,
+        living: LivingRef,
+        effect: EffectKey,
+        ticks: i32,
+    ) -> bool {
+        let Some(def) = mod_api::__private::effect_index(effect)
+            .and_then(horizon_client_core::potions::effect_by_index)
+        else {
+            return false;
+        };
+        if ticks < -1 {
+            return false;
+        }
+        match self.native_living_target(living) {
+            Some(t @ (Target::Player | Target::Guest(_))) => self
+                .for_player(t, |g| g.set_player_effect_duration(def.index, ticks))
+                .unwrap_or(false),
+            Some(Target::Mob(id)) => self
+                .mobs
+                .iter_mut()
+                .find(|m| m.id == id && !m.removed)
+                .is_some_and(|m| {
+                    let Some(e) = m
+                        .extra
+                        .effects
+                        .iter_mut()
+                        .find(|e| e.registry_index == Some(def.index))
+                    else {
+                        return false;
+                    };
+                    e.duration = ticks;
+                    m.effects_dirty = true;
+                    true
+                }),
+            _ => false,
+        }
+    }
+
     /// The entity's active effects (`LivingEntity.getActiveEffects`), in the
     /// order their store keeps them, in `Some` even when it has none. None
     /// for an armor stand, the dragon, a stale handle or a client.

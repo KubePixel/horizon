@@ -3348,6 +3348,7 @@ impl Game<'_> {
     /// Side effects reported by the behaviour library, in vanilla order.
     fn process_level_events(&mut self) -> Result<()> {
         let events = std::mem::take(&mut self.level_events);
+        let events = self.filter_level_events(events);
         self.lan_record_events(&events);
         dispense_fixture::record_events(&events);
         for event in events {
@@ -6489,7 +6490,9 @@ impl Game<'_> {
     }
     fn tick_mobs(&mut self) -> Result<()> {
         self.sync_mob_death_protection();
+        let fire = self.fire_watch();
         self.tick_creatures()?;
+        self.fire_settle(fire);
         if !self.entity_attachments.is_empty() {
             self.prune_entity_attachments();
         }

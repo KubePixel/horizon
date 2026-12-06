@@ -334,7 +334,7 @@ impl Game<'_> {
                 horizon_world::collision_context::EntityContextKind::Living,
             ),
             None => {
-                let mut entity = self.player_camera_entity()?;
+                let mut entity = self.perspective_camera_entity()?;
                 if let Some(position) = self.remote_minecart_rider_position(partial) {
                     // Already evaluated at partial: do not linearly interpolate
                     // between tick endpoints across a corner a second time.
@@ -418,7 +418,7 @@ impl Game<'_> {
         )
     }
     /// The player as `Camera.alignWithEntity` sees it.
-    fn player_camera_entity(&mut self) -> Option<CameraEntity> {
+    fn perspective_camera_entity(&mut self) -> Option<CameraEntity> {
         let (scale, distance) = {
             let p = self.player.as_mut()?;
             (

@@ -29,6 +29,15 @@ pub trait LivingBackend {
     #[access(WorldOnly)]
     fn living_effect(&self, living: LivingRef, effect: EffectKey) -> Option<ActiveEffect>;
     /// Side: both.
+    /// The weaker instance a stronger active `effect` hides
+    /// (`MobEffectInstance.hiddenEffect`): what the entity falls back to when the active
+    /// one runs out, with its own duration and amplifier (the one under that is read by
+    /// asking again once the active one has expired). None when the entity has the effect
+    /// not, nothing is hidden under it, before effect resolution, for an armor stand, the
+    /// dragon, a stale handle, or on a client (which keeps no hidden instances).
+    #[access(WorldOnly)]
+    fn living_hidden_effect(&self, living: LivingRef, effect: EffectKey) -> Option<ActiveEffect>;
+    /// Side: both.
     /// The entity's active effects (`LivingEntity.getActiveEffects`), in the
     /// order their store keeps them, in `Some` even when it has none. None
     /// for an armor stand, the dragon or a stale handle; on a client, for any
@@ -355,6 +364,16 @@ pub trait LivingBackendMut {
     /// instance did not change, as in vanilla's `addEffect`.
     #[access(WorldOnly)]
     fn living_add_effect(&mut self, living: LivingRef, effect: &ActiveEffect) -> bool;
+    /// Side: server.
+    /// `MobEffectInstance.duration` set on the active instance of `effect` (vanilla's
+    /// package-private field, which Mekanism and Tombstone write): `ticks` is the ticks
+    /// left, -1 infinite, 0 expires it on the entity's next effect tick (falling back
+    /// to the hidden instance, if any). Neither the amplifier, the hidden instance nor
+    /// the added-effect hooks are touched. False, changing nothing, when the entity has
+    /// the effect not, for `ticks` below -1, before effect resolution, for an armor
+    /// stand, the dragon, a stale handle or a client.
+    #[access(WorldOnly)]
+    fn living_set_effect_duration(&mut self, living: LivingRef, effect: EffectKey, ticks: i32) -> bool;
     /// Side: server.
     /// `LivingEntity.removeEffect(effect)` the way its running out goes
     /// (`LivingEntity.tickEffects` drops it): what the effect gave the
