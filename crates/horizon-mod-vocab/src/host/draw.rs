@@ -319,6 +319,22 @@ pub trait DrawContext {
     fn widget_text_field(&mut self, field: &TextFieldView) -> TextFieldLayout {
         unimplemented!("DrawContext::widget_text_field")
     }
+    /// `AbstractWidget.alpha` for the widgets that follow: what the `widget_button`,
+    /// `widget_checkbox`, `widget_slider` and `widget_text_field` calls after this one draw is
+    /// multiplied by `alpha` (clamped to 0 to 1; NaN counts as 1), sprite and text alike, until
+    /// the next call. [`crate::client::widgets::Widgets::draw`] sets it from each widget's
+    /// `alpha` field and puts it back to 1 when it is done.
+    fn set_widget_alpha(&mut self, alpha: f32) {
+        unimplemented!("DrawContext::set_widget_alpha")
+    }
+    /// `AbstractWidget.renderScrollingString`: `text` on one line, white with a shadow,
+    /// vertically centred in `rect` (`[x, y, w, h]` in GUI pixels). Text that fits is centred
+    /// horizontally; text that is wider slides back and forth inside `rect` on the wall clock
+    /// (the marquee a long button label has), cut at the edges. Refuses nothing: a rect with no
+    /// area draws nothing. `color` is ARGB.
+    fn text_scrolling(&mut self, text: &str, rect: [i32; 4], color: u32) {
+        unimplemented!("DrawContext::text_scrolling")
+    }
     /// Draw a [`InputGlyph`] at the top-left of its layout box, using its stock artwork or key
     /// label. `argb` multiplies its colours (`0xFFFFFFFF` leaves them unchanged). Returns `false`
     /// when the surface cannot draw the glyph or the position is not finite.

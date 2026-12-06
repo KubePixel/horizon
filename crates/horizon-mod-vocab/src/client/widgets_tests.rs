@@ -39,8 +39,13 @@ impl EffectsClientHost for Fake {
 struct Recorder {
     buttons: Vec<(Text, bool, bool)>,
     fields: Vec<TextFieldView>,
+    /// Each `set_widget_alpha` call, in order.
+    alphas: Vec<f32>,
 }
 impl DrawContext for Recorder {
+    fn set_widget_alpha(&mut self, alpha: f32) {
+        self.alphas.push(alpha);
+    }
     fn widget_button(
         &mut self,
         _: [f32; 4],
@@ -422,4 +427,84 @@ fn a_checkbox_toggles_and_a_slider_slides() {
         widgets.mouse_pressed(&host, [20.0, 15.0], 0, 0),
         Outcome::Ignored
     );
+}
+
+/// `AbstractWidget.alpha`: a widget with another alpha than 1 is drawn between
+/// `set_widget_alpha` calls, one only when the alpha changes, and the group puts 1 back.
+#[test]
+fn widget_alpha_is_set_for_the_widgets_that_have_one_and_put_back() {
+    let host = Fake::default();
+    let (mut widgets, [a, b, copy, done]) = screen();
+    let mut draw = Recorder::default();
+    widgets.draw(&mut draw, &host, [0.0, 0.0]).unwrap();
+    assert!(draw.alphas.is_empty(), "alpha 1 asks the game for nothing");
+    widgets.text_field_mut(b).unwrap().alpha = 0.5;
+    widgets.button_mut(copy).unwrap().alpha = 0.5;
+    widgets.button_mut(done).unwrap().alpha = 0.25;
+    let mut draw = Recorder::default();
+    widgets.draw(&mut draw, &host, [0.0, 0.0]).unwrap();
+    assert_eq!(draw.alphas, [0.5, 0.25, 1.0]);
+    assert_eq!(widgets.text_field(a).unwrap().alpha, 1.0);
+}
+
+/// `EditBox.setHint` and `setFormatter`: the hint and the colour spans reach the game in the
+/// field's view, and keep their place when the text changes.
+#[test]
+fn a_field_hands_the_game_its_hint_and_colour_spans() {
+    let host = Fake::default();
+    let (mut widgets, [a, ..]) = screen();
+    {
+        let field = widgets.text_field_mut(a).unwrap();
+        field.hint = Some(Text::literal("Search..."));
+        field.spans = vec![
+            TextSpan {
+                start: 0,
+                end: 2,
+                argb: 0xFFFF_0000,
+            },
+            TextSpan {
+                start: 3,
+                end: 9,
+                argb: 0xFF00_FF00,
+            },
+        ];
+        field.set_value("hello");
+    }
+    let mut draw = Recorder::default();
+    widgets.draw(&mut draw, &host, [0.0, 0.0]).unwrap();
+    assert_eq!(draw.fields[0].hint, Some(Text::literal("Search...")));
+    assert_eq!(draw.fields[0].spans.len(), 2);
+    assert_eq!(draw.fields[0].spans[1].argb, 0xFF00_FF00);
+    assert_eq!(draw.fields[1].hint, None);
+    assert!(draw.fields[1].spans.is_empty());
+}
+
+/// `EditBox.canLoseFocus` false: a click on nothing, a click on another widget, Tab and
+/// `set_focus` leave the focus where it is; an ordinary field gives it up.
+#[test]
+fn a_field_that_keeps_its_focus_is_not_taken_from() {
+    let host = Fake::default();
+    let (mut widgets, [a, b, copy, _]) = screen();
+    widgets.text_field_mut(a).unwrap().keeps_focus = true;
+    widgets.set_focus(&host, Some(a));
+    assert_eq!(widgets.focused(), Some(a));
+    assert_eq!(
+        widgets.mouse_pressed(&host, [300.0, 300.0], 0, 0),
+        Outcome::Ignored
+    );
+    assert_eq!(widgets.focused(), Some(a), "a click on nothing");
+    assert_eq!(
+        widgets.mouse_pressed(&host, [20.0, 75.0], 0, 0),
+        Outcome::Pressed(copy)
+    );
+    assert_eq!(widgets.focused(), Some(a), "a click on a button");
+    widgets.key_pressed(&host, "key.keyboard.tab", 0);
+    assert_eq!(widgets.focused(), Some(a), "Tab");
+    widgets.set_focus(&host, Some(b));
+    widgets.set_focus(&host, None);
+    assert_eq!(widgets.focused(), Some(a), "set_focus");
+    // Without the flag the same click clears it.
+    widgets.text_field_mut(a).unwrap().keeps_focus = false;
+    widgets.mouse_pressed(&host, [300.0, 300.0], 0, 0);
+    assert_eq!(widgets.focused(), None);
 }

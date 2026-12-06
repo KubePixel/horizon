@@ -1349,6 +1349,8 @@ pub struct EditBox {
     focused_at: Instant,
     /// Grey completion shown after the text (EditBox.setSuggestion).
     pub suggestion: Option<String>,
+    /// `EditBox.setHint`: shown in the text's place while the box is empty and unfocused.
+    pub hint: Option<Text>,
     pub text_color: u32,
     /// `EditBox.setCentered`: the text starts in the middle of the box's
     /// width, not at its left edge (`BookSignScreen`'s title).
@@ -1604,6 +1606,7 @@ impl EditBox {
             focused: true,
             focused_at: Instant::now(),
             suggestion: None,
+            hint: None,
             text_color: rgba(224, 224, 224, 255),
             centered: false,
             text_color_uneditable: rgba(112, 112, 112, 255),
@@ -1945,6 +1948,12 @@ impl EditBox {
                 color,
                 true,
             );
+        }
+        if self.value.is_empty()
+            && !self.focused
+            && let Some(hint) = &self.hint
+        {
+            batch.text_styled(atlas, hint, tx, ty, color, true);
         }
         if !insert && let Some(s) = &self.suggestion {
             batch.text(atlas, s, cursor_x - 1.0, ty, rgba(128, 128, 128, 255), true);
