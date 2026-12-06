@@ -17,6 +17,14 @@ use mod_api::{StructureMirror, StructureRotation, StructureTemplateSnapshot};
 pub(super) struct TemplateSnapshot<'a> {
     pub size: [i32; 3],
     pub blocks: Vec<TemplateBlock<'a>>,
+    /// The template's entities, moved and turned as `place_entities` places them.
+    pub entities: Vec<TemplateEntity>,
+}
+#[derive(Debug, PartialEq)]
+pub(in crate::game) struct TemplateEntity {
+    pub pos: [f64; 3],
+    pub block_pos: [i32; 3],
+    pub nbt: Compound,
 }
 #[derive(Debug, PartialEq)]
 pub(super) struct TemplateBlock<'a> {
@@ -33,7 +41,7 @@ impl Game<'_> {
     /// blocks come in vanilla's placement order (full blocks, the others, then
     /// those with a block entity, each by y, x, z), from the palette
     /// `/place template` picks at `at`; no processor runs, and the template's
-    /// entities are left out. None for an id that doesn't parse or has a `.`
+    /// entities come moved and turned as `placeInWorld` places them. None for an id that doesn't parse or has a `.`
     /// or `..` part, a template the game doesn't have, an unknown or unavailable
     /// state mapping (the entire snapshot is refused), and on a client.
     /// API @API:structure_template@.
@@ -100,6 +108,7 @@ fn placements<'a>(
         return TemplateSnapshot {
             size,
             blocks: Vec::new(),
+            entities: Vec::new(),
         };
     }
     let palette = LegacyRandom::new(position_seed(BlockPos::new(at[0], at[1], at[2])))
@@ -118,7 +127,26 @@ fn placements<'a>(
             }
         })
         .collect();
-    TemplateSnapshot { size, blocks }
+    // `StructureTemplate.placeEntities`: the position and block position move with the block's
+    // transform (pivot at the origin), then to `at`.
+    let entities = template
+        .entities
+        .iter()
+        .map(|e| {
+            let b = StructureTemplate::transform(e.block_pos, mirror, rotation, [0; 3]);
+            let r = StructureTemplate::transform_vec(e.pos, mirror, rotation, [0; 3]);
+            TemplateEntity {
+                pos: std::array::from_fn(|i| r[i] + f64::from(at[i])),
+                block_pos: std::array::from_fn(|i| b[i].wrapping_add(at[i])),
+                nbt: e.nbt.clone(),
+            }
+        })
+        .collect();
+    TemplateSnapshot {
+        size,
+        blocks,
+        entities,
+    }
 }
 
 #[cfg(test)]
@@ -259,6 +287,36 @@ mod tests {
         );
         assert_eq!(read.blocks.len(), 1);
         assert_eq!(read.blocks[0].state, BlockStateId(5));
+    }
+
+    #[test]
+    fn a_templates_saved_entities_move_and_turn_with_its_blocks() {
+        use horizon_world::worldgen::structure::EntityInfo;
+        let mut template = template(
+            [2, 1, 3],
+            vec![vec![named("minecraft:stone")]],
+            vec![block([0, 0, 0], 0, None)],
+        );
+        let mut nbt = Compound::new();
+        nbt.insert("id".into(), Tag::String("minecraft:armor_stand".into()));
+        template.entities.push(EntityInfo {
+            pos: [0.5, 0.0, 2.5],
+            block_pos: [0, 0, 2],
+            nbt: nbt.clone(),
+        });
+        let read = placements(
+            &template,
+            &transforms(),
+            [10, 64, 20],
+            Rotation::Clockwise90,
+            Mirror::None,
+        );
+        // transform(Vec3): a clockwise quarter turn takes (x, z) to (1 - z, x), and the block
+        // position to (-z, x); both then move to `at`.
+        assert_eq!(read.entities.len(), 1);
+        assert_eq!(read.entities[0].pos, [10.0 - 1.5, 64.0, 20.5]);
+        assert_eq!(read.entities[0].block_pos, [8, 64, 20]);
+        assert_eq!(read.entities[0].nbt, nbt);
     }
 
     #[test]

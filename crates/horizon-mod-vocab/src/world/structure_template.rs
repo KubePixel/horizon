@@ -38,6 +38,23 @@ pub struct StructureTemplateSnapshot {
     pub size: [i32; 3],
     /// Blocks in vanilla placement order.
     pub blocks: Vec<StructureTemplateBlock>,
+    /// The entities the template saved (`StructureTemplate.entityInfoList`), moved and turned
+    /// as `placeInWorld` places them (`StructureTemplate.transform(Vec3, ...)`), their NBT as
+    /// saved. Empty for a template with none.
+    pub entities: Vec<StructureTemplateEntity>,
+}
+
+/// An entity a template saved (`StructureTemplate.StructureEntityInfo`), transformed.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub struct StructureTemplateEntity {
+    /// Where the entity stands in the level.
+    pub pos: [f64; 3],
+    /// The block it hangs on or stands in.
+    pub block_pos: [i32; 3],
+    /// Its saved NBT: `id` and fields, with the saved `Pos` and rotation left as saved.
+    pub nbt: Compound,
 }
 
 /// A transformed block and its optional block-entity data.
@@ -57,7 +74,28 @@ pub struct StructureTemplateBlock {
 impl StructureTemplateSnapshot {
     /// Build a snapshot from its size and blocks.
     pub fn new(size: [i32; 3], blocks: Vec<StructureTemplateBlock>) -> Self {
-        Self { size, blocks }
+        Self {
+            size,
+            blocks,
+            entities: Vec::new(),
+        }
+    }
+
+    /// The same snapshot with the template's entities.
+    pub fn with_entities(mut self, entities: Vec<StructureTemplateEntity>) -> Self {
+        self.entities = entities;
+        self
+    }
+}
+
+impl StructureTemplateEntity {
+    /// Build an entity snapshot.
+    pub fn new(pos: [f64; 3], block_pos: [i32; 3], nbt: Compound) -> Self {
+        Self {
+            pos,
+            block_pos,
+            nbt,
+        }
     }
 }
 

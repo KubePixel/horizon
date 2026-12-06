@@ -1,3 +1,3 @@
 pub use world::structure_template::{
-    StructureMirror, StructureRotation, StructureTemplateBlock, StructureTemplateSnapshot,
+    StructureMirror, StructureRotation, StructureTemplateBlock, StructureTemplateEntity, StructureTemplateSnapshot,
 };

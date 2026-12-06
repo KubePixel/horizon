@@ -1,7 +1,9 @@
 //! Whole-aggregate block-state boundaries. No partial snapshot or draw is admitted.
 use super::{TryIntoApi, block_state};
 use crate::game::{native_scene::SceneBlock, native_structures::TemplateSnapshot};
-use mod_api::{BlockStateError, StructureTemplateBlock, StructureTemplateSnapshot};
+use mod_api::{
+    BlockStateError, StructureTemplateBlock, StructureTemplateEntity, StructureTemplateSnapshot,
+};
 
 impl TryIntoApi for TemplateSnapshot<'_> {
     type Api = StructureTemplateSnapshot;
@@ -19,7 +21,12 @@ impl TryIntoApi for TemplateSnapshot<'_> {
                 ))
             })
             .collect::<Result<Vec<_>, BlockStateError>>()?;
-        Ok(StructureTemplateSnapshot::new(self.size, blocks))
+        let entities = self
+            .entities
+            .iter()
+            .map(|e| StructureTemplateEntity::new(e.pos, e.block_pos, e.nbt.clone()))
+            .collect();
+        Ok(StructureTemplateSnapshot::new(self.size, blocks).with_entities(entities))
     }
 }
 
@@ -89,9 +96,18 @@ mod tests {
                     nbt: None,
                 },
             ],
+            entities: vec![crate::game::native_structures::TemplateEntity {
+                pos: [10.5, 64.0, -4.5],
+                block_pos: [10, 64, -5],
+                nbt: nbt.clone(),
+            }],
         };
         let api = source.try_into_api().unwrap();
         assert_eq!(api.size, [3, 1, 1]);
+        assert_eq!(api.entities.len(), 1);
+        assert_eq!(api.entities[0].pos, [10.5, 64.0, -4.5]);
+        assert_eq!(api.entities[0].block_pos, [10, 64, -5]);
+        assert_eq!(api.entities[0].nbt, nbt);
         assert_eq!(
             api.blocks.iter().map(|b| b.state).collect::<Vec<_>>(),
             [north, east, north]
