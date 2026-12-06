@@ -27,12 +27,24 @@ mod tests {
             event.nbt.insert("count".into(), Tag::Int(count + 1));
         }
     }
+    /// Makes dirt's block entity tick, and gives it no carried tick.
+    struct Ticker;
+    #[mod_api::horizon_part]
+    impl mod_api::BlockPart for Ticker {}
+    #[mod_api::horizon_part]
+    impl BlockEntityPart for Ticker {
+        fn block_entity_ticks(&self, _: &dyn mod_api::Host, event: &mut mod_api::BlockEntityTicksEvent<'_>) {
+            event.ticks = event.ticks || event.block == "minecraft:dirt";
+        }
+    }
     struct User;
     #[mod_api::__subscriptions]
     impl Hooks for User {
         fn register(&self, registrar: &mut dyn Registrar, _: &mod_api::RegistrationContext) {
             let kind = registrar.block_entity_type("counter").build();
             registrar.block_entity_part(&kind, Counter).unwrap();
+            let ticker = registrar.block_entity_type("ticker").blocks(&["minecraft:dirt"]).build();
+            registrar.block_entity_part(&ticker, Ticker).unwrap();
         }
     }
 
@@ -57,6 +69,7 @@ mod tests {
             uuid: 9,
             generation: 1,
             origin: [0, 64, 0],
+            lifted_origin: [0, 64, 0],
         };
         LiveStructure::new(handle, carrier)
     }
@@ -100,7 +113,7 @@ mod tests {
         mod_platform::testing::with_mods(vec![ModEntry::new("test", Box::new(User))].into(), || {
             with_game(|game| {
                 mod_api::__private::resolve_block_entity_types(
-                    ["test:counter", "test:other"],
+                    ["test:counter", "test:other", "test:ticker"],
                     |_| Some(()),
                 )
                 .unwrap();
@@ -127,9 +140,11 @@ mod tests {
                         ),
                     ))
                 };
-                game.world.set(2, 64, 2, stone).unwrap();
+                let dirt = game.pack.assets.registry.default_state("minecraft:dirt").unwrap();
+                game.world.set(2, 64, 2, dirt).unwrap();
                 game.world.block_entities.insert((2, 64, 2), entity("test:other", 1));
                 let level = game.level(game.dim.id()).unwrap();
+                // Its block ticks and its type has no carried-tick Part: refused.
                 assert_eq!(
                     game.level_assemble_structure(level, &[[2, 64, 2]]),
                     Err(mod_api::StructureRefusal::Unsupported { pos: [2, 64, 2] })
@@ -174,6 +189,13 @@ mod tests {
                 game.world.set(1, 64, 1, air).unwrap();
                 game.level_disassemble_structure(level, lifted, lifted.origin).unwrap();
                 assert!(game.live_structures.is_empty());
+                // A type whose block declares no tick is plain data: carried with no Part.
+                game.world.set(3, 64, 3, stone).unwrap();
+                game.world.block_entities.insert((3, 64, 3), entity("test:other", 7));
+                let plain = game.level_assemble_structure(level, &[[3, 64, 3]]).unwrap();
+                let read = game.level_structure_cell_data(level, plain, [0, 0, 0]).unwrap();
+                assert_eq!(read.get(&"id".into()), Some(&Tag::String("test:other".into())));
+                assert_eq!(read.get(&"count".into()), Some(&Tag::Int(7)));
                 // shortcut: the landed block entity itself isn't checked here; the test's type is
                 // bound to stone only by its Part, not in the content's block entity table, so it
                 // doesn't decode back onto stone. A mod's type bound to its own block does.

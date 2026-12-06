@@ -58,16 +58,37 @@ and the `StructureRefusal` says why.
 | `level.structure_cell_data(host, structure, local)` | Reads the saved compound of the block entity in its local cell `local`. |
 | `level.set_structure_cell_data(host, structure, local, data)` | Replaces that compound. The next level save writes it. |
 | `level.remove_structure_cell(host, structure, local) -> Result<String, _>` | Takes the block in that cell out for good and answers its id; refused for the structure's last block (`Empty`). No drops of its own: read the cell's data first. |
+| `level.add_structure_cell(host, structure, local, state, data) -> Result<(), _>` | Puts a block into the structure at a local cell with no world block behind it, as Create's piston puts its head into the cell of the base that stays in the world. `data` is the block entity compound (its `id` names the type). Refused whole: `Occupied` (the cell holds a block), `Unsupported` (air, a compound with no `id`, or a ticking block with no carried-tick Part), `TooLarge` (coordinates are `-128..=127`), `TooManyCells`, `NotLoaded`. |
+| `level.structure_pose(host, structure) -> Option<StructurePose>` | Where it stands now: `translation`, `rotation` (a unit quaternion `[w, x, y, z]`) and the local `pivot`. A local point `p` is at `translation + pivot + R * (p - pivot)`. |
+| `level.structure_cells(host, structure) -> Option<Vec<([i32; 3], BlockState)>>` | The blocks it carries, each at its local cell. |
+| `level.structure_to_world(host, structure, local) -> Option<[f64; 3]>` | A local point (a cell's centre is its offset plus 0.5) in the world now. |
+| `level.structure_direction_to_world(host, structure, local) -> Option<[f64; 3]>` | A local direction in the world: only the turn applies. |
+| `level.move_structure_detailed(host, structure, delta) -> Result<StructureMove, _>` | `move_structure` that also says what held it: `StructureMove { fraction, blocker }`, where a fraction under 1.0 comes with `StructureBlocker::Block(pos)`, the world block of the first contact. |
+| `level.rotate_structure_detailed(host, structure, axis, degrees) -> Result<StructureMove, _>` | The same for a turn. |
+
+`StructureBlocker::Entity` is reserved: a structure pushes the entities in its way along its
+step (and carries what stands on it), so no step is stopped by one today. A mod that wants a
+pushed entity to hold the actuator back has to look for entities itself.
 
 A `StructureRef` is an id plus a generation: a handle from an earlier generation of the same
-structure is refused as `UnknownStructure`. Its `origin` is the block position its local origin
-was lifted from, or moved to by a transfer.
+structure is refused as `UnknownStructure`. It carries two positions, and they differ once the
+structure has moved:
+
+- `lifted_origin` is where its local origin was when it was assembled. Moves and turns leave it
+  alone, so `lifted_origin + shift` is a landing a shift away from where the blocks were
+  lifted, whichever handle you hold. A handle the game rebuilds after the world was reopened
+  takes where the structure stood at that open (the structure file keeps no assembly position),
+  and `transfer_structure` sets it to the new origin.
+- `origin` is where the structure's local origin is now, floored: the handle a move leaves
+  current, and the one a `block_entity_carried_tick` gets. Before the first move it is the
+  lifted position.
 
 ## Block entities that keep working
 
-A block entity that only holds data (a chest, a sign, a barrel) may be carried as it is. One
-that ticks is refused (`Unsupported`) unless its type has a Part implementing
-`block_entity_carried_tick`. That Part runs once each game tick for each carried cell of its
+A block entity that only holds data (a chest, a sign, a barrel) may be carried as it is, and so
+may a mod's block entity whose block declares no tick (`block_entity_ticks` stays false): it is
+carried as data, with no Part. One whose block ticks is refused (`Unsupported`) unless its type
+has a Part implementing `block_entity_carried_tick`. That Part runs once each game tick for each carried cell of its
 type, while the structure is resident:
 
 ```rust,ignore

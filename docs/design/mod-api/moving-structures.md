@@ -199,7 +199,15 @@ them as a block on the face they entered (`projectiles::clip_including_carried`)
 `seen_percent`'s exposure rays; a blast's block rays lose each carried block's explosion
 resistance as a world block's, and a block they destroy leaves its structure and drops its loot
 where it stands (shortcuts: no shuffle, no chain-primed TNT, no block-entity contents, and a
-structure's last block is kept, as a structure can't be empty). A carried structure does not move, collide, tick or draw yet
+structure's last block is kept, as a structure can't be empty). Create's contraption gaps (`ports/create/GAPS.md` 22 to 27) are closed here:
+`level.add_structure_cell` (a block with no world block behind it, rebuilding the live record
+like `remove_structure_cell` and checking the grown footprint is loaded), `structure_pose`,
+`structure_cells`, `structure_to_world` and `structure_direction_to_world` (reads of the held
+transform and cells), `StructureRef::lifted_origin` (set at assembly, kept by moves, reset by a
+transfer and by a reopen), `move_structure_detailed` and `rotate_structure_detailed`
+(`StructureMove`, the first world-block contact of a stopped step as `StructureBlocker::Block`;
+`Entity` is reserved because entities are pushed, not blocking), and a mod block entity whose
+block declares no tick is carried as data without a carried-tick Part. A carried structure does not move, collide, tick or draw yet
 (slices 3, 4, 6, 7 and 8).
 
 Pivot and landing a turned structure (what Create's bearings need): the transform's pivot (`t + c + R(p - c)`)

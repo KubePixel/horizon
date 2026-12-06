@@ -14,7 +14,55 @@ pub struct StructureRef {
     /// Where the structure's local origin was in the world when it was assembled: the minimum
     /// corner of the selection on each axis. Disassembling at this origin puts every block
     /// back where it was.
+    ///
+    /// The handle the game gives a carried tick (`block_entity_carried_tick`) and the one a
+    /// move leaves current carries where the structure stands now instead: its translation
+    /// floored. [`StructureRef::lifted_origin`] is the one that stays.
     pub origin: [i32; 3],
+    /// Where the structure's local origin was when it was assembled (or, for a handle the game
+    /// rebuilt after the world was reopened, where it stood at that open: the structure file
+    /// keeps no assembly position). Moves and turns leave it alone, so a landing at
+    /// `lifted_origin + shift` is a shift from where the blocks were lifted, whichever handle
+    /// of the structure a mod holds. `level_transfer_structure` sets it to the new origin.
+    pub lifted_origin: [i32; 3],
+}
+
+/// A moving structure's placement now (`level.structure_pose`): a local point `p` stands at
+/// `translation + pivot + R(rotation) * (p - pivot)` in the world, with a local point being
+/// a cell's offset from the structure's local origin (a cell's centre is its offset plus 0.5).
+#[derive(Clone, Copy, Debug, PartialEq, horizon_mod_api_macros::Wire)]
+// exhaustive: the game builds it with a literal; mods only read it
+pub struct StructurePose {
+    /// Where the structure's local origin stands in the world while it is not turned.
+    pub translation: [f64; 3],
+    /// The turn as a unit quaternion `[w, x, y, z]`, with the first nonzero component not
+    /// negative. `[1, 0, 0, 0]` is no turn.
+    pub rotation: [f64; 4],
+    /// The point the structure turns about, in local coordinates: its world point is
+    /// `translation + pivot`.
+    pub pivot: [f64; 3],
+}
+
+/// What stopped a structure step short (`level.move_structure_detailed`,
+/// `level.rotate_structure_detailed`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, horizon_mod_api_macros::Wire)]
+#[non_exhaustive]
+pub enum StructureBlocker {
+    /// A world block the structure's blocks met: the first contact of the step.
+    Block([i32; 3]),
+    /// An entity that held it. Reserved: a structure pushes the entities in its way along its
+    /// step (a rider goes with it), so no step is stopped by one today.
+    Entity(crate::EntityRef),
+}
+
+/// The outcome of one structure step: how far it went and what stopped it.
+#[derive(Clone, Copy, Debug, PartialEq, horizon_mod_api_macros::Wire)]
+// exhaustive: the game builds it with a literal; mods only read it
+pub struct StructureMove {
+    /// The fraction of the step taken, `0.0..=1.0`; 1.0 when nothing was in the way.
+    pub fraction: f64,
+    /// What stopped it when `fraction` is under 1.0; None for a whole step.
+    pub blocker: Option<StructureBlocker>,
 }
 
 /// Where a ray met a moving structure's blocks (`level.clip_structures`): the structure, the
@@ -60,8 +108,8 @@ pub enum StructureRefusal {
         /// The first such cell.
         pos: [i32; 3],
     },
-    /// A cell holds air, or a block entity structures cannot carry yet (one that ticks, or one
-    /// only saved, not live).
+    /// A cell holds air, or a block entity structures cannot carry yet (one that ticks without a
+    /// `block_entity_carried_tick` Part, or one only saved, not live).
     Unsupported {
         /// The first such cell.
         pos: [i32; 3],
@@ -87,6 +135,12 @@ pub enum StructureRefusal {
     Failed,
 }
 
+impl From<crate::BlockStateError> for StructureRefusal {
+    /// A block state the registry doesn't know is a transfer that could not run.
+    fn from(_: crate::BlockStateError) -> Self {
+        Self::Failed
+    }
+}
 impl crate::NoBackend for StructureRefusal {
     fn no_backend() -> Self {
         Self::Stale

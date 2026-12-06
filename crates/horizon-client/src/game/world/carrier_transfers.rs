@@ -138,11 +138,21 @@ impl std::fmt::Display for TransferError {
 /// slice 4's adapters exist.
 /// Whether a block entity may ride a structure: a passive one, or a mod's whose type ticks while
 /// carried (`block_entity_carried_tick`), which the structure ticks in its place.
-fn block_entity_is_carriable(entity: &horizon_client::chunk::block_entity::BlockEntity) -> bool {
+///
+/// A mod's block entity of a block that declares no tick (`block_entity_ticks`) is plain data,
+/// carried with no `block_entity_carried_tick` Part. `block_ticks` is that declaration.
+fn block_entity_is_carriable(
+    entity: &horizon_client::chunk::block_entity::BlockEntity,
+    block_ticks: bool,
+) -> bool {
     use horizon_client::chunk::block_entity::BlockEntity;
     block_entity_is_passive(entity)
         || matches!(entity, BlockEntity::Mod(m)
-            if mod_api::__private::carried_block_entity_ticker(m.id()).is_some())
+            if !block_ticks || mod_api::__private::carried_block_entity_ticker(m.id()).is_some())
+}
+
+fn registry_name(registry: &horizon_world::registry::BlockRegistry, state: horizon_world::registry::BlockStateId) -> String {
+    registry.state(state).map(|d| d.name.clone()).unwrap_or_default()
 }
 
 fn block_entity_is_passive(entity: &horizon_client::chunk::block_entity::BlockEntity) -> bool {
@@ -273,7 +283,7 @@ impl Game<'_> {
             // machines, world-dependent ones) refuses in preflight, with
             // the world untouched.
             if let Some(entity) = self.world.block_entities.get(&(pos.x, pos.y, pos.z))
-                && !block_entity_is_carriable(entity)
+                && !block_entity_is_carriable(entity, self.native_ticks(&registry_name(registry, state)))
             {
                 return Err(TransferError::UnsupportedBlock([pos.x, pos.y, pos.z]));
             }
@@ -537,6 +547,7 @@ impl Game<'_> {
                 uuid,
                 generation,
                 origin: pivot,
+                lifted_origin: pivot,
             },
             carrier,
         ));
@@ -1069,10 +1080,12 @@ impl Game<'_> {
                 Ok(carrier) => {
                     // Assembly places the carrier at its selection's minimum corner.
                     let at = carrier.transform().translation();
+                    let origin = [at.x as i32, at.y as i32, at.z as i32];
                     let handle = mod_api::StructureRef {
                         uuid,
                         generation,
-                        origin: [at.x as i32, at.y as i32, at.z as i32],
+                        origin,
+                        lifted_origin: origin,
                     };
                     self.live_structures.push(LiveStructure::new(handle, carrier));
                 }
@@ -1173,10 +1186,12 @@ impl Game<'_> {
             Err(error) => log::warn!("Horizon: moving structure refused: {error}"),
             Ok(Some(carrier)) => {
                 let at = carrier.transform().translation();
+                let origin = [at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32];
                 let handle = mod_api::StructureRef {
                     uuid: carrier.uuid(),
                     generation: carrier.generation(),
-                    origin: [at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32],
+                    origin,
+                    lifted_origin: origin,
                 };
                 self.live_structures.retain(|live| live.handle.uuid != handle.uuid);
                 self.live_structures.push(LiveStructure::new(handle, carrier));
@@ -1874,6 +1889,7 @@ impl Game<'_> {
             uuid,
             generation,
             origin,
+            lifted_origin: origin,
         })
     }
 
@@ -2022,6 +2038,7 @@ impl Game<'_> {
             uuid,
             generation,
             origin,
+            lifted_origin: origin,
         };
         let left = std::mem::replace(
             &mut self.live_structures[index],
@@ -2101,6 +2118,183 @@ impl Game<'_> {
         let live = &mut self.live_structures[index];
         live.carrier = rebuilt;
         live.dirty = true;
+        Ok(())
+    }
+
+    /// The placement of `structure` now, as a mod sees it.
+    pub(crate) fn level_structure_pose(
+        &self,
+        level: mod_api::LevelRef,
+        structure: mod_api::StructureRef,
+    ) -> Option<mod_api::StructurePose> {
+        let index = self.live_structure_index(level, structure)?;
+        let at = self.live_structures[index].carrier.transform();
+        let (t, p) = (at.translation(), at.pivot());
+        Some(mod_api::StructurePose {
+            translation: [t.x, t.y, t.z],
+            rotation: at.rotation().components(),
+            pivot: [p.x, p.y, p.z],
+        })
+    }
+
+    /// The blocks `structure` carries: each cell's local position and state.
+    pub(crate) fn level_structure_cells(
+        &self,
+        level: mod_api::LevelRef,
+        structure: mod_api::StructureRef,
+    ) -> Option<Vec<CarriedState>> {
+        let index = self.live_structure_index(level, structure)?;
+        let registry = self.pack.assets.registry;
+        self.live_structures[index]
+            .carrier
+            .cells()
+            .iter()
+            .map(|cell| {
+                let state = registry
+                    .resolve(&horizon_world::chunk::BlockState {
+                        name: cell.name().to_owned(),
+                        properties: cell
+                            .properties()
+                            .iter()
+                            .map(|(k, v)| (k.to_string(), v.to_string()))
+                            .collect(),
+                    })
+                    .ok()?;
+                Some(CarriedState(local_of(cell), state))
+            })
+            .collect()
+    }
+
+    /// A local point of `structure` in the world now.
+    pub(crate) fn level_structure_to_world(
+        &self,
+        level: mod_api::LevelRef,
+        structure: mod_api::StructureRef,
+        local: [f64; 3],
+    ) -> Option<[f64; 3]> {
+        use horizon_core::geometry::Vec3;
+        let index = self.live_structure_index(level, structure)?;
+        let at = self.live_structures[index].carrier.transform();
+        let to = at.to_world(Vec3::new(local[0], local[1], local[2]));
+        Some([to.x, to.y, to.z])
+    }
+
+    /// A local direction of `structure` as a world direction: only the turn applies.
+    pub(crate) fn level_structure_direction_to_world(
+        &self,
+        level: mod_api::LevelRef,
+        structure: mod_api::StructureRef,
+        local: [f64; 3],
+    ) -> Option<[f64; 3]> {
+        use horizon_core::geometry::Vec3;
+        let index = self.live_structure_index(level, structure)?;
+        let at = self.live_structures[index].carrier.transform();
+        let to = at.rotation().rotate(Vec3::new(local[0], local[1], local[2]));
+        Some([to.x, to.y, to.z])
+    }
+
+    /// Puts `state` into the live structure's local cell `local`, with no world block behind it.
+    pub(crate) fn level_add_structure_cell(
+        &mut self,
+        level: mod_api::LevelRef,
+        structure: mod_api::StructureRef,
+        local: [i32; 3],
+        state: horizon_world::registry::BlockStateId,
+        data: Option<mod_api::Compound>,
+    ) -> Result<(), mod_api::StructureRefusal> {
+        use mod_api::StructureRefusal as R;
+        if !self.is_logical_server() {
+            return Err(R::Client);
+        }
+        if !self.level_handle_current(level) {
+            return Err(R::Stale);
+        }
+        let index = self
+            .live_structure_index(level, structure)
+            .ok_or(R::UnknownStructure)?;
+        let [x, y, z] = local.map(i8::try_from);
+        let (Ok(x), Ok(y), Ok(z)) = (x, y, z) else {
+            return Err(R::TooLarge);
+        };
+        let descriptor = self
+            .pack
+            .assets
+            .registry
+            .state(state)
+            .ok_or(R::Unsupported { pos: local })?
+            .clone();
+        let live = &self.live_structures[index];
+        if live.carrier.cells().iter().any(|cell| local_of(cell) == local) {
+            return Err(R::Occupied { pos: local });
+        }
+        let bytes = match &data {
+            None => None,
+            Some(compound) => {
+                let Some(horizon_core::nbt::Tag::String(id)) = compound.get(&"id".into()) else {
+                    return Err(R::Unsupported { pos: local });
+                };
+                // The rule of an assembly: a block that ticks needs a carried-tick Part.
+                if self.native_ticks(&descriptor.name)
+                    && mod_api::__private::carried_block_entity_ticker(&id.to_string().unwrap_or_default()).is_none()
+                {
+                    return Err(R::Unsupported { pos: local });
+                }
+                let named = horizon_core::nbt::NamedTag {
+                    name: "".into(),
+                    tag: horizon_core::nbt::Tag::Compound(compound.clone()),
+                };
+                Some(
+                    horizon_core::nbt::write_named(&named, horizon_core::nbt::Limits::saved())
+                        .map_err(|_| R::TooLarge)?,
+                )
+            }
+        };
+        let cell = Cell::new(
+            LocalPos::new(x, y, z),
+            &descriptor.name,
+            descriptor
+                .properties
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string())),
+            bytes,
+        )
+        .map_err(|invalid| match invalid {
+            Invalid::AirCell => R::Unsupported { pos: local },
+            _ => R::TooLarge,
+        })?;
+        let carrier = &live.carrier;
+        if carrier.cells().len() >= MAX_CELLS {
+            return Err(R::TooManyCells {
+                asked: carrier.cells().len() as u32 + 1,
+                max: MAX_CELLS as u32,
+            });
+        }
+        let mut cells = carrier.cells().to_vec();
+        cells.push(cell);
+        let grown = Carrier::new(
+            carrier.dimension(),
+            carrier.uuid(),
+            carrier.generation(),
+            carrier.revision().wrapping_add(1),
+            carrier.transform(),
+            cells,
+        )
+        .map_err(|_| R::TooLarge)?;
+        let footprint = grown.chunk_footprint().map_err(|_| R::TooLarge)?;
+        if let Some([cx, cz]) = footprint
+            .iter()
+            .find(|[cx, cz]| !self.world.chunks.contains_key(&(*cx, *cz)))
+        {
+            return Err(R::NotLoaded { pos: [cx * 16, local[1], cz * 16] });
+        }
+        let (handle, drawn_from) = (live.handle, live.drawn_from);
+        let mut grown = LiveStructure::new(handle, grown);
+        grown.dirty = true;
+        grown.drawn_from = drawn_from;
+        self.live_structures[index] = grown;
+        self.release_structure_tickets(handle.uuid);
+        self.hold_structure_tickets();
+        self.refresh_carried_collision();
         Ok(())
     }
 
@@ -2324,6 +2518,18 @@ impl Game<'_> {
         structure: mod_api::StructureRef,
         delta: [f64; 3],
     ) -> Result<f64, mod_api::StructureRefusal> {
+        self.level_move_structure_detailed(level, structure, delta)
+            .map(|moved| moved.fraction)
+    }
+
+    /// `level_move_structure` that also names the world block of the first contact when the
+    /// step stopped short.
+    pub(crate) fn level_move_structure_detailed(
+        &mut self,
+        level: mod_api::LevelRef,
+        structure: mod_api::StructureRef,
+        delta: [f64; 3],
+    ) -> Result<mod_api::StructureMove, mod_api::StructureRefusal> {
         use horizon_core::geometry::{Axis, Vec3};
         use horizon_world::carrier::contact::ContactBudget;
         use mod_api::StructureRefusal as R;
@@ -2345,7 +2551,7 @@ impl Game<'_> {
             .translate_step(&placement, step, &obstacles, &ContactBudget::default())
             .map_err(|_| R::TooLarge)?;
         self.place_live_structure(index, placement.translated(step.scale(outcome.fraction)))?;
-        Ok(outcome.fraction)
+        Ok(step_outcome(&outcome))
     }
 
     /// Turns `structure`, which lives in `level` (the level in place), by `degrees` (at most 5)
@@ -2360,6 +2566,19 @@ impl Game<'_> {
         axis: [f64; 3],
         degrees: f64,
     ) -> Result<f64, mod_api::StructureRefusal> {
+        self.level_rotate_structure_detailed(level, structure, axis, degrees)
+            .map(|turned| turned.fraction)
+    }
+
+    /// `level_rotate_structure` that also names the world block of the first contact when the
+    /// turn stopped short.
+    pub(crate) fn level_rotate_structure_detailed(
+        &mut self,
+        level: mod_api::LevelRef,
+        structure: mod_api::StructureRef,
+        axis: [f64; 3],
+        degrees: f64,
+    ) -> Result<mod_api::StructureMove, mod_api::StructureRefusal> {
         use horizon_core::geometry::{Axis, Vec3};
         use horizon_world::carrier::contact::ContactBudget;
         use mod_api::StructureRefusal as R;
@@ -2398,7 +2617,7 @@ impl Game<'_> {
             .rotated(axis, angle * outcome.fraction)
             .map_err(|_| R::TooLarge)?;
         self.place_live_structure(index, turned)?;
-        Ok(outcome.fraction)
+        Ok(step_outcome(&outcome))
     }
 
     fn structure_level_in_place(
@@ -2416,6 +2635,35 @@ impl Game<'_> {
             return Err(StructureRefusal::NotInPlace);
         }
         Ok(())
+    }
+}
+
+/// A carried block's local cell and state, which a mod reads as `([i32; 3], BlockState)`.
+#[derive(Debug, PartialEq)]
+pub(in crate::game) struct CarriedState(
+    pub(in crate::game) [i32; 3],
+    pub(in crate::game) horizon_world::registry::BlockStateId,
+);
+impl crate::game::api_values::TryIntoApi for CarriedState {
+    type Api = ([i32; 3], mod_api::BlockState);
+    type Error = mod_api::BlockStateError;
+    fn try_into_api(&self) -> Result<Self::Api, Self::Error> {
+        Ok((self.0, crate::game::api_values::TryIntoApi::try_into_api(&self.1)?))
+    }
+}
+
+/// A step's outcome as a mod sees it: the fraction, and under 1.0 the world block of the first
+/// contact (contacts with another structure have no block to name).
+fn step_outcome(outcome: &horizon_world::carrier::contact::StepContact) -> mod_api::StructureMove {
+    let blocker = (outcome.fraction < 1.0)
+        .then(|| outcome.contacts.iter().find(|c| c.uuid == 0))
+        .flatten()
+        .map(|c| {
+            mod_api::StructureBlocker::Block([c.obstacle_cell.x, c.obstacle_cell.y, c.obstacle_cell.z])
+        });
+    mod_api::StructureMove {
+        fraction: outcome.fraction,
+        blocker,
     }
 }
 

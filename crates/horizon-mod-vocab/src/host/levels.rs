@@ -63,6 +63,47 @@ pub trait LevelsBackend {
         local: [i32; 3],
     ) -> Option<Compound>;
     /// Side: server.
+    /// Where `structure` stands now: its translation, turn and pivot (`StructurePose`). None on
+    /// a client, for a stale level, and for a structure that doesn't live in this level or an
+    /// earlier generation of it. What the game holds, so it is right after a refused landing or
+    /// a restart where a mod's own copy may not be.
+    #[access(WorldOnly)]
+    fn level_structure_pose(&self, level: LevelRef, structure: StructureRef)
+    -> Option<StructurePose>;
+    /// Side: server.
+    /// The blocks `structure` carries as (local cell, state), in the cells' stable order:
+    /// each cell's offset from the structure's origin and its block state, turned or not as the
+    /// structure's cells are (a landing, not a read, turns them). None where
+    /// `level_structure_pose` is None.
+    #[access(WorldOnly)]
+    fn level_structure_cells(
+        &self,
+        level: LevelRef,
+        structure: StructureRef,
+    ) -> Option<Vec<([i32; 3], BlockState)>>;
+    /// Side: server.
+    /// Where the point `local` of `structure` (an offset from its origin; a cell's centre is
+    /// its offset plus 0.5 on each axis) stands in the world now: what a carried cell asks to
+    /// act on the world from where it is. None where `level_structure_pose` is None.
+    #[access(WorldOnly)]
+    fn level_structure_to_world(
+        &self,
+        level: LevelRef,
+        structure: StructureRef,
+        local: [f64; 3],
+    ) -> Option<[f64; 3]>;
+    /// Side: server.
+    /// The direction `local` of `structure` as a world direction: only its turn applies, so a
+    /// local `[1, 0, 0]` is where the structure's +x points now, with the length kept. None
+    /// where `level_structure_pose` is None.
+    #[access(WorldOnly)]
+    fn level_structure_direction_to_world(
+        &self,
+        level: LevelRef,
+        structure: StructureRef,
+        local: [f64; 3],
+    ) -> Option<[f64; 3]>;
+    /// Side: server.
     /// Whether any watered-area ticket covers this block. Minimum bounds are inclusive and
     /// maximum bounds exclusive on all three axes. Reads active and parked levels, loads no
     /// chunks, and calls no mod predicates. False on clients or for a stale/unavailable level.
@@ -1948,6 +1989,48 @@ pub trait LevelsBackendMut {
         structure: StructureRef,
         pivot: [f64; 3],
     ) -> Result<(), StructureRefusal>;
+    /// Side: server.
+    /// Put `state` into `structure`'s local cell `local` with no world block behind it, as
+    /// Create's piston puts its head into the cell of the base that stays in the world: the
+    /// block belongs to the structure, collides and is drawn with it, and lands with it. `data`
+    /// is the cell's block entity compound, which names its type in `id`. The structure's
+    /// local coordinates are `-128..=127` and the cell may lie outside its current bounds.
+    /// Refusals are whole, nothing changed: `Client`, `Stale`, `UnknownStructure`, `Occupied`
+    /// (the cell already holds a block; remove it first), `Unsupported` (air, a `data` with no
+    /// `id`, or a block entity that ticks with no `block_entity_carried_tick` Part), `TooLarge`
+    /// (a coordinate outside the range, a payload over the cell's budget, or a structure that
+    /// would cover too many chunks), `TooManyCells`, `NotLoaded` (a chunk the grown structure
+    /// covers isn't loaded) and `Failed` (a state the game doesn't know).
+    #[access(WorldOnly)]
+    fn level_add_structure_cell(
+        &mut self,
+        level: LevelRef,
+        structure: StructureRef,
+        local: [i32; 3],
+        state: BlockState,
+        data: Option<Compound>,
+    ) -> Result<(), StructureRefusal>;
+    /// Side: server.
+    /// `level_move_structure` that also says what held it: a `StructureMove` with the fraction
+    /// and, under 1.0, the world block of the first contact. Same refusals and effects.
+    #[access(WorldOnly)]
+    fn level_move_structure_detailed(
+        &mut self,
+        level: LevelRef,
+        structure: StructureRef,
+        delta: [f64; 3],
+    ) -> Result<StructureMove, StructureRefusal>;
+    /// Side: server.
+    /// `level_rotate_structure` that also says what held it, as `level_move_structure_detailed`
+    /// does for a move.
+    #[access(WorldOnly)]
+    fn level_rotate_structure_detailed(
+        &mut self,
+        level: LevelRef,
+        structure: StructureRef,
+        axis: [f64; 3],
+        degrees: f64,
+    ) -> Result<StructureMove, StructureRefusal>;
     /// Side: server.
     /// Take the block in `structure`'s local cell `local` out of it for good, with its block
     /// entity, and answer its block id (`minecraft:chest`): what a mod breaking a carried block
