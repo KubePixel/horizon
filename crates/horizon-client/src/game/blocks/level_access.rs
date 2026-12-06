@@ -381,8 +381,30 @@ impl LevelAccess for GameLevel<'_> {
             && crate::game::api_values::block_state::block_listens(mod_api::HookId::OnRemove, old)
         {
             let dimension = self.dimension;
+            // The mod block entity this write just took out (`spill.removed` keeps it for the
+            // game's own follow-ups).
+            use crate::game::api_values::TryIntoApi;
+            let at = [pos.x, pos.y, pos.z];
+            let removed = self
+                .spill
+                .removed
+                .iter()
+                .rev()
+                .find(|(removed_at, _)| *removed_at == at)
+                .and_then(|(_, entity)| match entity {
+                    horizon_client::containers::BlockEntity::Mod(entity) => entity.try_into_api().ok(),
+                    _ => None,
+                });
             if let Err(error) = horizon_client::crash::contain(|| {
-                self.native_on_remove(ticks, dimension, pos, old, new, moved);
+                let call = native_hooks::OnRemoveCall {
+                    dimension,
+                    pos,
+                    state: old,
+                    new_state: new,
+                    moved,
+                    removed: removed.as_ref(),
+                };
+                self.native_on_remove(ticks, call);
             }) {
                 log::warn!("on_remove callback failed: {error}");
             }
