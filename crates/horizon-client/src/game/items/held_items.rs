@@ -77,16 +77,19 @@ impl Game<'_> {
     }
 
     /// `LivingEntity.canFreeze`'s armor half: any worn piece in
-    /// `freeze_immune_wearables`.
+    /// `freeze_immune_wearables`, a stack a mod wears outside the armour slots
+    /// (`extra_worn_stacks`) among them.
     pub(crate) fn wears_freeze_immune(&self) -> bool {
         let immune = self
             .res
             .items()
             .item_tags
             .get("minecraft:freeze_immune_wearables");
+        let extra = self.player_extra_worn();
         self.armor
             .iter()
             .flatten()
+            .chain(&extra)
             .any(|s| immune.is_some_and(|t| t.contains(&*s.item)))
     }
 

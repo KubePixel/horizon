@@ -41,17 +41,17 @@ fn isolated() {
     let feet = |item: &str| -> [Option<ItemStack>; 4] { [None, None, None, Some(ItemStack::new(item, 1))] };
     // Without parts: vanilla's leather boots only.
     with_game(|game: &mut Game<'_>| {
-        assert!(game.feet_walk_on_powder_snow(&feet("minecraft:leather_boots")));
-        assert!(!game.feet_walk_on_powder_snow(&feet("minecraft:iron_boots")));
-        assert!(!game.feet_walk_on_powder_snow(&[None, None, None, None]));
+        assert!(game.feet_walk_on_powder_snow(&feet("minecraft:leather_boots"), 0));
+        assert!(!game.feet_walk_on_powder_snow(&feet("minecraft:iron_boots"), 0));
+        assert!(!game.feet_walk_on_powder_snow(&[None, None, None, None], 0));
     });
     let mods: mod_api::Mods = vec![mod_api::ModEntry::new("boots", Box::new(Mod))].into();
     mod_platform::testing::with_mods(mods.clone(), || {
         crate::game::api_values::install_parts(&mods).unwrap();
         with_game(|game: &mut Game<'_>| {
-            assert!(game.feet_walk_on_powder_snow(&feet("minecraft:iron_boots")));
-            assert!(!game.feet_walk_on_powder_snow(&feet("minecraft:leather_boots")));
-            assert!(!game.feet_walk_on_powder_snow(&feet("minecraft:golden_boots")));
+            assert!(game.feet_walk_on_powder_snow(&feet("minecraft:iron_boots"), 0));
+            assert!(!game.feet_walk_on_powder_snow(&feet("minecraft:leather_boots"), 0));
+            assert!(!game.feet_walk_on_powder_snow(&feet("minecraft:golden_boots"), 0));
         });
     });
 }

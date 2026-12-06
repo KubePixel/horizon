@@ -188,9 +188,14 @@ impl ItemEnv for Env<'_, '_> {
         config: &std::sync::Arc<horizon_core::nbt::Tag>,
         stack: &StackView,
     ) -> Option<horizon_assets::item_model::PreparedParts> {
-        super::native_special_renderers::parts(self.game, slot, config, stack, |parts| {
-            self.game.pack.item_renderer.prepare_parts(base, parts)
-        })
+        super::native_special_renderers::parts(
+            self.game,
+            slot,
+            config,
+            stack,
+            |parts| self.game.pack.item_renderer.prepare_parts(base, parts),
+            |call| self.game.pack.item_renderer.prepare_drawer(base, call),
+        )
     }
     fn stack_fluid(&self, stack: &StackView) -> Option<&str> {
         // Vanilla's items keep vanilla's closed set; only a mod's own item asks its parts.
@@ -348,13 +353,14 @@ pub(super) fn local_time(pattern: &str) -> String {
 }
 
 /// Banner and shield pattern textures from the banner pattern registry.
-pub(super) struct Host<'a> {
+pub(super) struct Host<'a, 'g> {
+    game: &'a Game<'g>,
     banners: &'a horizon_client::banner::Banners,
     sprites: &'a HashMap<String, Rect>,
     skins: &'a RefCell<horizon_client::skins::Downloader>,
     profiles: &'a RefCell<horizon_client::skins::Resolver>,
 }
-impl SpecialHost for Host<'_> {
+impl SpecialHost for Host<'_, '_> {
     fn banner_texture(&self, pattern: &str) -> Option<String> {
         self.banners
             .pattern(pattern)
@@ -364,6 +370,17 @@ impl SpecialHost for Host<'_> {
         self.banners
             .pattern(pattern)
             .map(|_| self.banners.shield_texture(pattern))
+    }
+    fn draw_item(
+        &self,
+        call: &(dyn std::any::Any + Send + Sync),
+        display: DisplayContext,
+        pose: glam::Mat4,
+        sink: &mut dyn item_render::ItemSink,
+    ) {
+        if let Some(call) = call.downcast_ref::<super::native_special_renderers::DrawerCall>() {
+            self.game.submit_item_drawer(call, display, pose, sink);
+        }
     }
     fn player_skin(&self, profile: &Value) -> Option<String> {
         // SkullBlockRenderer.getPlayerSkin: SkinManager.getInsecureSkinInformation
@@ -420,8 +437,9 @@ impl Game<'_> {
     pub(super) fn item_env(&self) -> Env<'_, '_> {
         Env { game: self }
     }
-    pub(super) fn item_host(&self) -> Host<'_> {
+    pub(super) fn item_host(&self) -> Host<'_, '_> {
         Host {
+            game: self,
             banners: &self.stations().banners,
             sprites: &self.gui.atlas.sprites,
             skins: &self.skin_downloads,

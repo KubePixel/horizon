@@ -238,6 +238,8 @@ pub struct BlockEntityDraw {
     glint: bool,
     /// The entity drawn, whose render data `render_data` reads.
     subject: Option<u32>,
+    /// Quads keep their tint unshaded: an item's sink shades them as it shades any item's.
+    flat: bool,
 }
 
 struct PreparedRecord {
@@ -380,7 +382,15 @@ impl BlockEntityDraw {
             records: Vec::new(),
             glint: false,
             subject: None,
+            flat: false,
         }
+    }
+
+    /// A frame whose quads are not shaded by direction (`native_item_drawers`): the item sink
+    /// that takes them lights them.
+    pub(super) fn unshaded(mut self) -> Self {
+        self.flat = true;
+        self
     }
 
     /// Draws entity `id`: its render data is what `render_data` reads.
@@ -613,7 +623,9 @@ impl BlockEntityDraw {
         // A turning part is lit where it turns to (`place_turning` turns the
         // normal, the shader lights it, as `draw_block`'s faces are lit);
         // a part standing still keeps its light in its colour.
-        let (color, normal) = if self.spinning() {
+        let (color, normal) = if self.flat {
+            (shaded(tint, 1.0), [0; 4])
+        } else if self.spinning() {
             let n = (normal * 127.0).round();
             (shaded(tint, 1.0), [n.x as i8, n.y as i8, n.z as i8, 127])
         } else {
@@ -819,6 +831,7 @@ impl Game<'_> {
             records: Vec::new(),
             glint: false,
             subject: None,
+            flat: false,
         };
         let now = self.world.game_time;
         let mut kept = self.kept_block_entities.borrow_mut();
@@ -1440,6 +1453,7 @@ mod tests {
             records: Vec::new(),
             glint: false,
             subject: None,
+            flat: false,
         }
     }
 

@@ -174,6 +174,17 @@ pub trait SpecialHost {
     fn player_skin(&self, _profile: &Value) -> Option<String> {
         None
     }
+    /// Draws the code-drawn special model `call` (what the host's `special_model_parts` prepared:
+    /// a mod's `SpecialItemDrawer` and the stack) under `pose` in the `display` context, adding
+    /// its quads to `sink`. Nothing draws by default.
+    fn draw_item(
+        &self,
+        _call: &(dyn std::any::Any + Send + Sync),
+        _display: DisplayContext,
+        _pose: Mat4,
+        _sink: &mut dyn ItemSink,
+    ) {
+    }
 }
 /// A host with no registries: patterns and skins fall back to defaults.
 pub struct NoHost;
@@ -194,6 +205,9 @@ pub enum LayerGeometry {
         model: SpecialModel,
         argument: Value,
     },
+    /// What a mod's special item drawer draws (`SpecialItemDrawer`), asked each time the layer is
+    /// submitted: the host's call, handed to [`SpecialHost::draw_item`].
+    Drawer(Arc<dyn std::any::Any + Send + Sync>),
 }
 /// `ItemStackRenderState.LayerRenderState`.
 #[derive(Clone, Debug)]
@@ -296,6 +310,7 @@ impl ItemRenderState {
                     host,
                     sink,
                 ),
+                LayerGeometry::Drawer(call) => host.draw_item(&**call, self.display, m, sink),
             }
         }
     }
@@ -1394,6 +1409,20 @@ impl ItemRenderer {
         let base = self.bake(base);
         PreparedParts(Arc::new(PreparedSpecial { base, parts }))
     }
+    /// A special item drawer's answer for a model node of `base`: the model's display transforms,
+    /// particle and GUI light, and the host's `call`, which draws each time a layer is submitted.
+    pub fn prepare_drawer(
+        &self,
+        base: &str,
+        call: Arc<dyn std::any::Any + Send + Sync>,
+    ) -> PreparedParts {
+        let entry = self.bake_entry(base);
+        PreparedParts(Arc::new(PreparedDrawer {
+            base: entry.model,
+            extents: entry.extents,
+            call,
+        }))
+    }
     /// The layers of a prepared answer (`LayerContent::Parts`), one for each part: the part's own
     /// model's quads, posed under the layer's transform, with the base model's display transform,
     /// particle and GUI light.
@@ -1404,8 +1433,21 @@ impl ItemRenderer {
         (foil, transform): (FoilType, horizon_assets::math::Mat4),
         prepared: &PreparedParts,
     ) {
+        if let Some(drawer) = prepared.0.downcast_ref::<PreparedDrawer>() {
+            let base = &drawer.base;
+            layers.push(LayerRender {
+                geometry: LayerGeometry::Drawer(drawer.call.clone()),
+                tints: Vec::new(),
+                foil,
+                matrix: glam_matrix(&base.layer_matrix(display, &transform)),
+                uses_block_light: base.uses_block_light,
+                particle: sprite_name(&base.particle.sprite).to_owned(),
+                extents: drawer.extents.clone(),
+            });
+            return;
+        }
         let Some(prepared) = prepared.0.downcast_ref::<PreparedSpecial>() else {
-            // Only `prepare_parts` makes them.
+            // Only `prepare_parts` and `prepare_drawer` make them.
             return;
         };
         let base = &prepared.base;
@@ -1610,6 +1652,13 @@ struct PreparedSpecial {
     /// The model node's `base`: its display transforms, particle and GUI light.
     base: Arc<BakedItemModel>,
     parts: Vec<PreparedPart>,
+}
+/// A special item drawer's answer as [`ItemRenderer::prepare_drawer`] kept it.
+struct PreparedDrawer {
+    /// The model node's `base`: its display transforms, particle and GUI light.
+    base: Arc<BakedItemModel>,
+    extents: Arc<Vec<Vec3>>,
+    call: Arc<dyn std::any::Any + Send + Sync>,
 }
 struct PreparedPart {
     geometry: Arc<BakedItemModel>,

@@ -61,6 +61,22 @@ and every display context (a hand, a screen, the ground, a frame, a head) draws 
 native and wasm mods: a wasm renderer is one call for each new stack, the stack copied in and the parts
 copied out.
 
+### Code-drawn items
+
+A renderer's geometry is resource models. An item that animates (GeckoLib's `GeoItemRenderer`, vanilla's
+`BlockEntityWithoutLevelRenderer`) draws with code instead: `event.renderers.register_drawer(type, Arc::new(drawer))`
+registers a `SpecialItemDrawer` for a type, and every special model of the type is drawn by its `submit(stack,
+display, partial, age, draw)`, asked every frame the item is drawn, with a `BlockEntityDrawContext`
+(`model_part`, `quad`, `cube`, the pose stack): in a GUI slot, in the first-person hand, in the third-person
+hand of a player or a mob, dropped on the ground, in an item frame, on an armour stand or worn on the head, with
+`display` the context of that draw. The pose starts where a renderer's parts do (blocks, the model's corner as
+the origin, after the `base` model's display transform), so the same drawing serves every context. What it
+draws goes to that context's own item sink: unshaded by the helper, lit by the context as it lights any item
+(`set_light` block light raises a quad's emission). `keep`, `spin`, text, blocks, models and fluids draw
+nothing for an item. A drawer that returns an `Err`, panics or traps is logged once and asked no more until
+resources reload; its items draw nothing meanwhile. A type registered as a drawer and as a renderer keeps the
+later registration.
+
 A later registration of a type replaces the earlier one, whichever mod made it and vanilla's types included,
 as in NeoForge; the log names both mods. An id that is not `<namespace>:<path>` is logged and left out. A
 special model of a type no mod registered and vanilla doesn't have is an error naming the type and the item:

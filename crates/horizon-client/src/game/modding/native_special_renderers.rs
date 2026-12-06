@@ -15,7 +15,9 @@ use horizon_assets::{
 };
 use horizon_client::fast_hash::{FxHashMap, FxHasher};
 use horizon_core::nbt::Tag;
-use mod_api::{ClientHost, MAX_SPECIAL_MODEL_PARTS, SpecialModelPart, SpecialModelRenderer};
+use mod_api::{
+    ClientHost, MAX_SPECIAL_MODEL_PARTS, SpecialItemDrawer, SpecialModelPart, SpecialModelRenderer,
+};
 use serde_json::Value;
 use std::{
     hash::{Hash, Hasher},
@@ -24,7 +26,22 @@ use std::{
 
 /// The registrations, by slot ([`SpecialModelSlot`]): each type and its renderer, kept once at
 /// start.
-static REGISTERED: OnceLock<Vec<(String, Resolved<dyn SpecialModelRenderer>)>> = OnceLock::new();
+static REGISTERED: OnceLock<Vec<(String, Slot)>> = OnceLock::new();
+
+/// What a special model type is drawn by: a renderer answering resource models, or a drawer
+/// drawing with a draw context (`SpecialModelRenderers::register_drawer`).
+enum Slot {
+    Renderer(Resolved<dyn SpecialModelRenderer>),
+    Drawer(Arc<Resolved<dyn SpecialItemDrawer>>),
+}
+
+/// What a code-drawn special model layer draws each frame: the type's drawer and the stack it
+/// was answered for (`SpecialHost::draw_item` hands it back to `submit_item_drawer`).
+pub(in crate::game) struct DrawerCall {
+    pub(super) kind: String,
+    pub(super) drawer: Arc<Resolved<dyn SpecialItemDrawer>>,
+    pub(super) stack: mod_api::ItemStack,
+}
 
 /// The prepared answers of the stacks drawn since the last frame began.
 static ANSWERS: LazyLock<Mutex<Answers>> = LazyLock::new(Mutex::default);
@@ -34,12 +51,24 @@ fn answers() -> MutexGuard<'static, Answers> {
 }
 
 /// Keeps the mods' registrations in slot order, once per process (false when they already were).
-pub(super) fn register(renderers: Vec<(String, Arc<dyn SpecialModelRenderer>)>) -> bool {
+pub(super) fn register(
+    renderers: Vec<(String, Arc<dyn SpecialModelRenderer>)>,
+    drawers: Vec<(String, Arc<dyn SpecialItemDrawer>)>,
+    order: &[String],
+) -> bool {
+    let mut renderers: std::collections::BTreeMap<_, _> = renderers.into_iter().collect();
+    let mut drawers: std::collections::BTreeMap<_, _> = drawers.into_iter().collect();
     REGISTERED
         .set(
-            renderers
-                .into_iter()
-                .map(|(kind, renderer)| (kind, Resolved::new(renderer)))
+            order
+                .iter()
+                .filter_map(|kind| {
+                    let slot = match renderers.remove(kind) {
+                        Some(renderer) => Slot::Renderer(Resolved::new(renderer)),
+                        None => Slot::Drawer(Arc::new(Resolved::new(drawers.remove(kind)?))),
+                    };
+                    Some((kind.clone(), slot))
+                })
                 .collect(),
         )
         .is_ok()
@@ -48,8 +77,11 @@ pub(super) fn register(renderers: Vec<(String, Arc<dyn SpecialModelRenderer>)>) 
 /// On every resource reload: the renderers that failed are asked again, and no answer is kept
 /// (the model nodes and baked models they belonged to are gone).
 pub(in crate::game) fn reload() {
-    for (_, resolved) in REGISTERED.get().into_iter().flatten() {
-        resolved.failed.store(false, Ordering::Relaxed);
+    for (_, slot) in REGISTERED.get().into_iter().flatten() {
+        match slot {
+            Slot::Renderer(resolved) => resolved.failed.store(false, Ordering::Relaxed),
+            Slot::Drawer(resolved) => resolved.failed.store(false, Ordering::Relaxed),
+        }
     }
     let mut answers = answers();
     answers.kept.clear();
@@ -73,9 +105,14 @@ pub(in crate::game) fn parts(
     config: &Arc<Tag>,
     stack: &StackView,
     prepare: impl FnOnce(&[SpecialPart]) -> PreparedParts,
+    prepare_drawer: impl FnOnce(Arc<DrawerCall>) -> PreparedParts,
 ) -> Option<PreparedParts> {
-    let (kind, resolved) = REGISTERED.get()?.get(slot.0 as usize)?;
-    if resolved.failed.load(Ordering::Relaxed) {
+    let (kind, slot) = REGISTERED.get()?.get(slot.0 as usize)?;
+    let failed = match slot {
+        Slot::Renderer(resolved) => &resolved.failed,
+        Slot::Drawer(resolved) => &resolved.failed,
+    };
+    if failed.load(Ordering::Relaxed) {
         return None;
     }
     answer(&ANSWERS, Arc::as_ptr(config) as usize, stack, || {
@@ -85,10 +122,20 @@ pub(in crate::game) fn parts(
             .try_into_api()
             .map_err(|e| warn_unreadable_once(kind, &stack.item, || format!("{e:?}")))
             .ok()?;
-        let parts = guarded(kind, resolved, || {
-            resolved.inner.extract(host, &api_stack, config)
-        })?;
-        Some(prepare(&parts))
+        match slot {
+            Slot::Renderer(resolved) => {
+                let parts = guarded(kind, resolved, || {
+                    resolved.inner.extract(host, &api_stack, config)
+                })?;
+                Some(prepare(&parts))
+            }
+            // The drawer is asked each frame it draws, not here: this keeps the stack.
+            Slot::Drawer(drawer) => Some(prepare_drawer(Arc::new(DrawerCall {
+                kind: kind.clone(),
+                drawer: drawer.clone(),
+                stack: api_stack,
+            }))),
+        }
     })
 }
 

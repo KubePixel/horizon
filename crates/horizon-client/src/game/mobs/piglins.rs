@@ -123,14 +123,16 @@ impl Game<'_> {
     /// slot (feet, legs, chest, head, `EquipmentSlotGroup.ARMOR`'s order) in
     /// `#minecraft:piglin_safe_armor`, once the parts of its item answered
     /// (`ItemPart::makes_piglins_neutral`). An item with no part for it costs one
-    /// table lookup.
+    /// table lookup. The stacks a mod wears outside the armour slots (`extra_worn_stacks`) count
+    /// after them, through the same tag and hook.
     pub(super) fn wearing_gold(&self) -> bool {
         let tag = self
             .res
             .items()
             .item_tags
             .get("minecraft:piglin_safe_armor");
-        self.armor.iter().rev().flatten().any(|s| {
+        let extra = self.player_extra_worn();
+        self.armor.iter().rev().flatten().chain(&extra).any(|s| {
             let mut neutral = tag.is_some_and(|t| t.contains(&*s.item));
             if mod_api::__private::item_listens(mod_api::HookId::MakesPiglinsNeutral, &s.item)
                 && let Some(epoch) = self.native_lifecycle.epoch()
