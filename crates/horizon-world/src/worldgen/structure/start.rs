@@ -1322,7 +1322,11 @@ fn announce(registry: &StructureRegistry, start: &StructureStart) {
         })
         .collect();
     if !pieces.is_empty() {
-        native_worldgen_hooks::pool_expanded(&registry.structures[start.structure].name, start.chunk, &pieces);
+        native_worldgen_hooks::pool_expanded(
+            &registry.structures[start.structure].name,
+            start.chunk,
+            &pieces,
+        );
     }
 }
 // StructureSet uses a list of positive-int entries, not WeightedList: vanilla

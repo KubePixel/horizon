@@ -21,12 +21,7 @@ pub trait ModProcessorWorld {
     /// Whether the fluid at `pos` is empty.
     fn fluid_is_empty(&mut self, pos: [i32; 3]) -> Result<bool, PlacementQueryError>;
     /// The heightmap's first free height at (x, z).
-    fn height(
-        &mut self,
-        kind: HeightmapType,
-        x: i32,
-        z: i32,
-    ) -> Result<i32, PlacementQueryError>;
+    fn height(&mut self, kind: HeightmapType, x: i32, z: i32) -> Result<i32, PlacementQueryError>;
     /// `ChunkAccess.setBlockState(pos, state, false)`: a write past the template.
     fn set_chunk_block(
         &mut self,
@@ -178,7 +173,14 @@ mod tests {
                 .map(Arc::new)
                 .map_err(|e| e.to_string())
         }
-        fn is_placement_chunk(&self, _: i64, _: i32, _: &Arc<Tag>, chunk: ChunkPos, _: ChunkPos) -> bool {
+        fn is_placement_chunk(
+            &self,
+            _: i64,
+            _: i32,
+            _: &Arc<Tag>,
+            chunk: ChunkPos,
+            _: ChunkPos,
+        ) -> bool {
             (chunk.x, chunk.z) == (3, 4)
         }
     }
@@ -252,11 +254,17 @@ mod tests {
         let sets = BTreeMap::from([
             (
                 "minecraft:mineshafts".to_owned(),
-                one("testmod:tower", json!({"type": "minecraft:random_spread", "spacing": 1, "separation": 0})),
+                one(
+                    "testmod:tower",
+                    json!({"type": "minecraft:random_spread", "spacing": 1, "separation": 0}),
+                ),
             ),
             (
                 "testmod:towers".to_owned(),
-                one("testmod:tower2", json!({"type": "testmod:at_three_four", "salt": 9})),
+                one(
+                    "testmod:tower2",
+                    json!({"type": "testmod:at_three_four", "salt": 9}),
+                ),
             ),
         ]);
         let names = ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"];
@@ -349,6 +357,12 @@ mod tests {
         other
             .placements
             .insert("testmod:at_three_four".into(), Arc::new(AtThreeFour));
-        assert!(!AtThreeFour.is_placement_chunk(7, 9, &Arc::new(Tag::Byte(0)), ChunkPos::new(4, 3), ChunkPos::new(0, 0)));
+        assert!(!AtThreeFour.is_placement_chunk(
+            7,
+            9,
+            &Arc::new(Tag::Byte(0)),
+            ChunkPos::new(4, 3),
+            ChunkPos::new(0, 0)
+        ));
     }
 }
