@@ -185,7 +185,15 @@ impl NewLiquidView<'_, '_> {
             pos,
             fluid,
             fluid.get().rules,
-            |call| mod_api::dispatch_fluid_rules(&ReadLevel { game: self.game, level: self.level }, call),
+            |call| {
+                mod_api::dispatch_fluid_rules(
+                    &ReadLevel {
+                        game: self.game,
+                        level: self.level,
+                    },
+                    call,
+                )
+            },
         )
     }
 }

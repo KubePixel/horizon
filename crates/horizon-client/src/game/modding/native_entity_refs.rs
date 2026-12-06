@@ -53,14 +53,20 @@ impl horizon_world::world_ray::RayWorld for FluidRays<'_, '_> {
         if f.fluid == Fluid::None {
             return Ok(None);
         }
-        let above = self.facts.get(self.world.block(p.x, p.y.wrapping_add(1), p.z));
+        let above = self
+            .facts
+            .get(self.world.block(p.x, p.y.wrapping_add(1), p.z));
         // FluidState.getHeight: 1 under the same fluid, else amount / 9.
         let height = if above.fluid == f.fluid {
             1.0
         } else {
             f32::from(f.fluid_level) / 9.0
         };
-        Ok(Some((height, f.fluid_level == 8 && !f.fluid_falling, f.fluid)))
+        Ok(Some((
+            height,
+            f.fluid_level == 8 && !f.fluid_falling,
+            f.fluid,
+        )))
     }
     fn block_shape(
         &mut self,
@@ -573,14 +579,13 @@ impl Game<'_> {
             let facts = self.res.facts();
             let was = facts.get(old).name.as_ref();
             let now = facts.get(state).name.as_ref();
-            if was == WATER_CAULDRON
-                || (was == "minecraft:cauldron" && now == WATER_CAULDRON)
-            {
+            if was == WATER_CAULDRON || (was == "minecraft:cauldron" && now == WATER_CAULDRON) {
                 if self.world_debug {
                     return Ok(false);
                 }
-                return Ok(old != state
-                    && self.journal_set_block_with_flags(pos, state, flags.bits()));
+                return Ok(
+                    old != state && self.journal_set_block_with_flags(pos, state, flags.bits())
+                );
             }
         }
         Ok(self.native_set_block(level.dimension_id(), pos, state, flags.bits()))
@@ -1973,12 +1978,17 @@ pub(super) mod tests {
                     .id_by_properties("minecraft:oak_sapling", &[("stage", s)])
                     .unwrap()
             };
-            game.world.set(8, 63, 8, state("minecraft:grass_block")).unwrap();
+            game.world
+                .set(8, 63, 8, state("minecraft:grass_block"))
+                .unwrap();
             game.world.set(8, 64, 8, stage("0")).unwrap();
             game.world.set(5, 64, 5, state("minecraft:stone")).unwrap();
             let level = game.level(game.dim.id()).unwrap();
             assert!(!game.level_grow_sapling_tree(level, [5, 64, 5]), "stone");
-            assert!(!game.level_grow_sapling_tree(level, [100_000, 64, 8]), "unloaded");
+            assert!(
+                !game.level_grow_sapling_tree(level, [100_000, 64, 8]),
+                "unloaded"
+            );
             // Stage 0: `advanceTree` only advances the stage.
             assert!(game.level_grow_sapling_tree(level, [8, 64, 8]));
             assert_eq!(game.world.block(8, 64, 8), stage("1"));

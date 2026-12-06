@@ -18,7 +18,11 @@ impl BlockPart for Stone {
         let pos = [event.pos.x, event.pos.y, event.pos.z];
         self.0.lock().unwrap().push((pos, event.moved));
         let gold = level.block_state_id("minecraft:gold_block").unwrap();
-        assert!(level.set_block([pos[0], pos[1] + 1, pos[2]], gold, BlockUpdateFlags::CLIENTS));
+        assert!(level.set_block(
+            [pos[0], pos[1] + 1, pos[2]],
+            gold,
+            BlockUpdateFlags::CLIENTS
+        ));
     }
 }
 struct Register(Heard);
@@ -65,10 +69,13 @@ struct Tank(Carried);
 #[mod_api::horizon_part]
 impl BlockPart for Tank {
     fn on_remove(&self, _: &mut dyn LevelWriteHost, event: &mut OnRemoveEvent) {
-        let fluid = event.removed.as_ref().map(|entity| match entity.nbt.get(&"Fluid".into()) {
-            Some(horizon_core::nbt::Tag::Int(v)) => *v,
-            other => panic!("{other:?}"),
-        });
+        let fluid = event
+            .removed
+            .as_ref()
+            .map(|entity| match entity.nbt.get(&"Fluid".into()) {
+                Some(horizon_core::nbt::Tag::Int(v)) => *v,
+                other => panic!("{other:?}"),
+            });
         self.0.lock().unwrap().push(fluid);
     }
 }
@@ -89,7 +96,8 @@ fn on_remove_carries_the_removed_block_entity() {
     use horizon_client::containers::{BlockEntity, ModBlockEntity, ModBlockEntityFields};
     use horizon_core::nbt::{Compound, Tag};
     let carried = Carried::default();
-    let mods: mod_api::Mods = vec![ModEntry::new("rm", Box::new(RegisterTank(carried.clone())))].into();
+    let mods: mod_api::Mods =
+        vec![ModEntry::new("rm", Box::new(RegisterTank(carried.clone())))].into();
     crate::game::api_values::install_parts(&mods).unwrap();
     mod_platform::testing::with_mods(mods, || {
         with_game(|game| {

@@ -168,9 +168,13 @@ impl Game<'_> {
     /// removal and a frame or painting that is gone are not valid.
     pub(super) fn entity_is_valid(&self, entity: EntityRef) -> bool {
         match self.native_entity_target(entity) {
-            Some(super::commands::Target::Mob(id)) => self.mobs.iter().any(|m| m.id == id && !m.removed),
+            Some(super::commands::Target::Mob(id)) => {
+                self.mobs.iter().any(|m| m.id == id && !m.removed)
+            }
             Some(super::commands::Target::Frame(id)) => self.item_frames.iter().any(|f| f.id == id),
-            Some(super::commands::Target::Painting(id)) => self.paintings.iter().any(|p| p.id == id),
+            Some(super::commands::Target::Painting(id)) => {
+                self.paintings.iter().any(|p| p.id == id)
+            }
             Some(_) => true,
             None => false,
         }
@@ -229,7 +233,12 @@ impl Game<'_> {
             match self.native_target_body(self.native_entity_read_target(entity)?)? {
                 Body::Player(p) => eye_fluid(p.is_eye_in_fluid(WATER), p.is_eye_in_fluid(LAVA))
                     .or_else(|| {
-                        let t = p.fluids.interaction.trackers().iter().find(|t| t.eyes_inside && t.fluid.mod_fluid().is_some())?;
+                        let t = p
+                            .fluids
+                            .interaction
+                            .trackers()
+                            .iter()
+                            .find(|t| t.eyes_inside && t.fluid.mod_fluid().is_some())?;
                         Some(t.fluid.mod_fluid()?.get().id.clone())
                     }),
                 Body::Mob(m) => eye_fluid(m.fluids.eye_in_water, m.fluids.eye_in_lava)
@@ -278,7 +287,8 @@ impl Game<'_> {
             self.entity_view_vector(viewer)?,
         );
         let world = self.mob_world_base(&[]);
-        if !alive || !horizon_client::mobs::enderman::looking_at(m, &world, eye, look, head.as_deref())
+        if !alive
+            || !horizon_client::mobs::enderman::looking_at(m, &world, eye, look, head.as_deref())
         {
             return Some(false);
         }
@@ -1595,8 +1605,8 @@ fn with_a_mod_present(test: impl FnOnce(&mut crate::game::Game<'_>)) {
 #[cfg(test)]
 mod detonate_tests {
     use super::with_a_mod_present as with_game;
-    use horizon_core::geometry::Vec3;
     use horizon_client::mobs::Mob;
+    use horizon_core::geometry::Vec3;
 
     #[test]
     #[ignore = "daily"]
@@ -1629,7 +1639,12 @@ mod detonate_tests {
             let entity = game.entity(id).unwrap();
             assert!(game.entity_detonate(entity));
             assert!(game.tnts.is_empty());
-            let kind = game.res.mob_types().get("minecraft:zombie").unwrap().clone();
+            let kind = game
+                .res
+                .mob_types()
+                .get("minecraft:zombie")
+                .unwrap()
+                .clone();
             game.mobs.push(Mob::new(42, kind, Vec3::ZERO, 0.0));
             let zombie = game.entity(42).unwrap();
             assert!(!game.entity_detonate(zombie));
@@ -1691,27 +1706,14 @@ mod fuse_tests {
             .get("minecraft:zombie")
             .unwrap()
             .clone();
-        let blaze_kind = game
-            .res
-            .mob_types()
-            .get("minecraft:blaze")
-            .unwrap()
-            .clone();
-        let mut zombie = horizon_client::mobs::Mob::new(
-            101,
-            zombie_kind,
-            Vec3::new(0.0, 64.0, 0.0),
-            0.0,
-        );
+        let blaze_kind = game.res.mob_types().get("minecraft:blaze").unwrap().clone();
+        let mut zombie =
+            horizon_client::mobs::Mob::new(101, zombie_kind, Vec3::new(0.0, 64.0, 0.0), 0.0);
         zombie.fire_ticks = 40;
         zombie.fluids.in_water = true;
         zombie.fluids.eye_in_water = false;
-        let mut blaze = horizon_client::mobs::Mob::new(
-            102,
-            blaze_kind,
-            Vec3::new(2.0, 64.0, 0.0),
-            0.0,
-        );
+        let mut blaze =
+            horizon_client::mobs::Mob::new(102, blaze_kind, Vec3::new(2.0, 64.0, 0.0), 0.0);
         blaze.fire_ticks = 40;
         blaze.fluids.in_water = true;
         blaze.fluids.eye_in_water = true;
@@ -1747,13 +1749,14 @@ mod gaze_tests {
             game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 64.0, 0.5)).unwrap());
             bind_local_player(game, 20, 123);
             let player = game.player(123).unwrap();
-            let kind = game.res.mob_types().get("minecraft:enderman").unwrap().clone();
-            game.mobs.push(Mob::new(
-                300001,
-                kind,
-                Vec3::new(0.5, 64.0, 8.5),
-                0.0,
-            ));
+            let kind = game
+                .res
+                .mob_types()
+                .get("minecraft:enderman")
+                .unwrap()
+                .clone();
+            game.mobs
+                .push(Mob::new(300001, kind, Vec3::new(0.5, 64.0, 8.5), 0.0));
             let enderman = game.entity(300001).unwrap();
             let eye_up = game.mobs[0].eye_y() - (64.0 + 1.62);
             let aim = |game: &mut crate::game::Game<'_>, pitch: f32| {
@@ -1774,7 +1777,12 @@ mod gaze_tests {
             assert_eq!(enderman.is_looking_at_me(game, player), Some(false));
             game.armor[0] = None;
             // A block between the eyes hides the mob.
-            let stone = game.pack.assets.registry.default_state("minecraft:stone").unwrap();
+            let stone = game
+                .pack
+                .assets
+                .registry
+                .default_state("minecraft:stone")
+                .unwrap();
             game.world.set(0, 66, 4, stone).unwrap();
             assert_eq!(enderman.is_looking_at_me(game, player), Some(false));
         });

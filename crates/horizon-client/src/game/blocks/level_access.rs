@@ -392,7 +392,9 @@ impl LevelAccess for GameLevel<'_> {
                 .rev()
                 .find(|(removed_at, _)| *removed_at == at)
                 .and_then(|(_, entity)| match entity {
-                    horizon_client::containers::BlockEntity::Mod(entity) => entity.try_into_api().ok(),
+                    horizon_client::containers::BlockEntity::Mod(entity) => {
+                        entity.try_into_api().ok()
+                    }
                     _ => None,
                 });
             if let Err(error) = horizon_client::crash::contain(|| {

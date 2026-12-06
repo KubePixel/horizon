@@ -267,7 +267,14 @@ mod tests {
         let mut draw = frame();
         let options = FluidBoxOptions::new(false, 0.0);
         assert_eq!(
-            draw_sprite_box(&mut draw, 9, 0xCC10_2030, 0, [0.0, 0.0, 0.0, 1.0, 0.5, 1.0], options),
+            draw_sprite_box(
+                &mut draw,
+                9,
+                0xCC10_2030,
+                0,
+                [0.0, 0.0, 0.0, 1.0, 0.5, 1.0],
+                options
+            ),
             Ok(())
         );
         let vertices = draw.into_vertices();

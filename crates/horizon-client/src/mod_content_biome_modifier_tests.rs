@@ -758,13 +758,11 @@ fn biome_modifiers_find_the_built_in_convention_biome_tags() {
     let scratch = base.parent().unwrap().to_owned();
     let m = zinc_mod(
         &scratch.join("zinc"),
-        &[
-            (
-                "hot",
-                r##"{"type":"neoforge:add_features","biomes":"#c:is_hot",
+        &[(
+            "hot",
+            r##"{"type":"neoforge:add_features","biomes":"#c:is_hot",
                     "features":"zinc:ore_zinc","step":"underground_ores"}"##,
-            ),
-        ],
+        )],
     );
     let out = scratch.join("out");
     build_fixture(&base, Path::new(""), &[m], &out).unwrap();
@@ -821,8 +819,8 @@ fn remove_spawns_expands_nested_biome_tags() {
     let bundle: BTreeMap<String, String> =
         serde_json::from_slice(&fs::read(out.join("worldgen/biomes.json")).unwrap()).unwrap();
     let plains: serde_json::Value = serde_json::from_str(&bundle["minecraft:plains"]).unwrap();
-    let monsters = &plains["attributes"]["minecraft:gameplay/natural_mob_spawns"]["argument"]
-        ["spawns_by_category"]["monster"];
+    let monsters = &plains["attributes"]["minecraft:gameplay/natural_mob_spawns"]["argument"]["spawns_by_category"]
+        ["monster"];
     assert_eq!(
         monsters,
         &serde_json::json!([{"type": "minecraft:zombie", "count": 4, "weight": 95}])
@@ -840,7 +838,8 @@ fn remove_spawns_of_a_nested_mod_tag_clears_the_real_biomes() {
     let Some(base) = prepared() else {
         return;
     };
-    let scratch = std::env::temp_dir().join(format!("horizon-nested-remove-{}", std::process::id()));
+    let scratch =
+        std::env::temp_dir().join(format!("horizon-nested-remove-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     let tag = |path: &str, values: &str| {
         (
@@ -871,7 +870,10 @@ fn remove_spawns_of_a_nested_mod_tag_clears_the_real_biomes() {
             r##"{"type":"neoforge:remove_spawns","biomes":"#ender:all_spawns","entity_types":"minecraft:enderman"}"##.to_owned(),
         ),
     ];
-    let files: Vec<(&str, &str)> = files.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+    let files: Vec<(&str, &str)> = files
+        .iter()
+        .map(|(a, b)| (a.as_str(), b.as_str()))
+        .collect();
     let m = folder_mod(&scratch.join("ender"), &files);
     let out = scratch.join("out");
     let warnings = build_fixture(&base, Path::new(""), &[m], &out).unwrap();
@@ -881,7 +883,11 @@ fn remove_spawns_of_a_nested_mod_tag_clears_the_real_biomes() {
             serde_json::from_slice(&fs::read(root.join("worldgen/biomes.json")).unwrap()).unwrap();
         bundle[biome].contains("minecraft:enderman")
     };
-    for biome in ["minecraft:snowy_plains", "minecraft:desert", "minecraft:dripstone_caves"] {
+    for biome in [
+        "minecraft:snowy_plains",
+        "minecraft:desert",
+        "minecraft:dripstone_caves",
+    ] {
         assert!(enderman_in(&base, biome), "{biome} has one to remove");
         assert!(!enderman_in(&out, biome), "{biome}");
     }

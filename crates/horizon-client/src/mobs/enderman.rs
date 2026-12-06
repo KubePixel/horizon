@@ -60,7 +60,13 @@ pub fn stared_at(m: &Mob, w: &MobWorld) -> bool {
 /// unit vector `look` with `head` worn, stares at `m`: no gaze disguise (the head item is in
 /// `#minecraft:gaze_disguise_equipment`, or its parts say so), the look within a cone of
 /// 0.025 / distance of the mob's eyes, and a line of sight between the eyes.
-pub fn looking_at(m: &Mob, w: &MobWorld, eye: [f64; 3], look: [f64; 3], head: Option<&str>) -> bool {
+pub fn looking_at(
+    m: &Mob,
+    w: &MobWorld,
+    eye: [f64; 3],
+    look: [f64; 3],
+    head: Option<&str>,
+) -> bool {
     if super::ai::wears_gaze_disguise(head, w) {
         return false;
     }
