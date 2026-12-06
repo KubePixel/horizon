@@ -191,7 +191,8 @@ fn mob_variant_meta(
     meta: &mut Vec<(u8, i32, Value)>,
     defaults: &mut Vec<(u8, i32, Value)>,
 ) {
-    let (kind, e) = (m.kind.id.as_str(), &m.extra);
+    // The entries are the class's: a content mod's living type has its template's.
+    let (kind, e) = (m.kind.class_id(), &m.extra);
     let id = |registry: &str, name: &str| sync.id(registry, &format!("minecraft:{name}"));
     match kind {
         // Axolotl.DATA_VARIANT (after AgeableMob's two).

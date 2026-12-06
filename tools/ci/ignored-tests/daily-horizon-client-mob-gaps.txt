@@ -1,3 +1,6 @@
 # Daily rows for the mob engine gaps closed 2026-12-06 (mod spawn eggs).
 # PACKAGE TEST TARGET daily REASON; exact logical libtest identities, sorted.
+horizon-client game::mod_mob_templates_tests::a_mod_creeper_swells_and_blasts_a_wall lib daily resources
+horizon-client game::mod_mob_templates_tests::a_mod_drowned_swims_in_water lib daily resources
+horizon-client game::mod_mob_templates_tests::a_mod_enderman_teleports_when_hurt_or_wet_and_picks_up_a_block lib daily resources
 horizon-client game::mod_spawn_egg_tests::a_mods_spawn_egg_spawns_the_mods_mob lib daily resources
