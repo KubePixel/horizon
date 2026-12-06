@@ -545,7 +545,28 @@ impl Game<'_> {
                     return;
                 }
                 let hand = if p.hand == 1 { Hand::Off } else { Hand::Main };
-                let _ = self.guest_use_item_on(conn, gi, hit, hand);
+                // `Minecraft.startUseItem` stops at the first hand whose result consumes the
+                // click, but a mod Part's answer exists only here: the client sent the off
+                // hand's packet behind a main-hand one this server already consumed.
+                let now = self.world.game_time;
+                if hand == Hand::Off
+                    && self
+                        .lan
+                        .as_ref()
+                        .and_then(|h| h.play.get(&conn))
+                        .and_then(|p| p.consumed_main_use)
+                        .is_some_and(|(t, pos)| pos == hit.pos && now.saturating_sub(t) <= 1)
+                {
+                    return;
+                }
+                let consumed = self
+                    .guest_use_item_on(conn, gi, hit, hand)
+                    .is_ok_and(|consumed| consumed);
+                if hand == Hand::Main
+                    && let Some(play) = self.lan.as_mut().and_then(|h| h.play.get_mut(&conn))
+                {
+                    play.consumed_main_use = consumed.then_some((now, hit.pos));
+                }
             }
             S::UseItem(p) => {
                 let Some(host) = self.lan.as_mut() else {

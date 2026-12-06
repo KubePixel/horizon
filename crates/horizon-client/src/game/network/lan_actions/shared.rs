@@ -38,6 +38,9 @@ pub(in crate::game) struct GuestPlay {
     /// The guest's `Player.getCooldowns()` (`Game::cooldowns` for its turn).
     pub(super) cooldowns: horizon_client::cooldowns::Cooldowns,
     attack_ticks: u32,
+    /// Game time and block of the main-hand UseItemOn packet that consumed the click: the
+    /// vanilla client sends the off hand's packet only after a main-hand result that passed.
+    pub(super) consumed_main_use: Option<(i64, [i32; 3])>,
     /// The main hand's item at the guest's last tick (`Game::attack_item`).
     attack_item: Option<std::sync::Arc<str>>,
     swing: horizon_client::first_person::SwingState,
@@ -1907,6 +1910,96 @@ mod tests {
                 assert!(game.use_hand(Some(&hit)).unwrap());
                 assert_eq!(game.world.block(0, 64, 4), lever);
                 assert_eq!(calls.load(SeqCst), 1);
+            });
+        });
+    }
+
+    /// `Minecraft.startUseItem` tries the off hand only when the main hand's result did not
+    /// consume the click; the client cannot see a mod Part's answer, so a consuming main-hand
+    /// packet makes the server drop the off-hand packet the client sent behind it.
+    #[test]
+    #[ignore = "daily"]
+    fn off_hand_use_item_on_follows_only_a_main_hand_pass() {
+        use super::super::native_entity_refs::tests::with_game;
+        use super::super::native_item_places::tests::{guest, open_to_lan};
+        use horizon_client::chunk::Chunk;
+        use horizon_protocol::packets::play;
+        use mod_api::InteractionResult as Answer;
+        use mod_api::{self, BlockPart, Hooks, Registrar, ServerHost, UseItemOnEvent};
+        use std::sync::{
+            Arc, Mutex,
+            atomic::{AtomicUsize, Ordering::SeqCst},
+        };
+
+        #[derive(Clone)]
+        struct Counter(Arc<AtomicUsize>, Arc<Mutex<Option<Answer>>>);
+        #[mod_api::horizon_part]
+        impl BlockPart for Counter {
+            fn use_item_on(
+                &self,
+                _: &mut dyn ServerHost,
+                _: &mut UseItemOnEvent<'_>,
+            ) -> Option<Answer> {
+                self.0.fetch_add(1, SeqCst);
+                *self.1.lock().unwrap()
+            }
+        }
+        #[mod_api::__subscriptions]
+        impl Hooks for Counter {
+            fn register(&self, r: &mut dyn Registrar, _: &mod_api::RegistrationContext) {
+                let block_key = r.block_key("minecraft:lever");
+                r.block_part(block_key, self.clone());
+            }
+        }
+        let calls = Arc::new(AtomicUsize::new(0));
+        let answer = Arc::new(Mutex::new(Some(Answer::Consume)));
+        let mods: mod_api::Mods = vec![mod_api::ModEntry::new(
+            "counter",
+            Box::new(Counter(calls.clone(), answer.clone())),
+        )]
+        .into();
+        crate::game::api_values::install_parts(&mods).unwrap();
+        mod_platform::testing::with_mods(mods, || {
+            with_game(|game| {
+                open_to_lan(game);
+                game.world
+                    .chunks
+                    .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+                let registry = game.pack.assets.registry;
+                let stone = registry.default_state("minecraft:stone").unwrap();
+                let lever = registry.default_state("minecraft:lever").unwrap();
+                game.world.set(0, 0, 2, stone).unwrap();
+                game.world.set(0, 1, 2, lever).unwrap();
+                let mut guest = guest(1);
+                guest.inventory[0] =
+                    Some(horizon_client::items::ItemStack::new("minecraft:stick", 1));
+                guest.offhand = Some(horizon_client::items::ItemStack::new("minecraft:stick", 1));
+                game.lan.as_mut().unwrap().hub.guests.push(guest);
+                let click = |game: &mut super::Game<'_>, hand, sequence| {
+                    game.lan_guest_packet(
+                        1,
+                        play::Serverbound::UseItemOn(play::UseItemOn {
+                            hand,
+                            pos: [0, 1, 2],
+                            face: 1,
+                            cursor: [0.5, 1.0, 0.5],
+                            inside: false,
+                            world_border: false,
+                            sequence,
+                        }),
+                    );
+                };
+                // Consumed by the main hand: the off hand's packet does nothing.
+                click(game, 0, 1);
+                click(game, 1, 2);
+                assert_eq!(calls.load(SeqCst), 1);
+                // Passed: the off hand is tried.
+                calls.store(0, SeqCst);
+                game.world.game_time += 10;
+                *answer.lock().unwrap() = Some(Answer::Pass);
+                click(game, 0, 3);
+                click(game, 1, 4);
+                assert_eq!(calls.load(SeqCst), 2);
             });
         });
     }
