@@ -1,4 +1,4 @@
-//! NeoForge's `c:` convention tags, built in: the tag ids `net.neoforged.neoforge.common.Tags`
+//! NeoForge's `c:` convention tags, built in (item, block, fluid, entity type and worldgen biome): the tag ids `net.neoforged.neoforge.common.Tags`
 //! names (`c:ingots/iron`, `c:storage_blocks/raw_gold`...) with the vanilla 26.3 members each one's
 //! documented meaning gives (a parent tag includes its folder's tags). The data files are generated
 //! from the public `Tags` field list and vanilla's registries and tags; a content mod's own
@@ -10,7 +10,7 @@ type Table = BTreeMap<String, Vec<String>>;
 /// The built-in `c:` tags of a registry (`item`, `block`, `fluid`, `entity_type`): path
 /// (`ingots/iron`) to its entries, ids and `#tags`. Empty for any other registry.
 pub fn tags(registry: &str) -> &'static Table {
-    static ALL: OnceLock<[Table; 4]> = OnceLock::new();
+    static ALL: OnceLock<[Table; 5]> = OnceLock::new();
     static NONE: Table = Table::new();
     let all = ALL.get_or_init(|| {
         let read = |text: &str| serde_json::from_str(text).unwrap_or_default();
@@ -19,6 +19,7 @@ pub fn tags(registry: &str) -> &'static Table {
             read(include_str!("../data/convention_tags/block.json")),
             read(include_str!("../data/convention_tags/fluid.json")),
             read(include_str!("../data/convention_tags/entity_type.json")),
+            read(include_str!("../data/convention_tags/biome.json")),
         ]
     });
     match registry {
@@ -26,6 +27,7 @@ pub fn tags(registry: &str) -> &'static Table {
         "block" => &all[1],
         "fluid" => &all[2],
         "entity_type" => &all[3],
+        "biome" => &all[4],
         _ => &NONE,
     }
 }

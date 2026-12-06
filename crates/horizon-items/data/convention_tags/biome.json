@@ -1,0 +1,458 @@
+{
+ "hidden_from_locator_selection": [],
+ "is_aquatic": [
+  "#c:is_ocean",
+  "#c:is_river"
+ ],
+ "is_aquatic_icy": [
+  "minecraft:frozen_river",
+  "minecraft:deep_frozen_ocean",
+  "minecraft:frozen_ocean"
+ ],
+ "is_badlands": [
+  "#minecraft:is_badlands"
+ ],
+ "is_beach": [
+  "#minecraft:is_beach"
+ ],
+ "is_birch_forest": [
+  "minecraft:birch_forest",
+  "minecraft:old_growth_birch_forest"
+ ],
+ "is_cave": [
+  "minecraft:lush_caves",
+  "minecraft:dripstone_caves",
+  "minecraft:sulfur_caves",
+  "minecraft:deep_dark"
+ ],
+ "is_cold": [
+  "#c:is_cold/overworld",
+  "#c:is_cold/nether",
+  "#c:is_cold/end"
+ ],
+ "is_cold/end": [
+  "minecraft:the_end",
+  "minecraft:small_end_islands",
+  "minecraft:end_midlands",
+  "minecraft:end_highlands",
+  "minecraft:end_barrens"
+ ],
+ "is_cold/nether": [],
+ "is_cold/overworld": [
+  "minecraft:taiga",
+  "minecraft:old_growth_pine_taiga",
+  "minecraft:old_growth_spruce_taiga",
+  "minecraft:windswept_hills",
+  "minecraft:windswept_gravelly_hills",
+  "minecraft:windswept_forest",
+  "minecraft:snowy_plains",
+  "minecraft:ice_spikes",
+  "minecraft:grove",
+  "minecraft:snowy_slopes",
+  "minecraft:jagged_peaks",
+  "minecraft:frozen_peaks",
+  "minecraft:stony_shore",
+  "minecraft:snowy_beach",
+  "minecraft:snowy_taiga",
+  "minecraft:frozen_river",
+  "minecraft:cold_ocean",
+  "minecraft:frozen_ocean",
+  "minecraft:deep_cold_ocean",
+  "minecraft:deep_frozen_ocean"
+ ],
+ "is_dark_forest": [
+  "minecraft:dark_forest",
+  "minecraft:pale_garden"
+ ],
+ "is_dead": [],
+ "is_deep_ocean": [
+  "#minecraft:is_deep_ocean"
+ ],
+ "is_dense_vegetation": [
+  "#c:is_dense_vegetation/overworld",
+  "#c:is_dense_vegetation/nether",
+  "#c:is_dense_vegetation/end"
+ ],
+ "is_dense_vegetation/end": [],
+ "is_dense_vegetation/nether": [],
+ "is_dense_vegetation/overworld": [
+  "minecraft:dark_forest",
+  "minecraft:pale_garden",
+  "minecraft:old_growth_birch_forest",
+  "minecraft:old_growth_spruce_taiga",
+  "minecraft:jungle",
+  "minecraft:bamboo_jungle",
+  "minecraft:mangrove_swamp"
+ ],
+ "is_desert": [
+  "minecraft:desert"
+ ],
+ "is_dry": [
+  "#c:is_dry/overworld",
+  "#c:is_dry/nether",
+  "#c:is_dry/end"
+ ],
+ "is_dry/end": [
+  "minecraft:the_end",
+  "minecraft:small_end_islands",
+  "minecraft:end_midlands",
+  "minecraft:end_highlands",
+  "minecraft:end_barrens"
+ ],
+ "is_dry/nether": [
+  "minecraft:nether_wastes",
+  "minecraft:crimson_forest",
+  "minecraft:warped_forest",
+  "minecraft:soul_sand_valley",
+  "minecraft:basalt_deltas"
+ ],
+ "is_dry/overworld": [
+  "minecraft:desert",
+  "minecraft:badlands",
+  "minecraft:wooded_badlands",
+  "minecraft:eroded_badlands",
+  "minecraft:savanna",
+  "minecraft:savanna_plateau",
+  "minecraft:windswept_savanna"
+ ],
+ "is_end": [
+  "#minecraft:is_end"
+ ],
+ "is_floral": [
+  "#c:is_flower_forest",
+  "minecraft:sunflower_plains",
+  "minecraft:cherry_grove",
+  "minecraft:meadow"
+ ],
+ "is_flower_forest": [
+  "minecraft:flower_forest"
+ ],
+ "is_forest": [
+  "#minecraft:is_forest"
+ ],
+ "is_hill": [
+  "#minecraft:is_hill"
+ ],
+ "is_hot": [
+  "#c:is_hot/overworld",
+  "#c:is_hot/nether",
+  "#c:is_hot/end"
+ ],
+ "is_hot/end": [],
+ "is_hot/nether": [
+  "minecraft:nether_wastes",
+  "minecraft:crimson_forest",
+  "minecraft:warped_forest",
+  "minecraft:soul_sand_valley",
+  "minecraft:basalt_deltas"
+ ],
+ "is_hot/overworld": [
+  "minecraft:jungle",
+  "minecraft:bamboo_jungle",
+  "minecraft:sparse_jungle",
+  "minecraft:desert",
+  "minecraft:badlands",
+  "minecraft:wooded_badlands",
+  "minecraft:eroded_badlands",
+  "minecraft:savanna",
+  "minecraft:savanna_plateau",
+  "minecraft:windswept_savanna",
+  "minecraft:stony_peaks",
+  "minecraft:mushroom_fields",
+  "minecraft:warm_ocean"
+ ],
+ "is_icy": [
+  "minecraft:ice_spikes",
+  "minecraft:frozen_peaks"
+ ],
+ "is_jungle": [
+  "#minecraft:is_jungle"
+ ],
+ "is_lush": [
+  "minecraft:lush_caves"
+ ],
+ "is_magical": [],
+ "is_mountain": [
+  "#minecraft:is_mountain",
+  "#c:is_mountain/peak",
+  "#c:is_mountain/slope"
+ ],
+ "is_mountain/peak": [
+  "minecraft:jagged_peaks",
+  "minecraft:frozen_peaks",
+  "minecraft:stony_peaks"
+ ],
+ "is_mountain/slope": [
+  "minecraft:snowy_slopes",
+  "minecraft:meadow",
+  "minecraft:grove",
+  "minecraft:cherry_grove"
+ ],
+ "is_mushroom": [
+  "minecraft:mushroom_fields"
+ ],
+ "is_nether": [
+  "#minecraft:is_nether"
+ ],
+ "is_nether_forest": [
+  "minecraft:crimson_forest",
+  "minecraft:warped_forest"
+ ],
+ "is_ocean": [
+  "#minecraft:is_ocean",
+  "#c:is_shallow_ocean",
+  "#c:is_deep_ocean"
+ ],
+ "is_old_growth": [
+  "minecraft:old_growth_birch_forest",
+  "minecraft:old_growth_pine_taiga",
+  "minecraft:old_growth_spruce_taiga"
+ ],
+ "is_outer_end_island": [
+  "minecraft:end_highlands",
+  "minecraft:end_midlands",
+  "minecraft:end_barrens"
+ ],
+ "is_overworld": [
+  "#minecraft:is_overworld"
+ ],
+ "is_plains": [
+  "minecraft:plains",
+  "minecraft:sunflower_plains"
+ ],
+ "is_plateau": [
+  "minecraft:wooded_badlands",
+  "minecraft:savanna_plateau",
+  "minecraft:cherry_grove",
+  "minecraft:meadow"
+ ],
+ "is_rare": [
+  "minecraft:sunflower_plains",
+  "minecraft:flower_forest",
+  "minecraft:old_growth_birch_forest",
+  "minecraft:old_growth_spruce_taiga",
+  "minecraft:bamboo_jungle",
+  "minecraft:sparse_jungle",
+  "minecraft:eroded_badlands",
+  "minecraft:savanna_plateau",
+  "minecraft:windswept_savanna",
+  "minecraft:ice_spikes",
+  "minecraft:windswept_gravelly_hills",
+  "minecraft:pale_garden",
+  "minecraft:mushroom_fields",
+  "minecraft:deep_dark"
+ ],
+ "is_river": [
+  "#minecraft:is_river"
+ ],
+ "is_sandy": [
+  "minecraft:desert",
+  "minecraft:badlands",
+  "minecraft:wooded_badlands",
+  "minecraft:eroded_badlands",
+  "minecraft:beach"
+ ],
+ "is_savanna": [
+  "#minecraft:is_savanna"
+ ],
+ "is_shallow_ocean": [
+  "minecraft:ocean",
+  "minecraft:lukewarm_ocean",
+  "minecraft:warm_ocean",
+  "minecraft:cold_ocean",
+  "minecraft:frozen_ocean"
+ ],
+ "is_snowy": [
+  "minecraft:snowy_beach",
+  "minecraft:snowy_plains",
+  "minecraft:ice_spikes",
+  "minecraft:snowy_taiga",
+  "minecraft:grove",
+  "minecraft:snowy_slopes",
+  "minecraft:jagged_peaks",
+  "minecraft:frozen_peaks"
+ ],
+ "is_snowy_plains": [
+  "minecraft:snowy_plains"
+ ],
+ "is_sparse_vegetation": [
+  "#c:is_sparse_vegetation/overworld",
+  "#c:is_sparse_vegetation/nether",
+  "#c:is_sparse_vegetation/end"
+ ],
+ "is_sparse_vegetation/end": [],
+ "is_sparse_vegetation/nether": [],
+ "is_sparse_vegetation/overworld": [
+  "minecraft:wooded_badlands",
+  "minecraft:savanna",
+  "minecraft:savanna_plateau",
+  "minecraft:sparse_jungle",
+  "minecraft:windswept_savanna",
+  "minecraft:windswept_forest",
+  "minecraft:windswept_hills",
+  "minecraft:windswept_gravelly_hills",
+  "minecraft:snowy_slopes",
+  "minecraft:jagged_peaks",
+  "minecraft:frozen_peaks"
+ ],
+ "is_spooky": [
+  "minecraft:dark_forest",
+  "minecraft:pale_garden",
+  "minecraft:deep_dark"
+ ],
+ "is_stony_shores": [
+  "minecraft:stony_shore"
+ ],
+ "is_swamp": [
+  "minecraft:swamp",
+  "minecraft:mangrove_swamp"
+ ],
+ "is_taiga": [
+  "#minecraft:is_taiga"
+ ],
+ "is_temperate": [
+  "#c:is_temperate/overworld",
+  "#c:is_temperate/nether",
+  "#c:is_temperate/end"
+ ],
+ "is_temperate/end": [],
+ "is_temperate/nether": [],
+ "is_temperate/overworld": [
+  "minecraft:plains",
+  "minecraft:sunflower_plains",
+  "minecraft:forest",
+  "minecraft:flower_forest",
+  "minecraft:birch_forest",
+  "minecraft:old_growth_birch_forest",
+  "minecraft:dark_forest",
+  "minecraft:dappled_forest",
+  "minecraft:pale_garden",
+  "minecraft:cherry_grove",
+  "minecraft:meadow",
+  "minecraft:swamp",
+  "minecraft:mangrove_swamp",
+  "minecraft:beach",
+  "minecraft:ocean",
+  "minecraft:deep_ocean"
+ ],
+ "is_tree/coniferous": [
+  "#c:is_taiga",
+  "minecraft:grove"
+ ],
+ "is_tree/deciduous": [
+  "minecraft:forest",
+  "minecraft:flower_forest",
+  "minecraft:birch_forest",
+  "minecraft:old_growth_birch_forest",
+  "minecraft:dark_forest",
+  "minecraft:dappled_forest",
+  "minecraft:pale_garden",
+  "minecraft:windswept_forest"
+ ],
+ "is_tree/jungle": [
+  "#c:is_jungle"
+ ],
+ "is_tree/savanna": [
+  "#c:is_savanna"
+ ],
+ "is_underground": [
+  "#c:is_cave"
+ ],
+ "is_void": [
+  "minecraft:the_void"
+ ],
+ "is_wasteland": [],
+ "is_wet": [
+  "#c:is_wet/overworld",
+  "#c:is_wet/nether",
+  "#c:is_wet/end"
+ ],
+ "is_wet/end": [],
+ "is_wet/nether": [],
+ "is_wet/overworld": [
+  "minecraft:swamp",
+  "minecraft:mangrove_swamp",
+  "minecraft:jungle",
+  "minecraft:bamboo_jungle",
+  "minecraft:sparse_jungle",
+  "minecraft:beach",
+  "minecraft:lush_caves",
+  "minecraft:dripstone_caves",
+  "minecraft:sulfur_caves"
+ ],
+ "is_windswept": [
+  "minecraft:windswept_hills",
+  "minecraft:windswept_gravelly_hills",
+  "minecraft:windswept_forest",
+  "minecraft:windswept_savanna"
+ ],
+ "no_default_monsters": [
+  "minecraft:mushroom_fields",
+  "minecraft:deep_dark"
+ ],
+ "primary_wood_type": [
+  "#c:primary_wood_type/oak",
+  "#c:primary_wood_type/birch",
+  "#c:primary_wood_type/spruce",
+  "#c:primary_wood_type/jungle",
+  "#c:primary_wood_type/acacia",
+  "#c:primary_wood_type/dark_oak",
+  "#c:primary_wood_type/poplar",
+  "#c:primary_wood_type/mangrove",
+  "#c:primary_wood_type/cherry",
+  "#c:primary_wood_type/pale_oak",
+  "#c:primary_wood_type/bamboo",
+  "#c:primary_wood_type/crimson",
+  "#c:primary_wood_type/warped"
+ ],
+ "primary_wood_type/acacia": [
+  "minecraft:savanna",
+  "minecraft:savanna_plateau",
+  "minecraft:windswept_savanna"
+ ],
+ "primary_wood_type/bamboo": [
+  "minecraft:bamboo_jungle"
+ ],
+ "primary_wood_type/birch": [
+  "minecraft:birch_forest",
+  "minecraft:old_growth_birch_forest"
+ ],
+ "primary_wood_type/cherry": [
+  "minecraft:cherry_grove"
+ ],
+ "primary_wood_type/crimson": [
+  "minecraft:crimson_forest"
+ ],
+ "primary_wood_type/dark_oak": [
+  "minecraft:dark_forest"
+ ],
+ "primary_wood_type/jungle": [
+  "minecraft:jungle",
+  "minecraft:sparse_jungle"
+ ],
+ "primary_wood_type/mangrove": [
+  "minecraft:mangrove_swamp"
+ ],
+ "primary_wood_type/oak": [
+  "minecraft:forest",
+  "minecraft:flower_forest",
+  "minecraft:swamp",
+  "minecraft:wooded_badlands"
+ ],
+ "primary_wood_type/pale_oak": [
+  "minecraft:pale_garden"
+ ],
+ "primary_wood_type/poplar": [
+  "minecraft:dappled_forest"
+ ],
+ "primary_wood_type/spruce": [
+  "minecraft:taiga",
+  "minecraft:snowy_taiga",
+  "minecraft:old_growth_spruce_taiga",
+  "minecraft:old_growth_pine_taiga",
+  "minecraft:grove"
+ ],
+ "primary_wood_type/warped": [
+  "minecraft:warped_forest"
+ ]
+}
