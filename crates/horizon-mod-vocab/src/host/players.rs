@@ -25,6 +25,20 @@ pub trait PlayersServerHost {
     #[access(WorldOnly)]
     fn fake_player(&mut self, level: LevelRef, uuid: u128, name: &str) -> Option<PlayerRef>;
     /// Side: server.
+    /// `ServerPlayer.setCamera`: points a connected player's view at `entity` (`None`, or
+    /// the player's own ref, puts it back). The client is sent the camera packet, the
+    /// player moves to the target, chunks load around it and `player_start_spectating_entity`
+    /// or `player_stop_spectating_entity` is heard, as for a spectator's click or `/spectate`.
+    /// True when the player now has that camera (setting the one it has is true and does
+    /// nothing); false, changing nothing, for a stale or connectionless player (a fake
+    /// player, the single-player owner), a client, or a target that is gone, dead or
+    /// in another level. On a guest's own turn the change is queued for the guests'
+    /// tick, and still answers true. A player who is not a spectator keeps the camera until
+    /// its target is gone, the player sneaks or is teleported; a spectator also loses it on
+    /// leaving spectator mode, as in vanilla.
+    #[access(WorldOnly)]
+    fn player_set_camera(&mut self, player: PlayerRef, entity: Option<EntityRef>) -> bool;
+    /// Side: server.
     /// The most players who may be on at once (`PlayerList.getMaxPlayers`,
     /// `max-players`), as the server list shows it and logins are refused
     /// beyond. None where no server is open to players (a client, or a server
@@ -311,6 +325,12 @@ pub trait PlayersBackend {
     /// unavailable player; displaced online players retain their identity.
     #[access(WorldOnly)]
     fn player_name(&self, player: PlayerRef) -> Option<String>;
+    /// Side: server.
+    /// `ServerPlayer.getCamera`: the entity a connected player's view follows, the player's
+    /// own ref when it has no other camera. None for a stale or connectionless player and
+    /// on a client.
+    #[access(WorldOnly)]
+    fn player_camera_entity(&self, player: PlayerRef) -> Option<EntityRef>;
     /// Side: server.
     /// `ServerPlayer.getGameProfile`: the UUID, name and login properties (skin
     /// `textures` included) of a connected or acting player. An offline-mode

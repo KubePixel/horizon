@@ -21,6 +21,10 @@ pub(super) struct GuestCamera {
     /// The guest's teleport counter once the view moved to the camera: a
     /// later teleport is `teleportTo(.., resetCamera = true)`.
     teleports: i32,
+    /// Whether the guest was a spectator when the camera was set: only then does leaving
+    /// spectator mode end it (`ServerPlayer.setGameMode`), so a mod's camera on a player in
+    /// another mode stays until its target is gone, the player sneaks or is teleported.
+    spectating: bool,
 }
 
 /// Whether `ServerPlayer.tick` hands the view back to the player: the
@@ -188,7 +192,14 @@ impl Game<'_> {
             Some(id) => {
                 self.cmds
                     .guest_cameras
-                    .insert(conn, GuestCamera { id, teleports: 0 });
+                    .insert(
+                        conn,
+                        GuestCamera {
+                            id,
+                            teleports: 0,
+                            spectating: host.hub.guests[gi].spectator(),
+                        },
+                    );
             }
             None => {
                 self.cmds.guest_cameras.remove(&conn);
@@ -226,6 +237,36 @@ impl Game<'_> {
         }
     }
 
+    /// `ServerPlayer.setCamera` for the mod API: the guest on `conn` follows the entity with
+    /// network id `camera`, or returns to itself for None. True when it has that camera
+    /// afterwards; false, changing nothing, for a target `guest_set_camera` refuses (gone,
+    /// dead, in another level) or no such guest. During that guest's own turn the change is
+    /// queued for the guests' tick, which hears `/spectate` requests the same way.
+    pub(in crate::game) fn lan_player_set_camera(&mut self, conn: u32, camera: Option<i32>) -> bool {
+        let Some(gi) = self
+            .lan
+            .as_ref()
+            .and_then(|host| host.hub.guests.iter().position(|g| g.conn == conn))
+        else {
+            return false;
+        };
+        if self.lan_acting == Some(conn) {
+            if camera.is_some_and(|id| self.camera_state(id).is_none()) {
+                return false;
+            }
+            self.cmds.camera_requests.push((conn, camera));
+            return true;
+        }
+        let own = self.lan.as_ref().map(|host| host.hub.guests[gi].entity_id);
+        let camera = camera.filter(|id| Some(*id) != own);
+        self.guest_set_camera(gi, camera);
+        self.lan_player_camera(conn) == camera
+    }
+    /// `ServerPlayer.camera` of the guest on `conn`: the entity's network id, None for itself.
+    pub(in crate::game) fn lan_player_camera(&self, conn: u32) -> Option<i32> {
+        self.cmds.guest_cameras.get(&conn).map(|c| c.id)
+    }
+
     /// The camera part of `ServerPlayer.tick` for every guest, after the
     /// `/spectate` requests commands queued.
     pub(super) fn tick_guest_cameras(&mut self) {
@@ -257,7 +298,7 @@ impl Game<'_> {
             if camera_ends(
                 state.is_some(),
                 g.sneaking,
-                g.spectator(),
+                g.spectator() || !camera.spectating,
                 g.teleport_counter != camera.teleports,
             ) {
                 self.guest_set_camera(gi, None);
