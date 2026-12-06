@@ -352,9 +352,17 @@ fn jigsaw_depth_and_reach(v: &Value) -> (i32, [i32; 2]) {
 /// The bounds `JigsawStructure`'s codec puts on those two: `size` is
 /// `Codec.intRange(0, 20)` and `MaxDistance` is `horizontal`
 /// `Codec.intRange(1, 128)` beside `vertical`
-/// `ExtraCodecs.intRange(1, DimensionType.Y_SIZE)`.
-fn jigsaw_reach_in_range(depth: i32, [horizontal, vertical]: [i32; 2]) -> bool {
-    (0..=20).contains(&depth) && (1..=128).contains(&horizontal) && (1..=4064).contains(&vertical)
+/// `ExtraCodecs.intRange(1, DimensionType.Y_SIZE)`. YUNG's API's codec has
+/// `size` in `intRange(0, 128)` and no vertical reach.
+fn jigsaw_reach_in_range(
+    draws: super::jigsaw::Draws,
+    depth: i32,
+    [horizontal, vertical]: [i32; 2],
+) -> bool {
+    let yung = matches!(draws, super::jigsaw::Draws::Yung);
+    (0..=if yung { 128 } else { 20 }).contains(&depth)
+        && (1..=128).contains(&horizontal)
+        && (yung || (1..=4064).contains(&vertical))
 }
 
 /// All structures and structure sets of a resource bundle, in registry
@@ -414,9 +422,12 @@ impl StructureRegistry {
                     // structure carrying others, so one that does places
                     // nothing here either rather than reaching past what the
                     // generator allows.
-                    if jigsaw_reach_in_range(depth, max_distance) {
+                    if jigsaw_reach_in_range(draws, depth, max_distance) {
                         StructureKind::Jigsaw(def)
                     } else {
+                        log::warn!(
+                            "Horizon: structure {name} is left out: size {depth} or max_distance_from_center {max_distance:?} is outside its codec's range"
+                        );
                         StructureKind::Unsupported("minecraft:jigsaw".into())
                     }
                 }

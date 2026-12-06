@@ -744,9 +744,19 @@ pub(super) fn creation_worldgen_overrides(
         .iter()
         .filter_map(|id| packs.iter().find(|p| &p.id == id))
         .collect();
-    let (overrides, _) =
+    let (mut overrides, _) =
         horizon_client::datapack::worldgen_overrides(&enabled, |b| biomes.contains(b));
+    set_loaded_mods(&mut overrides, resources);
     overrides
+}
+/// The mods the root loads, for the conditions worldgen data carries.
+fn set_loaded_mods(
+    overrides: &mut horizon_world::worldgen::overrides::WorldgenOverrides,
+    resources: &std::path::Path,
+) {
+    if let Ok(inventory) = horizon_mod_package::enabled::EnabledMods::read(resources) {
+        overrides.set_loaded_mods(inventory.server_ids().map(str::to_owned));
+    }
 }
 /// The worldgen entries of the world's enabled data packs, logging what
 /// the generator leaves out of them.
@@ -783,7 +793,10 @@ fn worldgen_overrides_of(
         .iter()
         .filter_map(|id| packs.iter().find(|p| &p.id == id))
         .collect();
-    horizon_client::datapack::worldgen_overrides(&enabled, |b| biomes.contains(b))
+    let (mut overrides, warnings) =
+        horizon_client::datapack::worldgen_overrides(&enabled, |b| biomes.contains(b));
+    set_loaded_mods(&mut overrides, resources);
+    (overrides, warnings)
 }
 
 /// The shapes of the world's levels: their dimension types, the world's

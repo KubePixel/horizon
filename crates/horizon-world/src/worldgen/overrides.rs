@@ -208,8 +208,17 @@ pub struct WorldgenOverrides {
     entries: BTreeMap<String, BTreeMap<String, String>>,
     /// Tag bundle name → (tag id, pack id, tag file text), lowest pack first.
     tags: BTreeMap<String, Vec<(String, String, String)>>,
+    /// The mods the world loads, for the conditions pool elements carry
+    /// (`yungsapi:mod_loaded`).
+    loaded_mods: std::collections::BTreeSet<String>,
 }
 impl WorldgenOverrides {
+    pub fn set_loaded_mods(&mut self, ids: impl IntoIterator<Item = String>) {
+        self.loaded_mods = ids.into_iter().collect();
+    }
+    pub fn loaded_mods(&self) -> &std::collections::BTreeSet<String> {
+        &self.loaded_mods
+    }
     /// Lazy gzip NBT entries, retaining their source generation for cache identity.
     pub fn templates(&self) -> &BTreeMap<String, horizon_assets::resource_source::Resource> {
         &self.templates
