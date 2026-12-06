@@ -17,6 +17,7 @@ fn a_living_mod_types_row_is_its_templates_with_its_attributes() {
         passenger_attachments: attachments.to_vec(),
         dimensions: None,
         category: None,
+        fire_immune: None,
     };
     let modded = ghoul(&[("minecraft:max_health", 40.0)], &[[0.0, 0.7, -0.1]]);
     let written: serde_json::Value =
@@ -56,6 +57,7 @@ fn a_living_mod_types_dimensions_and_category_replace_its_templates() {
             eye_height: None,
         }),
         category: Some("creature".into()),
+        fire_immune: None,
     };
     let written: serde_json::Value =
         serde_json::from_slice(&mod_entity_row(&row, &t).unwrap()).unwrap();
@@ -63,4 +65,19 @@ fn a_living_mod_types_dimensions_and_category_replace_its_templates() {
     assert_eq!(written["height"], 2.2);
     assert_eq!(written["eye_height"], 1.445);
     assert_eq!(written["category"], "creature");
+}
+
+/// `fire_immune` replaces the template's flag in a living type's row, and an omitted one keeps it.
+#[test]
+fn a_living_mod_types_fire_immunity_replaces_its_templates() {
+    let row = r#"{"width":0.6,"height":1.95,"category":"monster","fire_immune":false}"#;
+    let row = serde_json::value::RawValue::from_string(row.to_owned()).unwrap();
+    let mut t: EntityType = serde_json::from_str(r#"{"template":"minecraft:zombie"}"#).unwrap();
+    t.id = "ruby:ember".into();
+    let written = |t: &EntityType| -> serde_json::Value {
+        serde_json::from_slice(&mod_entity_row(&row, t).unwrap()).unwrap()
+    };
+    assert_eq!(written(&t)["fire_immune"], false);
+    t.fire_immune = Some(true);
+    assert_eq!(written(&t)["fire_immune"], true);
 }
