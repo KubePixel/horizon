@@ -1,0 +1,6 @@
+# Daily rows for the client gap APIs: compute_far_plane, set_fullscreen, menu_dragging_stack, visible_sections.
+# PACKAGE TEST TARGET daily REASON; exact logical libtest identities, sorted.
+horizon-client game::neoforge_coverage_data_tests::a_mod_chooses_the_window_mode_through_the_fullscreen_options lib daily resources
+horizon-client game::neoforge_coverage_data_tests::a_mod_sets_the_far_plane_and_a_non_number_falls_back_to_the_engines lib daily resources
+horizon-client game::neoforge_coverage_data_tests::visible_sections_is_empty_before_a_world_frame_is_drawn lib daily resources
+horizon-client game::neoforge_coverage_players_tests::the_dragging_stack_is_what_a_split_leaves_in_hand lib daily resources

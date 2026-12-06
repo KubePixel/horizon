@@ -244,6 +244,28 @@ impl Game<'_> {
         }
     }
 
+    /// `LevelRenderer.visibleSections` (`Renderer::visible_sections`): none on the title screen
+    /// or with no renderer.
+    pub(in crate::game) fn visible_sections(&self) -> Vec<[i32; 3]> {
+        match (&self.renderer, self.title.is_some()) {
+            (Some(r), false) => r.visible_sections(),
+            _ => Vec::new(),
+        }
+    }
+    /// `Camera.depthFar`: the world far plane in blocks, as `compute_far_plane` leaves it.
+    /// A mod's answer counts only when finite and beyond the near plane.
+    pub(in crate::game) fn depth_far(&self) -> f32 {
+        let engine =
+            horizon_client::camera::depth_far(self.terrain_distance(), self.settings.cloud_range);
+        let mut far = engine;
+        self.native_compute_far_plane(&mut far);
+        if far.is_finite() && far > 0.05 {
+            far
+        } else {
+            engine
+        }
+    }
+
     /// `Options.getEffectiveRenderDistance`: the render distance option, capped
     /// by the server's view distance once a login has reported one
     /// (`serverRenderDistance > 0`). What the border wall and the entity view

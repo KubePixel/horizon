@@ -4154,6 +4154,33 @@ fn a_mod_cancels_a_press_on_an_open_container_screen() {
     });
 }
 
+/// `menu_dragging_stack` (client): while a quick craft drag spreads the carried stack over two
+/// slots, the read is the carried item with the count the covered slots left in hand;
+/// `menu_carried` stays the whole stack, and with no drag there is none.
+#[test]
+#[ignore = "daily"]
+fn the_dragging_stack_is_what_a_split_leaves_in_hand() {
+    crate::game::native_entity_refs::tests::with_client_game(|game| {
+        use horizon_client::items::ItemStack;
+        use mod_api::prelude::ScreensClientHost as Host;
+        game.title = None;
+        game.screen = crate::game::Screen::Inventory;
+        game.carried = Some(ItemStack::new("minecraft:cobblestone", 11));
+        assert!(Host::menu_dragging_stack(game).is_none(), "no drag yet");
+        // Left button, two main inventory slots: 5 each, 1 stays in hand.
+        game.inv_drag = Some((0, vec![9, 10]));
+        game.drag_view();
+        assert_eq!(Host::menu_dragging_stack(game).unwrap().count(), 1);
+        assert_eq!(game.carried, Some(ItemStack::new("minecraft:cobblestone", 11)));
+        // Eleven over eleven slots: one each, nothing left to show.
+        game.inv_drag = Some((1, (9..20).collect()));
+        game.drag_view();
+        assert!(Host::menu_dragging_stack(game).is_none());
+        game.inv_drag = None;
+        assert!(Host::menu_dragging_stack(game).is_none(), "the drag ended");
+    });
+}
+
 /// `player_spawn_phantoms`: a mod's count replaces the drawn group size, and `Deny` stops the
 /// attempt the default open-sky check would have made; the phantoms that stand in the world are what the answer decided.
 #[test]

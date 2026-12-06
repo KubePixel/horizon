@@ -869,6 +869,11 @@ impl Game<'_> {
     ) {
         self.fire_compute_fov(partial, camera, degrees);
     }
+    /// World far plane in blocks, after the engine computed it and before the projection is
+    /// built. Only finite values above the 0.05 near plane replace it.
+    pub(in crate::game) fn native_compute_far_plane(&self, far: &mut f32) {
+        self.fire_compute_far_plane(far);
+    }
     /// The zoom a native mod asks for, applied while playing (the spyglass's
     /// own view wins): set `zoom` when it is none yet.
     pub(in crate::game) fn native_zoom(&self, zoom: &mut Option<mod_api::Zoom>) {

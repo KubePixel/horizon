@@ -649,6 +649,7 @@ fn a_mod_hears_a_guest_take_furnace_output_with_the_item_and_count() {
 #[derive(Clone, Default)]
 struct ClientPlan {
     fov: Arc<Mutex<Option<f32>>>,
+    far: Arc<Mutex<Option<f32>>>,
     framerate: Arc<Mutex<Option<i32>>>,
     music: Arc<Mutex<Vec<mod_api::MusicLayer>>>,
     /// How many left clicks on empty space the listener heard.
@@ -680,6 +681,15 @@ impl Hooks for ClientListener {
     fn compute_fov(&self, _: &dyn mod_api::ClientHost, event: &mut mod_api::ComputeFovEvent) {
         if let Some(degrees) = *self.0.fov.lock().unwrap() {
             event.degrees = degrees;
+        }
+    }
+    fn compute_far_plane(
+        &self,
+        _: &dyn mod_api::ClientHost,
+        event: &mut mod_api::ComputeFarPlaneEvent,
+    ) {
+        if let Some(far) = *self.0.far.lock().unwrap() {
+            event.far = far;
         }
     }
     fn framerate_limit(
@@ -783,6 +793,53 @@ fn a_mod_sets_the_field_of_view_and_a_non_number_falls_back_to_vanilla() {
         // A field of view that is not a number is ignored and vanilla's stands.
         *handle.fov.lock().unwrap() = Some(f32::NAN);
         assert_eq!(game.fov_degrees(1.0, camera), vanilla);
+    });
+}
+
+/// `compute_far_plane` (client): a mod widens the far plane the projection is built with; a far
+/// plane that is not a number, or not past the near plane, keeps the engine's.
+#[test]
+#[ignore = "daily"]
+fn a_mod_sets_the_far_plane_and_a_non_number_falls_back_to_the_engines() {
+    let plan = ClientPlan::default();
+    let handle = plan.clone();
+    with_client_plan(plan, |game| {
+        let engine = game.depth_far();
+        assert!(engine >= 64.0, "{engine}");
+        *handle.far.lock().unwrap() = Some(1_000_000.0);
+        assert_eq!(game.depth_far(), 1_000_000.0);
+        for bad in [f32::NAN, f32::INFINITY, 0.0, -5.0, 0.05] {
+            *handle.far.lock().unwrap() = Some(bad);
+            assert_eq!(game.depth_far(), engine, "a far plane of {bad}");
+        }
+    });
+}
+
+/// `set_fullscreen` and `fullscreen_mode` (client): the three window modes go through the
+/// Fullscreen options the window applies; a splitscreen guest cannot change the shared window.
+#[test]
+#[ignore = "daily"]
+fn a_mod_chooses_the_window_mode_through_the_fullscreen_options() {
+    with_client_plan(ClientPlan::default(), |game| {
+        use mod_api::{FullscreenMode::*, prelude::WindowIconClientHost as ClientHost};
+        assert_eq!(ClientHost::fullscreen_mode(game), Windowed);
+        for mode in [Exclusive, Borderless, Windowed, Exclusive] {
+            assert!(ClientHost::set_fullscreen(game, mode));
+            assert_eq!(ClientHost::fullscreen_mode(game), mode);
+        }
+        assert!(game.settings.fullscreen && game.settings.file.bool("exclusiveFullscreen"));
+        game.options.split_guest = true;
+        assert!(!ClientHost::set_fullscreen(game, Windowed));
+        assert_eq!(ClientHost::fullscreen_mode(game), Exclusive);
+    });
+}
+
+/// `visible_sections` (client): no world frame has been drawn, so the camera sees no sections.
+#[test]
+#[ignore = "daily"]
+fn visible_sections_is_empty_before_a_world_frame_is_drawn() {
+    with_client_plan(ClientPlan::default(), |game| {
+        assert!(mod_api::prelude::ClientViewClientHost::visible_sections(game).is_empty());
     });
 }
 

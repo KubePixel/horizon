@@ -212,4 +212,13 @@ pub trait ClientViewClientHost {
     /// not change server reach checks or attack cooldowns. None clears an entity override.
     #[access(WorldOnly)]
     fn set_targeting(&self, targeting: ClientTargeting) -> bool;
+    /// Side: client.
+    /// The chunk sections the last drawn frame's camera sees (`LevelRenderer.visibleSections`):
+    /// resident sections within the render distance that are inside the camera's frustum and
+    /// reachable through the cave-culling occlusion graph, nearest the camera first, as
+    /// `[x, y, z]` section coordinates (block position >> 4, so `y` is negative below block 0). Empty with no world, on the title screen, or before a frame
+    /// has been drawn. Worked out on the call by one column walk, as the frame's own: call it
+    /// once a frame, not per block.
+    #[access(WorldOnly)]
+    fn visible_sections(&self) -> Vec<[i32; 3]>;
 }

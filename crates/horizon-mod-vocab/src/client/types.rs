@@ -282,6 +282,19 @@ pub struct ClientGraphicsOptions {
     pub biome_blend: i32,
 }
 
+/// The window modes `ClientHost::set_fullscreen` chooses between (`Window.setMode`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// exhaustive: a closed set the game matches without a wildcard
+#[derive(horizon_mod_api_macros::Wire)]
+pub enum FullscreenMode {
+    /// An ordinary window.
+    Windowed,
+    /// A borderless window over the monitor (Horizon's default fullscreen).
+    Borderless,
+    /// Exclusive fullscreen, with the preferred video mode.
+    Exclusive,
+}
+
 /// A snapshot of the client's GUI and accessibility preferences.
 #[derive(Clone, Copy, Debug, PartialEq)]
 // exhaustive: the game builds it with a literal; mods only read it

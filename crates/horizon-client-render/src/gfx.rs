@@ -2115,6 +2115,9 @@ pub struct Renderer {
     multi_draw_limit: u32,
     /// Per-frame scratch, kept to avoid allocating every frame.
     visible: Vec<resident::Visible>,
+    /// What the last world frame's walk saw with: camera, render distance in chunks, frusta and
+    /// whether cave culling was on (`Renderer::visible_sections`). None on title frames.
+    last_walk: Option<(DVec3, i32, Frusta, bool)>,
     visible_lods: Vec<lod::Visible>,
     /// The sections a shader pack's shadow camera sees (`external::ShadowView`).
     shadow_visible: Vec<resident::Visible>,
@@ -5322,6 +5325,7 @@ impl Renderer {
             multi_draw,
             multi_draw_limit,
             visible: Vec::new(),
+            last_walk: None,
             visible_lods: Vec::new(),
             shadow_visible: Vec::new(),
             translucent_draws: Vec::new(),
@@ -6615,6 +6619,30 @@ impl Renderer {
             arena.reopen();
             self.shrink_gate.wait(now, SHRINK_RETRY);
         }
+    }
+    /// `LevelRenderer.visibleSections`: the resident sections the last world frame's camera saw,
+    /// inside its frustum (and its water mirror's) and reachable through cave culling's occlusion
+    /// graph, within the render distance, nearest first, as `[x, y, z]` section coordinates
+    /// (`y` absolute: block y >> 4). The walk the frame draws from, redone with GPU culling's
+    /// near solid sections kept in, so it does not depend on which path drew. Empty before a
+    /// world frame.
+    pub fn visible_sections(&self) -> Vec<[i32; 3]> {
+        let Some((camera, radius, frusta, culling)) = self.last_walk else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        self.sections.visible(
+            camera,
+            radius,
+            &frusta,
+            |k| !culling || self.occlusion.contains(k),
+            |_, _| false,
+            &mut out,
+        );
+        let low = self.layout.min_y() >> 4;
+        out.iter()
+            .map(|v| [v.key.0, low + v.key.1, v.key.2])
+            .collect()
     }
     /// Block-entity blocks of every meshed section (see `SectionMesh::block_entities`).
     pub fn block_entities(&self) -> impl Iterator<Item = &([i32; 3], u32)> {
@@ -9503,6 +9531,7 @@ impl Renderer {
         let leaving = &self.lod_leaving_scratch;
         let mut visible = std::mem::take(&mut self.visible);
         visible.clear();
+        self.last_walk = (!frame.title).then_some((camera, radius, Frusta(view, mirror), culling));
         crate::spans::time("visibility", || {
             // GPU culling draws the solid quads of the near whole sections it has records of:
             // within the render distance the walk lists only those with translucent quads,

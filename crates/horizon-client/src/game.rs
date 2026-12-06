@@ -1030,6 +1030,8 @@ struct Game<'a> {
     craft_table: Option<[i32; 3]>,
     /// A quick craft drag over inventory slots: (button, game slots so far).
     inv_drag: Option<(i32, Vec<usize>)>,
+    /// The count `drag_view` last left in hand for that drag, `None` before a second slot.
+    inv_drag_left: std::cell::Cell<Option<u32>>,
     /// `AbstractContainerScreen`'s quick craft and skip-release state.
     inv_clicks: horizon_client::container_screen::Clicks,
     /// The Mouse Tweaks extra's drag and wheel (`tweaks`).
@@ -8927,8 +8929,7 @@ impl Game<'_> {
         };
         let terrain_distance = self.terrain_distance();
         let distance = (terrain_distance * 16) as f32;
-        let depth_far =
-            horizon_client::camera::depth_far(terrain_distance, self.settings.cloud_range);
+        let depth_far = self.depth_far();
         let mods_read_camera = !mod_api::__private::mods().is_empty();
         self.screen_blur_requested.set(false);
         self.native_camera_frame = (mods_read_camera && !title).then(|| {
@@ -11245,6 +11246,7 @@ impl<'a> Game<'a> {
             craft_size: 2,
             craft_table: None,
             inv_drag: None,
+            inv_drag_left: std::cell::Cell::new(None),
             tweaks: Default::default(),
             bundle_mouse: Default::default(),
             inv_clicks: Default::default(),

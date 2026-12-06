@@ -1173,6 +1173,26 @@ mod tests {
     }
 
     #[test]
+    fn a_mod_sized_far_plane_keeps_depth_apart_and_finite() {
+        // `compute_far_plane` may ask for a million blocks: reversed-Z (`near` is `zFar`) keeps
+        // two surfaces a centimetre apart at 100 blocks on different depths, in f32.
+        for far in [2048.0f32, 1_000_000.0] {
+            let m =
+                glam::Mat4::from_cols_array(&super::perspective(70.0, 16.0, 9.0, far, 0.05, true));
+            let ndc = |z: f32| {
+                let p = m * glam::Vec4::new(0.0, 0.0, -z, 1.0);
+                p.z / p.w
+            };
+            let (a, b) = (ndc(100.0), ndc(100.01));
+            assert!(a.is_finite() && b.is_finite() && a > b, "{far}: {a} {b}");
+            assert!(
+                (ndc(0.05) - 1.0).abs() < 1e-3 && ndc(far).abs() < 1e-3,
+                "{far}"
+            );
+        }
+    }
+
+    #[test]
     fn depth_far_covers_the_cloud_range() {
         // renderDistance 2 with the default Cloud Distance (128 chunks).
         assert_eq!(super::depth_far(2, 128), 2048.0);

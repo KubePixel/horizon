@@ -61,6 +61,15 @@ pub trait ScreensClientHost {
     #[access(ClientSetup)]
     fn menu_blur_radius(&self) -> f32;
     /// Side: client.
+    /// The stack a quick-craft drag is spreading over slots right now, as the open inventory
+    /// screen draws it at the cursor (`AbstractContainerScreen.draggingItem` in the drag-split
+    /// gesture): the carried item with the count still in hand, after the slots the drag has
+    /// covered so far take their share. None when no drag is in progress, or nothing is left in
+    /// hand. `menu_carried` is the whole cursor stack and does not change as the drag goes on.
+    /// The count follows the screen's last drawn frame.
+    #[access(WorldOnly)]
+    fn menu_dragging_stack(&self) -> Option<ItemStack>;
+    /// Side: client.
     /// Opens a screen of mod `mod_id`'s own over the world: the screen hooks
     /// fire over it as over any other, so the mod draws it in
     /// `screen_render_post` and takes its clicks, scroll, keys and

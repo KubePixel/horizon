@@ -81,7 +81,19 @@ impl Game<'_> {
             view = Some(shown);
             Some(false)
         });
+        self.inv_drag_left.set(view.as_ref().and_then(|d| d.left));
         view
+    }
+    /// `AbstractContainerScreen.draggingItem` while a quick craft drag spreads the carried
+    /// stack: what `draw_carried` shows at the cursor, with the count the last `drag_view`
+    /// left in hand. None without a drag, a carried stack, or anything left.
+    pub(in crate::game) fn menu_dragging_stack(&self) -> Option<ItemStack> {
+        self.inv_drag.as_ref()?;
+        let mut stack = self.carried.clone()?;
+        if let Some(left) = self.inv_drag_left.get() {
+            stack.count = left;
+        }
+        (stack.count > 0).then_some(stack)
     }
     /// Whether a quick craft drag takes `slot`
     /// (`shouldAddSlotToQuickCraft`); screens the menu engine doesn't

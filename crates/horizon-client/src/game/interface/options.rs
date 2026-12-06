@@ -767,6 +767,36 @@ impl Game<'_> {
             self.notify_window_resize();
         }
     }
+    /// `Window.setMode`: the Fullscreen and Exclusive Fullscreen options set to `mode` and applied
+    /// through `FullscreenState`, the path F11 and Video Settings take; kept out of options.txt
+    /// like `Window.setMode`, which only the player's own toggle saves. False for a splitscreen
+    /// guest, whose options never change the shared window.
+    pub(in crate::game) fn set_fullscreen(&mut self, mode: mod_api::FullscreenMode) -> bool {
+        if self.options.split_guest {
+            return false;
+        }
+        self.settings.fullscreen = mode != mod_api::FullscreenMode::Windowed;
+        let exclusive = mode == mod_api::FullscreenMode::Exclusive;
+        self.settings.file.set(
+            "exclusiveFullscreen",
+            horizon_client_render::options_file::V::Bool(exclusive),
+        );
+        self.apply_fullscreen();
+        true
+    }
+    /// `Window.isFullscreen` and `isExclusiveFullscreen`: the window's state, or the options'
+    /// without a window.
+    pub(in crate::game) fn fullscreen_mode(&self) -> mod_api::FullscreenMode {
+        use mod_api::FullscreenMode::*;
+        match self.window.as_ref().map(|w| w.fullscreen()) {
+            Some(None) => Windowed,
+            Some(Some(Fullscreen::Exclusive(_))) => Exclusive,
+            Some(Some(_)) => Borderless,
+            None if !self.settings.fullscreen => Windowed,
+            None if self.settings.file.bool("exclusiveFullscreen") => Exclusive,
+            None => Borderless,
+        }
+    }
     /// F11 (key.fullscreen): Window.toggleFullScreen, remembered in options.txt.
     pub(super) fn toggle_fullscreen(&mut self) {
         // Splitscreen: another player's F11 toggles the window it plays in, kept out of its
