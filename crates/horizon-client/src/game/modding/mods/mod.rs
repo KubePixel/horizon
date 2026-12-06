@@ -554,7 +554,7 @@ fn register_special_model_renderers() {
             );
         }
     }
-    let (mut renderers, replaced) = registry.into_renderers();
+    let (renderers, drawers, replaced) = registry.into_all();
     for replaced in replaced {
         let name = |id: Option<&str>| id.unwrap_or("the game").to_owned();
         log::warn!(
@@ -565,13 +565,13 @@ fn register_special_model_renderers() {
         );
     }
     // In slot order: the types' models resolve to these slots as they decode.
-    let kept = horizon_assets::item_model::register_special_model_types(
-        renderers.keys().cloned().collect(),
-    );
+    let mut kinds: Vec<String> = renderers.keys().chain(drawers.keys()).cloned().collect();
+    kinds.sort();
+    let kept = horizon_assets::item_model::register_special_model_types(kinds);
     super::native_special_renderers::register(
-        kept.into_iter()
-            .filter_map(|kind| renderers.remove(&kind).map(|renderer| (kind, renderer)))
-            .collect(),
+        renderers.into_iter().collect(),
+        drawers.into_iter().collect(),
+        &kept,
     );
 }
 /// The client presentation registrations, kept once at start, before resources load: the

@@ -41,10 +41,11 @@ pub(in crate::game) fn install_special_stick(game: &mut Game<'_>) {
     static REGISTER: Once = Once::new();
     REGISTER.call_once(|| {
         register_special_model_types(vec!["test:stick".into()]);
-        assert!(super::register(vec![(
-            "test:stick".into(),
-            Arc::new(Stick)
-        )]));
+        assert!(super::register(
+            vec![("test:stick".into(), Arc::new(Stick))],
+            Vec::new(),
+            &["test:stick".into()],
+        ));
     });
     let definition = ClientItem::from_json(
         r#"{"model":{"type":"minecraft:special","base":"minecraft:item/stick","model":{"type":"test:stick"}}}"#,

@@ -7,7 +7,7 @@
 //! models draw, each posed and tinted, and the game draws them as it draws any item model, with
 //! the special model's `base` display transforms, particle and GUI light.
 use crate::wire::{Reader, Wire, WireError, Writer};
-use crate::{ClientHost, ItemStack, Tag};
+use crate::{BlockEntityDrawContext, ClientHost, ItemDisplayContext, ItemStack, Tag};
 use std::{collections::BTreeMap, sync::Arc};
 
 /// One resource model a special model renderer draws.
@@ -90,9 +90,48 @@ pub trait SpecialModelRenderer: Send + Sync + 'static {
 
 crate::wire::wire_handlers::handler!(dyn SpecialModelRenderer, "SpecialModelRenderer");
 
+/// A mod's special item drawer: what a code-drawn item (GeckoLib's `GeoItemRenderer`, vanilla's
+/// `BlockEntityWithoutLevelRenderer`) draws with, for every special model of the type it is
+/// registered for (`SpecialModelRenderers::register_drawer`). Where a [`SpecialModelRenderer`]
+/// answers resource models, a drawer draws with a [`BlockEntityDrawContext`]: parts trees
+/// (`model_part`), quads and cubes, posed and animated each frame.
+pub trait SpecialItemDrawer: Send + Sync + 'static {
+    /// `SpecialModelRenderer.submit`: draw `stack` with `draw`'s helpers, in the display context
+    /// `display` (`Gui`, `FirstPersonRightHand`, `ThirdPersonLeftHand`, `Ground`, `Fixed`,
+    /// `Head`, ...). Asked every frame the item is drawn, once for each copy of it: a slot of
+    /// the GUI, a hand in first or third person, a dropped item, an item frame, an armour stand
+    /// or a mob holding it. `partial` is the frame's partial tick, 0 to 1; `age` the client's
+    /// animation clock in ticks with the partial tick (`BlockEntityDrawContext::animation_time`),
+    /// whose animations a drawer advances. The pose starts at the special model's own space, as
+    /// the game draws a [`SpecialModelRenderer`]'s parts: blocks, the origin at the model's
+    /// corner, after the `base` model's `display` transform. Only the pose helpers, `quad`,
+    /// `cube`, `model_part`, `set_light` (block light raises a quad's emission) and the clock
+    /// reads draw here: `keep`, `spin`, text, blocks, models and fluids draw nothing for an
+    /// item. A GUI slot draws the same quads under the GUI's lighting, and the world shades the
+    /// quads by the level's light as it shades any item. Diverges: vanilla's `submit` returns
+    /// nothing; an `Err`, a panic, and a wasm call that is refused or traps drop what it drew,
+    /// log the error once with the type, and ask the drawer no more until resources reload; the
+    /// item then draws the missing model.
+    fn submit(
+        &self,
+        stack: &ItemStack,
+        display: ItemDisplayContext,
+        partial: f32,
+        age: f32,
+        draw: &mut dyn BlockEntityDrawContext,
+    ) -> Result<(), String>;
+}
+
+crate::wire::wire_handlers::handler!(dyn SpecialItemDrawer, "SpecialItemDrawer");
+
 /// The special model renderer registry `register_special_model_renderer` hands out: NeoForge's
 /// `RegisterSpecialModelRendererEvent`.
 pub trait SpecialModelRenderers {
+    /// `register(location, codec)` for a code-drawn type: `drawer` draws every special model of
+    /// the type `kind` (`mymod:geo_item`). The same type registered again, as a renderer or a
+    /// drawer, replaces the earlier registration, whichever mod made it.
+    fn register_drawer(&mut self, kind: String, drawer: Arc<dyn SpecialItemDrawer>);
+
     /// `register(location, codec)`: `renderer` draws every special model of the type `kind`
     /// (`mymod:skillet`), vanilla's types included. A later registration of a type replaces the
     /// earlier one, whichever mod made it, as in NeoForge; the game logs both mods' ids. An id
@@ -119,22 +158,44 @@ pub struct ReplacedSpecialModelRenderer {
 // exhaustive: its fields are private; the game builds it
 pub struct SpecialModelRendererRegistry {
     renderers: BTreeMap<String, (Option<&'static str>, Arc<dyn SpecialModelRenderer>)>,
+    drawers: BTreeMap<String, (Option<&'static str>, Arc<dyn SpecialItemDrawer>)>,
     replaced: Vec<ReplacedSpecialModelRenderer>,
     initial: Vec<(String, Option<&'static str>)>,
+}
+
+impl SpecialModelRendererRegistry {
+    /// Notes that `kind` is registered by `later`, and what it replaces.
+    fn note(&mut self, kind: &str, earlier: Option<Option<&'static str>>) {
+        let later = crate::content::crash::current_native_mod();
+        match earlier {
+            Some(earlier) => self.replaced.push(ReplacedSpecialModelRenderer {
+                kind: kind.to_owned(),
+                earlier,
+                later,
+            }),
+            None => self.initial.push((kind.to_owned(), later)),
+        }
+    }
 }
 
 impl SpecialModelRenderers for SpecialModelRendererRegistry {
     fn register(&mut self, kind: String, renderer: Arc<dyn SpecialModelRenderer>) {
         let later = crate::content::crash::current_native_mod();
-        if let Some((earlier, _)) = self.renderers.insert(kind.clone(), (later, renderer)) {
-            self.replaced.push(ReplacedSpecialModelRenderer {
-                kind,
-                earlier,
-                later,
-            });
-        } else {
-            self.initial.push((kind, later));
-        }
+        let from_drawer = self.drawers.remove(&kind).map(|(owner, _)| owner);
+        let from_renderer = self
+            .renderers
+            .insert(kind.clone(), (later, renderer))
+            .map(|(owner, _)| owner);
+        self.note(&kind, from_drawer.or(from_renderer));
+    }
+    fn register_drawer(&mut self, kind: String, drawer: Arc<dyn SpecialItemDrawer>) {
+        let later = crate::content::crash::current_native_mod();
+        let from_renderer = self.renderers.remove(&kind).map(|(owner, _)| owner);
+        let from_drawer = self
+            .drawers
+            .insert(kind.clone(), (later, drawer))
+            .map(|(owner, _)| owner);
+        self.note(&kind, from_renderer.or(from_drawer));
     }
 }
 
@@ -148,11 +209,24 @@ impl SpecialModelRendererRegistry {
     }
 
     /// Each type's renderer, the last registration of a type winning, and the registrations that
-    /// replaced an earlier one.
+    /// replaced an earlier one. The drawers are left out: see [`Self::into_all`].
     pub fn into_renderers(
         self,
     ) -> (
         BTreeMap<String, Arc<dyn SpecialModelRenderer>>,
+        Vec<ReplacedSpecialModelRenderer>,
+    ) {
+        let (renderers, _, replaced) = self.into_all();
+        (renderers, replaced)
+    }
+
+    /// [`Self::into_renderers`] with the item drawers by type (a type is in one map only).
+    #[allow(clippy::type_complexity)]
+    pub fn into_all(
+        self,
+    ) -> (
+        BTreeMap<String, Arc<dyn SpecialModelRenderer>>,
+        BTreeMap<String, Arc<dyn SpecialItemDrawer>>,
         Vec<ReplacedSpecialModelRenderer>,
     ) {
         let renderers = self
@@ -160,7 +234,12 @@ impl SpecialModelRendererRegistry {
             .into_iter()
             .map(|(kind, (_, renderer))| (kind, renderer))
             .collect();
-        (renderers, self.replaced)
+        let drawers = self
+            .drawers
+            .into_iter()
+            .map(|(kind, (_, drawer))| (kind, drawer))
+            .collect();
+        (renderers, drawers, self.replaced)
     }
 }
 
@@ -198,6 +277,34 @@ mod tests {
         assert!(Arc::ptr_eq(&renderers["a:pan"], &last));
         assert_eq!(replaced.len(), 1);
         assert_eq!(replaced[0].kind, "a:pan");
+    }
+
+    /// A drawer registered over a renderer of its type replaces it, and the other way round.
+    #[test]
+    fn a_drawer_and_a_renderer_replace_each_other() {
+        struct Draws;
+        impl SpecialItemDrawer for Draws {
+            fn submit(
+                &self,
+                _: &ItemStack,
+                _: ItemDisplayContext,
+                _: f32,
+                _: f32,
+                _: &mut dyn BlockEntityDrawContext,
+            ) -> Result<(), String> {
+                Ok(())
+            }
+        }
+        let mut registry = SpecialModelRendererRegistry::default();
+        registry.register("a:geo".into(), Arc::new(Nothing));
+        registry.register_drawer("a:geo".into(), Arc::new(Draws));
+        registry.register_drawer("a:other".into(), Arc::new(Draws));
+        registry.register("a:other".into(), Arc::new(Nothing));
+        registry.register_drawer("a:geo".into(), Arc::new(Draws));
+        let (renderers, drawers, replaced) = registry.into_all();
+        assert_eq!(renderers.keys().collect::<Vec<_>>(), ["a:other"]);
+        assert_eq!(drawers.keys().collect::<Vec<_>>(), ["a:geo"]);
+        assert_eq!(replaced.len(), 3);
     }
 
     /// A part's helpers move and tint it without turning it.
