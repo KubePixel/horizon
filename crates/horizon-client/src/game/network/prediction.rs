@@ -15,7 +15,7 @@ impl Game<'_> {
             .lan
             .as_ref()
             .and_then(|host| host.hub.guest(conn))
-            .is_some_and(|g| self.feet_walk_on_powder_snow(&g.armor));
+            .is_some_and(|g| self.feet_walk_on_powder_snow(&g.armor, g.entity_id as u32));
         let Some(host) = self.lan.as_mut() else {
             return;
         };

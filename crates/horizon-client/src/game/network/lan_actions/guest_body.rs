@@ -172,7 +172,7 @@ impl Game<'_> {
         let events = self.as_guest(conn, |game| {
             let (rules, motion) = (game.world.health_rules, game.motion);
             let health = &motion.health;
-            let leather_boots = game.feet_walk_on_powder_snow(&game.armor);
+            let leather_boots = game.feet_walk_on_powder_snow(&game.armor, game.local_entity_id());
             let freeze_immune = game.wears_freeze_immune();
             let burn_immune = game.wears_burn_from_stepping_immunity();
             let boat = game.riding_boat_fluid_box();

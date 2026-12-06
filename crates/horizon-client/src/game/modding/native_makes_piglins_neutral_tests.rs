@@ -48,12 +48,12 @@ impl Hooks for NeutralMod {
 }
 
 /// The host player's entity id.
-const PLAYER: u32 = 42;
+pub(super) const PLAYER: u32 = 42;
 /// The LAN guest `with_guests` places as connection and entity 12.
 const GUEST: u32 = 12;
 
 /// A serving game with a survival host player, entity `PLAYER`, at `at`.
-fn serving(game: &mut super::Game<'_>, at: Vec3) {
+pub(super) fn serving(game: &mut super::Game<'_>, at: Vec3) {
     game.options.dedicated = Some(Vec::new());
     game.player = Some(PlayerMotion::new(game.motion, at).unwrap());
     bind_local_player(game, PLAYER, u128::from(PLAYER));
@@ -169,7 +169,11 @@ fn without_parts_the_piglin_safe_armor_tag_decides_isolated() {
 
 /// A calm adult piglin 4 blocks from the survival host, who wears `head` and `feet`, ticked
 /// for 100 ticks; whether it took the host as its target.
-fn targets_the_wearer(game: &mut super::Game<'_>, head: Option<&str>, feet: Option<&str>) -> bool {
+pub(super) fn targets_the_wearer(
+    game: &mut super::Game<'_>,
+    head: Option<&str>,
+    feet: Option<&str>,
+) -> bool {
     game.options.dedicated = Some(Vec::new());
     game.build_registries();
     game.set_allow_commands(true);

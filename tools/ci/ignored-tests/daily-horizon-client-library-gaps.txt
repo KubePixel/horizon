@@ -1,0 +1,6 @@
+# Daily rows for the library gap APIs: extra_worn_stacks and the special item drawer.
+# PACKAGE TEST TARGET daily REASON; exact logical libtest identities, sorted.
+horizon-client game::native_extra_worn_tests::an_extra_worn_gold_piece_makes_a_piglin_treat_the_player_as_wearing_gold lib daily resources
+horizon-client game::native_extra_worn_tests::an_extra_worn_leather_boots_holds_a_player_on_powder_snow lib daily resources
+horizon-client game::native_extra_worn_tests::extra_worn_pieces_give_freeze_immunity_and_a_gaze_disguise lib daily resources
+horizon-client game::native_extra_worn_tests::the_extra_worn_stacks_are_asked_once_a_tick lib daily resources

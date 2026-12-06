@@ -1170,6 +1170,8 @@ struct Game<'a> {
     /// and this frame's draws.
     skin_models: std::cell::RefCell<horizon_client::mobs::skin::SkinModels>,
     skin_frame: std::cell::RefCell<horizon_client::gfx::entity_skin::SkinFrame>,
+    /// The extra worn stacks a mod answered this tick (`Game::extra_worn`).
+    extra_worn: std::cell::RefCell<Option<worn_extra::ExtraWorn>>,
     /// The glowing entities' silhouettes this frame (game/entities/glowing.rs).
     glowing_vertices: std::cell::RefCell<Vec<Vertex>>,
     /// Client mods' sounds (`play_local_sound`): those waiting for the next audio update
@@ -2526,7 +2528,7 @@ impl Game<'_> {
         let respiration = self.armor[0]
             .as_ref()
             .map_or(0, |s| s.enchantment_level("minecraft:respiration") as i32);
-        let leather_boots = self.feet_walk_on_powder_snow(&self.armor);
+        let leather_boots = self.feet_walk_on_powder_snow(&self.armor, self.local_entity_id());
         let freeze_immune = self.wears_freeze_immune();
         let burn_immune = self.wears_burn_from_stepping_immunity();
         let nudge = self.closest_space_nudge();
@@ -2866,7 +2868,7 @@ impl Game<'_> {
                     |stack| Arc::clone(&stack.item),
                 ),
                 main_hand_count: main_hand.map_or(0, |stack| stack.count as i32),
-                leather_boots: self.feet_walk_on_powder_snow(&self.armor),
+                leather_boots: self.feet_walk_on_powder_snow(&self.armor, self.local_entity_id()),
             }
         });
         let cart_boxes = self
@@ -11322,6 +11324,7 @@ impl<'a> Game<'a> {
             entity_motion_posed: Default::default(),
             skin_models: Default::default(),
             skin_frame: Default::default(),
+            extra_worn: Default::default(),
             glowing_vertices: Default::default(),
             mod_sounds: Default::default(),
             mod_clear_particles: Default::default(),
