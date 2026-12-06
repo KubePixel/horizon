@@ -163,6 +163,15 @@ pub trait LevelsBackend {
     /// stale handle or an unloaded selected noise column. Never generates or loads chunks.
     #[access(WorldOnly)]
     fn level_biome_at(&self, level: LevelRef, pos: [i32; 3]) -> Option<String>;
+    /// Side: server.
+    /// `Biome.getTemperature(pos, seaLevel)`: the temperature at `pos`, the biome `level_biome_at`
+    /// selects there with its temperature modifier (the frozen noise) and the cooling above 17
+    /// blocks over the level's sea level applied, not the base `level_biome_properties` reports
+    /// (Mekanism's ambient heat, Railcraft). Reads an active or parked server level and loads
+    /// nothing. None for a stale handle, an unloaded column, a client and a biome the game has
+    /// no climate for.
+    #[access(WorldOnly)]
+    fn level_temperature_at(&self, level: LevelRef, pos: [i32; 3]) -> Option<f32>;
     /// Side: both.
     /// The entry ids (`addon:fire`) of a datapack registry a mod declared
     /// (`declare_datapack_registry`), sorted, as this world session last loaded them. On a client

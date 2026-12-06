@@ -217,6 +217,16 @@ impl Game<'_> {
         )
     }
 
+    /// `Biome.getTemperature(pos, seaLevel)`: the biome `level_biome_at` selects, with its
+    /// modifier and the height cooling, as the level's weather reads it.
+    pub(super) fn level_temperature_at(&self, level: LevelRef, pos: [i32; 3]) -> Option<f32> {
+        let biome = self.level_biome_at(level, pos)?;
+        let sea_level = self.level_sea_level(level)?;
+        let features = self.res.behaviours().live_features()?;
+        let settings = features.biome_temperature(features.biome_id(&biome)?)?;
+        Some(settings.height_adjusted(block_pos(pos), sea_level))
+    }
+
     /// `LevelReader.getBiome`: the noise cell selected by this level's BiomeManager zoom.
     /// Unlike a generating server query, an absent selected column returns None.
     fn native_read_biome(&self, level: LevelRef, pos: [i32; 3]) -> Option<String> {
@@ -3407,6 +3417,23 @@ mod environment_read_tests {
             );
             let stale = LevelRef::new(WorldEpoch::new(level.epoch().get() + 1), level.dimension());
             assert_eq!(stale.block_floor_height(game, [5, 100, 8]), None);
+        });
+    }
+
+    /// `Biome.getTemperature(pos)`: the base at and below 17 blocks over sea level, cooler above it.
+    #[test]
+    #[ignore = "daily"]
+    fn temperature_at_follows_the_biome_and_the_height() {
+        with_game(|game| {
+            let level = game.level("minecraft:overworld").unwrap();
+            paint_biome(game, "minecraft:desert");
+            assert_eq!(game.level_temperature_at(level, [8, 64, 8]), Some(2.0));
+            let high = game.level_temperature_at(level, [8, 200, 8]).unwrap();
+            assert!(high < 2.0, "height cools the biome: {high}");
+            paint_biome(game, "minecraft:snowy_plains");
+            assert_eq!(game.level_temperature_at(level, [8, 64, 8]), Some(0.0));
+            let stale = LevelRef::new(WorldEpoch::new(level.epoch().get() + 1), level.dimension());
+            assert_eq!(game.level_temperature_at(stale, [8, 64, 8]), None);
         });
     }
 
