@@ -2938,6 +2938,8 @@ fn a_mod_hears_a_guests_riding_jump_on_an_oak_boat_only() {
                 S::PlayerCommand(play::PlayerCommand { id: 1, action, data }),
             );
         };
+        let root = std::path::PathBuf::from(std::env::var_os("HORIZON_TEST_RESOURCES").unwrap());
+        crate::game::mods::register_iterated_registries(&root).unwrap();
         for (id, wood) in [(70, "oak"), (71, "birch")] {
             game.boats.push(super::boats::Boat::new(id, wood.into(), Vec3::new(8.5, 100.0, 8.5), 0.0));
         }
@@ -2963,6 +2965,7 @@ fn a_mod_hears_a_guests_riding_jump_on_an_oak_boat_only() {
 #[ignore = "daily"]
 fn a_mod_makes_a_steered_oak_boat_jump_with_a_predicted_push() {
     use horizon_client::sprint::Keys;
+    use horizon_protocol::packets::play::{self, Clientbound as C};
     let log = JumpLog::default();
     let mods: mod_api::Mods =
         vec![mod_api::ModEntry::new("coverage", Box::new(JumpProbe(log.clone())))].into();
@@ -2971,14 +2974,54 @@ fn a_mod_makes_a_steered_oak_boat_jump_with_a_predicted_push() {
         crate::game::native_entity_refs::tests::with_client_game(|game| {
             let (client, _server) = horizon_protocol::connection::Pipe::pair();
             game.connect_local(client, "VehicleJumpTest").unwrap();
+            let builtin = game.remote.as_ref().unwrap().builtin.clone();
+            let kind = |name: &str| builtin.get("minecraft:entity_type").unwrap().id(name).unwrap();
+            game.handle_packet(C::Login(play::Login {
+                player_id: 7,
+                hardcore: false,
+                levels: vec!["minecraft:overworld".into()],
+                max_players: 20,
+                chunk_radius: 8,
+                simulation_distance: 8,
+                reduced_debug_info: false,
+                show_death_screen: true,
+                limited_crafting: false,
+                spawn: play::SpawnInfo {
+                    dimension_type: 0,
+                    dimension: "minecraft:overworld".into(),
+                    seed: 1,
+                    game_type: 0,
+                    previous_game_type: None,
+                    debug: false,
+                    flat: false,
+                    last_death: None,
+                    portal_cooldown: 0,
+                    sea_level: 63,
+                },
+                online_mode: false,
+                enforces_secure_chat: false,
+            }))
+            .unwrap();
+            game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 70.0, 0.5)).unwrap());
+            for (id, name) in [(71, "minecraft:oak_boat"), (72, "minecraft:birch_boat")] {
+                game.handle_packet(C::AddEntity(play::AddEntity {
+                    id,
+                    uuid: u128::from(id as u32),
+                    kind: kind(name),
+                    position: [0.5, 70.0, 0.5],
+                    velocity: [0.0; 3],
+                    pitch: 0,
+                    yaw: 0,
+                    head_yaw: 0,
+                    data: 0,
+                }))
+                .unwrap();
+            }
+            assert_eq!(game.boats.len(), 2);
+            game.tickets.update(None);
             let remote = game.remote.as_mut().unwrap();
             (remote.joined, remote.first_passenger, remote.logged_in) = (true, true, true);
-            remote.entity_id = 7;
             remote.profile = 5;
-            game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 70.0, 0.5)).unwrap());
-            game.tickets.update(None);
-            game.boats.push(super::boats::Boat::new(71, "oak".into(), Vec3::new(0.5, 70.0, 0.5), 0.0));
-            game.boats.push(super::boats::Boat::new(72, "birch".into(), Vec3::new(0.5, 70.0, 0.5), 0.0));
             let charge = |game: &mut Game<'_>, ticks: usize| {
                 for _ in 0..ticks {
                     game.tick_vehicle_jump(game.riding.unwrap(), Keys { jump: true, ..Default::default() });
