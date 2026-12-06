@@ -610,8 +610,12 @@ impl Game<'_> {
     /// held; on release, the jump's strength (0 when there is none).
     pub(super) fn charge_mount_jump(&mut self, i: usize, keys: Keys) -> f32 {
         let saddled = self.mobs[i].extra.saddled() && Self::jumps(self.mobs[i].species());
+        if saddled { self.charge_jump(keys) } else { 0.0 }
+    }
+    /// The jump bar's charge for one tick of a ride, whatever the vehicle (`LocalPlayer.aiStep`).
+    pub(in crate::game) fn charge_jump(&mut self, keys: Keys) -> f32 {
         let mut jump = 0.0;
-        if saddled {
+        {
             let st = &mut self.mount;
             if st.jump_ticks < 0 {
                 st.jump_ticks += 1;
@@ -1074,7 +1078,7 @@ impl Game<'_> {
         .cause_mount_fall(distance, modifier);
     }
     /// `PlayerRideableJumping`: horses, camels and nautili (the dash).
-    fn jumps(species: Species) -> bool {
+    pub(in crate::game) fn jumps(species: Species) -> bool {
         equine::is_equine(species) || horizon_client::mobs::nautilus::is_nautilus(species)
     }
     /// `Player.jumpableVehicle`: a saddled mount that jumps (not a pig or a

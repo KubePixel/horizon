@@ -1891,3 +1891,16 @@ impl NoBackend for TeamError {
         Self::Unavailable
     }
 }
+
+/// Which end of a riding jump `vehicle_riding_jump` tells: the released jump bar
+/// (`PlayerRideableJumping.handleStartJump`, START_RIDING_JUMP) or the jump ending
+/// (`handleStopJump`, STOP_RIDING_JUMP).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub enum RidingJumpPhase {
+    /// The rider released the jump bar; `power` is its charge, 1 to 100.
+    Start,
+    /// The jump ended (the bar's cooldown ran out); `power` is 0.
+    Stop,
+}

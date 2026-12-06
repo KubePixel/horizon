@@ -705,7 +705,9 @@ impl Game<'_> {
             }
             // STOP_RIDING_JUMP: AbstractHorse and Camel handleStopJump do
             // nothing, and a nautilus' dash is not stopped this way.
-            S::PlayerCommand(p) if p.action == 4 => {}
+            S::PlayerCommand(p) if p.action == 4 => {
+                self.lan_vehicle_riding_jump(conn, 4, 0);
+            }
             // ServerboundResourcePackPacket in play: `resource_pack_status_v2` hears the answer
             // even after death; `resource_pack_status` only while the player lives, as it always
             // did (a declined server.properties required pack is handled on the connection).

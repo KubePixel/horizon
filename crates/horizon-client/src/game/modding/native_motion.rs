@@ -48,6 +48,31 @@ impl Game<'_> {
         }
     }
 
+    /// For a client mod: sets the velocity of the boat or mount this client steers (the local
+    /// player rides it as its first passenger), without a packet. False when nothing is steered,
+    /// the player is a spectator, or a component is not finite.
+    pub(super) fn set_local_vehicle_velocity(&mut self, velocity: [f64; 3]) -> bool {
+        let Some([x, y, z]) = finite_velocity(velocity) else {
+            return false;
+        };
+        let (Some(id), false) = (self.riding, self.player.as_ref().is_none_or(|p| p.spectator))
+        else {
+            return false;
+        };
+        let v = horizon_core::geometry::Vec3::new(x, y, z);
+        if self.controls_boat(id)
+            && let Some(i) = self.boats.iter().position(|b| b.id == id)
+        {
+            self.boats.update(i, |b| b.velocity = v);
+            return true;
+        }
+        if let Some(i) = self.mobs.iter().position(|m| m.id == id && self.drives(m)) {
+            self.mobs[i].velocity = v;
+            return true;
+        }
+        false
+    }
+
     /// For a client mod: sets the local player's on-ground flag directly without sending any
     /// network packet (typically called from `player_tick_pre`). A spectator or no local
     /// player is left alone.

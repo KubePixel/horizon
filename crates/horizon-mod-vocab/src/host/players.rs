@@ -216,6 +216,16 @@ pub trait PlayersClientHost {
     #[access(WorldOnly)]
     fn set_local_player_velocity(&mut self, velocity: [f64; 3]);
     /// Side: client.
+    /// For a client mod: sets the velocity, in blocks a tick, of the vehicle the local player
+    /// is steering (the boat or mount whose position this client owns), without sending any
+    /// packet: the vehicle's next move packet carries the result. The predicted push a jump
+    /// on a boat needs (typically called from `vehicle_jump_released`); a server-side push
+    /// loses to the steering client's position packets. Returns false, changing nothing,
+    /// when the player rides nothing, rides a vehicle another client steers (a passenger's
+    /// seat), a spectator, or the values are not finite.
+    #[access(WorldOnly)]
+    fn set_local_vehicle_velocity(&mut self, velocity: [f64; 3]) -> bool;
+    /// Side: client.
     /// For a client mod: sets the local player's on-ground flag without sending any network
     /// packet (for predicted movement such as hover boots or conveyor lifts, typically called
     /// from `player_tick_pre`). A spectator or no local player is left alone.
