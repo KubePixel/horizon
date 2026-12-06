@@ -81,13 +81,27 @@ pub fn spawn_egg_op_warning(stack: &crate::items::ItemStack) -> bool {
         )
 }
 
+/// The entity type an egg's item id names: `<ns>:<type>_spawn_egg` is `<ns>:<type>`.
+pub fn spawn_egg_type_of_name(item: &str) -> String {
+    let kind = item.trim_end_matches("_spawn_egg");
+    if kind.contains(':') {
+        kind.to_owned()
+    } else {
+        format!("minecraft:{kind}")
+    }
+}
+
 /// `SpawnEggItem.useOn` on a spawner: the type it sets (`getType`: the egg's
 /// entity data id, else the egg's own type) and, for an op
 /// (`PlayerList.isOp`), that entity data for `Spawner.setEntityData`; anyone
-/// else sets only the type (`setEntityId`).
+/// else sets only the type (`setEntityId`). `declared` is the type the item's
+/// default `minecraft:entity_data` names (a mod's egg declared with that
+/// component); an egg with neither takes the type its own id gives, a mod's
+/// `<ns>:<type>_spawn_egg` being `<ns>:<type>`.
 pub fn spawn_egg_on_spawner(
     stack: &crate::items::ItemStack,
     op: bool,
+    declared: Option<&str>,
 ) -> (String, Option<Compound>) {
     let data = match stack.data().and_then(|d| d.other("minecraft:entity_data")) {
         Some(Tag::Compound(c)) => Some(c),
@@ -95,10 +109,10 @@ pub fn spawn_egg_on_spawner(
     };
     let id = match data.and_then(|c| c.get(&JavaString::from("id"))) {
         Some(Tag::String(id)) => id.to_string_lossy(),
-        _ => {
-            let kind = stack.item.trim_end_matches("_spawn_egg");
-            format!("minecraft:{}", kind.trim_start_matches("minecraft:"))
-        }
+        _ => match declared {
+            Some(id) => id.to_owned(),
+            None => spawn_egg_type_of_name(&stack.item),
+        },
     };
     (id, data.filter(|_| op).cloned())
 }
@@ -737,6 +751,17 @@ mod tests {
     }
 
     #[test]
+    fn a_mods_egg_names_its_own_namespaced_type_or_the_declared_one() {
+        let egg = crate::items::ItemStack::new("eggs:jungle_creeper_spawn_egg", 1);
+        assert_eq!(spawn_egg_on_spawner(&egg, false, None).0, "eggs:jungle_creeper");
+        assert_eq!(
+            spawn_egg_on_spawner(&egg, false, Some("eggs:other")).0,
+            "eggs:other"
+        );
+        assert_eq!(spawn_egg_type_of_name("minecraft:pig_spawn_egg"), "minecraft:pig");
+    }
+
+    #[test]
     fn a_spawn_egg_sets_its_data_type_and_an_ops_data() {
         let egg = |entity_data: Option<&str>| {
             let mut stack = crate::items::ItemStack::new("minecraft:zombie_spawn_egg", 1);
@@ -749,14 +774,14 @@ mod tests {
         };
         // A plain egg: its own type, no data, op or not.
         assert_eq!(
-            spawn_egg_on_spawner(&egg(None), true),
+            spawn_egg_on_spawner(&egg(None), true, None),
             ("minecraft:zombie".into(), None)
         );
         // Entity data: its type for anyone (getType), its data only for an op.
         let custom = egg(Some("{id:\"minecraft:skeleton\",CustomName:\"Guard\"}"));
-        let (id, data) = spawn_egg_on_spawner(&custom, false);
+        let (id, data) = spawn_egg_on_spawner(&custom, false, None);
         assert_eq!((id.as_str(), data), ("minecraft:skeleton", None));
-        let (id, data) = spawn_egg_on_spawner(&custom, true);
+        let (id, data) = spawn_egg_on_spawner(&custom, true, None);
         assert_eq!(id, "minecraft:skeleton");
         let data = data.expect("an op's egg carries its data");
         assert_eq!(
