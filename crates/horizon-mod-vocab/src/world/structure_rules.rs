@@ -153,6 +153,9 @@ pub struct JigsawPieceInfo {
     /// A single element's `processors` as written, as JSON: a processor-list id (a JSON
     /// string) or an inline list.
     pub processors: String,
+    /// A feature element's placed feature, by id (`FeaturePoolElement.feature`); empty
+    /// otherwise. A mod's own feature runs through it once a placed feature names it.
+    pub feature: String,
     /// `rigid` or `terrain_matching`.
     pub projection: String,
     /// The piece's position.
@@ -289,6 +292,7 @@ impl JigsawPieceInfo {
         kind: String,
         template: String,
         processors: String,
+        feature: String,
         projection: String,
         position: [i32; 3],
         rotation: StructureRotation,
@@ -298,6 +302,7 @@ impl JigsawPieceInfo {
             kind,
             template,
             processors,
+            feature,
             projection,
             position,
             rotation,

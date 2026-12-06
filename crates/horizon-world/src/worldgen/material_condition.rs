@@ -21,7 +21,7 @@ pub(crate) fn release_density_scratch() {
 use horizon_core::noise::Noise;
 use horizon_core::{
     position::BlockPos,
-    random::{PositionalRandom, RandomSource},
+    random::{LegacyRandom, PositionalRandom, RandomSource, position_seed},
 };
 pub use library::MaterialRuleLibrary;
 pub use noise::MaterialNoiseSources;
@@ -224,6 +224,8 @@ pub enum MaterialCondition {
     },
     Not(Box<MaterialCondition>),
     Reference(MaterialConditionReference),
+    /// A condition type a mod registered (`Registrar::register_material_condition_type`).
+    Mod(super::mod_material::ModCondition),
 }
 
 struct Context<S> {
@@ -348,6 +350,58 @@ impl<S: MaterialSurfaceQueries> Context<S> {
         self.secondary
     }
 }
+/// A block's context, as a mod's condition reads it. A read the surface fails keeps its error
+/// for the test to raise once the mod has answered.
+struct ModContextView<'a, S> {
+    context: &'a mut Context<S>,
+    seed: i64,
+    error: Option<MaterialRuleError>,
+}
+impl<S: MaterialSurfaceQueries> super::mod_material::ModMaterialContext for ModContextView<'_, S> {
+    fn block_pos(&self) -> [i32; 3] {
+        let p = self.context.position;
+        [p.x, p.y, p.z]
+    }
+    fn stone_depth_above(&self) -> i32 {
+        self.context.stone_above
+    }
+    fn stone_depth_below(&self) -> i32 {
+        self.context.stone_below
+    }
+    fn surface_depth(&self) -> i32 {
+        self.context.depth
+    }
+    fn water_height(&self) -> i32 {
+        self.context.water_height
+    }
+    fn biome(&mut self) -> Option<Arc<str>> {
+        match self.context.biome() {
+            Ok(biome) => biome,
+            Err(error) => {
+                self.error.get_or_insert(error);
+                None
+            }
+        }
+    }
+    fn noise(&mut self, name: &str) -> Option<f64> {
+        let index = self
+            .context
+            .bind_noise(&codec::identifier(name).ok()?, false)
+            .ok()?;
+        Some(self.context.noise(index))
+    }
+    fn positional_random(
+        &mut self,
+        name: &str,
+    ) -> Box<dyn super::structure::processor::ProcessorRandom> {
+        let hash = name
+            .bytes()
+            .fold(0i64, |hash, b| hash.wrapping_mul(31).wrapping_add(i64::from(b)));
+        Box::new(LegacyRandom::new(
+            position_seed(self.context.position) ^ self.seed ^ hash,
+        ))
+    }
+}
 struct Compiled<R: RandomSource> {
     kind: Kind<R>,
     revision: i64,
@@ -370,6 +424,11 @@ enum Kind<R: RandomSource> {
         random: R::Positional,
     },
     Not(Box<Compiled<R>>),
+    /// A mod's condition and the seed its positional randoms derive from.
+    Mod {
+        condition: super::mod_material::ModCondition,
+        seed: i64,
+    },
 }
 /// What a specialised rule may assume about every position it is applied to
 /// (`CompiledRule::specialize`): its y lies in `low..=high`, and whether it is
@@ -401,6 +460,10 @@ where
                 random: random.clone(),
             },
             Self::Not(child) => Self::Not(child.clone()),
+            Self::Mod { condition, seed } => Self::Mod {
+                condition: condition.clone(),
+                seed: *seed,
+            },
         }
     }
 }
@@ -634,6 +697,12 @@ impl<R: RandomSource> Compiled<R> {
             MaterialCondition::Reference(reference) => {
                 return Self::compile(reference.value().clone(), root, context, depth + 1);
             }
+            MaterialCondition::Mod(condition) => {
+                let seed = root
+                    .from_hash_of(&format!("horizon_mod:{}", condition.id))
+                    .next_long();
+                Kind::Mod { condition, seed }
+            }
             MaterialCondition::Not(child) => {
                 Kind::Not(Box::new(Self::compile(*child, root, context, depth + 1)?))
             }
@@ -786,6 +855,18 @@ impl<R: RandomSource> Compiled<R> {
                             * (0.0 - 1.0);
                     f64::from(random.at(context.position).next_float()) < probability
                 }
+            }
+            Kind::Mod { condition, seed } => {
+                let mut view = ModContextView {
+                    context,
+                    seed: *seed,
+                    error: None,
+                };
+                let held = condition.ty.matches(&condition.config, &mut view);
+                if let Some(error) = view.error.take() {
+                    return Err(error);
+                }
+                held
             }
             _ => unreachable!("all recursive and gradient definitions are compiled"),
         };

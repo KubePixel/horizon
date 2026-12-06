@@ -86,6 +86,10 @@ fn nested_features(
 }
 
 impl LiveFeatures {
+    /// The registry the live features' states index.
+    pub(crate) fn block_registry(&self) -> &'static crate::registry::BlockRegistry {
+        self.bindings.registry()
+    }
     /// None when the bundle carries no feature resources.
     pub fn new(data: &Arc<GeneratorData>) -> Result<Option<Self>, GeneratorError> {
         let Some(resources) = &data.feature_resources else {

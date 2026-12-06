@@ -26,6 +26,19 @@ pub enum LayerBlock {
     Ground,
 }
 pub trait PlacementContext {
+    /// The block registry this world's states index, for mods' features; None in a world with
+    /// none to show (a fixture's).
+    fn block_registry(&self) -> Option<&'static crate::registry::BlockRegistry> {
+        None
+    }
+    /// The structure starts the generating chunk refers to that reach `position` by box or by
+    /// piece, for the `feature_placing` hook. Worlds that do not generate chunks answer none.
+    fn structures_at(
+        &mut self,
+        _position: [i32; 3],
+    ) -> Vec<crate::native_worldgen_hooks::StructureReach> {
+        Vec::new()
+    }
     /// StructureTemplate.updateShapeAtEdge for one outer face of a placed
     /// voxel shape: update the state at `position` against its neighbor in
     /// `direction`, then the neighbor against the (possibly new) state, writing

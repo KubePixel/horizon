@@ -254,6 +254,8 @@ enum Node {
         values: IntProvider,
         properties: Arc<StateProperties>,
     },
+    /// A provider type a mod registered (`Registrar::register_state_provider_type`).
+    Mod(super::mod_tree_parts::ModStateProvider),
 }
 #[derive(Debug)]
 pub enum StateProviderError<E> {
@@ -444,7 +446,10 @@ impl BlockStateProvider {
                 values: IntProvider::decode(required(&object, "values")?, depth + 1, remaining)?,
                 properties: bindings.properties()?,
             },
-            _ => return Err(DecodeError::Field("block state provider type")),
+            other => match super::mod_tree_parts::ModStateProvider::decode(other, json) {
+                Some(provider) => Node::Mod(provider?),
+                None => return Err(DecodeError::Field("block state provider type")),
+            },
         }))
     }
     pub fn get_optional_state<W: FeatureWorld + PlacementContext>(
@@ -471,6 +476,21 @@ impl BlockStateProvider {
             }
             Node::Noise(provider) => Some(provider.sample(random, position)?),
             Node::Simple(state) => Some(*state),
+            Node::Mod(provider) => {
+                let registry = world
+                    .block_registry()
+                    .ok_or(StateProviderError::Query(PlacementQueryError::Unavailable))?;
+                provider
+                    .ty
+                    .state(
+                        &mut super::mod_features::WorldRef(world),
+                        registry,
+                        &provider.config,
+                        random,
+                        position,
+                    )
+                    .map_err(StateProviderError::Query)?
+            }
             Node::Weighted(states) => Some(*states.sample(random)?),
             Node::RandomBlock(states) => {
                 if states.is_empty() {

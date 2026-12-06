@@ -619,7 +619,7 @@ impl TreeFeature {
         let tree_height = self.trunk_placer.tree_height(run.random)?;
         let foliage_height = self
             .foliage_placer
-            .foliage_height(run.random, tree_height)?;
+            .foliage_height_in(run, self, tree_height)?;
         let trunk_height = tree_height.wrapping_sub(foliage_height);
         let leaf_radius = self
             .foliage_placer

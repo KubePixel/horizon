@@ -1301,8 +1301,8 @@ fn announce(registry: &StructureRegistry, start: &StructureStart) {
             let Piece::Pool(piece) = piece else {
                 return None;
             };
-            let (kind, template, processors, projection) = match piece.element.as_ref() {
-                PoolElement::Empty => ("empty", "", String::new(), "rigid"),
+            let (kind, template, processors, feature, projection) = match piece.element.as_ref() {
+                PoolElement::Empty => ("empty", "", String::new(), "", "rigid"),
                 PoolElement::Single {
                     template,
                     processors_source,
@@ -1312,19 +1312,29 @@ fn announce(registry: &StructureRegistry, start: &StructureStart) {
                     "single",
                     template.id(),
                     processors_source.to_string(),
+                    "",
                     projection.saved_name(),
                 ),
-                PoolElement::Feature { projection, .. } => {
-                    ("feature", "", String::new(), projection.saved_name())
-                }
+                PoolElement::Feature {
+                    feature,
+                    projection,
+                    ..
+                } => (
+                    "feature",
+                    "",
+                    String::new(),
+                    feature.as_str(),
+                    projection.saved_name(),
+                ),
                 PoolElement::List { projection, .. } => {
-                    ("list", "", String::new(), projection.saved_name())
+                    ("list", "", String::new(), "", projection.saved_name())
                 }
             };
             Some(native_worldgen_hooks::PoolPieceInfo {
                 kind,
                 template,
                 processors,
+                feature,
                 projection,
                 position: piece.position,
                 rotation: piece.rotation,

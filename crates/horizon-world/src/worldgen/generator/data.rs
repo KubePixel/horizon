@@ -369,6 +369,10 @@ impl GeneratorData {
             _ => None,
         };
         let behaviours = joined(behaviours);
+        // The surface rules mods added to the noise settings go in front of the packs' own.
+        let mut rules = read_bundle(dir, ov, "rules")?;
+        let mut settings = read_bundle(dir, ov, "settings")?;
+        super::super::mod_material::add_surface_rules(&mut rules, &mut settings);
         Ok(Arc::new(Self {
             behaviours,
             structure_resources,
@@ -378,8 +382,8 @@ impl GeneratorData {
             integers,
             noises: read_bundle(dir, ov, "noises")?,
             densities: read_bundle(dir, ov, "densities")?,
-            rules: read_bundle(dir, ov, "rules")?,
-            settings: read_bundle(dir, ov, "settings")?,
+            rules,
+            settings,
             world_presets: read_bundle(dir, ov, "world_presets")?,
             dimensions: ov.apply(overrides::DIMENSIONS, BTreeMap::new()),
             dimension_types: ov.apply(overrides::DIMENSION_TYPES, BTreeMap::new()),

@@ -47,7 +47,7 @@ fn api_mirror(mirror: Mirror) -> mod_api::StructureMirror {
     }
 }
 
-fn engine_heightmap(kind: HeightmapType) -> horizon_world::heightmap::HeightmapType {
+pub(super) fn engine_heightmap(kind: HeightmapType) -> horizon_world::heightmap::HeightmapType {
     use horizon_world::heightmap::HeightmapType as Engine;
     match kind {
         HeightmapType::WorldSurfaceWg => Engine::WorldSurfaceWg,
@@ -60,7 +60,7 @@ fn engine_heightmap(kind: HeightmapType) -> horizon_world::heightmap::HeightmapT
     }
 }
 
-fn convert_config(
+pub(super) fn convert_config(
     id: &str,
     config: &serde_json::Value,
 ) -> Result<Arc<Tag>, String> {
@@ -389,6 +389,7 @@ pub(crate) fn pool_expanded(structure: &str, chunk: EngineChunk, pieces: &[PoolP
                 piece.kind.to_owned(),
                 piece.template.to_owned(),
                 piece.processors.clone(),
+                piece.feature.to_owned(),
                 piece.projection.to_owned(),
                 piece.position,
                 api_rotation(piece.rotation),
@@ -413,6 +414,7 @@ pub(in crate::game) fn structure_hooks() -> StructureHooks {
         template_placing: template_may_place,
         template_placed,
         pool_expanded,
+        feature_placing: super::native_feature_rules::feature_may_place,
     }
 }
 
@@ -575,6 +577,7 @@ mod tests {
                     kind: "single",
                     template: "minecraft:village/plains/houses/plains_small_house_1",
                     processors: "\"minecraft:mossify_10_percent\"".into(),
+                    feature: "",
                     projection: "rigid",
                     position: [0, 64, 0],
                     rotation: Rotation::None,

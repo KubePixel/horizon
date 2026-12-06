@@ -1464,6 +1464,30 @@ impl PlacementContext for World<'_> {
     fn world_seed(&mut self) -> Result<i64, PlacementQueryError> {
         self.region.world_seed()
     }
+    fn block_registry(&self) -> Option<&'static crate::registry::BlockRegistry> {
+        Some(self.decoration.bindings.registry())
+    }
+    fn structures_at(
+        &mut self,
+        [x, y, z]: [i32; 3],
+    ) -> Vec<crate::native_worldgen_hooks::StructureReach> {
+        let holds = |b: horizon_core::bounding_box::BoundingBox| {
+            b.min[0] <= x && x <= b.max[0] && b.min[1] <= y && y <= b.max[1]
+                && b.min[2] <= z && z <= b.max[2]
+        };
+        self.starts
+            .iter()
+            .filter_map(|start| {
+                let in_box = holds(start.bounding_box);
+                let in_piece = start.pieces.iter().any(|p| holds(p.placed_bounding_box()));
+                (in_box || in_piece).then(|| crate::native_worldgen_hooks::StructureReach {
+                    structure: start.name.clone(),
+                    in_box,
+                    in_piece,
+                })
+            })
+            .collect()
+    }
     fn update_shape_at_face(
         &mut self,
         position: [i32; 3],

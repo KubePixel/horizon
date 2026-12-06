@@ -11988,6 +11988,34 @@ pub(crate) fn run_with(
     {
         log::warn!("Mod structure rules already installed; keeping the first table");
     }
+    if horizon_world::worldgen::mod_features::install_mod_feature_types(
+        native_feature_rules::installed_feature_types(),
+    )
+    .is_err()
+    {
+        log::warn!("Mod feature types already installed; keeping the first table");
+    }
+    if horizon_world::worldgen::mod_material::install_mod_material_condition_types(
+        native_material_rules::installed_material_condition_types(),
+    )
+    .is_err()
+    {
+        log::warn!("Mod material condition types already installed; keeping the first table");
+    }
+    if horizon_world::worldgen::mod_material::install_added_surface_rules(
+        native_material_rules::installed_surface_rules(),
+    )
+    .is_err()
+    {
+        log::warn!("Mod surface rules already installed; keeping the first set");
+    }
+    if horizon_world::worldgen::mod_tree_parts::install_mod_tree_parts(
+        native_tree_rules::installed_tree_parts(),
+    )
+    .is_err()
+    {
+        log::warn!("Mod tree parts already installed; keeping the first table");
+    }
     if horizon_world::native_worldgen_hooks::install_structure_hooks(
         native_structure_rules::structure_hooks(),
     )

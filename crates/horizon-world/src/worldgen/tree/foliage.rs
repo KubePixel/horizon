@@ -6,7 +6,8 @@ use crate::worldgen::{
     DecodeError, Object,
     feature::FeatureWorld,
     int_range,
-    placement::PlacementContext,
+    feature_graph::FeatureExecutionError,
+    placement::{PlacementContext, PlacementQueryError},
     required,
     tree_blocks::{self as tb, Axis},
     value_provider::IntProvider,
@@ -62,6 +63,8 @@ enum Kind {
         height: IntProvider,
         side_hole: f32,
     },
+    /// A foliage placer type a mod registered (`Registrar::register_foliage_placer_type`).
+    Mod(crate::worldgen::mod_tree_parts::ModFoliage),
 }
 #[derive(Clone, Debug)]
 pub(super) struct FoliagePlacer {
@@ -124,7 +127,10 @@ impl FoliagePlacer {
                 height: decoder.int_provider(required(&object, "height")?, 5, 16)?,
                 side_hole: chance("side_hole_chance")?,
             },
-            _ => return Err(DecodeError::Field("foliage placer type")),
+            other => match crate::worldgen::mod_tree_parts::ModFoliage::decode(other, raw.get()) {
+                Some(foliage) => Kind::Mod(foliage?),
+                None => return Err(DecodeError::Field("foliage placer type")),
+            },
         };
         Ok(Self {
             radius,
@@ -145,7 +151,32 @@ impl FoliagePlacer {
             Kind::Pine(h) | Kind::MegaPine(h) => h.sample(random)?,
             Kind::RandomSpread { foliage_height, .. } => foliage_height.sample(random)?,
             Kind::Cherry { height, .. } | Kind::Poplar { height, .. } => height.sample(random)?,
+            // Asked by `foliage_height_in`, which has the tree to show the mod.
+            Kind::Mod(_) => 0,
         })
+    }
+    /// `FoliagePlacer.foliageHeight` for a tree being placed: a mod's placer reads the tree.
+    pub(super) fn foliage_height_in<W: FeatureWorld + PlacementContext, R: RandomSource>(
+        &self,
+        run: &mut Run<'_, W, R>,
+        tree: &TreeFeature,
+        tree_height: i32,
+    ) -> TreeResult<i32, W::Error> {
+        let Kind::Mod(foliage) = &self.kind else {
+            return self.foliage_height(run.random, tree_height);
+        };
+        let registry = run.world.block_registry().ok_or(FeatureExecutionError::Query(
+            PlacementQueryError::Unavailable,
+        ))?;
+        let mut view = super::trunk::TreeView {
+            run,
+            tree,
+            trunk: None,
+            offset: Some(&self.offset),
+            error: None,
+        };
+        let height = foliage.ty.foliage_height(&mut view, registry, &foliage.config, tree_height);
+        view.finish(height)
     }
     pub(super) fn foliage_radius<E>(
         &self,
@@ -217,6 +248,7 @@ impl FoliagePlacer {
                 }
             }
             Kind::Poplar { .. } => unreachable!("poplar uses its own row placement"),
+            Kind::Mod(_) => unreachable!("a mod placer places its own rows"),
         })
     }
     fn skip_signed(
@@ -327,11 +359,37 @@ impl FoliagePlacer {
         &self,
         run: &mut Run<'_, W, R>,
         tree: &TreeFeature,
-        _tree_height: i32,
+        tree_height: i32,
         attachment: FoliageAttachment,
         foliage_height: i32,
         leaf_radius: i32,
     ) -> TreeResult<(), W::Error> {
+        if let Kind::Mod(foliage) = &self.kind {
+            let registry = run.world.block_registry().ok_or(FeatureExecutionError::Query(
+                PlacementQueryError::Unavailable,
+            ))?;
+            let mut view = super::trunk::TreeView {
+                run,
+                tree,
+                trunk: None,
+                offset: Some(&self.offset),
+                error: None,
+            };
+            let placed = foliage.ty.create_foliage(
+                &mut view,
+                registry,
+                &foliage.config,
+                tree_height,
+                crate::worldgen::mod_tree_parts::ModAttachment {
+                    pos: attachment.pos,
+                    radius_offset: attachment.radius_offset,
+                    double_trunk: attachment.double_trunk(),
+                },
+                foliage_height,
+                leaf_radius,
+            );
+            return view.finish(placed);
+        }
         let offset = self.offset.sample(run.random)?;
         let double = attachment.double_trunk();
         let pos = attachment.pos;
@@ -523,6 +581,8 @@ impl FoliagePlacer {
                 poplar.row(run, tree, p, r - 1, 0)?;
                 poplar.row(run, tree, p, (r - 2).clamp(1, 2), -1)?;
             }
+            // Handled before the offset draw, by the mod's own code.
+            Kind::Mod(_) => unreachable!("a mod placer returned above"),
         }
         Ok(())
     }

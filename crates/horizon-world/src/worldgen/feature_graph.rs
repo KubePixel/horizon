@@ -86,6 +86,8 @@ pub enum FeatureDefinition {
     SteppedColumnCluster(Box<super::projected::SteppedColumnClusterFeature>),
     FallenTree(Box<super::tree::FallenTreeFeature>),
     NoOp,
+    /// A feature type a mod registered (`Registrar::register_feature`).
+    Mod(Box<super::mod_features::ModFeature>),
     Template(Box<super::structure::features::TemplateFeature>),
     Fossil(Box<super::structure::features::FossilFeature>),
     WeightedChoice(OptionalWeightedList<PlacedFeatureDefinition>),
@@ -805,7 +807,10 @@ impl FeatureDefinition {
                     )?),
                 })
             }
-            _ => BasicFeature::from_json(json).map(Self::Basic),
+            other => match super::mod_features::ModFeature::decode(other, json) {
+                Some(feature) => feature.map(|f| Self::Mod(Box::new(f))),
+                None => BasicFeature::from_json(json).map(Self::Basic),
+            },
         }
     }
     pub fn place<W: FeatureWorld + PlacementContext>(
@@ -842,6 +847,70 @@ impl FeatureDefinition {
         run.depth.set(run.depth.get() - 1);
         result
     }
+    /// The type id `feature_placing` shows for this feature (vanilla's registry key of its
+    /// `Feature`), or None for a selector that only places other features, which fire
+    /// themselves. Types that share one node (the red and brown huge mushrooms, a plain and a
+    /// waterlogged vegetation patch, the coral tree and claw) show the first of their ids.
+    fn veto_id(&self) -> Option<&str> {
+        Some(match self {
+            Self::Mod(feature) => feature.id(),
+            Self::Basic(BasicFeature::VoidStartPlatform) => "minecraft:void_start_platform",
+            Self::Basic(BasicFeature::EndIsland) => "minecraft:end_island",
+            Self::Basic(BasicFeature::EndPlatform) => "minecraft:end_platform",
+            Self::NeighborSpread { .. } => "minecraft:random_neighbor_spread",
+            Self::Pillar { .. } => "minecraft:single_block_pillar",
+            Self::BlockColumn(_) => "minecraft:block_column",
+            Self::BlockPile(_) => "minecraft:block_pile",
+            Self::Disk(_) => "minecraft:disk",
+            Self::Spring(_) => "minecraft:spring_feature",
+            Self::Vines(_) => "minecraft:vines",
+            Self::SnowAndFreeze(_) => "minecraft:freeze_top_layer",
+            Self::Delta(_) => "minecraft:delta_feature",
+            Self::Bamboo(_) => "minecraft:bamboo",
+            Self::ReplaceBlobs(_) => "minecraft:netherrack_replace_blobs",
+            Self::EndPodium(_) => "minecraft:end_podium",
+            Self::EndGateway(_) => "minecraft:end_gateway",
+            Self::BonusChest(_) => "minecraft:bonus_chest",
+            Self::ChorusPlant(_) => "minecraft:chorus_plant",
+            Self::Speleothem(_) => "minecraft:speleothem",
+            Self::Spike(_) => "minecraft:spike",
+            Self::BlueIce(_) => "minecraft:blue_ice",
+            Self::UnderwaterMagma(_) => "minecraft:underwater_magma",
+            Self::BlockBlob(_) => "minecraft:block_blob",
+            Self::SimpleBlock(_) => "minecraft:simple_block",
+            Self::FillLayer(_) => "minecraft:fill_layer",
+            Self::ReplaceBlock(_) => "minecraft:replace_single_block",
+            Self::ScatteredOre(_) => "minecraft:scattered_ore",
+            Self::Ore(_) => "minecraft:ore",
+            Self::Tree(_) => "minecraft:tree",
+            Self::VegetationPatch(_) => "minecraft:vegetation_patch",
+            Self::Coral(_) => "minecraft:coral_tree",
+            Self::HugeMushroom(_) => "minecraft:huge_red_mushroom",
+            Self::MultifaceGrowth(_) => "minecraft:multiface_growth",
+            Self::Lake(_) => "minecraft:lake",
+            Self::MonsterRoom(_) => "minecraft:monster_room",
+            Self::Geode(_) => "minecraft:geode",
+            Self::Iceberg(_) => "minecraft:iceberg",
+            Self::RootSystem(_) => "minecraft:root_system",
+            Self::SpeleothemCluster(_) => "minecraft:speleothem_cluster",
+            Self::LargeDripstone(_) => "minecraft:large_dripstone",
+            Self::HugeFungus(_) => "minecraft:huge_fungus",
+            Self::SculkPatch(_) => "minecraft:sculk_patch",
+            Self::EndSpike(_) => "minecraft:end_spike",
+            Self::ProjectedPatchySquare(_) => "minecraft:projected_random_patchy_square",
+            Self::SteppedColumnCluster(_) => "minecraft:stepped_column_cluster",
+            Self::FallenTree(_) => "minecraft:fallen_tree",
+            Self::Template(_) => "minecraft:template",
+            Self::Fossil(_) => "minecraft:fossil",
+            Self::NoOp
+            | Self::WeightedChoice(_)
+            | Self::Sequence(_)
+            | Self::Overlay(_)
+            | Self::BooleanChoice(_)
+            | Self::RandomChoice(_)
+            | Self::ChanceChoice { .. } => return None,
+        })
+    }
     fn evaluate<W: FeatureWorld + PlacementContext>(
         &self,
         world: &mut W,
@@ -850,7 +919,21 @@ impl FeatureDefinition {
         run: &Run,
     ) -> Result<bool, FeatureExecutionError<W::Error>> {
         let mut placer = FeaturePlacer::new();
+        if let Some(id) = self.veto_id() {
+            let mut structures = || world.structures_at(origin);
+            let mut placing = crate::native_worldgen_hooks::FeaturePlacing {
+                feature: id,
+                origin,
+                structures: &mut structures,
+            };
+            if !crate::native_worldgen_hooks::feature_may_place(&mut placing) {
+                return Ok(false);
+            }
+        }
         match self {
+            Self::Mod(feature) => feature
+                .place(world, random, origin)
+                .map_err(FeatureExecutionError::Query),
             Self::Basic(feature) => feature
                 .place(world, random, origin, run.blocks)
                 .map_err(FeatureExecutionError::Basic),

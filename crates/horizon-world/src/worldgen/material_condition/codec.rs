@@ -313,7 +313,10 @@ impl Loader {
             "minecraft:not" => MaterialCondition::Not(Box::new(
                 self.node(required(&object, "invert")?, depth + 1)?,
             )),
-            _ => return Err(DecodeError::Field("unsupported material condition type")),
+            other => match super::super::mod_material::ModCondition::decode(other, raw.get()) {
+                Some(condition) => MaterialCondition::Mod(condition?),
+                None => return Err(DecodeError::Field("unsupported material condition type")),
+            },
         })
     }
 }
@@ -432,6 +435,7 @@ impl MaterialCondition {
                 return Err(DecodeError::Field("condition requires direct encoding"));
             }
             Self::Reference(reference) => Value::String(reference.name.clone()),
+            Self::Mod(condition) => (*condition.json).clone(),
         })
     }
 }

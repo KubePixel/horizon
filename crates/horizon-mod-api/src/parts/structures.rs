@@ -196,7 +196,7 @@ impl StructuresRegistrar for PartRegistrar {
 
 impl PartRegistrar {
     /// A type id under this mod's namespace that no other `table` entry holds.
-    fn owned_unique_type_id(
+    pub(super) fn owned_unique_type_id(
         &mut self,
         kind: &str,
         name: &str,

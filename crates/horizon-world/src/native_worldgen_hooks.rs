@@ -95,11 +95,34 @@ pub struct PoolPieceInfo<'a> {
     pub template: &'a str,
     /// The element's `processors` as written: a list id or an inline list, as JSON.
     pub processors: String,
+    /// A feature element's placed feature id; empty otherwise.
+    pub feature: &'a str,
     /// `rigid` or `terrain_matching`.
     pub projection: &'a str,
     pub position: [i32; 3],
     pub rotation: Rotation,
     pub bounds: horizon_core::bounding_box::BoundingBox,
+}
+
+/// One start a generating chunk refers to that reaches a position.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StructureReach {
+    /// The structure's id.
+    pub structure: String,
+    /// Whether the start's box holds the position.
+    pub in_box: bool,
+    /// Whether one of the start's pieces, as placed, holds it.
+    pub in_piece: bool,
+}
+
+/// A feature about to place, for `feature_placing`.
+pub struct FeaturePlacing<'a> {
+    /// The feature's type id (`minecraft:lake`).
+    pub feature: &'a str,
+    /// Where it places.
+    pub origin: [i32; 3],
+    /// The starts reaching `origin`, read from the generating region when a mod asks.
+    pub structures: &'a mut dyn FnMut() -> Vec<StructureReach>,
 }
 
 /// Feature-generation hooks, installed before any world opens.
@@ -248,6 +271,8 @@ pub struct StructureHooks {
     pub template_placed: fn(&TemplatePlacement<'_>),
     /// `jigsaw_pool_expanded`: the start `structure` made in `chunk`.
     pub pool_expanded: fn(&str, horizon_core::position::ChunkPos, &[PoolPieceInfo<'_>]),
+    /// `feature_placing`: false stops the feature from placing.
+    pub feature_placing: fn(&mut FeaturePlacing<'_>) -> bool,
 }
 
 static STRUCTURE_HOOKS: OnceLock<StructureHooks> = OnceLock::new();
@@ -287,4 +312,11 @@ pub(crate) fn pool_expanded(
     if let Some(hooks) = STRUCTURE_HOOKS.get() {
         (hooks.pool_expanded)(structure, chunk, pieces);
     }
+}
+
+/// Whether mods let the feature place; true before the callbacks are installed.
+pub(crate) fn feature_may_place(placing: &mut FeaturePlacing<'_>) -> bool {
+    STRUCTURE_HOOKS
+        .get()
+        .is_none_or(|hooks| (hooks.feature_placing)(placing))
 }

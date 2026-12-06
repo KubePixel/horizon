@@ -10,7 +10,7 @@ use crate::worldgen::{
     feature::FeatureWorld,
     feature_graph::FeatureExecutionError,
     int_range, optional,
-    placement::PlacementContext,
+    placement::{PlacementContext, PlacementQueryError},
     required,
     structure::processor::ProcessorRandom,
     tree_blocks::{self as tb, Axis, TreeBlocks},
@@ -48,6 +48,8 @@ enum Kind {
         trunk_height_above_branches: IntProvider,
         branch_amount: IntProvider,
     },
+    /// A trunk placer type a mod registered (`Registrar::register_trunk_placer_type`).
+    Mod(crate::worldgen::mod_tree_parts::ModTrunk),
 }
 /// The tree's run as the `on_tree_grow` parts read it. A failed read is kept
 /// and returned once the parts answered.
@@ -81,6 +83,94 @@ impl<W: FeatureWorld, R: RandomSource> WorldgenRandom for GrowRun<'_, '_, W, R> 
     }
     fn next_boolean(&mut self) -> bool {
         self.run.random.next_boolean()
+    }
+}
+
+/// A mod's trunk or foliage placer's view of the tree: the run, the tree's providers and, for a
+/// trunk placer, the placer whose log rules apply. A failure the mod cannot recover from is kept
+/// and raised once it has answered.
+pub(super) struct TreeView<'a, 'w, W: FeatureWorld, R> {
+    pub(super) run: &'a mut Run<'w, W, R>,
+    pub(super) tree: &'a TreeFeature,
+    pub(super) trunk: Option<&'a TrunkPlacer>,
+    pub(super) offset: Option<&'a IntProvider>,
+    pub(super) error: Option<FeatureExecutionError<W::Error>>,
+}
+impl<W: FeatureWorld, R> TreeView<'_, '_, W, R> {
+    /// Keep `error` for the tree and show the mod an unavailable level.
+    fn fail<T>(&mut self, error: FeatureExecutionError<W::Error>) -> Result<T, PlacementQueryError> {
+        self.error.get_or_insert(error);
+        Err(PlacementQueryError::Unavailable)
+    }
+    /// The mod's answer, or the failure the tree kept while it answered.
+    pub(super) fn finish<T>(
+        self,
+        answer: Result<T, PlacementQueryError>,
+    ) -> TreeResult<T, W::Error> {
+        match (self.error, answer) {
+            (Some(error), _) => Err(error),
+            (None, Ok(answer)) => Ok(answer),
+            (None, Err(error)) => Err(FeatureExecutionError::Query(error)),
+        }
+    }
+}
+impl<W: FeatureWorld + PlacementContext, R: RandomSource>
+    crate::worldgen::mod_tree_parts::ModTreeWorld for TreeView<'_, '_, W, R>
+{
+    fn block_state(&mut self, pos: [i32; 3]) -> Result<BlockStateId, PlacementQueryError> {
+        match read(self.run.world, pos) {
+            Ok(state) => Ok(state),
+            Err(error) => self.fail(error),
+        }
+    }
+    fn valid_tree_pos(&mut self, pos: [i32; 3]) -> Result<bool, PlacementQueryError> {
+        let state = self.block_state(pos)?;
+        Ok(self.tree.blocks.valid_tree_pos(state))
+    }
+    fn place_log(&mut self, pos: [i32; 3]) -> Result<bool, PlacementQueryError> {
+        let Some(trunk) = self.trunk else {
+            return Ok(false);
+        };
+        match trunk.place_log(self.run, self.tree, pos, None) {
+            Ok(placed) => Ok(placed),
+            Err(error) => self.fail(error),
+        }
+    }
+    fn place_log_if_free(&mut self, pos: [i32; 3]) -> Result<(), PlacementQueryError> {
+        let Some(trunk) = self.trunk else {
+            return Ok(());
+        };
+        match trunk.place_log_if_free(self.run, self.tree, pos) {
+            Ok(()) => Ok(()),
+            Err(error) => self.fail(error),
+        }
+    }
+    fn place_below_trunk(&mut self, pos: [i32; 3]) -> Result<(), PlacementQueryError> {
+        if self.trunk.is_none() {
+            return Ok(());
+        }
+        match TrunkPlacer::place_below_trunk(self.run, self.tree, pos) {
+            Ok(()) => Ok(()),
+            Err(error) => self.fail(error),
+        }
+    }
+    fn place_leaf(&mut self, pos: [i32; 3]) -> Result<bool, PlacementQueryError> {
+        match self.tree.try_place_leaf(self.run, pos) {
+            Ok(placed) => Ok(placed),
+            Err(error) => self.fail(error),
+        }
+    }
+    fn sample_foliage_offset(&mut self) -> Result<i32, PlacementQueryError> {
+        let Some(offset) = self.offset else {
+            return Ok(0);
+        };
+        match offset.sample(self.run.random) {
+            Ok(value) => Ok(value),
+            Err(error) => self.fail(error.into()),
+        }
+    }
+    fn random(&mut self) -> &mut dyn ProcessorRandom {
+        &mut *self.run.random
     }
 }
 
@@ -174,7 +264,10 @@ impl TrunkPlacer {
                 )?,
                 branch_amount: decoder.int_provider(required(&object, "branch_amount")?, 1, 4)?,
             },
-            _ => return Err(DecodeError::Field("trunk placer type")),
+            other => match crate::worldgen::mod_tree_parts::ModTrunk::decode(other, raw.get()) {
+                Some(trunk) => Kind::Mod(trunk?),
+                None => return Err(DecodeError::Field("trunk placer type")),
+            },
         };
         Ok(Self {
             base_height,
@@ -263,6 +356,27 @@ impl TrunkPlacer {
     ) -> TreeResult<Vec<FoliageAttachment>, W::Error> {
         let below = tb::offset(origin, 0, -1, 0);
         match &self.kind {
+            Kind::Mod(trunk) => {
+                let registry = run
+                    .world
+                    .block_registry()
+                    .ok_or(FeatureExecutionError::Query(PlacementQueryError::Unavailable))?;
+                let mut view = TreeView {
+                    run,
+                    tree,
+                    trunk: Some(self),
+                    offset: None,
+                    error: None,
+                };
+                let placed = trunk
+                    .ty
+                    .place_trunk(&mut view, registry, &trunk.config, tree_height, origin);
+                let attachments = view.finish(placed)?;
+                Ok(attachments
+                    .into_iter()
+                    .map(|a| FoliageAttachment::new(a.pos, a.radius_offset, a.double_trunk))
+                    .collect())
+            }
             Kind::Straight => {
                 Self::place_below_trunk(run, tree, below)?;
                 for y in 0..tree_height {
