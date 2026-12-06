@@ -593,6 +593,13 @@ pub trait EntitiesBackend {
     #[access(WorldOnly)]
     fn entity_glowing(&self, entity: EntityRef) -> Option<bool>;
     /// Side: server.
+    /// `Entity.boardingCooldown`: the ticks before the entity may board a vehicle again, which
+    /// `Entity.removePassenger` sets to 60 as a mob dismounts. A mob reads its own count; a player
+    /// is always 0 (`Player.removeVehicle` clears it at once, so it can re-board). None for another
+    /// kind or a stale handle.
+    #[access(WorldOnly)]
+    fn entity_boarding_cooldown(&self, entity: EntityRef) -> Option<i32>;
+    /// Side: server.
     /// Returns the mob's no-gravity flag (`Entity.isNoGravity`).
     #[access(WorldOnly)]
     fn entity_no_gravity(&self, entity: EntityRef) -> Option<bool>;
@@ -1132,6 +1139,12 @@ pub trait EntitiesBackendMut {
     /// the frame take its new signal. False for another kind or a stale handle.
     #[access(WorldOnly)]
     fn entity_set_item_frame_rotation(&mut self, entity: EntityRef, rotation: u8) -> bool;
+    /// Side: server.
+    /// Sets `Entity.boardingCooldown` (see `entity_boarding_cooldown`) of a mob, which ticks
+    /// down by one each tick; a negative count is 0. False for a player (its cooldown is always
+    /// 0), another kind or a stale handle.
+    #[access(WorldOnly)]
+    fn entity_set_boarding_cooldown(&mut self, entity: EntityRef, ticks: i32) -> bool;
     /// Side: server.
     /// Sets the mob's no-gravity flag (`Entity.setNoGravity`). Returns false for players and guests.
     #[access(WorldOnly)]

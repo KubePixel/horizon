@@ -9,6 +9,19 @@ use horizon_client::attack_strength::{BASE_ATTACK_SPEED, delay};
 use mod_api::PlayerRef;
 
 impl Game<'_> {
+    /// Sets `Player.attackStrengthTicker` for the player `living` names.
+    pub(in crate::game) fn living_set_attack_strength_ticker(
+        &mut self,
+        living: mod_api::LivingRef,
+        ticks: i32,
+    ) -> bool {
+        let Some(target) = self.native_living_target(living) else {
+            return false;
+        };
+        self.for_player(target, |game| game.attack_ticks = ticks.max(0) as u32)
+            .is_some()
+    }
+
     /// `Player.getAttackStrengthScale(partial)` for `player`.
     /// Returns `None` for a non-finite partial tick; finite partials are not restricted.
     pub(in crate::game) fn player_attack_strength_scale(
@@ -73,4 +86,37 @@ fn guest_attack_speed(
             .filter(|modifier| modifier.0 == "minecraft:attack_speed")
             .fold(value, |value, modifier| value * (1.0 + modifier.2)),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use horizon_client::motion::PlayerMotion;
+    use horizon_core::geometry::Vec3;
+
+    /// A mod writes a player's attack strength ticker: a refill, a reset, a negative count
+    /// as 0, and a mob has none.
+    #[test]
+    #[ignore = "daily"]
+    fn a_mod_writes_a_players_attack_strength_ticker() {
+        super::super::native_entity_refs::tests::with_game(|game| {
+            game.player = Some(PlayerMotion::new(game.motion, Vec3::ZERO).unwrap());
+            crate::game::native_entity_refs::tests::bind_local_player(game, 20, 123);
+            let living = game.living(game.entity(20).unwrap()).unwrap();
+            assert!(living.set_attack_strength_ticker(game, 7));
+            assert_eq!(game.attack_ticks, 7);
+            assert!(living.set_attack_strength_ticker(game, -3));
+            assert_eq!(game.attack_ticks, 0);
+            let kind = game
+                .res
+                .mob_types()
+                .get("minecraft:zombie")
+                .unwrap()
+                .clone();
+            game.mobs
+                .push(horizon_client::mobs::Mob::new(21, kind, Vec3::ZERO, 0.0));
+            let mob = game.living(game.entity(21).unwrap()).unwrap();
+            assert!(!mob.set_attack_strength_ticker(game, 5));
+            assert_eq!(game.attack_ticks, 0);
+        });
+    }
 }

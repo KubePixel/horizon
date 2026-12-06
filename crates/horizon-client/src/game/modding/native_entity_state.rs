@@ -589,6 +589,24 @@ impl Game<'_> {
             _ => None,
         }
     }
+    /// `Entity.boardingCooldown`: a mob's own count, a player's always 0.
+    pub(super) fn entity_boarding_cooldown(&self, entity: EntityRef) -> Option<i32> {
+        match self.native_entity_target(entity)? {
+            Target::Player | Target::Guest(_) => Some(0),
+            Target::Mob(id) => Some(self.mobs.iter().find(|m| m.id == id)?.extra.boarding_cooldown),
+            _ => None,
+        }
+    }
+    /// Sets a mob's `Entity.boardingCooldown`.
+    pub(super) fn entity_set_boarding_cooldown(&mut self, entity: EntityRef, ticks: i32) -> bool {
+        let Some(Target::Mob(id)) = self.native_entity_target(entity) else {
+            return false;
+        };
+        self.mobs.iter_mut().find(|m| m.id == id).is_some_and(|m| {
+            m.extra.boarding_cooldown = ticks.max(0);
+            true
+        })
+    }
     /// Returns the entity's frozen ticks (`Entity.getTicksFrozen`).
     pub(super) fn entity_ticks_frozen(&self, entity: EntityRef) -> Option<i32> {
         match self.native_entity_body(entity)? {
@@ -1424,6 +1442,29 @@ mod tests {
     #[ignore = "daily"]
     fn player_glowing_write_is_refused() {
         with_player(|game, player| assert!(!player.set_glowing(game, true)));
+    }
+
+    /// A mod reads and writes a mob's boarding cooldown; a player's is always 0 and refuses.
+    #[test]
+    #[ignore = "daily"]
+    fn boarding_cooldown_is_a_mobs_and_zero_for_a_player() {
+        with_player(|game, player| {
+            assert_eq!(player.boarding_cooldown(game), Some(0));
+            assert!(!player.set_boarding_cooldown(game, 30));
+            let kind = game.res.mob_types().get("minecraft:zombie").unwrap().clone();
+            game.mobs.push(horizon_client::mobs::Mob::new(
+                31,
+                kind,
+                horizon_core::geometry::Vec3::ZERO,
+                0.0,
+            ));
+            let mob = game.entity(31).unwrap();
+            assert_eq!(mob.boarding_cooldown(game), Some(0));
+            assert!(mob.set_boarding_cooldown(game, 60));
+            assert_eq!(mob.boarding_cooldown(game), Some(60));
+            assert!(mob.set_boarding_cooldown(game, -5));
+            assert_eq!(mob.boarding_cooldown(game), Some(0));
+        });
     }
 
     #[test]

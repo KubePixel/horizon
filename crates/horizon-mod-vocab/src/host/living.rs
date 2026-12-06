@@ -338,6 +338,13 @@ pub trait LivingClientBackend {
 #[horizon_mod_api_macros::host_area]
 pub trait LivingBackendMut {
     /// Side: server.
+    /// Sets a player's `Player.attackStrengthTicker`, the ticks since its last swing that
+    /// `player_attack_strength_scale` reads (0 is a fresh swing, a full charge is the weapon's
+    /// attack delay: 100 is always charged): a mod refills or resets the cooldown with it. A
+    /// negative count is 0. False for a stale handle or a living entity that is not a player.
+    #[access(WorldOnly)]
+    fn living_set_attack_strength_ticker(&mut self, living: LivingRef, ticks: i32) -> bool;
+    /// Side: server.
     /// Apply one loaded consumable effect without consuming the item.
     /// Mod-defined kinds enter the normal consume_effect hook: Some(true) means
     /// dispatch was entered, not that a listener changed game state. Reapplying

@@ -259,6 +259,43 @@ impl Game<'_> {
         )
     }
 
+    /// `AbstractArrow.getPickupItem`: a copy of the stack picking the arrow up gives.
+    pub(super) fn projectile_pickup_item(
+        &self,
+        projectile: ProjectileRef,
+    ) -> Option<horizon_client::items::ItemStack> {
+        Some(
+            self.native_projectile(projectile)?
+                .arrow
+                .as_ref()?
+                .pickup_item
+                .clone(),
+        )
+    }
+
+    /// `AbstractArrow.life`: the ticks the arrow has been stuck.
+    pub(super) fn projectile_life(&self, projectile: ProjectileRef) -> Option<i32> {
+        Some(self.native_projectile(projectile)?.arrow.as_ref()?.life)
+    }
+
+    /// Sets `AbstractArrow.life`. False for a stale handle, a projectile that is not an arrow,
+    /// or a negative count.
+    pub(super) fn projectile_set_life(&mut self, projectile: ProjectileRef, ticks: i32) -> bool {
+        let Some(index) = self.native_projectile_index(projectile) else {
+            return false;
+        };
+        if ticks < 0 {
+            return false;
+        }
+        self.creatures.projectiles.update(index, |p| {
+            let Some(arrow) = p.arrow.as_mut() else {
+                return false;
+            };
+            arrow.life = ticks;
+            true
+        })
+    }
+
     /// Sets `AbstractArrow.pickup`. False for a stale handle or a projectile
     /// that is not an arrow or a mob's trident.
     pub(super) fn projectile_set_pickup(
@@ -383,6 +420,7 @@ mod tests {
     use super::super::{
         fireworks::Rocket, native_entity_refs::tests::with_game, trident::ThrownTrident,
     };
+    use super::super::api_values::TryIntoEngine;
     use super::*;
     use horizon_client::{mobs::Mob, motion::PlayerMotion};
     use horizon_core::random::RandomSource;
@@ -563,6 +601,22 @@ mod tests {
                 game.creatures.projectiles[0].arrow.as_ref().unwrap().pickup,
                 Pickup::CreativeOnly
             );
+            // GAPS: the pickup stack and the stuck-time read and write.
+            let given = handle.pickup_item(game).unwrap();
+            assert_eq!(
+                given.try_into_engine(game.items()).unwrap(),
+                game.creatures.projectiles[0]
+                    .arrow
+                    .as_ref()
+                    .unwrap()
+                    .pickup_item
+            );
+            assert_eq!(handle.life(game), Some(0));
+            assert!(handle.set_life(game, 1100));
+            assert_eq!(handle.life(game), Some(1100));
+            assert_eq!(game.creatures.projectiles[0].arrow.as_ref().unwrap().life, 1100);
+            assert!(!handle.set_life(game, -1));
+            assert_eq!(handle.life(game), Some(1100));
             assert_eq!(handle.base_damage(game), Some(2.0));
             assert!(handle.set_base_damage(game, 7.5));
             assert!(!handle.set_base_damage(game, f64::NAN));

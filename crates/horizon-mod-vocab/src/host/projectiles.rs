@@ -66,6 +66,19 @@ pub trait ProjectilesBackend {
     #[access(WorldOnly)]
     fn projectile_pickup(&self, projectile: ProjectileRef) -> Option<ArrowPickup>;
     /// Side: server.
+    /// `AbstractArrow.getPickupItem`: the stack picking the arrow up gives back (an arrow's
+    /// `pickupItemStack`: a plain arrow, a spectral one, or a tipped one with its potion
+    /// contents), as a copy. None for a stale handle or a projectile that is not an arrow
+    /// or a mob's trident.
+    #[access(WorldOnly)]
+    fn projectile_pickup_item(&self, projectile: ProjectileRef) -> Option<ItemStack>;
+    /// Side: server.
+    /// The ticks an arrow has been stuck in the ground (`AbstractArrow.life`, the despawn
+    /// timer: the arrow is gone at 1200). 0 while it flies. None for a stale handle or a
+    /// projectile that is not an arrow.
+    #[access(WorldOnly)]
+    fn projectile_life(&self, projectile: ProjectileRef) -> Option<i32>;
+    /// Side: server.
     /// `AbstractArrow.getPierceLevel`: the signed byte stored by vanilla.
     #[access(WorldOnly)]
     fn projectile_pierce_level(&self, projectile: ProjectileRef) -> Result<i8, PierceLevelError>;
@@ -132,6 +145,12 @@ pub trait ProjectilesBackendMut {
     /// that is not an arrow or a mob's trident.
     #[access(WorldOnly)]
     fn projectile_set_pickup(&mut self, projectile: ProjectileRef, pickup: ArrowPickup) -> bool;
+    /// Side: server.
+    /// Sets `AbstractArrow.life`, the ticks an arrow has been stuck (see `projectile_life`):
+    /// set it back to keep an arrow alive, or past 1200 to end it. False for a stale handle,
+    /// a projectile that is not an arrow, or a negative count.
+    #[access(WorldOnly)]
+    fn projectile_set_life(&mut self, projectile: ProjectileRef, ticks: i32) -> bool;
     /// Side: server.
     /// `AbstractArrow.setPierceLevel`: stores the signed byte without clamping.
     #[access(WorldOnly)]
