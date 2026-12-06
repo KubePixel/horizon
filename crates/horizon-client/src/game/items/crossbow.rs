@@ -114,6 +114,40 @@ impl Game<'_> {
             )
     }
 
+    /// `CrossbowItem.getPowerForTime(useTicks, stack, user)`: `use_ticks` over the stack's
+    /// charge duration as `user` would charge it (quick charge and any custom charge-time
+    /// enchantment), at most 1. A zero charge duration reads 1, as the division's infinity
+    /// does. None for a stale `user` or a living entity that cannot use a crossbow. Like a
+    /// render read, it samples the user's random without advancing it.
+    pub(in crate::game) fn crossbow_power_for_time(
+        &mut self,
+        use_ticks: i32,
+        stack: &ItemStack,
+        user: mod_api::LivingRef,
+    ) -> Option<f32> {
+        use super::commands::Target;
+        let enchantments = self.item_enchantments().clone();
+        let target = self.native_living_target(user)?;
+        let charge = match target {
+            Target::Player | Target::Guest(_) => self
+                .for_player(target, |game| {
+                    let mut random = game.player.as_ref()?.random.clone();
+                    Some(Self::charge_ticks(&enchantments, stack, &mut random))
+                })
+                .flatten()?,
+            Target::Mob(id) => {
+                let mut random = self.mobs.iter().find(|m| m.id == id)?.random.clone();
+                Self::charge_ticks(&enchantments, stack, &mut random)
+            }
+            _ => return None,
+        };
+        Some(if charge <= 0 {
+            1.0
+        } else {
+            (use_ticks as f32 / charge as f32).min(1.0)
+        })
+    }
+
     /// Pose, model and controller reads sample the holder's random without
     /// advancing it. Vanilla advances the client entity's random on render reads.
     pub(super) fn crossbow_charge_preview(&self, stack: &ItemStack, random: &EntityRandom) -> i32 {

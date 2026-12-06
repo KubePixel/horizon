@@ -106,6 +106,34 @@ pub trait ItemsServerHost {
     #[access(WorldOnly)]
     fn scratch_take(&mut self, tx: &Transaction, place: &ItemPlace) -> Option<ItemStack>;
     /// Side: server.
+    /// `CrossbowItem.getPowerForTime(useTicks, stack, user)`, the pull curve a crossbow's
+    /// animation reads: `use_ticks` over the charge duration the stack has for `user` (1.25
+    /// seconds by default, shortened by quick charge or a mod's crossbow-charge-time
+    /// enchantment), at most 1.0. A bow's curve is `arrow_loose`'s. None for a stale `user` or
+    /// one that is not a player or a mob.
+    #[access(WorldOnly)]
+    fn crossbow_power_for_time(
+        &mut self,
+        use_ticks: i32,
+        stack: &ItemStack,
+        user: LivingRef,
+    ) -> Option<f32>;
+    /// Side: server.
+    /// `ItemStack.hurtAndBreak(amount, owner)` for a stack nobody is holding in a slot, such as a
+    /// machine's tool: `amount` wear after the stack's unbreaking, `minecraft:unbreakable`, a
+    /// zero amount's no-op, a negative amount's repair, and a worn-out stack's break (`item_break` for a
+    /// player owner, with the creative skip and the broken-stat). `owner` is the entity that
+    /// uses the stack: a player takes its game mode's and its enchantments' rules, a mob its
+    /// break event, `None` the rules of a dispenser's tool. Returns the stack as it is now, or
+    /// `None` when it broke (or `stack` is empty); the caller keeps what it returns.
+    #[access(WorldOnly)]
+    fn stack_hurt_and_break(
+        &mut self,
+        stack: &ItemStack,
+        amount: i32,
+        owner: Option<EntityRef>,
+    ) -> Option<ItemStack>;
+    /// Side: server.
     /// Holds `stack` outside the world in a two-slot copy whose item may change, in the open
     /// transaction `tx`: the [`ItemPlace::ScratchSlots`] a dispensed fluid container runs in
     /// (`DispenseFluidContainer`), `stack` in its first slot. It lives as a

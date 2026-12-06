@@ -861,6 +861,30 @@ impl Game<'_> {
         broken
     }
 
+    /// `ItemStack.hurtAndBreak(amount, owner)` on a stack a mod holds: the wear is the stack's,
+    /// under the owner's rules (a player's, a living entity's, or nobody's).
+    pub(super) fn stack_hurt_and_break(
+        &mut self,
+        stack: &ItemStack,
+        amount: i32,
+        owner: Option<EntityRef>,
+    ) -> Option<ItemStack> {
+        if stack.count == 0 || &*stack.item == "minecraft:air" {
+            return None;
+        }
+        let target = owner.and_then(|owner| self.native_entity_target(owner));
+        match target {
+            Some(target @ (Target::Player | Target::Guest(_))) => self
+                .for_player(target, |game| game.damage_stack(stack, amount, true).0)
+                .flatten(),
+            Some(Target::Mob(id) | Target::Stand(id) | Target::Dragon(id)) => {
+                self.damage_stack_worn(stack, amount, super::durability::Wearer::Living(id))
+                    .0
+            }
+            _ => self.damage_stack(stack, amount, false).0,
+        }
+    }
+
     pub(super) fn damage_player_equipment(
         &mut self,
         slot: EquipmentSlot,
@@ -1458,6 +1482,81 @@ mod tests {
                 .unwrap();
             assert_eq!(broken.damage(), max);
             assert!(mob.equipment(game, EquipmentSlot::MainHand).is_none());
+        });
+    }
+
+    /// `host.stack_hurt_and_break` wears a stack no slot holds: a player owner's unbreaking
+    /// and creative skip, no owner's plain wear, and a break answers `None` (GAPS 21).
+    #[test]
+    #[ignore = "daily"]
+    fn a_machine_wears_a_stack_it_holds_under_its_owners_rules() {
+        use horizon_client::motion::PlayerMotion;
+        use mod_api::ServerHost;
+        super::super::native_entity_refs::tests::with_game(|game| {
+            game.player = Some(PlayerMotion::new(game.motion, Vec3::ZERO).unwrap());
+            crate::game::native_entity_refs::tests::bind_local_player(game, 20, 123);
+            let owner = game.entity(20).unwrap();
+            let mut stack = ItemStack::new("minecraft:diamond_pickaxe", 1);
+            stack.data_mut().enchantments = vec![("minecraft:unbreaking".into(), 3)];
+            let random = game.world.random.clone();
+            let expected = game.wear(&stack, 30);
+            game.world.random = random;
+            let host: &mut dyn ServerHost = game;
+            let worn = host
+                .stack_hurt_and_break(&stack.clone().try_into_api().unwrap(), 30, Some(owner))
+                .unwrap();
+            assert_eq!(worn.damage(), expected);
+            assert!(expected < 30, "unbreaking saved some of the wear");
+            // No owner: no enchantment skip of a creative player, plain unbreaking as a tool.
+            let plain = ItemStack::new("minecraft:diamond_pickaxe", 1);
+            let worn = host
+                .stack_hurt_and_break(&plain.clone().try_into_api().unwrap(), 5, None)
+                .unwrap();
+            assert_eq!(worn.damage(), 5);
+            // Nothing to wear, and a stack worn out.
+            let none = host.stack_hurt_and_break(&plain.clone().try_into_api().unwrap(), 0, None);
+            assert_eq!(none.unwrap().damage(), 0);
+            let mut last = plain;
+            last.damage = game.items().get(&last.item).unwrap().max_damage - 1;
+            let host: &mut dyn ServerHost = game;
+            assert!(
+                host.stack_hurt_and_break(&last.try_into_api().unwrap(), 1, None)
+                    .is_none(),
+                "a worn-out stack breaks"
+            );
+            // A creative owner takes no wear.
+            game.creative = true;
+            let host: &mut dyn ServerHost = game;
+            let fresh = ItemStack::new("minecraft:diamond_pickaxe", 1);
+            let kept = host
+                .stack_hurt_and_break(&fresh.try_into_api().unwrap(), 9, Some(owner))
+                .unwrap();
+            assert_eq!(kept.damage(), 0);
+        });
+    }
+
+    /// `host.crossbow_power_for_time` is the use time over the user's charge duration, with
+    /// quick charge, capped at 1; a stale or non-living user reads nothing.
+    #[test]
+    #[ignore = "daily"]
+    fn crossbow_power_follows_the_charge_duration_of_the_user() {
+        use horizon_client::motion::PlayerMotion;
+        use mod_api::ServerHost;
+        super::super::native_entity_refs::tests::with_game(|game| {
+            game.player = Some(PlayerMotion::new(game.motion, Vec3::ZERO).unwrap());
+            crate::game::native_entity_refs::tests::bind_local_player(game, 20, 123);
+            let user = game.living(game.entity(20).unwrap()).unwrap();
+            let plain = ItemStack::new("minecraft:crossbow", 1);
+            let mut quick = plain.clone();
+            quick.data_mut().enchantments = vec![("minecraft:quick_charge".into(), 1)];
+            let host: &mut dyn ServerHost = game;
+            let power = |host: &mut dyn ServerHost, ticks: i32, stack: &ItemStack| {
+                host.crossbow_power_for_time(ticks, &stack.clone().try_into_api().unwrap(), user)
+            };
+            assert_eq!(power(host, 10, &plain), Some(10.0 / 25.0));
+            assert_eq!(power(host, 10, &quick), Some(10.0 / 20.0));
+            assert_eq!(power(host, 500, &plain), Some(1.0));
+            assert_eq!(power(host, 0, &plain), Some(0.0));
         });
     }
 
