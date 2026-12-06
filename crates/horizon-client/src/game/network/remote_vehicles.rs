@@ -499,6 +499,7 @@ impl Game<'_> {
         // Settle an invisible seat riding a moving avatar before reading it.
         // The normal end-of-tick pass alone leaves the local rider a tick behind.
         self.position_riders();
+        self.tick_vehicle_jump(id, keys);
         if let Some(i) = self.mobs.iter().position(|m| m.id == id) {
             // LocalPlayer.aiStep: the jump bar charges while jump is held.
             let jump = self.charge_mount_jump(i, keys);
@@ -748,7 +749,7 @@ impl Game<'_> {
     /// Whether this client moves `m`, the mount the player rides: as its
     /// first passenger (`AbstractHorse.getControllingPassenger`), on its
     /// saddle (`isLocalInstanceAuthoritative`).
-    fn drives(&self, m: &Mob) -> bool {
+    pub(in crate::game) fn drives(&self, m: &Mob) -> bool {
         self.riding == Some(m.id)
             && client_moves(
                 m,
@@ -881,7 +882,7 @@ fn client_moves(m: &Mob, first_passenger: bool, steer: bool) -> bool {
 
 /// `LocalPlayer.sendRidingJump`: START_RIDING_JUMP with
 /// `floor(getJumpRidingScale() * 100)`, as `onPlayerJump` gets it.
-fn riding_jump(player: i32, scale: f32) -> S {
+pub(in crate::game) fn riding_jump(player: i32, scale: f32) -> S {
     S::PlayerCommand(play::PlayerCommand {
         id: player,
         action: 3,

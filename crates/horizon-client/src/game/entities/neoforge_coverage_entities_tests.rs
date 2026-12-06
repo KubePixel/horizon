@@ -2882,3 +2882,192 @@ fn a_swords_data_enchantment_of_a_mod_kind_is_heard_when_it_hits_a_mob() {
         [("testmod:spark".to_owned(), "testmod:spark".to_owned(), 2, pig_id)]
     );
 }
+
+// ------------------------------------------------------------------ vehicle_can_jump, vehicle_riding_jump, vehicle_jump_released
+
+type JumpLog = Arc<Mutex<Vec<(u32, i32, mod_api::RidingJumpPhase)>>>;
+/// Lets oak boats jump, hears the server's riding jumps and, on the client, pushes the boat up
+/// when the bar is released.
+struct JumpProbe(JumpLog, Arc<Mutex<Vec<String>>>);
+#[mod_api::__subscriptions]
+impl Hooks for JumpProbe {
+    fn vehicle_can_jump(&self, host: &dyn mod_api::Host, event: &mut mod_api::VehicleCanJumpEvent) {
+        if event
+            .vehicle
+            .kind(host)
+            .is_some_and(|kind| kind.id(host) == "minecraft:oak_boat")
+        {
+            event.can_jump = true;
+        }
+    }
+    fn vehicle_riding_jump(
+        &self,
+        _: &mut dyn ServerHost,
+        event: &mut mod_api::VehicleRidingJumpEvent,
+    ) {
+        self.0
+            .lock()
+            .unwrap()
+            .push((event.vehicle.id(), event.power, event.phase));
+    }
+    fn client_packet_send(
+        &self,
+        _: &dyn mod_api::ClientHost,
+        event: &mut mod_api::ClientPacketSendEvent<'_>,
+    ) -> Flow {
+        self.1.lock().unwrap().push(event.packet.id.path().to_owned());
+        Flow::Continue
+    }
+    fn vehicle_jump_released(
+        &self,
+        host: &mut dyn mod_api::ClientHost,
+        event: &mut mod_api::VehicleJumpReleasedEvent,
+    ) {
+        self.0
+            .lock()
+            .unwrap()
+            .push((event.vehicle.id(), event.power, mod_api::RidingJumpPhase::Start));
+        assert!(host.set_local_vehicle_velocity([0.0, 0.8, 0.0]));
+    }
+}
+
+/// START_RIDING_JUMP and STOP_RIDING_JUMP from a guest riding an oak boat reach the mod with the
+/// bar's power and the phase; a boat the mod does not allow, a power of zero and a passenger in
+/// no vehicle tell it nothing.
+#[test]
+#[ignore = "daily"]
+fn a_mod_hears_a_guests_riding_jump_on_an_oak_boat_only() {
+    use horizon_protocol::packets::play::{self, Serverbound as S};
+    let log = JumpLog::default();
+    with_guest_probe(JumpProbe(log.clone(), Default::default()), true, |game| {
+        let command = |game: &mut Game<'static>, action, data| {
+            game.lan_guest_packet(
+                1,
+                S::PlayerCommand(play::PlayerCommand { id: 1, action, data }),
+            );
+        };
+        let root = std::path::PathBuf::from(std::env::var_os("HORIZON_TEST_RESOURCES").unwrap());
+        crate::game::mods::register_iterated_registries(&root).unwrap();
+        for (id, wood) in [(70, "oak"), (71, "birch")] {
+            game.boats.push(super::boats::Boat::new(id, wood.into(), Vec3::new(8.5, 100.0, 8.5), 0.0));
+        }
+        command(game, 3, 75);
+        assert!(log.lock().unwrap().is_empty(), "no vehicle");
+        for (boat, expected) in [(71, 0), (70, 2)] {
+            game.lan.as_mut().unwrap().hub.guests.update(0, |g| g.vehicle = Some(boat));
+            command(game, 3, 0);
+            command(game, 3, 75);
+            command(game, 4, 0);
+            assert_eq!(log.lock().unwrap().len(), expected, "boat {boat}");
+        }
+    });
+    use mod_api::RidingJumpPhase::{Start, Stop};
+    assert_eq!(*log.lock().unwrap(), [(70, 75, Start), (70, 0, Stop)]);
+}
+
+/// A client riding an oak boat it steers: the jump bar charges while jump is held, the release
+/// is told to the mod (`vehicle_jump_released`), and the mod's predicted push through
+/// `set_local_vehicle_velocity` lifts the boat on the next ride tick. Nothing happens on a birch
+/// boat, and the setter refuses a non-finite push and a player riding nothing.
+#[test]
+#[ignore = "daily"]
+fn a_mod_makes_a_steered_oak_boat_jump_with_a_predicted_push() {
+    use horizon_client::sprint::Keys;
+    use horizon_protocol::packets::play::{self, Clientbound as C};
+    let log = JumpLog::default();
+    let sent = Arc::new(Mutex::new(Vec::new()));
+    let mods: mod_api::Mods = vec![mod_api::ModEntry::new(
+        "coverage",
+        Box::new(JumpProbe(log.clone(), sent.clone())),
+    )]
+    .into();
+    crate::game::api_values::install_parts(&mods).unwrap();
+    mod_platform::testing::with_mods(mods, || {
+        crate::game::native_entity_refs::tests::with_client_game(|game| {
+            let (client, _server) = horizon_protocol::connection::Pipe::pair();
+            game.connect_local(client, "VehicleJumpTest").unwrap();
+            let builtin = game.remote.as_ref().unwrap().builtin.clone();
+            let kind = |name: &str| builtin.get("minecraft:entity_type").unwrap().id(name).unwrap();
+            game.handle_packet(C::Login(play::Login {
+                player_id: 7,
+                hardcore: false,
+                levels: vec!["minecraft:overworld".into()],
+                max_players: 20,
+                chunk_radius: 8,
+                simulation_distance: 8,
+                reduced_debug_info: false,
+                show_death_screen: true,
+                limited_crafting: false,
+                spawn: play::SpawnInfo {
+                    dimension_type: 0,
+                    dimension: "minecraft:overworld".into(),
+                    seed: 1,
+                    game_type: 0,
+                    previous_game_type: None,
+                    debug: false,
+                    flat: false,
+                    last_death: None,
+                    portal_cooldown: 0,
+                    sea_level: 63,
+                },
+                online_mode: false,
+                enforces_secure_chat: false,
+            }))
+            .unwrap();
+            game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 70.0, 0.5)).unwrap());
+            for (id, name) in [(71, "minecraft:oak_boat"), (72, "minecraft:birch_boat")] {
+                game.handle_packet(C::AddEntity(play::AddEntity {
+                    id,
+                    uuid: u128::from(id as u32),
+                    kind: kind(name),
+                    position: [0.5, 70.0, 0.5],
+                    velocity: [0.0; 3],
+                    pitch: 0,
+                    yaw: 0,
+                    head_yaw: 0,
+                    data: 0,
+                }))
+                .unwrap();
+            }
+            assert_eq!(game.boats.len(), 2);
+            game.tickets.update(None);
+            let remote = game.remote.as_mut().unwrap();
+            (remote.joined, remote.first_passenger, remote.logged_in) = (true, true, true);
+            remote.profile = 5;
+            // The window's own ride tick, as singleplayer and a LAN host's window run it: the
+            // integrated server is a separate game the window joins through memory.
+            let charge = |game: &mut Game<'_>, ticks: usize| {
+                for _ in 0..ticks {
+                    game.remote_ride(Keys { jump: true, ..Default::default() }, 0).unwrap();
+                }
+                game.remote_ride(Keys::default(), 0).unwrap();
+            };
+            assert!(!<dyn mod_api::ClientHost>::set_local_vehicle_velocity(game, [0.0, 1.0, 0.0]));
+            game.riding = Some(72);
+            charge(game, 6);
+            assert!(log.lock().unwrap().is_empty() && game.mount.jump_scale == 0.0);
+            game.riding = Some(71);
+            charge(game, 6);
+            let heard = log.lock().unwrap().clone();
+            assert_eq!(heard.len(), 1, "{heard:?}");
+            assert_eq!(heard[0].0, 71);
+            assert!((40..=60).contains(&heard[0].1), "{heard:?}");
+            // The push lands on the release tick; the same tick's boat step then applies gravity.
+            assert!((game.boats[0].velocity.y - 0.8).abs() < 0.1, "{}", game.boats[0].velocity.y);
+            assert!(!<dyn mod_api::ClientHost>::set_local_vehicle_velocity(game, [f64::NAN, 1.0, 0.0]));
+            let before = game.boats[0].position.y;
+            game.remote_ride(Keys::default(), 0).unwrap();
+            assert!(game.boats[0].position.y > before + 0.5, "{before} {}", game.boats[0].position.y);
+            // START_RIDING_JUMP went to the server on the release, and STOP_RIDING_JUMP when the
+            // bar's cooldown ended.
+            let commands = |sent: &Arc<Mutex<Vec<String>>>| {
+                sent.lock().unwrap().iter().filter(|p| *p == "player_command").count()
+            };
+            assert_eq!(commands(&sent), 1, "{:?}", sent.lock().unwrap());
+            for _ in 0..10 {
+                game.remote_ride(Keys::default(), 0).unwrap();
+            }
+            assert_eq!(commands(&sent), 2, "{:?}", sent.lock().unwrap());
+        });
+    });
+}
