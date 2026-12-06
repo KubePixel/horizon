@@ -11973,6 +11973,22 @@ pub(crate) fn run_with(
     {
         log::warn!("Mod structure types already installed; keeping the first table");
     }
+    // Their processor and placement types and disabled structure sets, which the same
+    // registry and the template placements read, and the structure hooks.
+    if horizon_world::worldgen::structure::mod_rules::install_mod_structure_rules(
+        native_structure_rules::installed_structure_rules(),
+    )
+    .is_err()
+    {
+        log::warn!("Mod structure rules already installed; keeping the first table");
+    }
+    if horizon_world::native_worldgen_hooks::install_structure_hooks(
+        native_structure_rules::structure_hooks(),
+    )
+    .is_err()
+    {
+        log::warn!("Mod structure hooks already installed; keeping the first callbacks");
+    }
     // The levels they registered, below the data packs of every world opened.
     if horizon_world::worldgen::overrides::install_mod_dimensions(
         native_dimensions::installed_dimensions(),

@@ -55,6 +55,8 @@ handler!(dyn ReloadApply, "ReloadApply");
 handler!(dyn StructureType, "StructureType");
 handler!(dyn BlockEntityTransform, "BlockEntityTransform");
 handler!(dyn StructurePiece, "StructurePiece");
+handler!(dyn StructureProcessor, "StructureProcessor");
+handler!(dyn StructurePlacementType, "StructurePlacementType");
 handler!(dyn BlockPart, "BlockPart");
 handler!(dyn BlockEntityPart, "BlockEntityPart");
 handler!(dyn ItemPart, "ItemPart");

@@ -100,3 +100,30 @@ metadata snapshot that worker contexts borrow.
 Mod pieces participate in start caching, cross-chunk placement, terrain blending through the
 beardifier, and `/locate structure`. A data pack structure whose `"type"` has no registered
 implementation places nothing.
+
+## Processors, placement types and disabled sets
+
+Three more `Registrar` calls change how the game's own structures generate. Like a structure type,
+each takes a name in your namespace; an id registered twice or in another mod's namespace refuses
+the mod at startup.
+
+- `register_structure_processor("pick", MyProcessor)`: a processor list entry with
+  `"processor_type": "mymod:pick"` runs `StructureProcessor::process_block(level, block, settings)`
+  on every block of each template the list is applied to, and `process_entity(entity, settings)` on
+  every entity the template saved. Return `None` to remove the block or entity. `settings.config` is
+  the entry's JSON as NBT; `level` reads the generating region (`block`, `fluid_is_empty`, `height`),
+  draws from the placement's random (`random(pos)`) and may write past the template
+  (`set_chunk_block`). Processors run on the worldgen workers: keep no mutable state.
+- `register_structure_placement_type("ring", MyPlacement)`: a structure set with
+  `"placement": {"type": "mymod:ring", ...}` starts where
+  `StructurePlacementType::is_placement_chunk(context, chunk)` answers true; the set's `frequency` and
+  exclusion zone still apply, as after vanilla's `isPlacementChunk`. `minecraft:random_spread` (with
+  `horizon:ring_sections`) and the other vanilla types are unchanged.
+- `disable_structure_set("minecraft:strongholds")`: the set is not decoded at all, so it never starts
+  a structure and `/locate` never finds it. Naming a set that does not exist is not an error.
+
+Three hooks let a mod watch or veto generation without replacing it: `structure_start_check` (cancel a
+start a set picked), `structure_template_placing` / `structure_template_placed` (before and after any
+template placement, with the template id, origin, rotation, mirror and box) and `jigsaw_pool_expanded`
+(the template id and processors of every pool element a jigsaw start laid out). They run on the
+worldgen workers with a `WorldgenHost` and no `Host`.

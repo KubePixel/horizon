@@ -6,13 +6,17 @@ use horizon_core::{
 use serde_json::Value;
 use std::{collections::BTreeSet, sync::Arc};
 use {
-    super::{BlockInfo, Mirror, Rotation, StructureResources, StructureTemplate},
+    super::{
+        BlockInfo, Mirror, Rotation, StructureResources, StructureTemplate,
+        mod_rules::{EntityPlacement, ModProcessorType, ModProcessorWorld, ProcessorSite},
+    },
     horizon_core::bounding_box::BoundingBox,
 };
 use {
     crate::{
         fluid::FluidKind,
         heightmap::HeightmapType,
+        native_worldgen_hooks,
         registry::BlockStateId,
         worldgen::{
             DecodeError,
@@ -35,8 +39,22 @@ pub trait ProcessorRandom {
     fn float(&mut self) -> f32;
     fn int(&mut self, bound: i32) -> i32;
     fn long(&mut self) -> i64;
+    /// `nextDouble`; a fixture random that draws only floats answers by them.
+    fn double(&mut self) -> f64 {
+        f64::from(self.float())
+    }
+    /// `nextBoolean`; a fixture random answers by `int(2)`.
+    fn boolean(&mut self) -> bool {
+        self.int(2) == 1
+    }
 }
 impl<R: RandomSource> ProcessorRandom for R {
+    fn double(&mut self) -> f64 {
+        self.next_double()
+    }
+    fn boolean(&mut self) -> bool {
+        self.next_boolean()
+    }
     fn float(&mut self) -> f32 {
         self.next_float()
     }
@@ -360,6 +378,41 @@ pub enum Processor {
     /// `horizon:mineshaft_sky_view` (Repurposed Structures' mineshafts):
     /// nothing above the ocean floor but rails on solid ground.
     MineshaftSkyView,
+    /// A processor type a mod registered in code (`Registrar::register_structure_processor`).
+    Mod(ModProcessor),
+}
+/// A mod's processor type with the definition it was named by.
+#[derive(Clone)]
+pub struct ModProcessor {
+    ty: Arc<dyn ModProcessorType>,
+    config: Arc<Tag>,
+}
+impl std::fmt::Debug for ModProcessor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ModProcessor")
+            .field("type", &self.config.get("processor_type"))
+            .finish()
+    }
+}
+/// The level a mod's processor reads: the placement's world.
+struct WorldRef<'a, W>(&'a mut W);
+impl<W: PlacementContext> ModProcessorWorld for WorldRef<'_, W> {
+    fn block_state(&mut self, pos: [i32; 3]) -> Result<BlockStateId, PlacementQueryError> {
+        self.0.block_state(pos)
+    }
+    fn fluid_is_empty(&mut self, pos: [i32; 3]) -> Result<bool, PlacementQueryError> {
+        Ok(self.0.fluid_state(pos)?.kind() == FluidKind::Empty)
+    }
+    fn height(&mut self, kind: HeightmapType, x: i32, z: i32) -> Result<i32, PlacementQueryError> {
+        self.0.height(kind, x, z)
+    }
+    fn set_chunk_block(
+        &mut self,
+        pos: [i32; 3],
+        state: BlockStateId,
+    ) -> Result<(), PlacementQueryError> {
+        self.0.set_chunk_block(pos, state)
+    }
 }
 #[derive(Clone, Debug, Default)]
 pub struct ProcessorList(pub Vec<Processor>);
@@ -873,7 +926,18 @@ impl Processor {
             "lithostitched:condition" => Self::Condition(Box::new(litho::Conditional::decode(
                 value, resources, bindings,
             )?)),
-            _ => return Err(DecodeError::Field("structure processor type")),
+            other => match super::mod_rules::mod_structure_rules()
+                .processors
+                .get(other)
+            {
+                Some(ty) => Self::Mod(ModProcessor {
+                    ty: ty.clone(),
+                    config: ty.prepare_config(value).map_err(|error| {
+                        DecodeError::Registry(format!("structure processor {other}: {error}"))
+                    })?,
+                }),
+                None => return Err(DecodeError::Field("structure processor type")),
+            },
         })
     }
     fn evaluates_entire_piece(&self) -> bool {
@@ -1066,6 +1130,21 @@ fn process_block<W: PlacementContext>(
     let name = |id: BlockStateId| registry.state(id).map(|s| s.name.as_str()).unwrap_or("");
     Ok(match processor {
         Processor::Nop => Some(info),
+        Processor::Mod(m) => {
+            let site = ProcessorSite {
+                origin: position,
+                reference,
+                relative,
+            };
+            m.ty.process_block(
+                &mut WorldRef(world),
+                resources,
+                &m.config,
+                site,
+                info,
+                settings,
+            )?
+        }
         Processor::BlockIgnore(blocks) => (!blocks.contains(name(info.state))).then_some(info),
         Processor::BlockRot {
             rottable,
@@ -1517,6 +1596,17 @@ pub fn place_in_world<W: FeatureWorld + PlacementContext>(
     {
         return Ok(false);
     }
+    let placement = native_worldgen_hooks::TemplatePlacement {
+        template: &template.location,
+        origin: position,
+        rotation: settings.rotation,
+        mirror: settings.mirror,
+        bounds: template.bounding_box(position, settings.rotation, settings.pivot, settings.mirror),
+    };
+    // `structure_template_placing`: a mod may stop the template before any block is processed.
+    if !native_worldgen_hooks::template_may_place(&placement) {
+        return Ok(false);
+    }
     let infos = process_infos(
         world, resources, template, palette, position, reference, settings,
     )?;
@@ -1615,6 +1705,7 @@ pub fn place_in_world<W: FeatureWorld + PlacementContext>(
     if !settings.ignore_entities {
         place_entities(world, template, position, settings)?;
     }
+    native_worldgen_hooks::template_placed(&placement);
     Ok(true)
 }
 
@@ -1630,19 +1721,39 @@ fn place_entities<W: PlacementContext>(
     for e in &template.entities {
         let b = StructureTemplate::transform(e.block_pos, mirror, rotation, pivot);
         let block_pos = [b[0] + position[0], b[1] + position[1], b[2] + position[2]];
-        if settings
-            .bounding_box
-            .is_some_and(|bb| !bb.is_inside(block_pos))
-        {
-            continue;
-        }
         let r = StructureTemplate::transform_vec(e.pos, mirror, rotation, pivot);
         let pos = [
             r[0] + f64::from(position[0]),
             r[1] + f64::from(position[1]),
             r[2] + f64::from(position[2]),
         ];
-        let mut nbt = e.nbt.clone();
+        // `StructureProcessor.processEntity`, as vanilla's `processEntityInfos` runs it on the
+        // moved entity before the box test and before the placement turns its NBT.
+        let mut entity = Some(EntityPlacement {
+            pos,
+            block_pos,
+            nbt: e.nbt.clone(),
+        });
+        for processor in &settings.processors {
+            if let Processor::Mod(m) = processor {
+                let Some(current) = entity.take() else { break };
+                entity = m.ty.process_entity(&m.config, current, settings);
+            }
+        }
+        let Some(EntityPlacement {
+            pos,
+            block_pos,
+            mut nbt,
+        }) = entity
+        else {
+            continue;
+        };
+        if settings
+            .bounding_box
+            .is_some_and(|bb| !bb.is_inside(block_pos))
+        {
+            continue;
+        }
         nbt.insert(
             "Pos".into(),
             Tag::List(pos.iter().map(|v| Tag::Double(v.to_bits())).collect()),

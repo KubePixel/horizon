@@ -53,6 +53,9 @@ pub(crate) mod server_reload;
 pub mod snapshots;
 pub(crate) mod startup_progress;
 pub(crate) mod structure_template;
+// hidden: a module of game-side types; mods use their re-exports
+#[doc(hidden)]
+pub mod structure_rules;
 pub(crate) mod structure_type;
 // hidden: a module of game-side types; mods use their re-exports
 #[doc(hidden)]

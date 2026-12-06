@@ -89,7 +89,7 @@ pub fn with_test_types<T>(types: &ModStructureTypes, with: impl FnOnce() -> T) -
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::worldgen::structure::legacy::{PieceContext, Result};
     use crate::worldgen::structure::start::StructureKind;
@@ -98,7 +98,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     /// A type whose every piece is its box: positions it got, in a tag.
-    struct Boxed(Vec<[i32; 3]>);
+    pub(crate) struct Boxed(pub(crate) Vec<[i32; 3]>);
 
     impl ModStructureType for Boxed {
         fn prepare_config(

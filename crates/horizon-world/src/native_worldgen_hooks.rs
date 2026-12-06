@@ -63,6 +63,45 @@ pub struct AlterGroundTree<'a> {
     pub positions: &'a [[i32; 3]],
 }
 
+/// A structure start a set is about to place: `structure_start_check` may refuse it.
+pub struct StartCheck<'a> {
+    /// The structure (`minecraft:mineshaft`).
+    pub structure: &'a str,
+    /// The structure set that chose it (`minecraft:mineshafts`).
+    pub set: &'a str,
+    /// The start chunk.
+    pub chunk: horizon_core::position::ChunkPos,
+    /// The generator's world seed.
+    pub seed: i64,
+}
+
+/// A template placement, for `structure_template_placing` and `structure_template_placed`.
+pub struct TemplatePlacement<'a> {
+    /// The id the template loaded under; empty for one read from elsewhere.
+    pub template: &'a str,
+    /// The position `placeInWorld` places it at.
+    pub origin: [i32; 3],
+    pub rotation: Rotation,
+    pub mirror: crate::worldgen::structure::Mirror,
+    /// The box the whole template fills once placed.
+    pub bounds: horizon_core::bounding_box::BoundingBox,
+}
+
+/// One jigsaw piece of a start whose pools just expanded.
+pub struct PoolPieceInfo<'a> {
+    /// `single`, `list`, `feature`, `empty` or `other`.
+    pub kind: &'a str,
+    /// The element's template id (a single element's; empty otherwise).
+    pub template: &'a str,
+    /// The element's `processors` as written: a list id or an inline list, as JSON.
+    pub processors: String,
+    /// `rigid` or `terrain_matching`.
+    pub projection: &'a str,
+    pub position: [i32; 3],
+    pub rotation: Rotation,
+    pub bounds: horizon_core::bounding_box::BoundingBox,
+}
+
 /// Feature-generation hooks, installed before any world opens.
 pub struct NativeWorldgenHooks {
     /// `alter_ground`: leaves `provider` None to keep the decorator's own.
@@ -195,5 +234,57 @@ pub(crate) fn feature<T>(place: impl FnOnce() -> T) -> T {
         // The callback did not run it: run it here, with the tables at hand.
         (None, Some(place)) => place(),
         (None, None) => unreachable!("a feature that ran has a result"),
+    }
+}
+
+/// Structure hooks: fired while a start is chosen and a template places, on the worldgen
+/// workers and the server thread, installed before any world opens.
+pub struct StructureHooks {
+    /// `structure_start_check`: false refuses the start.
+    pub structure_start_check: fn(&StartCheck<'_>) -> bool,
+    /// `structure_template_placing`: false stops the template from placing.
+    pub template_placing: fn(&TemplatePlacement<'_>) -> bool,
+    /// `structure_template_placed`.
+    pub template_placed: fn(&TemplatePlacement<'_>),
+    /// `jigsaw_pool_expanded`: the start `structure` made in `chunk`.
+    pub pool_expanded: fn(&str, horizon_core::position::ChunkPos, &[PoolPieceInfo<'_>]),
+}
+
+static STRUCTURE_HOOKS: OnceLock<StructureHooks> = OnceLock::new();
+
+/// Install the structure callbacks once; a second installation keeps the first.
+pub fn install_structure_hooks(hooks: StructureHooks) -> Result<(), StructureHooks> {
+    STRUCTURE_HOOKS.set(hooks)
+}
+
+/// Whether mods let `start` be placed; true before the callbacks are installed.
+pub(crate) fn structure_start_allowed(start: &StartCheck<'_>) -> bool {
+    STRUCTURE_HOOKS
+        .get()
+        .is_none_or(|hooks| (hooks.structure_start_check)(start))
+}
+
+/// Whether mods let the template place; true before the callbacks are installed.
+pub(crate) fn template_may_place(placement: &TemplatePlacement<'_>) -> bool {
+    STRUCTURE_HOOKS
+        .get()
+        .is_none_or(|hooks| (hooks.template_placing)(placement))
+}
+
+/// Tell mods the template placed.
+pub(crate) fn template_placed(placement: &TemplatePlacement<'_>) {
+    if let Some(hooks) = STRUCTURE_HOOKS.get() {
+        (hooks.template_placed)(placement);
+    }
+}
+
+/// Tell mods the jigsaw start `structure` made in `chunk` has these pieces.
+pub(crate) fn pool_expanded(
+    structure: &str,
+    chunk: horizon_core::position::ChunkPos,
+    pieces: &[PoolPieceInfo<'_>],
+) {
+    if let Some(hooks) = STRUCTURE_HOOKS.get() {
+        (hooks.pool_expanded)(structure, chunk, pieces);
     }
 }

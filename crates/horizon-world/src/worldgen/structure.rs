@@ -9,6 +9,7 @@ pub mod jigsaw;
 pub mod legacy;
 pub mod mansion;
 pub mod mineshaft;
+pub mod mod_rules;
 pub mod mod_types;
 pub mod monument;
 pub mod nether_fossil;
@@ -316,6 +317,10 @@ pub struct LazyTemplate {
     cell: OnceLock<Arc<StructureTemplate>>,
 }
 impl LazyTemplate {
+    /// The id it loads under; empty for an already loaded template.
+    pub fn id(&self) -> &str {
+        &self.id
+    }
     /// An already loaded template.
     pub fn loaded(template: Arc<StructureTemplate>) -> Self {
         Self {
