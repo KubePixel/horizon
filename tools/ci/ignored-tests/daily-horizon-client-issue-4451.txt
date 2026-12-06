@@ -1352,6 +1352,7 @@ horizon-client game::native_entity_state::tests::mob_setters_update_stored_state
 horizon-client game::native_entity_state::tests::player_frozen_write_updates_server_state lib daily resources
 horizon-client game::native_entity_state::tests::player_glowing_write_is_refused lib daily resources
 horizon-client game::native_entity_state::tests::player_invisibility_write_is_refused lib daily resources
+horizon-client game::native_entity_state::tests::boarding_cooldown_is_a_mobs_and_zero_for_a_player lib daily resources
 horizon-client game::native_entity_state::tests::player_no_gravity_write_is_refused lib daily resources
 horizon-client game::native_entity_state::tests::portal_cooldown_reads_simulated_kinds_and_refuses_others lib daily resources
 horizon-client game::native_entity_state::tests::portal_cooldown_write_blocks_entry_and_counts_down lib daily resources
@@ -1722,6 +1723,7 @@ horizon-client game::native_level_refs::tests::forceload_add_returns_with_each_n
 horizon-client game::native_level_refs::tests::forceload_query_lists_only_command_tickets lib daily resources
 horizon-client game::native_level_refs::tests::height_reads_server_levels_and_the_joined_client_level lib daily resources
 horizon-client game::native_level_refs::tests::lava_ticks_every_ten_in_a_fast_lava_level lib daily resources
+horizon-client game::native_level_refs::tests::a_mod_asks_for_fire_with_an_age_and_the_grass_test lib daily resources
 horizon-client game::native_level_refs::tests::light_and_loaded_reads_match_the_games_query_and_load_nothing lib daily resources
 horizon-client game::native_level_refs::tests::loaded_chunks_lists_the_level_in_order_without_loading lib daily resources
 horizon-client game::native_level_refs::tests::mod_tickets_are_scoped_by_owner_and_share_the_forceload_store lib daily resources
@@ -1795,7 +1797,9 @@ horizon-client game::native_living_refs::tests::a_handle_lists_its_attributes_an
 horizon-client game::native_living_refs::tests::a_mobs_last_attacker_names_a_mob_the_host_and_none_when_displaced lib daily resources
 horizon-client game::native_living_refs::tests::a_sleepers_bed_orientation lib daily resources
 horizon-client game::native_living_refs::tests::a_wolf_throws_and_reads_tamed_and_owner lib daily resources
+horizon-client game::native_living_refs::tests::crossbow_power_follows_the_charge_duration_of_the_user lib daily resources
 horizon-client game::native_living_refs::tests::absorbed_player_hit_still_remembers_the_living_attacker lib daily resources
+horizon-client game::native_living_refs::tests::a_machine_wears_a_stack_it_holds_under_its_owners_rules lib daily resources
 horizon-client game::native_living_refs::tests::armor_hit_matches_old_draws_and_break_order lib daily resources
 horizon-client game::native_living_refs::tests::armor_stand_drop_does_not_swing lib daily resources
 horizon-client game::native_living_refs::tests::armor_stand_first_tick_equipment_change_fires_after_base_tick lib daily resources
@@ -2727,3 +2731,4 @@ horizon-client game::runtime_levels_tests::a_reset_of_the_vanilla_levels_is_refu
 horizon-client game::runtime_levels_tests::a_reset_regenerates_the_vanilla_levels_from_the_new_seed_and_keeps_the_world_border lib daily resources
 horizon-client game::control::tests::benchmark_smoke_counts_each_burst_before_the_particle_tick lib daily resources
 horizon-client game::native_level_refs::environment_read_tests::temperature_at_follows_the_biome_and_the_height lib daily resources
+horizon-client game::native_player_attack::tests::a_mod_writes_a_players_attack_strength_ticker lib daily resources
