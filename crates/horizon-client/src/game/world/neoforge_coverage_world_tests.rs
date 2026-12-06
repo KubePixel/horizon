@@ -942,3 +942,55 @@ fn an_end_arrival_builds_the_obsidian_platform_and_the_mod_hears_its_origin() {
         ]
     );
 }
+
+struct OwnPlatform(Arc<Mutex<Vec<(String, [i32; 3], bool)>>>);
+#[mod_api::__subscriptions]
+impl Hooks for OwnPlatform {
+    fn end_platform_create(
+        &self,
+        _: &mut dyn mod_api::ServerHost,
+        event: &mut mod_api::EndPlatformCreateEvent<'_>,
+    ) -> mod_api::Flow {
+        self.0
+            .lock()
+            .unwrap()
+            .push((event.dimension.to_owned(), event.origin, event.drop_blocks));
+        mod_api::Flow::Cancel
+    }
+}
+
+/// `end_platform_create` is asked before the platform is built with its origin and whether the
+/// blocks drop; a cancel builds nothing, and the arrival still happens (GAPS: Better End Island).
+#[test]
+#[ignore = "daily"]
+fn a_mod_cancels_the_end_platform_and_the_arrival_still_happens() {
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let mut floor = Vec::new();
+    let mut arrived = None;
+    let mods: mod_api::Mods =
+        vec![mod_api::ModEntry::new("island", Box::new(OwnPlatform(asked.clone())))].into();
+    mod_platform::testing::with_mods(mods, || {
+        with_game(|game| {
+            game.options.dedicated = Some(Vec::new());
+            game.build_registries();
+            game.dim = crate::game::Dim::End;
+            for cz in -1..=0 {
+                game.world
+                    .chunks
+                    .insert((6, cz), Arc::new(Chunk::empty(6, cz)));
+            }
+            arrived = game
+                .end_arrival(Vec3::new(100.5, 49.0, 0.5), &mut None)
+                .unwrap();
+            for dx in -2..=2 {
+                floor.push(game.block_name([100 + dx, 48, 0]).to_string());
+            }
+        })
+    });
+    assert_eq!(arrived, Some((Vec3::new(100.5, 49.0, 0.5), Some(90.0))));
+    assert!(floor.iter().all(|name| name != "minecraft:obsidian"), "{floor:?}");
+    assert_eq!(
+        *asked.lock().unwrap(),
+        [("minecraft:the_end".to_owned(), [100, 49, 0], true)]
+    );
+}

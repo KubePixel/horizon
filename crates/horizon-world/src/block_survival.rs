@@ -1840,6 +1840,7 @@ mod part_hook_tests {
                 can_survive: hook_can_survive,
                 may_place_on: hook_may_place_on,
                 can_sustain_plant: hook_can_sustain_plant,
+                end_spikes: |_, _| {},
                 feature: |place| place(),
             });
             assert!(

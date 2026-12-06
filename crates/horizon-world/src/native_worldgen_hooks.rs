@@ -147,6 +147,9 @@ pub struct NativeWorldgenHooks {
     /// `state` above it, `Some` replacing the plant's own `mayPlaceOn` rule. Asked before
     /// `may_place_on`, as the live game asks it. Pure, as `can_survive`.
     pub can_sustain_plant: fn(BlockStateId, BlockStateId, [i32; 3], &mut Option<bool>),
+    /// `end_spikes`: a mod's change to the main island's pillars for the level with this world
+    /// seed, which starts as vanilla's ten.
+    pub end_spikes: fn(i64, &mut Vec<crate::worldgen::end_spike::EndSpike>),
     /// Runs one feature, whose Part lookups read the tables the server published
     /// when it started: a feature that started before a `/reload` finishes with
     /// the tables it started with.
@@ -242,6 +245,14 @@ pub(crate) fn can_sustain_plant(
     let mut sustains = None;
     (hooks.can_sustain_plant)(state, ground, ground_pos, &mut sustains);
     sustains
+}
+
+/// The pillars the mods leave `spikes`, vanilla's for the seed, of the main island; unchanged
+/// before the callbacks are installed.
+pub(crate) fn end_spikes(seed: i64, spikes: &mut Vec<crate::worldgen::end_spike::EndSpike>) {
+    if let Some(hooks) = HOOKS.get() {
+        (hooks.end_spikes)(seed, spikes);
+    }
 }
 
 /// Run one feature with the Part tables published when it started.

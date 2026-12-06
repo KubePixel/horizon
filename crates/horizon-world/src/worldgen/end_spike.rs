@@ -48,6 +48,14 @@ pub fn spikes_for_seed(seed: i64) -> Vec<EndSpike> {
         .collect()
 }
 
+/// `SpikeFeature.getSpikesForLevel`: vanilla's pillars for the seed, as the mods
+/// (`end_spikes`) leave them. Every asker, the feature and the dragon fight, reads these.
+pub fn spikes_for_level(seed: i64) -> Vec<EndSpike> {
+    let mut spikes = spikes_for_seed(seed);
+    crate::native_worldgen_hooks::end_spikes(seed, &mut spikes);
+    spikes
+}
+
 #[derive(Clone, Debug)]
 pub struct EndSpikeFeature {
     spikes: Vec<EndSpike>,
@@ -128,7 +136,7 @@ impl EndSpikeFeature {
         origin: [i32; 3],
     ) -> TreeResult<bool, W::Error> {
         let spikes = if self.spikes.is_empty() {
-            spikes_for_seed(world.world_seed().map_err(query)?)
+            spikes_for_level(world.world_seed().map_err(query)?)
         } else {
             self.spikes.clone()
         };

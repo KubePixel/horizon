@@ -731,8 +731,13 @@ impl Game<'_> {
         if self.dim == Dim::End {
             // EndPlatformFeature.createEndPlatform below the spawn point.
             let origin = [END_SPAWN[0], END_SPAWN[1] - 1, END_SPAWN[2]];
-            for dz in -2..=2 {
+            let mut cancel = false;
+            self.native_end_platform_create("minecraft:the_end", origin, true, &mut cancel);
+            'platform: for dz in -2..=2 {
                 for dx in -2..=2 {
+                    if cancel {
+                        break 'platform;
+                    }
                     for dy in -1..3 {
                         let p = [origin[0] + dx, origin[1] + dy, origin[2] + dz];
                         let name = if dy == -1 {

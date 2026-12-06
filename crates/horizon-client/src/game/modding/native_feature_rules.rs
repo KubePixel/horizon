@@ -1,3 +1,4 @@
+// game-module-visibility: pub(crate)
 //! The engine side of the feature types a mod registers (`Registrar::register_feature`) and of
 //! the `feature_placing` hook: a mod's feature as the feature graph runs it on the worldgen
 //! workers. `mod_api` keeps only the API's traits.
@@ -159,6 +160,37 @@ pub(crate) fn feature_may_place(placing: &mut FeaturePlacing<'_>) -> bool {
     !cancel
 }
 
+/// `end_spikes`: `spikes` as the mods leave them. Nothing is converted while no mod listens.
+pub(crate) fn end_spikes(seed: i64, spikes: &mut Vec<horizon_world::worldgen::end_spike::EndSpike>) {
+    use horizon_world::worldgen::end_spike::EndSpike as Engine;
+    if !mod_api::__private::listened(HookId::EndSpikes) {
+        return;
+    }
+    let mut api: Vec<mod_api::EndSpike> = spikes
+        .iter()
+        .map(|s| mod_api::EndSpike {
+            center_x: s.center_x,
+            center_z: s.center_z,
+            radius: s.radius,
+            height: s.height,
+            guarded: s.guarded,
+        })
+        .collect();
+    super::native_worldgen_parts::with_host(|host| {
+        mod_api::world::feature_rules::native_end_spikes(host, seed, &mut api);
+    });
+    *spikes = api
+        .into_iter()
+        .map(|s| Engine {
+            center_x: s.center_x,
+            center_z: s.center_z,
+            radius: s.radius,
+            height: s.height,
+            guarded: s.guarded,
+        })
+        .collect();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -216,6 +248,55 @@ mod tests {
             }
             Flow::Continue
         }
+    }
+
+    /// Gives the island one pillar of its own and drops the last of vanilla's.
+    struct OwnIsland;
+    #[mod_api::__subscriptions]
+    impl Hooks for OwnIsland {
+        fn end_spikes(&self, _: &dyn WorldgenHost, event: &mut mod_api::EndSpikesEvent<'_>) {
+            assert_eq!(event.seed, 77, "the level's seed");
+            assert_eq!(event.spikes.len(), 10, "vanilla's ten arrive");
+            event.spikes.pop();
+            event.spikes.push(mod_api::EndSpike {
+                center_x: 0,
+                center_z: 0,
+                radius: 4,
+                height: 100,
+                guarded: true,
+            });
+        }
+    }
+
+    #[test]
+    fn a_mod_replaces_the_pillars_of_the_main_island() {
+        use horizon_world::worldgen::end_spike::{spikes_for_seed, EndSpike};
+        let vanilla = spikes_for_seed(77);
+        assert_eq!(vanilla.len(), 10);
+        testing::with_mods(Vec::<ModEntry>::new().into(), || {
+            publish();
+            let mut spikes = vanilla.clone();
+            end_spikes(77, &mut spikes);
+            assert_eq!(spikes, vanilla, "no listener: vanilla's");
+        });
+        let mods = vec![ModEntry::new("island", Box::new(OwnIsland))];
+        testing::with_mods(mods.into(), || {
+            publish();
+            let mut spikes = vanilla.clone();
+            end_spikes(77, &mut spikes);
+            assert_eq!(spikes.len(), 10);
+            assert_eq!(spikes[..9], vanilla[..9]);
+            assert_eq!(
+                spikes[9],
+                EndSpike {
+                    center_x: 0,
+                    center_z: 0,
+                    radius: 4,
+                    height: 100,
+                    guarded: true
+                }
+            );
+        });
     }
 
     #[test]

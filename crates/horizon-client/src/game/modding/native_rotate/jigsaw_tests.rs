@@ -400,6 +400,7 @@ fn publish(game: &mut crate::game::Game<'_>) {
             can_survive: crate::game::native_survival::can_survive_v2,
             may_place_on: crate::game::native_survival::may_place_on_v2,
             can_sustain_plant: crate::game::native_survival::can_sustain_plant_v2,
+            end_spikes: crate::game::native_feature_rules::end_spikes,
             feature: native_worldgen_parts::feature,
         },
     );

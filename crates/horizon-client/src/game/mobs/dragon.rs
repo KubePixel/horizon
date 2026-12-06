@@ -1539,7 +1539,7 @@ impl Game<'_> {
     }
     /// EndSpikeFeature's crystals (with fire under them on the bedrock).
     fn place_spike_crystals(&mut self) {
-        for spike in horizon_world::worldgen::end_spike::spikes_for_seed(self.level.seed) {
+        for spike in horizon_world::worldgen::end_spike::spikes_for_level(self.level.seed) {
             let at = Vec3::new(
                 f64::from(spike.center_x) + 0.5,
                 f64::from(spike.height + 1),
@@ -1577,7 +1577,7 @@ impl Game<'_> {
     /// `updateCrystalCount`: crystals on the spike tops.
     fn count_crystals(&mut self) {
         self.fight.crystal_scan = 0;
-        let spikes = horizon_world::worldgen::end_spike::spikes_for_seed(self.level.seed);
+        let spikes = horizon_world::worldgen::end_spike::spikes_for_level(self.level.seed);
         self.fight.alive_crystals = self
             .crystals
             .iter()
@@ -4583,7 +4583,7 @@ impl Game<'_> {
                 if !(start || end) {
                     return;
                 }
-                let spikes = horizon_world::worldgen::end_spike::spikes_for_seed(self.level.seed);
+                let spikes = horizon_world::worldgen::end_spike::spikes_for_level(self.level.seed);
                 let index = (time / 40) as usize;
                 if let Some(spike) = spikes.get(index) {
                     if start {
@@ -4709,7 +4709,7 @@ impl Game<'_> {
     }
     /// `resetSpikeCrystals`: spike crystals lose their beams and protection.
     fn reset_spike_crystals(&mut self) {
-        let spikes = horizon_world::worldgen::end_spike::spikes_for_seed(self.level.seed);
+        let spikes = horizon_world::worldgen::end_spike::spikes_for_level(self.level.seed);
         for c in &mut self.crystals {
             let on_spike = spikes.iter().any(|s| {
                 (c.position.x - f64::from(s.center_x) - 0.5).abs() <= f64::from(s.radius)

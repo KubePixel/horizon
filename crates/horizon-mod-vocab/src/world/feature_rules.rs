@@ -70,6 +70,35 @@ pub fn feature_type_declarations() -> Vec<(String, Arc<dyn Feature>)> {
         .collect()
 }
 
+/// One obsidian pillar of the main End island (`SpikeFeature.EndSpike`): where it stands, how
+/// wide and tall it is, and whether its crystal is caged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+// exhaustive: vanilla's `EndSpike` record has exactly these five fields; a mod builds it with a literal
+#[derive(horizon_mod_api_macros::Wire)]
+pub struct EndSpike {
+    /// `EndSpike.getCenterX`: the pillar's centre block x.
+    pub center_x: i32,
+    /// `EndSpike.getCenterZ`: the pillar's centre block z.
+    pub center_z: i32,
+    /// `EndSpike.getRadius`: the pillar's radius in blocks.
+    pub radius: i32,
+    /// `EndSpike.getHeight`: the top of the pillar, the y its crystal stands on minus one.
+    pub height: i32,
+    /// `EndSpike.isGuarded`: the crystal sits in an iron-bar cage.
+    pub guarded: bool,
+}
+
+/// The main End island's pillars of the level with world seed `seed` are being decided:
+/// `spikes` starts with vanilla's ten and a listener may change it.
+#[inline(never)]
+pub fn native_end_spikes(
+    context: &crate::OwningWorldgen<'_>,
+    seed: i64,
+    spikes: &mut Vec<EndSpike>,
+) {
+    crate::dispatch_end_spikes(context, seed, spikes);
+}
+
 /// A worldgen feature is about to place at `origin`: `cancel` stops it.
 #[inline(never)]
 pub fn native_feature_placing(
