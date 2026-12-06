@@ -1,0 +1,4 @@
+# Engine gaps the Create and Enderman Overhaul ports found: a stare read, FlowingFluid.getNewLiquid, block entity sync.
+horizon-client game::native_entity_state::gaze_tests::a_player_staring_at_an_enderman_is_looking_at_it_unless_disguised_or_blocked lib daily resources
+horizon-client game::native_world_read::tests::new_liquid_is_the_fluid_a_cell_takes_from_its_neighbours lib daily resources
+horizon-client game::native_level_notify_tests::a_block_entity_sync_is_queued_once_per_position lib daily resources

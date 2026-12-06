@@ -6,7 +6,7 @@ use horizon_core::{geometry::Direction, position::BlockPos};
 use horizon_world::{
     chunk::BlockState,
     fluid::{FluidHeightWorld, FluidKind, FluidState as EngineFluidState},
-    level::{Behaviours, fluid_can_be_replaced_with, fluid_tick_delay},
+    level::{Behaviours, FluidReads, fluid_can_be_replaced_with, fluid_tick_delay},
     registry::{BlockRegistry, BlockStateId},
 };
 use mod_api::BlockKey;
@@ -127,6 +127,67 @@ fn fluid_kind(fluid: &str) -> Option<FluidKind> {
 /// form, and for a key the registry doesn't hold.
 pub(super) fn engine_fluid_kind(fluid: FluidKey) -> Option<FluidKind> {
     FluidKind::from_name(mod_api::__private::fluid_id(fluid)?)
+}
+
+/// What `FlowingFluid.getNewLiquid` reads of the level in place, for a mod's read: an unloaded
+/// block is air.
+struct NewLiquidView<'a, 'g> {
+    game: &'a Game<'g>,
+    level: LevelRef,
+}
+impl FluidReads for NewLiquidView<'_, '_> {
+    fn block_state(&self, pos: BlockPos) -> BlockStateId {
+        self.game
+            .level_block_state(self.level, [pos.x, pos.y, pos.z])
+            .unwrap_or_else(|| {
+                self.game
+                    .pack
+                    .assets
+                    .registry
+                    .default_state("minecraft:air")
+                    .expect("air is a block")
+            })
+    }
+    fn can_convert_to_source(&self, kind: FluidKind, pos: BlockPos) -> bool {
+        match kind.mod_fluid() {
+            Some(fluid) => self.mod_rules(fluid, pos).converts_to_source,
+            None => {
+                let rules = self.game.level_rules();
+                if matches!(kind, FluidKind::Water | FluidKind::FlowingWater) {
+                    rules.water_source_conversion
+                } else {
+                    rules.lava_source_conversion
+                }
+            }
+        }
+    }
+    fn drop_off(&self, kind: FluidKind, pos: BlockPos) -> i32 {
+        match kind.mod_fluid() {
+            Some(fluid) => self.mod_rules(fluid, pos).drop_off,
+            None if matches!(kind, FluidKind::Water | FluidKind::FlowingWater)
+                || self.game.world.fast_lava =>
+            {
+                1
+            }
+            None => 2,
+        }
+    }
+}
+impl NewLiquidView<'_, '_> {
+    /// What a mod's fluid does at `pos`, as its parts change it there.
+    fn mod_rules(
+        &self,
+        fluid: horizon_world::fluid::ModFluid,
+        pos: BlockPos,
+    ) -> horizon_world::fluid::ModFluidRules {
+        super::GameLevel::answered_fluid_rules(
+            self.game.dim.level(),
+            pos,
+            fluid,
+            fluid.get().rules,
+            |call| mod_api::dispatch_fluid_rules(&ReadLevel { game: self.game, level: self.level }, call),
+        )
+    }
 }
 
 /// The blocks around one position of a level, as `FluidState.getHeight` reads them: an unloaded
@@ -312,6 +373,30 @@ impl Game<'_> {
             let Ok(height) = here.height_at(&mut column, pos);
             height
         }))
+    }
+
+    /// `FlowingFluid.getNewLiquid(level, pos, state)` for the fluid `state` holds at `pos`: the
+    /// fluid that cell takes from the cells around it (a source beside two sources over a solid
+    /// block, falling fluid under a fluid, else the highest neighbour less the fluid's drop-off).
+    /// Rules are the game's own: the world's source-conversion rules, a mod fluid's as its
+    /// `fluid_rules` parts change them. `create_fluid_source` listeners need a writing host and
+    /// are not asked. None for a stale handle, a position that isn't loaded, an unknown state
+    /// and a state with no fluid.
+    pub(super) fn level_new_liquid(
+        &self,
+        level: LevelRef,
+        pos: [i32; 3],
+        state: BlockStateId,
+    ) -> Option<FluidState> {
+        self.level_block_state(level, pos)?;
+        let behaviours = self.res.behaviours();
+        let kind = behaviours.fluid(state).kind();
+        if kind == FluidKind::Empty {
+            return None;
+        }
+        let view = NewLiquidView { game: self, level };
+        let new = behaviours.new_liquid(&view, kind, BlockPos::new(pos[0], pos[1], pos[2]), state);
+        api_fluid_state(new)
     }
 
     /// Whether `fluid` and `other` are the same fluid (`Fluid.isSame`): a source and its
@@ -1003,6 +1088,44 @@ mod tests {
             );
             assert_eq!(host.fluid_empty_sound("minecraft:empty"), None);
             assert_eq!(host.fluid_empty_sound("nope:missing"), None);
+        });
+    }
+
+    /// `FlowingFluid.getNewLiquid` as a read: two sources beside a cell over a solid block make
+    /// it a source, one source makes flowing fluid a step lower, none leave it empty; a state
+    /// without fluid and an unloaded cell read `None`.
+    #[test]
+    #[ignore = "daily"]
+    fn new_liquid_is_the_fluid_a_cell_takes_from_its_neighbours() {
+        with_game(|game| {
+            let registry = game.pack.assets.registry;
+            let stone = registry.default_state("minecraft:stone").unwrap();
+            let water = registry.default_state("minecraft:water").unwrap();
+            let mut chunk = Chunk::empty(0, 0);
+            for x in 0..3 {
+                chunk.set(x, 63, 1, stone.0);
+            }
+            chunk.set(0, 64, 1, water.0);
+            chunk.set(2, 64, 1, water.0);
+            game.world.chunks.insert((0, 0), Arc::new(chunk));
+            let level = game.level(game.dim.id()).unwrap();
+            let engine = |kind, amount| api_fluid_state(EngineFluidState::new(kind, amount, false));
+            assert_eq!(
+                game.level_new_liquid(level, [1, 64, 1], water),
+                engine(FluidKind::Water, 8)
+            );
+            game.world.set(2, 64, 1, stone).unwrap();
+            assert_eq!(
+                game.level_new_liquid(level, [1, 64, 1], water),
+                engine(FluidKind::FlowingWater, 7)
+            );
+            game.world.set(0, 64, 1, stone).unwrap();
+            assert_eq!(
+                game.level_new_liquid(level, [1, 64, 1], water),
+                api_fluid_state(EngineFluidState::EMPTY)
+            );
+            assert_eq!(game.level_new_liquid(level, [1, 64, 1], stone), None);
+            assert_eq!(game.level_new_liquid(level, [40, 64, 1], water), None);
         });
     }
 }

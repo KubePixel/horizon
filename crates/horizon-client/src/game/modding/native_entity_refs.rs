@@ -695,6 +695,13 @@ impl Game<'_> {
         self.notify_block_clients((pos[0], pos[1], pos[2]));
         true
     }
+    /// Queue the block entity at `pos` for the clients' next send: the same log
+    /// `level_send_block_updated` fills, which the hub sorts and de-duplicates, so one packet
+    /// leaves per position per tick. False without a block entity there.
+    pub(super) fn level_queue_block_entity_sync(&mut self, level: LevelRef, pos: [i32; 3]) -> bool {
+        let key = (pos[0], pos[1], pos[2]);
+        self.world.block_entities.get(&key).is_some() && self.level_send_block_updated(level, pos)
+    }
     /// `LevelRenderer.destroyBlockProgress` for this client's own view only.
     pub(super) fn level_set_client_break_progress(
         &mut self,

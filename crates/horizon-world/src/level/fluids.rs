@@ -173,6 +173,148 @@ impl Behaviours {
     }
 }
 
+/// `FluidState.isSource` of a fluid in the family of `kind`.
+fn is_source_of(kind: FluidKind, fluid: FluidState) -> bool {
+    fluid.kind().same_family(kind) && fluid.is_source()
+}
+
+/// What `FlowingFluid.getNewLiquid` reads of a level: the block states around, the fluid's own
+/// rules there, and whether a neighbouring source counts towards a new one. [`Sim`] answers from
+/// the level it simulates; a shared read answers from the same tables.
+pub trait FluidReads {
+    /// The block state at `pos`.
+    fn block_state(&self, pos: BlockPos) -> BlockStateId;
+    /// Whether the fluid `kind` makes a source of a flowing cell beside two sources
+    /// (`canConvertToSource`).
+    fn can_convert_to_source(&self, kind: FluidKind, pos: BlockPos) -> bool;
+    /// `getDropOff`: how much lower each step of the flow is.
+    fn drop_off(&self, kind: FluidKind, pos: BlockPos) -> i32;
+    /// Whether the neighbouring source `state` at `pos` counts (`CreateFluidSourceEvent`);
+    /// `vanilla` is the fluid's own rule.
+    fn create_fluid_source(&self, _pos: BlockPos, _state: BlockStateId, vanilla: bool) -> bool {
+        vanilla
+    }
+}
+
+impl<L: LevelAccess + ?Sized> FluidReads for Sim<'_, L> {
+    fn block_state(&self, pos: BlockPos) -> BlockStateId {
+        self.state(pos)
+    }
+    fn can_convert_to_source(&self, kind: FluidKind, pos: BlockPos) -> bool {
+        Sim::can_convert_to_source(self, kind, pos)
+    }
+    fn drop_off(&self, kind: FluidKind, pos: BlockPos) -> i32 {
+        Sim::drop_off(self, kind, pos)
+    }
+    fn create_fluid_source(&self, pos: BlockPos, state: BlockStateId, vanilla: bool) -> bool {
+        self.level.create_fluid_source(pos, state, vanilla)
+    }
+}
+
+impl Behaviours {
+    /// `FlowingFluid.getNewLiquid(level, pos, state)` of the fluid `kind` for the block `state`
+    /// at `pos`: the fluid that cell takes from its neighbours, as `reads` shows them.
+    pub fn new_liquid<R: FluidReads + ?Sized>(
+        &self,
+        reads: &R,
+        kind: FluidKind,
+        pos: BlockPos,
+        state: BlockStateId,
+    ) -> FluidState {
+        let mut highest = 0;
+        let mut sources = 0;
+        let converts = reads.can_convert_to_source(kind, pos);
+        for direction in HORIZONTAL {
+            let neighbour = reads.block_state(rel(pos, direction));
+            let fluid = self.fluid(neighbour);
+            if fluid.kind().same_family(kind)
+                && self.can_pass_through_wall(direction, state, neighbour)
+            {
+                // Mods are asked for each neighbouring source, the fluid's rule
+                // as the default (`CreateFluidSourceEvent`).
+                if fluid.is_source()
+                    && reads.create_fluid_source(rel(pos, direction), neighbour, converts)
+                {
+                    sources += 1;
+                }
+                highest = highest.max(i32::from(fluid.amount()));
+            }
+        }
+        if sources >= 2 {
+            let below_state = reads.block_state(below(pos));
+            if self.is_solid(below_state) || is_source_of(kind, self.fluid(below_state)) {
+                return FluidState::new(source_of(kind), 8, false);
+            }
+        }
+        let above_state = reads.block_state(above(pos));
+        let above_fluid = self.fluid(above_state);
+        if above_fluid.kind() != FluidKind::Empty
+            && above_fluid.kind().same_family(kind)
+            && self.can_pass_through_wall(Direction::Up, state, above_state)
+        {
+            return FluidState::new(flowing_of(kind), 8, true);
+        }
+        let amount = highest - reads.drop_off(kind, pos);
+        if amount <= 0 {
+            FluidState::EMPTY
+        } else {
+            FluidState::new(flowing_of(kind), amount as u8, false)
+        }
+    }
+
+    fn collision_or_empty(&self, state: BlockStateId) -> (i32, &VoxelShape) {
+        let index = self.facts(state).shape;
+        match self.collision_shape(state) {
+            Some(shape) => (index, shape),
+            // `getCollisionShape(level, pos)` runs with `CollisionContext.empty()`,
+            // under which scaffolding is above the block and not descending: it
+            // reads as the stable shape. The other dynamic shapes stay empty.
+            None if self.data(state).is(Class::Scaffolding) => {
+                (-1, crate::dynamic_support::scaffolding_stable_shape_ref())
+            }
+            None => (-1, VoxelShape::empty_ref()),
+        }
+    }
+    /// `FlowingFluid.canPassThroughWall`.
+    pub(crate) fn can_pass_through_wall(
+        &self,
+        direction: Direction,
+        source: BlockStateId,
+        target: BlockStateId,
+    ) -> bool {
+        // The shapes are compared by identity and borrowed, never cloned: a
+        // clone of the shared block or empty shape is atomic reference counts
+        // every thread contends on, and this runs for every step of a spread.
+        let (target_index, target_shape) = self.collision_or_empty(target);
+        if target_shape.is_block() {
+            return false;
+        }
+        let (source_index, source_shape) = self.collision_or_empty(source);
+        if source_shape.is_block() {
+            return false;
+        }
+        if source_shape.is_empty_identity() && target_shape.is_empty_identity() {
+            return true;
+        }
+        let cacheable = source_index >= 0 && target_index >= 0;
+        let key = (source_index, target_index, direction as u8);
+        if cacheable
+            && let Some(result) = self
+                .occlusion_cache
+                .read()
+                .ok()
+                .and_then(|cache| cache.get(&key).copied())
+        {
+            return result;
+        }
+        let result = !merged_face_occludes(source_shape, target_shape, direction);
+        if cacheable && let Ok(mut cache) = self.occlusion_cache.write() {
+            cache.insert(key, result);
+        }
+        result
+    }
+}
+
 impl<L: LevelAccess + ?Sized> Sim<'_, L> {
     fn fast_lava(&self) -> bool {
         self.level.dimension_type().fast_lava
@@ -241,57 +383,13 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
 
     // ---- shape occlusion ----
 
-    fn collision_or_empty(&self, state: BlockStateId) -> (i32, &VoxelShape) {
-        let index = self.b.facts(state).shape;
-        match self.b.collision_shape(state) {
-            Some(shape) => (index, shape),
-            // `getCollisionShape(level, pos)` runs with `CollisionContext.empty()`,
-            // under which scaffolding is above the block and not descending: it
-            // reads as the stable shape. The other dynamic shapes stay empty.
-            None if self.b.data(state).is(Class::Scaffolding) => {
-                (-1, crate::dynamic_support::scaffolding_stable_shape_ref())
-            }
-            None => (-1, VoxelShape::empty_ref()),
-        }
-    }
-    /// `FlowingFluid.canPassThroughWall`.
     fn can_pass_through_wall(
         &self,
         direction: Direction,
         source: BlockStateId,
         target: BlockStateId,
     ) -> bool {
-        // The shapes are compared by identity and borrowed, never cloned: a
-        // clone of the shared block or empty shape is atomic reference counts
-        // every thread contends on, and this runs for every step of a spread.
-        let (target_index, target_shape) = self.collision_or_empty(target);
-        if target_shape.is_block() {
-            return false;
-        }
-        let (source_index, source_shape) = self.collision_or_empty(source);
-        if source_shape.is_block() {
-            return false;
-        }
-        if source_shape.is_empty_identity() && target_shape.is_empty_identity() {
-            return true;
-        }
-        let cacheable = source_index >= 0 && target_index >= 0;
-        let key = (source_index, target_index, direction as u8);
-        if cacheable
-            && let Some(result) = self
-                .b
-                .occlusion_cache
-                .read()
-                .ok()
-                .and_then(|cache| cache.get(&key).copied())
-        {
-            return result;
-        }
-        let result = !merged_face_occludes(source_shape, target_shape, direction);
-        if cacheable && let Ok(mut cache) = self.b.occlusion_cache.write() {
-            cache.insert(key, result);
-        }
-        result
+        self.b.can_pass_through_wall(direction, source, target)
     }
 
     // ---- liquid containers ----
@@ -480,52 +578,11 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
     // ---- FlowingFluid ----
 
     fn is_source_of(&self, kind: FluidKind, fluid: FluidState) -> bool {
-        fluid.kind().same_family(kind) && fluid.is_source()
+        is_source_of(kind, fluid)
     }
     /// `FlowingFluid.getNewLiquid`.
     fn new_liquid(&self, kind: FluidKind, pos: BlockPos, state: BlockStateId) -> FluidState {
-        let b = self.b;
-        let mut highest = 0;
-        let mut sources = 0;
-        let converts = self.can_convert_to_source(kind, pos);
-        for direction in HORIZONTAL {
-            let neighbour = self.rel_state(pos, direction);
-            let fluid = b.fluid(neighbour);
-            if fluid.kind().same_family(kind)
-                && self.can_pass_through_wall(direction, state, neighbour)
-            {
-                // Mods are asked for each neighbouring source, the fluid's rule
-                // as the default (`CreateFluidSourceEvent`).
-                if fluid.is_source()
-                    && self
-                        .level
-                        .create_fluid_source(rel(pos, direction), neighbour, converts)
-                {
-                    sources += 1;
-                }
-                highest = highest.max(i32::from(fluid.amount()));
-            }
-        }
-        if sources >= 2 {
-            let below_state = self.below_state(pos);
-            if b.is_solid(below_state) || self.is_source_of(kind, b.fluid(below_state)) {
-                return FluidState::new(source_of(kind), 8, false);
-            }
-        }
-        let above_state = self.above_state(pos);
-        let above_fluid = b.fluid(above_state);
-        if above_fluid.kind() != FluidKind::Empty
-            && above_fluid.kind().same_family(kind)
-            && self.can_pass_through_wall(Direction::Up, state, above_state)
-        {
-            return FluidState::new(flowing_of(kind), 8, true);
-        }
-        let amount = highest - self.drop_off(kind, pos);
-        if amount <= 0 {
-            FluidState::EMPTY
-        } else {
-            FluidState::new(flowing_of(kind), amount as u8, false)
-        }
+        self.b.new_liquid(self, kind, pos, state)
     }
     fn is_water_hole(&self, kind: FluidKind, top: BlockStateId, bottom: BlockStateId) -> bool {
         if !self.can_pass_through_wall(Direction::Down, top, bottom) {

@@ -870,6 +870,23 @@ pub trait LevelsBackend {
         fluid: FluidKey,
         direction: Direction,
     ) -> Option<bool>;
+    /// Side: both.
+    /// `FlowingFluid.getNewLiquid(level, pos, state)` for the fluid the block `state` holds at
+    /// `pos`: the fluid that cell takes from the cells around it, which is the empty fluid for
+    /// a cell nothing feeds, a source for a cell beside two sources over a solid block or a
+    /// source (where the world's `water_source_conversion` or `lava_source_conversion` rule, or
+    /// a mod fluid's, allows it), falling fluid under the same fluid, else flowing fluid one
+    /// step lower than the highest neighbour. A pump that removes a block of water asks whether
+    /// it would refill (`is_source`). Reads the level in place: `create_fluid_source` listeners
+    /// need a writing host and are not asked. None as for `fluid_height`, for an unknown
+    /// `state` and for a state holding no fluid.
+    #[access(WorldOnly)]
+    fn level_new_liquid(
+        &self,
+        level: LevelRef,
+        pos: [i32; 3],
+        state: BlockState,
+    ) -> Option<FluidState>;
     /// Side: server.
     /// Every entity the segment from `from` to `to` passes through, nearest first: the test
     /// `ProjectileUtil.getEntityHitResult` makes on each candidate, each entity's box grown by
@@ -1400,6 +1417,16 @@ pub trait LevelsBackendMut {
     /// not already delivered.
     #[access(WorldOnly)]
     fn level_send_block_updated(&mut self, level: LevelRef, pos: [i32; 3]) -> bool;
+    /// Side: server.
+    /// Queue the block entity at `pos` to be sent to the clients again, however many times a
+    /// tick asks (Create's `SmartBlockEntity.sendData`, vanilla's `Level.sendBlockUpdated` for a
+    /// block entity): the position is queued once, and the tick's one send carries the entity's
+    /// update tag as it is then, so a tank written every tick costs one packet per tick per
+    /// watching player. False, with nothing queued, where `level_send_block_updated` is false
+    /// and for a position with no block entity. Inside a transaction this waits for the root
+    /// commit; abort publishes no notice. True means queued, not already delivered.
+    #[access(WorldOnly)]
+    fn level_queue_block_entity_sync(&mut self, level: LevelRef, pos: [i32; 3]) -> bool;
     /// Side: server.
     /// Queues the loaded chunks `chunks` (chunk coordinates) of the level in place, and the loaded
     /// chunks around them, to be lit again whole from their blocks, for a mod that wrote blocks by

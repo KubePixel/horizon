@@ -195,7 +195,7 @@ pub use buckets::{
 pub use data::{BlockData, ItemBinding, ItemKind, Named, Props, PushReaction, StateFacts, Tags};
 pub use falling::Landing;
 pub use fluids::{
-    fluid_can_be_replaced_with, fluid_drip_particle, fluid_explosion_resistance,
+    FluidReads, fluid_can_be_replaced_with, fluid_drip_particle, fluid_explosion_resistance,
     fluid_randomly_ticks, fluid_tick_delay,
 };
 

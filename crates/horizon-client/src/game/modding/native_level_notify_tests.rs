@@ -293,3 +293,36 @@ fn biome_negative_min_y_and_unwind_restore_without_publication() {
         assert!(rx.try_recv().is_err());
     });
 }
+
+/// `queue_block_entity_sync`: a position with a block entity is queued once however often it is
+/// asked in a tick, and a position without one queues nothing.
+#[test]
+#[ignore = "daily"]
+fn a_block_entity_sync_is_queued_once_per_position() {
+    use horizon_client::containers::{BlockEntity, ModBlockEntity, ModBlockEntityFields};
+    with_game(|game| {
+        game.options.dedicated = Some(Vec::new());
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+        game.world.block_log = Some(Vec::new());
+        game.world.block_entities.insert(
+            (3, 64, 3),
+            BlockEntity::Mod(Box::new(ModBlockEntity::new(
+                "sync:tank".into(),
+                ModBlockEntityFields::default(),
+            ))),
+        );
+        let level = game.level(game.dim.id()).unwrap();
+        let host: &mut dyn mod_api::ServerHost = game;
+        host.transaction(|host, _| {
+            for _ in 0..3 {
+                assert!(level.queue_block_entity_sync(host, [3, 64, 3]));
+            }
+            assert!(!level.queue_block_entity_sync(host, [4, 64, 3]));
+            Ok::<_, ()>(())
+        })
+        .unwrap();
+        assert_eq!(game.world.block_log.as_ref().unwrap(), &vec![(3, 64, 3)]);
+    });
+}
