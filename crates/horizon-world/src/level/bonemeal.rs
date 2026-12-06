@@ -288,6 +288,17 @@ impl Behaviours {
     ) -> bool {
         self.sim(level, ticks).grow_crop(pos, check)
     }
+    /// `SaplingBlock.advanceTree` on the sapling at `pos`, with no bone meal roll: the stage
+    /// first, then `TreeGrower.growTree`. False when the block is not a sapling or the tree does
+    /// not fit.
+    pub fn grow_sapling_tree<L: LevelAccess + ?Sized>(
+        &self,
+        level: &mut L,
+        ticks: &mut Ticks,
+        pos: BlockPos,
+    ) -> bool {
+        self.sim(level, ticks).grow_sapling_tree(pos)
+    }
     /// `BoneMealItem.growWaterPlant` (dispensers pass no clicked face).
     pub fn grow_water_plant<L: LevelAccess + ?Sized>(
         &self,
@@ -329,6 +340,11 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
         self.b.tag(tag).is_some_and(|set| self.b.in_set(state, set))
     }
 
+    /// `Behaviours::grow_sapling_tree`.
+    pub(crate) fn grow_sapling_tree(&mut self, pos: BlockPos) -> bool {
+        let state = self.state(pos);
+        self.b.bonemeal_kind(state) == Some(Kind::Sapling) && self.advance_tree(pos, state)
+    }
     /// `BoneMealItem.growCrop`: true when the block is a valid target (bone
     /// meal is consumed even when `isBonemealSuccess` fails).
     pub(crate) fn grow_crop(&mut self, pos: BlockPos, check: Option<BonemealCheck>) -> bool {
@@ -541,7 +557,9 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
         let p = b.props;
         let up = above(pos);
         match kind {
-            Kind::Sapling => self.advance_tree(pos, state),
+            Kind::Sapling => {
+                self.advance_tree(pos, state);
+            }
             Kind::Propagule => {
                 if b.table.bool(state, p.hanging) && b.table.int(state, p.age) != 4 {
                     self.set_block(pos, b.table.cycle(state, p.age), 2);

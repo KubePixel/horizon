@@ -781,6 +781,18 @@ impl Game<'_> {
         let _ = self.process_level_events();
         grown
     }
+    /// `SaplingBlock.advanceTree` on the sapling at `pos`, without the bone meal roll. False for a
+    /// refused write, a stale or parked handle, a block that is not a sapling and a tree that does
+    /// not fit.
+    pub(super) fn level_grow_sapling_tree(&mut self, level: LevelRef, pos: [i32; 3]) -> bool {
+        if !self.native_level_write_allowed(level, pos) || self.dim.key() != level.dimension() {
+            return false;
+        }
+        let at = horizon_core::position::BlockPos::new(pos[0], pos[1], pos[2]);
+        let grown = self.with_level(|b, level, ticks| b.grow_sapling_tree(level, ticks, at));
+        let _ = self.process_level_events();
+        grown
+    }
     /// Set the biome of the cell holding `pos` to `biome` (`/fillbiome` for one cell). False for a
     /// refused write, a stale or parked handle, a client, an unknown biome and an unchanged cell.
     pub(super) fn level_set_biome(&mut self, level: LevelRef, pos: [i32; 3], biome: &str) -> bool {
@@ -1932,6 +1944,49 @@ pub(super) mod tests {
                 Ok(false),
                 "unloaded"
             );
+        });
+    }
+
+    #[test]
+    #[ignore = "daily"]
+    fn a_level_grows_a_sapling_into_its_tree_without_a_roll() {
+        use horizon_client::chunk::Chunk;
+        use std::sync::Arc;
+
+        with_game(|game| {
+            game.options.dedicated = Some(Vec::new());
+            game.install_live_features();
+            game.world
+                .chunks
+                .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+            let registry = game.pack.assets.registry;
+            let state = |name: &str| registry.default_state(name).unwrap();
+            let stage = |s: &str| {
+                registry
+                    .id_by_properties("minecraft:oak_sapling", &[("stage", s)])
+                    .unwrap()
+            };
+            game.world.set(8, 63, 8, state("minecraft:grass_block")).unwrap();
+            game.world.set(8, 64, 8, stage("0")).unwrap();
+            game.world.set(5, 64, 5, state("minecraft:stone")).unwrap();
+            let level = game.level(game.dim.id()).unwrap();
+            assert!(!game.level_grow_sapling_tree(level, [5, 64, 5]), "stone");
+            assert!(!game.level_grow_sapling_tree(level, [100_000, 64, 8]), "unloaded");
+            // Stage 0: `advanceTree` only advances the stage.
+            assert!(game.level_grow_sapling_tree(level, [8, 64, 8]));
+            assert_eq!(game.world.block(8, 64, 8), stage("1"));
+            // Stage 1: the tree, every time.
+            assert!(game.level_grow_sapling_tree(level, [8, 64, 8]));
+            assert_eq!(
+                game.world.block(8, 64, 8),
+                state("minecraft:oak_log"),
+                "the trunk stands where the sapling was"
+            );
+            // No room: the sapling stays.
+            game.world.set(8, 64, 8, stage("1")).unwrap();
+            game.world.set(8, 65, 8, state("minecraft:stone")).unwrap();
+            assert!(!game.level_grow_sapling_tree(level, [8, 64, 8]));
+            assert_eq!(game.world.block(8, 64, 8), stage("1"));
         });
     }
 
