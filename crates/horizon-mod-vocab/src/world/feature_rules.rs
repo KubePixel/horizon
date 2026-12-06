@@ -6,9 +6,7 @@
 //! feature places on the worldgen worker threads, in the region being generated, so a
 //! type is `Send + Sync`, keeps no mutable state and draws only from the context's
 //! random, which makes it deterministic for the seed.
-use crate::{
-    BlockKey, BlockMetadata, BlockState, HeightmapType, StructureAt, StructureRandom,
-};
+use crate::{BlockKey, BlockMetadata, BlockState, HeightmapType, StructureAt, StructureRandom};
 use horizon_core::nbt::Tag;
 use std::sync::Arc;
 

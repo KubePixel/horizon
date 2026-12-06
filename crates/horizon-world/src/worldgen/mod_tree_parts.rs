@@ -3,7 +3,9 @@
 //! decoded one is a node of the tree or provider, so every reader sees it. It runs on the
 //! worldgen worker threads, so a type keeps no mutable state.
 use super::{mod_features::ModFeatureWorld, structure::processor::ProcessorRandom};
-use crate::{registry::BlockRegistry, registry::BlockStateId, worldgen::placement::PlacementQueryError};
+use crate::{
+    registry::BlockRegistry, registry::BlockStateId, worldgen::placement::PlacementQueryError,
+};
 use horizon_core::nbt::Tag;
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
@@ -177,30 +179,36 @@ impl ModTrunk {
     /// The placer `json` defines when `kind` is a type a mod registered; `None` otherwise.
     pub(super) fn decode(kind: &str, json: &str) -> Option<Result<Self, super::DecodeError>> {
         let ty = mod_tree_parts().trunks.get(kind)?;
-        Some(prepare(json, |value| ty.prepare_config(value)).map(|config| Self {
-            ty: ty.clone(),
-            config,
-        }))
+        Some(
+            prepare(json, |value| ty.prepare_config(value)).map(|config| Self {
+                ty: ty.clone(),
+                config,
+            }),
+        )
     }
 }
 impl ModFoliage {
     /// The placer `json` defines when `kind` is a type a mod registered; `None` otherwise.
     pub(super) fn decode(kind: &str, json: &str) -> Option<Result<Self, super::DecodeError>> {
         let ty = mod_tree_parts().foliage.get(kind)?;
-        Some(prepare(json, |value| ty.prepare_config(value)).map(|config| Self {
-            ty: ty.clone(),
-            config,
-        }))
+        Some(
+            prepare(json, |value| ty.prepare_config(value)).map(|config| Self {
+                ty: ty.clone(),
+                config,
+            }),
+        )
     }
 }
 impl ModStateProvider {
     /// The provider `json` defines when `kind` is a type a mod registered; `None` otherwise.
     pub(super) fn decode(kind: &str, json: &str) -> Option<Result<Self, super::DecodeError>> {
         let ty = mod_tree_parts().providers.get(kind)?;
-        Some(prepare(json, |value| ty.prepare_config(value)).map(|config| Self {
-            ty: ty.clone(),
-            config,
-        }))
+        Some(
+            prepare(json, |value| ty.prepare_config(value)).map(|config| Self {
+                ty: ty.clone(),
+                config,
+            }),
+        )
     }
 }
 

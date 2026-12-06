@@ -58,9 +58,18 @@ pub mod tests {
         }
         crate::parts::tests::install_parts_fixture(&[ModEntry::new("test", Box::new(Valid))])
             .unwrap();
-        assert_eq!(crate::__private::trunk_placer_type_declarations()[0].0, "test:twisted");
-        assert_eq!(crate::__private::foliage_placer_type_declarations()[0].0, "test:twisted");
-        assert_eq!(crate::__private::state_provider_type_declarations()[0].0, "test:twisted");
+        assert_eq!(
+            crate::__private::trunk_placer_type_declarations()[0].0,
+            "test:twisted"
+        );
+        assert_eq!(
+            crate::__private::foliage_placer_type_declarations()[0].0,
+            "test:twisted"
+        );
+        assert_eq!(
+            crate::__private::state_provider_type_declarations()[0].0,
+            "test:twisted"
+        );
 
         struct Invalid;
         #[mod_api::__subscriptions]

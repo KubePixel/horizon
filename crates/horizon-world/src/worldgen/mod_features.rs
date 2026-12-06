@@ -9,8 +9,8 @@ use super::{
     placement::{PlacementContext, PlacementQueryError},
     structure::processor::ProcessorRandom,
 };
-use crate::{heightmap::HeightmapType, registry::BlockRegistry, registry::BlockStateId};
 use crate::fluid::FluidKind;
+use crate::{heightmap::HeightmapType, registry::BlockRegistry, registry::BlockStateId};
 use horizon_core::{nbt::Tag, random::RandomSource};
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
@@ -21,7 +21,11 @@ pub trait ModFeatureWorld {
     /// The block at `pos` in the region.
     fn block_state(&mut self, pos: [i32; 3]) -> Result<BlockStateId, PlacementQueryError>;
     /// `WorldGenLevel.setBlock(pos, state, 2)`: whether the block was written.
-    fn set_block(&mut self, pos: [i32; 3], state: BlockStateId) -> Result<bool, PlacementQueryError>;
+    fn set_block(
+        &mut self,
+        pos: [i32; 3],
+        state: BlockStateId,
+    ) -> Result<bool, PlacementQueryError>;
     /// Whether the fluid at `pos` is empty.
     fn fluid_is_empty(&mut self, pos: [i32; 3]) -> Result<bool, PlacementQueryError>;
     /// The heightmap's first free height at (x, z).
@@ -96,7 +100,9 @@ pub struct ModFeature {
 }
 impl std::fmt::Debug for ModFeature {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ModFeature").field("type", &self.id).finish()
+        f.debug_struct("ModFeature")
+            .field("type", &self.id)
+            .finish()
     }
 }
 impl ModFeature {
@@ -136,13 +142,8 @@ impl ModFeature {
         let registry = world
             .block_registry()
             .ok_or(PlacementQueryError::Unavailable)?;
-        self.ty.place(
-            &mut WorldRef(world),
-            registry,
-            &self.config,
-            random,
-            origin,
-        )
+        self.ty
+            .place(&mut WorldRef(world), registry, &self.config, random, origin)
     }
 }
 
@@ -151,9 +152,15 @@ impl ModFeature {
 pub(super) struct WorldRef<'a, W>(pub(super) &'a mut W);
 impl<W: FeatureWorld + PlacementContext> ModFeatureWorld for WorldRef<'_, W> {
     fn block_state(&mut self, pos: [i32; 3]) -> Result<BlockStateId, PlacementQueryError> {
-        self.0.block(pos).map_err(|_| PlacementQueryError::Unavailable)
+        self.0
+            .block(pos)
+            .map_err(|_| PlacementQueryError::Unavailable)
     }
-    fn set_block(&mut self, pos: [i32; 3], state: BlockStateId) -> Result<bool, PlacementQueryError> {
+    fn set_block(
+        &mut self,
+        pos: [i32; 3],
+        state: BlockStateId,
+    ) -> Result<bool, PlacementQueryError> {
         if !self.0.ensure_can_write(pos)? {
             return Ok(false);
         }
@@ -212,7 +219,8 @@ mod tests {
             random.int(100);
             let mut placed = false;
             for dy in 0..height {
-                placed |= world.set_block([origin[0], origin[1] + dy, origin[2]], BlockStateId(1))?;
+                placed |=
+                    world.set_block([origin[0], origin[1] + dy, origin[2]], BlockStateId(1))?;
             }
             Ok(placed)
         }
@@ -287,8 +295,10 @@ mod tests {
     /// code inside a placed feature's modifiers, drawing from the shared random in order.
     #[test]
     fn a_configured_feature_naming_a_mod_type_runs_it() {
-        let types: ModFeatureTypes =
-            BTreeMap::from([("testmod:pillar".to_owned(), Arc::new(Pillar) as Arc<dyn ModFeatureType>)]);
+        let types: ModFeatureTypes = BTreeMap::from([(
+            "testmod:pillar".to_owned(),
+            Arc::new(Pillar) as Arc<dyn ModFeatureType>,
+        )]);
         let placed = r#"{"feature":{"type":"testmod:pillar","config":{"height":3}},
             "placement":[{"type":"minecraft:count","count":2}]}"#;
         let mut world = World(HashMap::new(), registry());
@@ -296,7 +306,9 @@ mod tests {
         let mut twin = LegacyRandom::new(11);
         let placed_ok = with_test_types(&types, || {
             let feature = PlacedFeatureDefinition::from_json(placed).unwrap();
-            feature.place(&mut world, &mut random, [4, 1, 5], blocks()).unwrap()
+            feature
+                .place(&mut world, &mut random, [4, 1, 5], blocks())
+                .unwrap()
         });
         assert!(placed_ok);
         for dy in 1..4 {
@@ -332,12 +344,19 @@ mod tests {
             fn min_y(&mut self) -> Result<i32, PlacementQueryError> {
                 Ok(0)
             }
-            fn height(&mut self, _: HeightmapType, _: i32, _: i32) -> Result<i32, PlacementQueryError> {
+            fn height(
+                &mut self,
+                _: HeightmapType,
+                _: i32,
+                _: i32,
+            ) -> Result<i32, PlacementQueryError> {
                 Ok(8)
             }
         }
-        let types: ModFeatureTypes =
-            BTreeMap::from([("testmod:pillar".to_owned(), Arc::new(Pillar) as Arc<dyn ModFeatureType>)]);
+        let types: ModFeatureTypes = BTreeMap::from([(
+            "testmod:pillar".to_owned(),
+            Arc::new(Pillar) as Arc<dyn ModFeatureType>,
+        )]);
         let feature = with_test_types(&types, || {
             FeatureDefinition::from_json(r#"{"type":"testmod:pillar","config":{"height":1}}"#)
                 .unwrap()
@@ -346,9 +365,11 @@ mod tests {
         let result = feature.place(&mut Bare, &mut random, [0, 0, 0], blocks());
         assert!(matches!(
             result,
-            Err(crate::worldgen::feature_graph::FeatureExecutionError::Query(
-                PlacementQueryError::Unavailable
-            ))
+            Err(
+                crate::worldgen::feature_graph::FeatureExecutionError::Query(
+                    PlacementQueryError::Unavailable
+                )
+            )
         ));
     }
 
@@ -404,19 +425,27 @@ mod tests {
                 BlockStateProvider::from_json(r#"{"type":"testmod:stone_on_stone"}"#, &bindings)
                     .unwrap();
             assert_eq!(
-                provider.get_state(&mut world, &mut random, [0, 64, 0]).unwrap(),
+                provider
+                    .get_state(&mut world, &mut random, [0, 64, 0])
+                    .unwrap(),
                 BlockStateId(1)
             );
             assert_eq!(
-                provider.get_state(&mut world, &mut random, [5, 64, 5]).unwrap(),
+                provider
+                    .get_state(&mut world, &mut random, [5, 64, 5])
+                    .unwrap(),
                 BlockStateId(0)
             );
-            let never =
-                BlockStateProvider::from_json(r#"{"type":"testmod:stone_on_stone","never":1}"#, &bindings)
-                    .unwrap();
+            let never = BlockStateProvider::from_json(
+                r#"{"type":"testmod:stone_on_stone","never":1}"#,
+                &bindings,
+            )
+            .unwrap();
             // No state: `getState` answers the block that is already there.
             assert_eq!(
-                never.get_state(&mut world, &mut random, [0, 63, 0]).unwrap(),
+                never
+                    .get_state(&mut world, &mut random, [0, 63, 0])
+                    .unwrap(),
                 BlockStateId(1)
             );
         });
@@ -424,6 +453,9 @@ mod tests {
             twin.next_int_bound(10).unwrap();
         }
         assert_eq!(random.next_long(), twin.next_long());
-        assert!(BlockStateProvider::from_json(r#"{"type":"testmod:stone_on_stone"}"#, &bindings).is_err());
+        assert!(
+            BlockStateProvider::from_json(r#"{"type":"testmod:stone_on_stone"}"#, &bindings)
+                .is_err()
+        );
     }
 }

@@ -2,7 +2,7 @@
 //! the `feature_placing` hook: a mod's feature as the feature graph runs it on the worldgen
 //! workers. `mod_api` keeps only the API's traits.
 use super::native_worldgen::WorkerResources;
-use horizon_core::{nbt::Tag, random::RandomSource};
+use horizon_core::nbt::Tag;
 use horizon_world::native_worldgen_hooks::FeaturePlacing;
 use horizon_world::registry::BlockRegistry;
 use horizon_world::worldgen::{
@@ -68,7 +68,9 @@ impl FeaturePlaceContext for Placement<'_> {
         self.world.fluid_is_empty(pos).unwrap_or(false)
     }
     fn height(&mut self, kind: HeightmapType, x: i32, z: i32) -> Option<i32> {
-        self.world.height(super::native_structure_rules::engine_heightmap(kind), x, z).ok()
+        self.world
+            .height(super::native_structure_rules::engine_heightmap(kind), x, z)
+            .ok()
     }
     fn build_height(&mut self) -> Option<[i32; 2]> {
         self.world.build_height().ok()
@@ -228,7 +230,10 @@ mod tests {
             assert_eq!(ask("minecraft:lake", [1, 64, 2], &village), (true, 0));
         });
         let asked = Arc::new(Mutex::new(Vec::new()));
-        let mods = vec![ModEntry::new("veto", Box::new(NoLakesInStructures(asked.clone())))];
+        let mods = vec![ModEntry::new(
+            "veto",
+            Box::new(NoLakesInStructures(asked.clone())),
+        )];
         testing::with_mods(mods.into(), || {
             assert_eq!(ask("minecraft:lake", [1, 64, 2], &village), (false, 1));
             assert_eq!(ask("minecraft:lake", [1, 64, 2], &[]), (true, 1));
@@ -238,7 +243,11 @@ mod tests {
             asked.lock().unwrap()[0],
             format!(
                 "minecraft:lake [1, 64, 2] {:?}",
-                [StructureAt::new("minecraft:village_plains".into(), true, false)]
+                [StructureAt::new(
+                    "minecraft:village_plains".into(),
+                    true,
+                    false
+                )]
             )
         );
     }

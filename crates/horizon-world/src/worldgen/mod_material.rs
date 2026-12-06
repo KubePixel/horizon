@@ -88,7 +88,9 @@ pub struct ModCondition {
 }
 impl std::fmt::Debug for ModCondition {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ModCondition").field("type", &self.id).finish()
+        f.debug_struct("ModCondition")
+            .field("type", &self.id)
+            .finish()
     }
 }
 impl ModCondition {
@@ -130,7 +132,9 @@ thread_local! {
 }
 
 /// Install the process-wide added rules once; a second installation keeps the first.
-pub fn install_added_surface_rules(rules: Vec<AddedSurfaceRule>) -> Result<(), Vec<AddedSurfaceRule>> {
+pub fn install_added_surface_rules(
+    rules: Vec<AddedSurfaceRule>,
+) -> Result<(), Vec<AddedSurfaceRule>> {
     RULES.set(rules)
 }
 
@@ -162,7 +166,10 @@ pub(super) fn add_surface_rules(
     added.sort_by_key(|rule| std::cmp::Reverse(rule.priority));
     let mut by_settings: BTreeMap<&str, Vec<&AddedSurfaceRule>> = BTreeMap::new();
     for rule in &added {
-        by_settings.entry(&rule.noise_settings).or_default().push(rule);
+        by_settings
+            .entry(&rule.noise_settings)
+            .or_default()
+            .push(rule);
     }
     for (name, added) in by_settings {
         let Some(mut value) = settings
@@ -194,7 +201,9 @@ mod tests {
     use super::*;
     use crate::worldgen::{
         anchor::WorldGenerationContext,
-        material_condition::{MaterialConditionRegistry, MaterialConditions, MaterialSurfaceQueries},
+        material_condition::{
+            MaterialConditionRegistry, MaterialConditions, MaterialSurfaceQueries,
+        },
     };
     use horizon_core::random::{LegacyRandom, RandomSource};
 
@@ -218,7 +227,9 @@ mod tests {
             context.block_pos()[1] < y
                 && context.stone_depth_above() == 1
                 && context.biome().as_deref() == Some("minecraft:plains")
-                && context.noise("minecraft:surface").is_some_and(f64::is_finite)
+                && context
+                    .noise("minecraft:surface")
+                    .is_some_and(f64::is_finite)
         }
     }
 
@@ -233,17 +244,20 @@ mod tests {
         fn biome(
             &mut self,
             _: horizon_core::position::BlockPos,
-        ) -> Result<Option<Arc<str>>, crate::worldgen::material_condition::MaterialRuleError> {
+        ) -> Result<Option<Arc<str>>, crate::worldgen::material_condition::MaterialRuleError>
+        {
             Ok(Some("minecraft:plains".into()))
         }
         fn bind_noise(
             &mut self,
             _: &str,
         ) -> Result<Arc<dyn horizon_core::noise::Noise>, DecodeError> {
-            Ok(Arc::new(horizon_core::noise::SimplexNoise::with_skipped_offsets(
-                &mut LegacyRandom::new(1),
-                true,
-            )))
+            Ok(Arc::new(
+                horizon_core::noise::SimplexNoise::with_skipped_offsets(
+                    &mut LegacyRandom::new(1),
+                    true,
+                ),
+            ))
         }
     }
 
@@ -296,15 +310,23 @@ mod tests {
         };
         with_test_added_rules(
             vec![
-                rule("minecraft:overworld", r#"{"type":"minecraft:block","tag":"low"}"#, 1),
+                rule(
+                    "minecraft:overworld",
+                    r#"{"type":"minecraft:block","tag":"low"}"#,
+                    1,
+                ),
                 rule("minecraft:overworld", "\"test:high\"", 9),
                 rule("minecraft:nether", "\"test:lost\"", 0),
             ],
             || add_surface_rules(&mut rules, &mut settings),
         );
-        let overworld: serde_json::Value = serde_json::from_str(&settings["minecraft:overworld"]).unwrap();
+        let overworld: serde_json::Value =
+            serde_json::from_str(&settings["minecraft:overworld"]).unwrap();
         assert_eq!(overworld["sea_level"], 63);
-        assert_eq!(overworld["material_rule"], "horizon:mod_surface/minecraft/overworld");
+        assert_eq!(
+            overworld["material_rule"],
+            "horizon:mod_surface/minecraft/overworld"
+        );
         let wrapped: serde_json::Value =
             serde_json::from_str(&rules["horizon:mod_surface/minecraft/overworld"]).unwrap();
         assert_eq!(

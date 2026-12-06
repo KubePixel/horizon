@@ -60,7 +60,8 @@ impl FeaturesRegistrar for PartRegistrar {
         if let Some(id) = self.owned_unique_type_id("feature type", name, |me, id| {
             me.feature_types.iter().any(|t| *t.id == *id)
         }) {
-            self.feature_types.push(FeatureTypeInfo { id: id.into(), ty });
+            self.feature_types
+                .push(FeatureTypeInfo { id: id.into(), ty });
         }
     }
 }

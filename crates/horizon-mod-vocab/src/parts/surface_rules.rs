@@ -6,7 +6,11 @@ pub trait SurfaceRulesRegistrar {
     /// `register_material_condition_type`.
     ///
     /// On WebAssembly, worker calls run under the linked group's store lock and call budget.
-    fn add_material_condition_type(&mut self, name: &str, ty: Arc<dyn crate::MaterialConditionType>);
+    fn add_material_condition_type(
+        &mut self,
+        name: &str,
+        ty: Arc<dyn crate::MaterialConditionType>,
+    );
     /// Append `rule` (material rule JSON) to the surface rule of noise settings `noise_settings`;
     /// mods reach it through `add_surface_rule`.
     fn add_surface_rule_json(&mut self, noise_settings: &str, rule: &str, priority: i32);
@@ -15,12 +19,14 @@ pub trait SurfaceRulesRegistrar {
 /// The condition types registered at startup, for the executable to hand to the engine.
 pub(crate) fn installed_material_condition_type_list()
 -> &'static [crate::world::surface_rules::MaterialConditionTypeInfo] {
-    installed().map_or(&[], |installed| installed.material_condition_types.as_slice())
+    installed().map_or(&[], |installed| {
+        installed.material_condition_types.as_slice()
+    })
 }
 
 /// The surface rules the mods added, for the executable to hand to the engine.
-pub(crate) fn installed_surface_rule_list() -> &'static [crate::world::surface_rules::SurfaceRuleInfo]
-{
+pub(crate) fn installed_surface_rule_list()
+-> &'static [crate::world::surface_rules::SurfaceRuleInfo] {
     installed().map_or(&[], |installed| installed.surface_rules.as_slice())
 }
 

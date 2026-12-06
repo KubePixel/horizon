@@ -9,8 +9,8 @@ pub trait FeaturesRegistrar {
 }
 
 /// The feature types registered at startup, for the executable to hand to the engine.
-pub(crate) fn installed_feature_type_list() -> &'static [crate::world::feature_rules::FeatureTypeInfo]
-{
+pub(crate) fn installed_feature_type_list()
+-> &'static [crate::world::feature_rules::FeatureTypeInfo] {
     installed().map_or(&[], |installed| installed.feature_types.as_slice())
 }
 
