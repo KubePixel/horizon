@@ -43,8 +43,8 @@ mod spawn;
 pub use groups::{register_particle_groups, registered_particle_groups};
 use mod_behaviour::{ModBehaviour, mod_curve};
 pub use native::{
-    ParticleController, ParticleUpdate, register_particle_providers,
-    registered_particle_provider_names,
+    ParticleController, ParticleUpdate, register_particle_options_converter,
+    register_particle_providers, registered_particle_provider_names,
 };
 use spawn::next_double_between;
 pub mod polytone;

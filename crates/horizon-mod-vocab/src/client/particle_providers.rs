@@ -42,6 +42,21 @@ pub struct ModParticle {
     /// Four numbers that stay with this particle from one tick to the next, zero when it
     /// spawns.
     pub state: [f64; 4],
+    /// `Particle.hasPhysics`: false when it spawns (a tick's `position` is free, as before).
+    /// Set it to true and the game collides each move the tick makes (`position` less where the
+    /// particle was) with block collision shapes, as `Particle.move` does: the move stops at a
+    /// block, the blocked velocity components are zeroed, and `on_ground` follows. Kept from one
+    /// tick to the next.
+    pub physics: bool,
+    /// `Particle.onGround`: the last collided move was blocked going down, so the particle rests
+    /// on a block. Always false without `physics`. Written by the game; a tick's edit is ignored.
+    pub on_ground: bool,
+    /// What `DripParticle`'s landing and hanging stages leave behind (`level.addParticle(...)` in
+    /// `preMoveUpdate`/`postMoveUpdate` before `remove()`): a particle of these options is added
+    /// at this particle's last position, with no velocity, when it expires, whether by running out
+    /// of its lifetime or by `removed`. Not added when the tick's numbers were not finite or left the
+    /// world. Kept from one tick to the next; None spawns nothing.
+    pub spawn_on_remove: Option<crate::ParticleOptions>,
 }
 
 /// A mod's particle provider: NeoForge's `ParticleProvider`, held by the game for every particle
@@ -112,6 +127,9 @@ mod tests {
             frame: 0,
             removed: false,
             state: [0.0; 4],
+            physics: false,
+            on_ground: false,
+            spawn_on_remove: None,
         }
     }
 
