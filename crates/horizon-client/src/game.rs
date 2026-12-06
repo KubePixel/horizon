@@ -3348,6 +3348,7 @@ impl Game<'_> {
     /// Side effects reported by the behaviour library, in vanilla order.
     fn process_level_events(&mut self) -> Result<()> {
         let events = std::mem::take(&mut self.level_events);
+        let events = self.filter_level_events(events);
         self.lan_record_events(&events);
         dispense_fixture::record_events(&events);
         for event in events {
