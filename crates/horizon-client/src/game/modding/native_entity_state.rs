@@ -239,13 +239,54 @@ impl Game<'_> {
         )
     }
     /// Whether the entity's type never burns (`EntityType.fireImmune`):
-    /// players and mobs.
+    /// players and mobs, a mod type by its declaration's `fire_immune`.
     pub(super) fn entity_fire_immune(&self, entity: EntityRef) -> Option<bool> {
         match self.native_entity_body(entity)? {
             Body::Player(_) => Some(false),
-            Body::Mob(m) => Some(horizon_client::mobs::spawn_rules::fire_immune(m.species())),
+            Body::Mob(m) => Some(m.kind.flags.fire_immune),
             Body::Other(_) => None,
         }
+    }
+    /// `EnderMan.isLookingAtMe(player)` for the mob `entity`: whether `player` stares at it, as
+    /// the enderman's own anger check asks: alive, no gaze disguise on the head (the head slot,
+    /// or a stack a mod has it wear elsewhere), the look within a cone of 0.025 over the distance
+    /// of the mob's eyes, and a line of sight between the eyes. A mod's `enderman_anger`
+    /// listener may keep it calm. None for an entity that is no mob, a stale player or a client.
+    pub(super) fn entity_is_looking_at_me(
+        &self,
+        entity: EntityRef,
+        player: mod_api::PlayerRef,
+    ) -> Option<bool> {
+        let Body::Mob(m) = self.native_entity_body(entity)? else {
+            return None;
+        };
+        let viewer = player.entity();
+        let (alive, head) = match self.native_entity_target(viewer)? {
+            Target::Player => (
+                !self.player.as_ref()?.health.dead_or_dying(),
+                self.armor[0].as_ref().map(|s| s.item.clone()),
+            ),
+            Target::Guest(conn) => {
+                let guest = self.command_guest(conn)?;
+                (!guest.dead, guest.armor[0].as_ref().map(|s| s.item.clone()))
+            }
+            _ => return None,
+        };
+        let head = self.gaze_head_of(head, self.extra_worn(viewer.id()));
+        let (eye, look) = (
+            self.entity_eye_position(viewer)?,
+            self.entity_view_vector(viewer)?,
+        );
+        let world = self.mob_world_base(&[]);
+        if !alive || !horizon_client::mobs::enderman::looking_at(m, &world, eye, look, head.as_deref())
+        {
+            return Some(false);
+        }
+        let mut calm = false;
+        if mod_api::__private::listened(mod_api::HookId::EndermanAnger) {
+            self.native_enderman_anger(entity, player, &mut calm);
+        }
+        Some(!calm)
     }
     /// The ticks the entity burns for (`Entity.getRemainingFireTicks`):
     /// players, mobs, armor stands and items.
@@ -1684,5 +1725,58 @@ mod fuse_tests {
         assert_eq!(blaze_ref.is_on_fire(&game), Some(false));
         assert_eq!(zombie_ref.is_under_water(&game), Some(false));
         assert_eq!(blaze_ref.is_under_water(&game), Some(true));
+    }
+}
+
+/// `EnderMan.isLookingAtMe`: the engine's own stare check as a read.
+#[cfg(test)]
+mod gaze_tests {
+    use crate::game::native_entity_refs::tests::{bind_local_player, with_game};
+    use horizon_client::{chunk::Chunk, items::ItemStack, mobs::Mob, motion::PlayerMotion};
+    use horizon_core::geometry::Vec3;
+    use std::sync::Arc;
+
+    #[test]
+    #[ignore = "daily"]
+    fn a_player_staring_at_an_enderman_is_looking_at_it_unless_disguised_or_blocked() {
+        with_game(|game| {
+            game.options.dedicated = Some(Vec::new());
+            game.world
+                .chunks
+                .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+            game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 64.0, 0.5)).unwrap());
+            bind_local_player(game, 20, 123);
+            let player = game.player(123).unwrap();
+            let kind = game.res.mob_types().get("minecraft:enderman").unwrap().clone();
+            game.mobs.push(Mob::new(
+                300001,
+                kind,
+                Vec3::new(0.5, 64.0, 8.5),
+                0.0,
+            ));
+            let enderman = game.entity(300001).unwrap();
+            let eye_up = game.mobs[0].eye_y() - (64.0 + 1.62);
+            let aim = |game: &mut crate::game::Game<'_>, pitch: f32| {
+                game.yaw = 0.0;
+                game.pitch = pitch;
+                let body = game.player.as_mut().unwrap();
+                body.yaw = 0.0;
+                body.pitch = pitch;
+            };
+            let exact = -(eye_up / 8.0).atan().to_degrees() as f32;
+            aim(game, exact);
+            assert_eq!(enderman.is_looking_at_me(game, player), Some(true));
+            aim(game, exact + 25.0);
+            assert_eq!(enderman.is_looking_at_me(game, player), Some(false));
+            // A pumpkin on the head is a gaze disguise.
+            aim(game, exact);
+            game.armor[0] = Some(ItemStack::new("minecraft:carved_pumpkin", 1));
+            assert_eq!(enderman.is_looking_at_me(game, player), Some(false));
+            game.armor[0] = None;
+            // A block between the eyes hides the mob.
+            let stone = game.pack.assets.registry.default_state("minecraft:stone").unwrap();
+            game.world.set(0, 66, 4, stone).unwrap();
+            assert_eq!(enderman.is_looking_at_me(game, player), Some(false));
+        });
     }
 }

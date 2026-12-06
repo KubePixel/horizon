@@ -50,14 +50,24 @@ pub fn stared_at(m: &Mob, w: &MobWorld) -> bool {
     let Some(p) = w.selected_player() else {
         return false;
     };
-    if !p.alive || super::ai::wears_gaze_disguise(p.head.as_deref(), w) {
+    p.alive
+        && looking_at(m, w, p.eye, p.look, p.head.as_deref())
+        && !w
+            .mob_hooks
+            .is_some_and(|hooks| hooks.enderman_anger_suppressed(m.id, p))
+}
+/// `EnderMan.isLookingAtMe` before the mod hook: a viewer with eyes at `eye`, looking along the
+/// unit vector `look` with `head` worn, stares at `m`: no gaze disguise (the head item is in
+/// `#minecraft:gaze_disguise_equipment`, or its parts say so), the look within a cone of
+/// 0.025 / distance of the mob's eyes, and a line of sight between the eyes.
+pub fn looking_at(m: &Mob, w: &MobWorld, eye: [f64; 3], look: [f64; 3], head: Option<&str>) -> bool {
+    if super::ai::wears_gaze_disguise(head, w) {
         return false;
     }
-    let look = p.look;
     let dir = [
-        m.position.x - p.position.x,
-        m.eye_y() - p.eye[1],
-        m.position.z - p.position.z,
+        m.position.x - eye[0],
+        m.eye_y() - eye[1],
+        m.position.z - eye[2],
     ];
     let dist = (dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]).sqrt();
     if dist < 1.0e-6 {
@@ -66,12 +76,9 @@ pub fn stared_at(m: &Mob, w: &MobWorld) -> bool {
     let dot = (look[0] * dir[0] + look[1] * dir[1] + look[2] * dir[2]) / dist;
     dot > 1.0 - 0.025 / dist
         && w.line_of_sight(
-            Vec3::new(p.eye[0], p.eye[1], p.eye[2]),
+            Vec3::new(eye[0], eye[1], eye[2]),
             Vec3::new(m.position.x, m.eye_y(), m.position.z),
         )
-        && !w
-            .mob_hooks
-            .is_some_and(|hooks| hooks.enderman_anger_suppressed(m.id, p))
 }
 /// An enderman or a shulker is about to teleport on its own
 /// (`EntityTeleportEvent.EnderEntity`). A mod may move `target` or cancel.
