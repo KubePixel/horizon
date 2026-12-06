@@ -15,8 +15,8 @@ use {
 use {
     crate::{
         fluid::FluidKind,
-        native_worldgen_hooks,
         heightmap::HeightmapType,
+        native_worldgen_hooks,
         registry::BlockStateId,
         worldgen::{
             DecodeError,
@@ -39,8 +39,22 @@ pub trait ProcessorRandom {
     fn float(&mut self) -> f32;
     fn int(&mut self, bound: i32) -> i32;
     fn long(&mut self) -> i64;
+    /// `nextDouble`; a fixture random that draws only floats answers by them.
+    fn double(&mut self) -> f64 {
+        f64::from(self.float())
+    }
+    /// `nextBoolean`; a fixture random answers by `int(2)`.
+    fn boolean(&mut self) -> bool {
+        self.int(2) == 1
+    }
 }
 impl<R: RandomSource> ProcessorRandom for R {
+    fn double(&mut self) -> f64 {
+        self.next_double()
+    }
+    fn boolean(&mut self) -> bool {
+        self.next_boolean()
+    }
     fn float(&mut self) -> f32 {
         self.next_float()
     }
@@ -912,7 +926,10 @@ impl Processor {
             "lithostitched:condition" => Self::Condition(Box::new(litho::Conditional::decode(
                 value, resources, bindings,
             )?)),
-            other => match super::mod_rules::mod_structure_rules().processors.get(other) {
+            other => match super::mod_rules::mod_structure_rules()
+                .processors
+                .get(other)
+            {
                 Some(ty) => Self::Mod(ModProcessor {
                     ty: ty.clone(),
                     config: ty.prepare_config(value).map_err(|error| {
@@ -1119,7 +1136,14 @@ fn process_block<W: PlacementContext>(
                 reference,
                 relative,
             };
-            m.ty.process_block(&mut WorldRef(world), resources, &m.config, site, info, settings)?
+            m.ty.process_block(
+                &mut WorldRef(world),
+                resources,
+                &m.config,
+                site,
+                info,
+                settings,
+            )?
         }
         Processor::BlockIgnore(blocks) => (!blocks.contains(name(info.state))).then_some(info),
         Processor::BlockRot {
@@ -1713,9 +1737,7 @@ fn place_entities<W: PlacementContext>(
         for processor in &settings.processors {
             if let Processor::Mod(m) = processor {
                 let Some(current) = entity.take() else { break };
-                entity = m
-                    .ty
-                    .process_entity(&m.config, current, settings);
+                entity = m.ty.process_entity(&m.config, current, settings);
             }
         }
         let Some(EntityPlacement {
