@@ -10,6 +10,33 @@ impl Game<'_> {
         self.fire_server_list_row_decorations(call);
     }
 
+    /// A ping's answer as a mod sees it; None when its description cannot cross the text boundary.
+    pub(in crate::game) fn server_list_status(
+        &self,
+        record: horizon_client::multiplayer::StatusRecord,
+    ) -> Option<mod_api::ServerListStatus> {
+        use crate::game::api_values::TryIntoApi;
+        Some(mod_api::ServerListStatus {
+            motd: record.motd.try_into_api().ok()?,
+            version: record.version,
+            protocol: record.protocol,
+            players: record.players,
+            ping_ms: record.ping_ms,
+            extra: record.extra,
+        })
+    }
+    /// Tells `server_status_received` each answer that arrived since the last frame.
+    pub(in crate::game) fn tell_server_statuses(&self) {
+        if !mod_api::__private::listened(mod_api::HookId::ServerStatusReceived) {
+            return;
+        }
+        for (address, record) in horizon_client::multiplayer::take_fresh_statuses() {
+            if let Some(status) = self.server_list_status(record) {
+                self.native_server_status_received(&address, &status);
+            }
+        }
+    }
+
     pub(in crate::game) fn decorate_server_row(
         &self,
         row: SavedServerRow<'_>,
@@ -17,6 +44,8 @@ impl Game<'_> {
     ) -> Vec<horizon_client::text::Text> {
         let first = batch.vertices.len();
         let mut tooltip = Vec::new();
+        let status = horizon_client::multiplayer::status_of(&row.server.ip)
+            .and_then(|record| self.server_list_status(record));
         {
             let mut draw = GameDrawContext::new(self, batch);
             self.native_server_list_row_decorations(
@@ -26,6 +55,7 @@ impl Game<'_> {
                     rect: row.rect,
                     visible_rect: row.visible_rect,
                     mouse: row.mouse,
+                    status: status.as_ref(),
                     draw: &mut draw,
                     tooltip: &mut tooltip,
                 },

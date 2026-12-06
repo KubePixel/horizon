@@ -123,6 +123,15 @@ impl SpriteAnimation {
     pub(crate) fn material_frames(&self, kind: usize) -> Option<&[Vec<u8>]> {
         self.materials[kind].as_deref().map(Vec::as_slice)
     }
+    /// `SpriteContents.AnimatedTexture.frames`: each step of the animation as (frame index, ticks
+    /// it shows for), in order (`FrameInfo.index` and `time`).
+    pub fn sequence(&self) -> &[(u32, u32)] {
+        self.clip.sequence()
+    }
+    /// `SpriteContents.AnimatedTexture.interpolateFrames`.
+    pub fn interpolates(&self) -> bool {
+        self.clip.interpolates()
+    }
     /// Polytone's `mode` on this animation, when it has one.
     pub fn mode(&self) -> Option<&horizon_assets::animation::ClipMode> {
         self.clip.mode()

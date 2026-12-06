@@ -2,6 +2,7 @@
 //! Client draw operations through the existing GUI drawing context.
 
 use super::Game;
+use crate::game::api_values::TryIntoEngine;
 use horizon_client::{
     hud::{HudBatch, rgba},
     hud_layout::GuiDraw,
@@ -83,6 +84,32 @@ impl Game<'_> {
             highlighted,
         );
     }
+    /// `AbstractWidget.renderScrollingString` for [`mod_api::DrawContext::text_scrolling`]:
+    /// `rect` is `[left, top, right, bottom]` in GUI pixels, `argb` the text colour.
+    pub(super) fn native_text_scrolling(
+        &self,
+        batch: &mut HudBatch,
+        text: &Text,
+        [left, top, right, bottom]: [f32; 4],
+        argb: u32,
+    ) {
+        if !(right > left && bottom > top) {
+            return;
+        }
+        let y = ((top + bottom - 9.0) / 2.0).floor() + 1.0;
+        let color = horizon_client::hud_layout::abgr(argb);
+        horizon_client::ui::scrolling_text(
+            batch,
+            &self.gui.atlas,
+            text,
+            left,
+            right,
+            top,
+            bottom,
+            y,
+            color,
+        );
+    }
     /// A mod's tick box (`Checkbox`): the game's sprite, the label beside it, and the narrator's
     /// and a controller's record of it.
     pub(super) fn native_widget_checkbox(
@@ -103,8 +130,19 @@ impl Game<'_> {
             checked,
             (highlighted, active),
         );
-        let grey = if active { rgba(224, 224, 224, 255) } else { rgba(160, 160, 160, 255) };
-        batch.text_styled(&self.gui.atlas, label, x + BOX + 4.0, y + ((h - 8.0) / 2.0).floor(), grey, true);
+        let grey = if active {
+            rgba(224, 224, 224, 255)
+        } else {
+            rgba(160, 160, 160, 255)
+        };
+        batch.text_styled(
+            &self.gui.atlas,
+            label,
+            x + BOX + 4.0,
+            y + ((h - 8.0) / 2.0).floor(),
+            grey,
+            true,
+        );
         horizon_client::widgets::record(&label.plain(), rect, active);
         horizon_client::widgets::narratable(|| {
             horizon_client::widgets::Narratable::checkbox(label.plain(), checked, rect, active)
@@ -165,7 +203,12 @@ impl Game<'_> {
         edit.text_color = rgba(r, g, b, a);
         edit.suggestion = field.suggestion.clone();
         edit.message = field.message.clone();
-        edit.draw_with_caret(batch, &self.gui.atlas, None, field.caret_shown);
+        edit.hint = match &field.hint {
+            Some(hint) => hint.try_into_engine(&()).ok(),
+            None => None,
+        };
+        let format = span_format(&field.value, &field.spans);
+        edit.draw_with_caret(batch, &self.gui.atlas, format.as_ref(), field.caret_shown);
         let (scroll, edges) = edit.shown_edges(&self.gui.atlas);
         TextFieldLayout::new(scroll, edges)
     }
@@ -207,6 +250,33 @@ impl Game<'_> {
     pub(super) fn is_key_down(&self, key: &str) -> bool {
         horizon_client::keybinds::key_code(key).is_some_and(|key| self.physical_keys.contains(&key))
     }
+}
+
+/// `EditBox.formatter` for a mod's [`mod_api::TextSpan`]s: `value` as one text whose runs carry
+/// the span colours (later spans win), or None with no span to apply.
+fn span_format(value: &str, spans: &[mod_api::TextSpan]) -> Option<Text> {
+    use horizon_client::text::{Span, Style};
+    if spans.is_empty() {
+        return None;
+    }
+    let colors: Vec<Option<u32>> = (0..value.chars().count())
+        .map(|i| {
+            spans
+                .iter()
+                .rev()
+                .find(|s| (s.start..s.end).contains(&i))
+                .map(|s| s.argb & 0x00FF_FFFF)
+        })
+        .collect();
+    let mut runs: Vec<Span> = Vec::new();
+    for (c, color) in value.chars().zip(colors) {
+        let style = color.map_or_else(Style::default, Style::color);
+        match runs.last_mut() {
+            Some(last) if last.style == style => last.text.push(c),
+            _ => runs.push(Span::new(c.to_string(), style)),
+        }
+    }
+    Some(Text::from_spans(runs))
 }
 
 #[cfg(test)]
@@ -299,6 +369,105 @@ mod tests {
             );
             assert!(layout.edges.windows(2).all(|w| w[0] < w[1]));
             assert!(*layout.edges.last().unwrap() <= 10.0 + 60.0 - 4.0);
+        });
+    }
+    /// `AbstractWidget.alpha`, `EditBox.hint` and `formatter`, `renderScrollingString`: each reaches
+    /// the GUI geometry, through the same draw context a mod's hook gets.
+    #[test]
+    #[ignore = "daily"]
+    fn widget_alpha_hint_spans_and_scrolling_text_reach_the_geometry() {
+        use mod_api::DrawContext;
+        use mod_api::client::widgets::{TextField, TextSpan, Widgets};
+        super::super::native_entity_refs::tests::with_client_game(|game| {
+            let button = |alpha: f32| {
+                let mut batch = HudBatch::scratch([320, 240]);
+                {
+                    let mut ctx = crate::game::host::draw::GameDrawContext::new(game, &mut batch);
+                    ctx.set_widget_alpha(alpha);
+                    ctx.widget_button(
+                        [10.0, 10.0, 100.0, 20.0],
+                        &mod_api::Text::literal("Done"),
+                        true,
+                        false,
+                    )
+                    .unwrap();
+                }
+                batch
+            };
+            let alphas = |batch: &HudBatch| -> Vec<u8> {
+                batch
+                    .vertices
+                    .iter()
+                    .map(|v| (v.color >> 24) as u8)
+                    .collect()
+            };
+            let (full, half, gone) = (button(1.0), button(0.5), button(0.0));
+            assert_eq!(full.vertices.len(), half.vertices.len());
+            assert_eq!(*alphas(&full).iter().max().unwrap(), 255);
+            assert!((127..=128).contains(alphas(&half).iter().max().unwrap()));
+            assert!(alphas(&gone).iter().all(|&a| a == 0));
+            // A number that is not one counts as opaque.
+            assert_eq!(alphas(&button(f32::NAN)), alphas(&full));
+
+            // The field's view, as `Widgets::draw` builds it, then given a hint and spans.
+            struct Views(Vec<TextFieldView>);
+            impl DrawContext for Views {
+                fn widget_text_field(&mut self, field: &TextFieldView) -> TextFieldLayout {
+                    self.0.push(field.clone());
+                    TextFieldLayout::new(0, vec![14.0])
+                }
+            }
+            let mut widgets = Widgets::new();
+            let id = widgets.add_text_field(TextField::new([10.0, 40.0, 100.0, 20.0], 64));
+            let mut views = Views(Vec::new());
+            widgets.draw(&mut views, &*game, [0.0, 0.0]).unwrap();
+            let empty = views.0[0].clone();
+            let draw = |game: &super::Game<'_>, view: &TextFieldView| {
+                let mut batch = HudBatch::scratch([320, 240]);
+                game.native_widget_text_field(&mut batch, view, view.rect);
+                batch
+            };
+            let plain = draw(game, &empty);
+            let mut hinted = empty.clone();
+            hinted.hint = Some(mod_api::Text::literal("Search..."));
+            assert!(draw(game, &hinted).vertices.len() > plain.vertices.len());
+            // A focused field shows no hint.
+            hinted.focused = true;
+            assert_eq!(draw(game, &hinted).vertices.len(), plain.vertices.len());
+            widgets.text_field_mut(id).unwrap().set_value("hello");
+            widgets.text_field_mut(id).unwrap().spans = vec![TextSpan {
+                start: 0,
+                end: 2,
+                argb: 0xFFFF_0000,
+            }];
+            let mut views = Views(Vec::new());
+            widgets.draw(&mut views, &*game, [0.0, 0.0]).unwrap();
+            let coloured = draw(game, &views.0[0]);
+            let mut uncoloured = views.0[0].clone();
+            uncoloured.spans.clear();
+            let colours = |batch: &HudBatch| {
+                batch
+                    .vertices
+                    .iter()
+                    .map(|v| v.color)
+                    .collect::<std::collections::BTreeSet<_>>()
+            };
+            assert!(colours(&coloured).contains(&rgba(255, 0, 0, 255)));
+            assert!(!colours(&draw(game, &uncoloured)).contains(&rgba(255, 0, 0, 255)));
+
+            // Scrolling text: a label that fits draws, a rectangle with no area draws nothing.
+            let scrolled = |text: &str, rect: [i32; 4]| {
+                let mut batch = HudBatch::scratch([320, 240]);
+                crate::game::host::draw::GameDrawContext::new(game, &mut batch).text_scrolling(
+                    text,
+                    rect,
+                    0xFFFF_FFFF,
+                );
+                batch.vertices.len()
+            };
+            assert!(scrolled("Done", [10, 10, 100, 20]) > 0);
+            assert!(scrolled("A label far too long for its small box", [10, 10, 40, 20]) > 0);
+            assert_eq!(scrolled("Done", [10, 10, 0, 20]), 0);
         });
     }
 }

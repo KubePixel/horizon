@@ -163,6 +163,16 @@ pub trait ClientRenderClientHost {
     fn texture_sprites(&self, textures: &[&str]) -> Vec<Option<SpriteRef>>;
     /// Side: client.
     /// Published asset/data read: available in Setup, Reloading and World.
+    /// For a client mod reading an animation (AE2 and GuideME copy or draw it, Fusion's connected
+    /// textures follow it): the frame list of the animated sprite `sprite` (a name as
+    /// `texture_sprites` takes it), what `SpriteContents.AnimatedTexture`'s `frames` and
+    /// `interpolateFrames` hold: each step's frame index and tick count, in order, and
+    /// whether frames blend. None for a sprite no model uses or one that does not animate. The arrays
+    /// always hold the frame being shown; `FrameInfo.index` counts frames of the texture's strip.
+    #[access(PublishedResources)]
+    fn sprite_animation(&self, sprite: &str) -> Option<SpriteAnimation>;
+    /// Side: client.
+    /// Published asset/data read: available in Setup, Reloading and World.
     /// For a client mod reading the player's own block textures (resource packs included) on the CPU: a map
     /// averaging each block's top colour, a software renderer. Each sprite's (`block_sprites`, `texture_sprites`)
     /// RGBA8, rows top to bottom, square, every one the arrays' edge (`rgba.len()` is edge × edge × 4): the pixels

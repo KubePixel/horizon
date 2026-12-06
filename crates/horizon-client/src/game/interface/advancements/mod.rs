@@ -1009,7 +1009,7 @@ impl Game<'_> {
             let replaced = self.replacements();
             let criterion = &a.criteria[ci].name;
             if self.adv.progress.grant(&a.id, criterion, &date) {
-                self.advancement_progress(a, criterion, ProgressType::Grant);
+                self.tell_advancement_progress(a, criterion, ProgressType::Grant);
             }
             self.progress_changed(ai);
             // A mod's hook that replaced the progress is no grant of this criterion: what it imported
@@ -1017,7 +1017,33 @@ impl Game<'_> {
             if !was && self.adv.progress.done(a) && self.replacements() == replaced {
                 self.award(ai);
             }
+            // Single player's own grant sends no packet: `ClientAdvancements.update` is told here.
+            if self.lan_acting.is_none()
+                && let Ok(id) = mod_api::Identifier::parse(&a.id)
+            {
+                self.native_client_advancements_updated(&[], &[id], &[]);
+            }
         }
+    }
+    /// `ClientAdvancements.progress`: how far the local player is through `id`.
+    pub(in crate::game) fn advancement_progress(
+        &self,
+        id: &mod_api::Identifier,
+    ) -> Option<mod_api::AdvancementProgressView> {
+        let index = *self.adv.tree.by_id.get(&id.to_string())?;
+        let a = &self.adv.tree.list[index];
+        let obtained = self.adv.progress.criteria.get(&a.id);
+        Some(mod_api::AdvancementProgressView {
+            done: self.adv.progress.done(a),
+            criteria: a
+                .criteria
+                .iter()
+                .map(|c| {
+                    let has = obtained.is_some_and(|o| o.contains_key(&c.name));
+                    (c.name.clone(), has)
+                })
+                .collect(),
+        })
     }
     /// How many times a mod replaced the progress of the player the game acts as now.
     pub(in crate::game) fn replacements(&self) -> u32 {
@@ -1034,7 +1060,7 @@ impl Game<'_> {
         *count = count.wrapping_add(1);
     }
     /// `PlayerAdvancements.award` / `revoke` after a criterion's progress changed.
-    fn advancement_progress(
+    fn tell_advancement_progress(
         &mut self,
         advancement: &adv::Advancement,
         criterion: &str,
@@ -1579,7 +1605,8 @@ impl Game<'_> {
                 candidates.clear();
                 for (pos, &(ai, ci)) in list.iter().enumerate() {
                     let a = &tree.list[ai];
-                    if self.adv.progress.done(a) || self.adv.progress.has(&a.id, &a.criteria[ci].name)
+                    if self.adv.progress.done(a)
+                        || self.adv.progress.has(&a.id, &a.criteria[ci].name)
                     {
                         continue;
                     }
@@ -2765,7 +2792,7 @@ impl Game<'_> {
             let replaced = self.replacements();
             if self.adv.progress.grant(&a.id, c, &date) {
                 changed = true;
-                self.advancement_progress(a, c, ProgressType::Grant);
+                self.tell_advancement_progress(a, c, ProgressType::Grant);
                 self.progress_changed(index);
                 // A progress hook that replaced this player's progress (a mod's import) completed
                 // nothing by this grant: no reward for it.
@@ -2800,7 +2827,7 @@ impl Game<'_> {
     fn revoke_criterion(&mut self, advancement: &adv::Advancement, criterion: &str) -> bool {
         let revoked = self.adv.progress.revoke(&advancement.id, criterion);
         if revoked {
-            self.advancement_progress(advancement, criterion, ProgressType::Revoke);
+            self.tell_advancement_progress(advancement, criterion, ProgressType::Revoke);
         }
         revoked
     }
@@ -2827,6 +2854,18 @@ impl Game<'_> {
         } else {
             self.adv.progress = Progress::default();
         }
+        // What `ClientAdvancements.update` tells at its end (`client_advancements_updated`).
+        let ids = |names: Vec<&String>| -> Vec<mod_api::Identifier> {
+            names
+                .into_iter()
+                .filter_map(|n| mod_api::Identifier::parse(n).ok())
+                .collect()
+        };
+        let told = (
+            ids(p.added.iter().map(|a| &a.id).collect()),
+            ids(p.progress.iter().map(|(id, _)| id).collect()),
+            ids(p.removed.iter().collect()),
+        );
         for id in &p.removed {
             self.adv.progress.criteria.remove(id);
             self.adv.progress.memo = None;
@@ -2907,6 +2946,7 @@ impl Game<'_> {
                 });
             }
         }
+        self.native_client_advancements_updated(&told.0, &told.1, &told.2);
     }
 }
 /// An advancement's title or description: a whole component (ComponentSerialization.CODEC),

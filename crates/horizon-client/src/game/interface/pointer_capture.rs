@@ -54,6 +54,18 @@ impl Game<'_> {
                 &mut look.smooth_camera,
             );
         }
+        let (dx, dy) = self.mouse.accumulated();
+        if active
+            && grabbed
+            && (dx != 0.0 || dy != 0.0)
+            && mod_api::__private::listened(mod_api::HookId::MouseLookDelta)
+        {
+            let mut cancel = false;
+            self.native_mouse_look_delta(dx, dy, &mut cancel);
+            if cancel {
+                self.mouse.discard_accumulated();
+            }
+        }
         if let Some((xo, yo)) = self
             .mouse
             .handle_accumulated_movement(time, active, grabbed, look)

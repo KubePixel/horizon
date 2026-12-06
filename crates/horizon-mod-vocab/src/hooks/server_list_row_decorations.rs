@@ -14,6 +14,10 @@ pub trait Hooks {
     /// `None`. If hovered, append lines to `tooltip` to show them at the pointer after the screen
     /// contents, uncut by the row. Native ping and player-list tooltip lines still appear first.
     /// Lines supplied when not hovered are ignored.
+    ///
+    /// `status` is what the server answered to the row's ping (`OnlineServerEntry.serverData`:
+    /// description, version, protocol, players, ping and the status's other fields in `extra`),
+    /// None while the ping is pending, failed, or answered by a pre-netty server.
     #[hook(side = "client", contract = "collect", out = "tooltip")]
     fn server_list_row_decorations(
         name: &str,
@@ -21,6 +25,7 @@ pub trait Hooks {
         rect: [f32; 4],
         visible_rect: [f32; 4],
         mouse: Option<[f32; 2]>,
+        status: Option<&ServerListStatus>,
         draw: &mut dyn DrawContext,
         tooltip: &mut Vec<Text>,
     );

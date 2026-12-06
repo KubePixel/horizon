@@ -26,6 +26,58 @@ impl Game<'_> {
         self.creative_screen
             .build(permissions, added, &self.pack.names);
     }
+    /// `CreativeModeInventoryScreen.selectTab` for a user's or a mod's pick: selects `tab` and
+    /// tells `creative_tab_selected` when it is another tab than the one shown.
+    pub(in crate::game) fn creative_select(&mut self, tab: usize) {
+        let previous = self.creative_screen.tab().id.clone();
+        select_creative_tab(&mut self.creative_screen, &mut self.inv_clicks, tab);
+        let now = self.creative_screen.tab().id.clone();
+        if now != previous {
+            let previous = (!previous.is_empty()).then_some(previous.as_str());
+            self.native_creative_tab_selected(&now, previous);
+        }
+    }
+    /// `CreativeModeInventoryScreen.selectedTab`: the shown tab's id, with the creative screen open.
+    pub(in crate::game) fn creative_selected_tab(&self) -> Option<mod_api::Identifier> {
+        if self.screen != Screen::Creative {
+            return None;
+        }
+        mod_api::Identifier::parse(&self.creative_screen.tab().id).ok()
+    }
+    /// `ClientHost::creative_select_tab`: false unless the creative screen has the tab.
+    pub(in crate::game) fn creative_select_tab(&mut self, tab: &mod_api::Identifier) -> bool {
+        if self.screen != Screen::Creative {
+            return false;
+        }
+        let Some(index) = self
+            .creative_screen
+            .tabs
+            .iter()
+            .position(|t| t.id == tab.to_string())
+        else {
+            return false;
+        };
+        self.creative_select(index);
+        self.build_screen();
+        self.refresh_saved_hotbars();
+        self.inv_drag = None;
+        self.last_inv_click = None;
+        true
+    }
+    /// Whether the pointer is over the destroy item slot, on the survival inventory tab.
+    pub(in crate::game) fn creative_destroy_slot_hovered(&self) -> bool {
+        if !self.creative_inventory_open() {
+            return false;
+        }
+        let (w, h) = self.gui_size();
+        let (ox, oy) = (
+            ((w - Creative::WIDTH) / 2.0).trunc(),
+            ((h - Creative::HEIGHT) / 2.0).trunc(),
+        );
+        let (x, y) = Creative::TRASH_POSITION;
+        let (cx, cy) = self.cursor;
+        cx >= ox + x && cx < ox + x + 16.0 && cy >= oy + y && cy < oy + y + 16.0
+    }
     pub(super) fn creative_inventory_open(&self) -> bool {
         self.screen == Screen::Creative && self.creative_screen.tab().inventory
     }
@@ -438,7 +490,7 @@ impl Game<'_> {
                 && cy < oy + ty + 32.0
         });
         if let Some(i) = clicked {
-            select_creative_tab(&mut self.creative_screen, &mut self.inv_clicks, i);
+            self.creative_select(i);
             self.build_screen();
             self.refresh_saved_hotbars();
             self.inv_drag = None;

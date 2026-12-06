@@ -729,6 +729,10 @@ pub(super) fn register_particles(role: ExecutionRole) {
     let mut registry = mod_api::ParticleProviderRegistry::default();
     Game::native_register_particle_providers(&RegistrationContext::new(), &mut registry);
     horizon_client::particles::register_particle_providers(registry.into_providers());
+    horizon_client::particles::register_particle_options_converter(|options| {
+        use crate::game::api_values::TryIntoEngine;
+        options.try_into_engine(&()).ok()
+    });
     let mut groups = Vec::new();
     Game::native_register_particle_groups(&RegistrationContext::new(), &mut groups);
     horizon_client::particles::register_particle_groups(groups);
@@ -1169,7 +1173,9 @@ pub(super) fn content_root(
 
 /// Tells the mods the sealed built-in registries (`registry_entry_sealed`, `registry_baked`,
 /// `registry_cleared`), from the report of the root the game loaded.
-pub(in crate::game) fn tell_registries_sealed(root: &std::path::Path) -> horizon_client::Result<()> {
+pub(in crate::game) fn tell_registries_sealed(
+    root: &std::path::Path,
+) -> horizon_client::Result<()> {
     use horizon_protocol::registry::Builtin;
     let path = Builtin::find(root).ok_or("registries.json not found")?;
     super::Game::tell_builtin_registries_sealed(&Builtin::load(&path)?);
@@ -1323,7 +1329,9 @@ fn register_block_entity_types(
             && let Some(owner) = types.type_for(block)
             && owner != kind
         {
-            return Err(format!("block {block} is already owned by block entity type {owner}").into());
+            return Err(
+                format!("block {block} is already owned by block entity type {owner}").into(),
+            );
         }
         if let Some(base) = bases.get(kind)
             && !classes
@@ -1368,8 +1376,14 @@ fn register_mob_effects(mods: &[horizon_client::mod_content::ContentMod]) {
     use horizon_mod_package::content::EffectCategory;
     let effects = horizon_client::mod_content::mob_effects_with_owners(mods);
     horizon_client_core::potions::set_hidden_effects(
-        effects.iter().filter(|(_, e)| e.hidden_in_hud).map(|(_, e)| e.id.clone()),
-        effects.iter().filter(|(_, e)| e.hidden_in_inventory).map(|(_, e)| e.id.clone()),
+        effects
+            .iter()
+            .filter(|(_, e)| e.hidden_in_hud)
+            .map(|(_, e)| e.id.clone()),
+        effects
+            .iter()
+            .filter(|(_, e)| e.hidden_in_inventory)
+            .map(|(_, e)| e.id.clone()),
     );
     if effects.is_empty() {
         return;
@@ -1381,7 +1395,13 @@ fn register_mob_effects(mods: &[horizon_client::mod_content::ContentMod]) {
             EffectCategory::Harmful => Category::Harmful,
             EffectCategory::Neutral => Category::Neutral,
         };
-        (owner.to_owned(), e.id.clone(), e.color, category, e.sort_order)
+        (
+            owner.to_owned(),
+            e.id.clone(),
+            e.color,
+            category,
+            e.sort_order,
+        )
     }));
     if !set
         && brewing::mod_effects()
@@ -1438,7 +1458,9 @@ fn register_menu_types(
             match m.player_inventory {
                 None | Some(Declared::Shown(true)) => containers::ModPlayerInventory::Screen,
                 Some(Declared::Shown(false)) => containers::ModPlayerInventory::Hidden,
-                Some(Declared::At { x, y }) => containers::ModPlayerInventory::At(x as f32, y as f32),
+                Some(Declared::At { x, y }) => {
+                    containers::ModPlayerInventory::At(x as f32, y as f32)
+                }
             },
         );
     }

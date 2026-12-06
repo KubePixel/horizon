@@ -221,4 +221,75 @@ pub trait ClientViewClientHost {
     /// once a frame, not per block.
     #[access(WorldOnly)]
     fn visible_sections(&self) -> Vec<[i32; 3]>;
+    /// Side: client.
+    /// The action bar line on screen (`Gui.overlayMessageString`, set by `show_action_bar` or a
+    /// server's overlay message). None once it has timed out (`overlayMessageTime` reached
+    /// 0, as vanilla stops drawing it) or when nothing was shown.
+    #[access(WorldOnly)]
+    fn action_bar_message(&self) -> Result<Option<Text>, TextFormError>;
+    /// Side: client.
+    /// Ticks the selected item's name still shows above the hotbar (`Gui.toolHighlightTimer`):
+    /// 0 when it is not showing. It counts down from the Notification Display Time option's
+    /// ticks (40 at vanilla's default) and restarts when the selected stack changes.
+    #[access(WorldOnly)]
+    fn selected_item_name_ticks(&self) -> i32;
+    /// Side: client.
+    /// The creative screen's selected tab (`CreativeModeInventoryScreen.selectedTab`) as the tab's
+    /// id (`minecraft:inventory` for the survival inventory tab, `minecraft:search`, a mod
+    /// tab's registered id). None when the creative screen is not open.
+    #[access(WorldOnly)]
+    fn creative_selected_tab(&self) -> Option<Identifier>;
+    /// Side: client.
+    /// Selects creative tab `tab` of the open creative screen (`CreativeModeInventoryScreen.selectTab`),
+    /// as a click on it does: the search box empties on a different tab and the scrollbar goes to
+    /// the top. False, with nothing changed, when the creative screen is not open or has no such
+    /// tab. Fires `creative_tab_selected`.
+    #[access(WorldOnly)]
+    fn creative_select_tab(&mut self, tab: &Identifier) -> bool;
+    /// Side: client.
+    /// Whether the pointer is over the creative screen's destroy item slot
+    /// (`CreativeModeInventoryScreen.destroyItemSlot`, the bin at the survival inventory
+    /// tab's lower right). False on every other tab and screen. A click there with the
+    /// carried stack destroys it; a mod that has to act when that happens (Curios destroys
+    /// worn curios) reads this from `screen_mouse_button_pressed_pre`.
+    #[access(WorldOnly)]
+    fn creative_destroy_slot_hovered(&self) -> bool;
+    /// Side: client.
+    /// Whether the world-space box `min`..`max` (block coordinates, `min` below `max` on each
+    /// axis) touches the camera's view frustum of the last drawn frame
+    /// (`Frustum.isVisible(AABB)` on `LevelRenderer.cullingFrustum`, or `capturedFrustum`): what a
+    /// mod's own drawing tests before it submits geometry. Conservative as vanilla's is: a box
+    /// near an edge may count as inside. The frustum includes the water mirror's. False on the
+    /// title screen, before a frame has been drawn, or for a corner that is not finite.
+    #[access(WorldOnly)]
+    fn frustum_contains_box(&self, min: [f64; 3], max: [f64; 3]) -> bool;
+    /// Side: client.
+    /// Has the world drawn through the post chain `effect` (`post_effect/<path>.json` of a
+    /// resource pack, as the server's `ClientboundPostEffects` and a spectated creeper name theirs;
+    /// `GameRenderer.postEffect` with `effectActive`) after the server's chains and before the
+    /// spectated mob's, composed with them, and None clears it. Only the world is drawn through
+    /// it, not the GUI. A chain id no pack has draws nothing and is logged by the renderer. False,
+    /// with nothing changed, on the title screen or with no world; the choice also ends when the
+    /// world does.
+    #[access(WorldOnly)]
+    fn set_screen_post_effect(&mut self, effect: Option<&Identifier>) -> bool;
+    /// Side: client.
+    /// The chain `set_screen_post_effect` set (`GameRenderer.postEffect`), None when none is set.
+    /// The server's and a spectated mob's chains are not reported here.
+    #[access(WorldOnly)]
+    fn screen_post_effect(&self) -> Option<Identifier>;
+    /// Side: client.
+    /// The colour bytes of map `id` as this client has them (`MapItemSavedData.colors`, what
+    /// `MapRenderer.MapInstance.data` holds): 128 by 128, row by row, each byte the base colour id
+    /// times 4 plus a shade 0 to 3 (0 is no colour). None for a map no packet or save has
+    /// given this client. `level_map_data` is the server's copy and needs a server.
+    #[access(WorldOnly)]
+    fn map_colors(&self, id: i32) -> Option<Vec<u8>>;
+    /// Side: client.
+    /// How far the local player is through advancement `id`, as the client knows it
+    /// (`ClientAdvancements.progress`, from the server's `ClientboundUpdateAdvancements`;
+    /// the player's own state in single player): whether it is done and each criterion's state.
+    /// None for an advancement this client was not sent, or with no world.
+    #[access(WorldOnly)]
+    fn advancement_progress(&self, id: &Identifier) -> Option<AdvancementProgressView>;
 }

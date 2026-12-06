@@ -310,6 +310,7 @@ impl Game<'_> {
         self.repro_world_closed();
         self.clear_waypoints();
         self.post_effects.clear();
+        self.mod_post_effect = None;
         self.spectated_post_effect = None;
         // Mod screens' living scenes go with the world their entities were copied from.
         self.live_scenes.get_mut().clear();

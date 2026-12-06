@@ -231,3 +231,27 @@ impl PlayerSkin {
         Self { skin, slim, cape }
     }
 }
+
+/// One step of an animated sprite (`SpriteContents.FrameInfo`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+// exhaustive: the game builds it with a literal; mods only read it
+#[derive(horizon_mod_api_macros::Wire)]
+pub struct SpriteFrame {
+    /// Which frame of the texture strip this step shows (`FrameInfo.index`, counted from the top).
+    pub index: u32,
+    /// How many ticks the step lasts (`FrameInfo.time`).
+    pub time: u32,
+}
+
+/// An animated sprite's frame list (`SpriteContents.AnimatedTexture`), as `ClientHost::sprite_animation`
+/// answers it.
+#[derive(Clone, Debug, PartialEq)]
+// exhaustive: the game builds it with a literal; mods only read it
+#[derive(horizon_mod_api_macros::Wire)]
+pub struct SpriteAnimation {
+    /// The steps in order, one per `FrameInfo` (a texture whose `.mcmeta` lists no frames has
+    /// each of its frames once, one tick each, as vanilla fills them in).
+    pub frames: Vec<SpriteFrame>,
+    /// `AnimatedTexture.interpolateFrames`: the shown frame blends into the next.
+    pub interpolate: bool,
+}

@@ -90,6 +90,8 @@ pub struct Button {
     pub label: Text,
     /// An inactive button is greyed out, takes no press and is skipped by Tab.
     pub active: bool,
+    /// `AbstractWidget.alpha`: what is drawn is multiplied by it, 0 (gone) to 1 (the default).
+    pub alpha: f32,
 }
 
 impl Button {
@@ -99,6 +101,7 @@ impl Button {
             rect,
             label,
             active: true,
+            alpha: 1.0,
         }
     }
 }
@@ -116,6 +119,8 @@ pub struct Checkbox {
     pub checked: bool,
     /// An inactive box is greyed out, takes no input and is skipped by Tab.
     pub active: bool,
+    /// `AbstractWidget.alpha`: what is drawn is multiplied by it, 0 (gone) to 1 (the default).
+    pub alpha: f32,
 }
 
 impl Checkbox {
@@ -126,6 +131,7 @@ impl Checkbox {
             label,
             checked: false,
             active: true,
+            alpha: 1.0,
         }
     }
 }
@@ -144,6 +150,8 @@ pub struct Slider {
     pub value: f32,
     /// An inactive slider is greyed out, takes no input and is skipped by Tab.
     pub active: bool,
+    /// `AbstractWidget.alpha`: what is drawn is multiplied by it, 0 (gone) to 1 (the default).
+    pub alpha: f32,
 }
 
 impl Slider {
@@ -154,6 +162,7 @@ impl Slider {
             label,
             value: value.clamp(0.0, 1.0),
             active: true,
+            alpha: 1.0,
         }
     }
 
@@ -184,6 +193,19 @@ pub struct TextField {
     pub suggestion: Option<String>,
     /// What the narrator calls it (`EditBox`'s message: `<message> edit box: <text>`).
     pub message: String,
+    /// `EditBox.setHint`: shown in place of the text while the field is empty and does not
+    /// have the focus.
+    pub hint: Option<Text>,
+    /// `EditBox.setFormatter`: colours for parts of the text, in characters. A span overrides
+    /// `text_color` over its range (later spans win where they overlap); characters outside
+    /// every span, and spans past the end of the text, keep `text_color`. Re-set them when the
+    /// text changes, as a formatter is asked again for each draw.
+    pub spans: Vec<TextSpan>,
+    /// `EditBox.canLoseFocus` false: once the field has the focus a click elsewhere, Tab or
+    /// `Widgets::set_focus` cannot take it away (a search box that stays ready to type in).
+    pub keeps_focus: bool,
+    /// `AbstractWidget.alpha`: what is drawn is multiplied by it, 0 (gone) to 1 (the default).
+    pub alpha: f32,
     /// The first character shown, as the game left it after the last draw.
     scroll: usize,
     /// The x of each shown character boundary after the last draw.
@@ -203,6 +225,10 @@ impl TextField {
             text_color: TEXT_COLOR,
             suggestion: None,
             message: String::new(),
+            hint: None,
+            spans: Vec::new(),
+            keeps_focus: false,
+            alpha: 1.0,
             scroll: 0,
             edges: Vec::new(),
             moved_at: 0,
@@ -271,8 +297,24 @@ impl TextField {
             },
             suggestion: self.suggestion.clone(),
             message: self.message.clone(),
+            hint: self.hint.clone(),
+            spans: self.spans.clone(),
         }
     }
+}
+
+/// A coloured stretch of a [`TextField`]'s text (`EditBox`'s formatter output for one run of
+/// characters).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+// exhaustive: a plain record the mod builds with a literal
+#[derive(horizon_mod_api_macros::Wire)]
+pub struct TextSpan {
+    /// The first character coloured, counted in characters (not bytes).
+    pub start: usize,
+    /// One past the last character coloured.
+    pub end: usize,
+    /// The colour, ARGB.
+    pub argb: u32,
 }
 
 /// A text field as [`DrawContext::widget_text_field`] draws it: the game's `EditBox` look,
@@ -305,6 +347,10 @@ pub struct TextFieldView {
     pub suggestion: Option<String>,
     /// The narrator's name for it.
     pub message: String,
+    /// Shown while the text is empty and the field has no focus.
+    pub hint: Option<Text>,
+    /// Colours for parts of the text (see [`TextField::spans`]).
+    pub spans: Vec<TextSpan>,
 }
 
 /// What [`DrawContext::widget_text_field`] drew: the first character shown (after scrolling to
@@ -349,6 +395,15 @@ impl Widget {
             Self::TextField(field) => field.rect,
             Self::Checkbox(check) => check.rect,
             Self::Slider(slider) => slider.rect,
+        }
+    }
+
+    fn alpha(&self) -> f32 {
+        match self {
+            Self::Button(button) => button.alpha,
+            Self::TextField(field) => field.alpha,
+            Self::Checkbox(check) => check.alpha,
+            Self::Slider(slider) => slider.alpha,
         }
     }
 
@@ -497,8 +552,20 @@ impl Widgets {
             .filter(|&i| self.widgets.get(i).is_some_and(Widget::active))
     }
 
+    /// The focused widget is an active text field that `keeps_focus`
+    /// (`EditBox.canLoseFocus` false).
+    fn holds_focus(&self) -> bool {
+        matches!(
+            self.active_focus().and_then(|i| self.widgets.get(i)),
+            Some(Widget::TextField(field)) if field.keeps_focus
+        )
+    }
+
     fn focus_index(&mut self, index: Option<usize>, now: u64) {
         let index = index.filter(|&i| self.widgets.get(i).is_some_and(Widget::active));
+        if index != self.focus && self.holds_focus() {
+            return;
+        }
         if index != self.focus
             && let Some(Widget::TextField(field)) = index.and_then(|i| self.widgets.get_mut(i))
         {
@@ -516,8 +583,14 @@ impl Widgets {
         mouse: [f32; 2],
     ) -> Result<(), crate::text::TextFormError> {
         let now = host.millis();
+        let mut shown = 1.0;
         for (index, widget) in self.widgets.iter_mut().enumerate() {
             let focused = self.focus == Some(index);
+            let alpha = widget.alpha();
+            if alpha != shown {
+                draw.set_widget_alpha(alpha);
+                shown = alpha;
+            }
             match widget {
                 Widget::Button(button) => {
                     let highlighted = button.active && (focused || over(button.rect, mouse));
@@ -549,6 +622,9 @@ impl Widgets {
                     field.edges = layout.edges;
                 }
             }
+        }
+        if shown != 1.0 {
+            draw.set_widget_alpha(1.0);
         }
         Ok(())
     }

@@ -60,6 +60,17 @@ pub(super) fn registered() -> &'static BTreeMap<String, Arc<dyn ParticleProvider
     REGISTERED.get().unwrap_or(&NONE)
 }
 
+/// Turns a mod's [`mod_api::ParticleOptions`] (a `ModParticle::spawn_on_remove`) into the engine's:
+/// the game owns the key table, so it sets this once at start.
+type OptionsConverter = fn(&mod_api::ParticleOptions) -> Option<ParticleOptions>;
+static CONVERTER: OnceLock<OptionsConverter> = OnceLock::new();
+
+/// Sets how a provider particle's `spawn_on_remove` becomes an engine particle request, once.
+/// False when already set.
+pub fn register_particle_options_converter(convert: OptionsConverter) -> bool {
+    CONVERTER.set(convert).is_ok()
+}
+
 /// How far from the origin a provider may move a particle: the world border's limit. Past it, or
 /// not a number, the particle expires rather than reach the renderer.
 const LIMIT: f64 = 3.0e7;
@@ -74,6 +85,9 @@ pub(super) struct Provided {
     state: [f64; 4],
     /// The frame of the sprite set drawn, as the provider last saw it.
     frame: u32,
+    /// `ModParticle::physics`, `spawn_on_remove`, kept from one tick to the next.
+    physics: bool,
+    spawn_on_remove: Option<mod_api::ParticleOptions>,
 }
 impl Debug for Provided {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -89,13 +103,15 @@ impl Provided {
             provider,
             state: [0.0; 4],
             frame,
+            physics: false,
+            spawn_on_remove: None,
         }
     }
 }
 impl ParticleController for Provided {
-    fn tick(&mut self, particle: &mut Particle, _: &ParticleLevel<'_>) -> ParticleUpdate {
+    fn tick(&mut self, particle: &mut Particle, level: &ParticleLevel<'_>) -> ParticleUpdate {
         if !particle.advance_age() {
-            return ParticleUpdate::default();
+            return self.leave_behind(particle.position);
         }
         let mut view = ModParticle {
             position: particle.position,
@@ -108,8 +124,13 @@ impl ParticleController for Provided {
             frame: self.frame,
             removed: false,
             state: self.state,
+            physics: self.physics,
+            on_ground: self.physics && particle.on_ground,
+            spawn_on_remove: self.spawn_on_remove.take(),
         };
+        let from = particle.position;
         self.provider.tick(&mut view);
+        self.spawn_on_remove = view.spawn_on_remove.take();
         let finite = |v: &[f64; 3]| v.iter().all(|c| c.abs() <= LIMIT);
         if view.removed
             || !finite(&view.position)
@@ -121,20 +142,50 @@ impl ParticleController for Provided {
             particle.remove();
             return ParticleUpdate::default();
         }
-        particle.position = view.position;
         particle.previous = view.previous;
         particle.velocity = view.velocity;
         particle.lifetime = view.lifetime;
+        self.physics = view.physics;
+        if self.physics {
+            // `Particle.move`: the tick's step, collided from where the particle was.
+            particle.position = from;
+            particle.bb = super::aabb_at(from, particle.bb_width, particle.bb_height);
+            let step = [
+                view.position[0] - from[0],
+                view.position[1] - from[1],
+                view.position[2] - from[2],
+            ];
+            particle.move_by(level, step);
+        } else {
+            particle.position = view.position;
+            particle.on_ground = false;
+        }
         // The declarative range of a mod particle's size (`horizon:behaviour`) and of its colour.
         particle.size = view.size.clamp(0.0, 16.0);
         particle.rgba = view.rgba.map(|c| c.clamp(0.0, 1.0));
         self.state = view.state;
         let frame = (view.frame != self.frame).then_some(view.frame as usize);
         self.frame = view.frame;
-        ParticleUpdate {
-            frame,
-            ..ParticleUpdate::default()
+        let mut update = if view.removed {
+            self.leave_behind(particle.position)
+        } else {
+            ParticleUpdate::default()
+        };
+        update.frame = frame;
+        update
+    }
+}
+impl Provided {
+    /// The particle `spawn_on_remove` asks for at `at`, as an update's spawn.
+    fn leave_behind(&mut self, at: [f64; 3]) -> ParticleUpdate {
+        let mut update = ParticleUpdate::default();
+        if let Some(options) = self.spawn_on_remove.take()
+            && let Some(convert) = CONVERTER.get()
+            && let Some(options) = convert(&options)
+        {
+            update.spawned.push((options, at, [0.0; 3]));
         }
+        update
     }
 }
 
@@ -382,6 +433,45 @@ pub(super) mod tests {
         e.tick_particle(&mut p, &level);
         assert!(p.removed);
         assert_eq!(probe.0.load(std::sync::atomic::Ordering::Relaxed), 2);
+    }
+    /// Asks for physics on its first tick, then steps down a block a tick and keeps what it was
+    /// told in `state`: the flags it saw, and the position it ended at.
+    struct Faller;
+    impl ParticleProvider for Faller {
+        fn tick(&self, particle: &mut ModParticle) {
+            particle.state = [
+                f64::from(u8::from(particle.physics)),
+                f64::from(u8::from(particle.on_ground)),
+                0.0,
+                0.0,
+            ];
+            particle.physics = true;
+            particle.position[1] -= 1.0;
+        }
+    }
+    #[test]
+    fn a_provider_opts_into_physics_and_sees_the_flags_of_the_tick_before() {
+        let scene = Scene::new();
+        let level = scene.level();
+        let mut e = engine();
+        let mut p = provided(&mut e, Arc::new(Faller));
+        p.lifetime = 20;
+        // Open air: the collided step is the whole step, and nothing rests on anything.
+        e.tick_particle(&mut p, &level);
+        assert_eq!(p.position, [1.0, 0.0, 1.0]);
+        assert!(!p.on_ground);
+        e.tick_particle(&mut p, &level);
+        assert_eq!(p.position, [1.0, -1.0, 1.0]);
+        assert!(!p.on_ground);
+        // The second tick saw `physics` kept from the first, and no ground.
+        let Behaviour::Controlled { .. } = p.behaviour else {
+            panic!("a provider's particle is controlled");
+        };
+        let mut again = provided(&mut e, Arc::new(Faller));
+        again.lifetime = 20;
+        e.tick_particle(&mut again, &level);
+        e.tick_particle(&mut again, &level);
+        assert_eq!(again.position, [1.0, -1.0, 1.0]);
     }
     #[test]
     fn a_provider_cannot_hand_the_renderer_a_bad_number() {

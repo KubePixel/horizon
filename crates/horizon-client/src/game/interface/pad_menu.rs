@@ -1446,7 +1446,7 @@ impl Game<'_> {
         } else {
             (selected + count - 1) % count
         };
-        super::select_creative_tab(&mut self.creative_screen, &mut self.inv_clicks, tab);
+        self.creative_select(tab);
         self.build_screen();
         self.refresh_saved_hotbars();
         self.inv_drag = None;

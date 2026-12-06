@@ -14,6 +14,8 @@ pub(crate) struct GameDrawContext<'a, 'g> {
     clips: crate::game::gui_clips::GuiClips,
     translations: [[f32; 2]; 9],
     translation_depth: usize,
+    /// `AbstractWidget.alpha` of the widgets drawn next (`set_widget_alpha`).
+    widget_alpha: f32,
 }
 impl<'a, 'g> GameDrawContext<'a, 'g> {
     pub(crate) fn new(game: &'a Game<'g>, surface: &'a mut crate::hud::HudBatch) -> Self {
@@ -23,6 +25,20 @@ impl<'a, 'g> GameDrawContext<'a, 'g> {
             clips: Default::default(),
             translations: [[0.0; 2]; 9],
             translation_depth: 0,
+            widget_alpha: 1.0,
+        }
+    }
+
+    /// Multiplies the alpha of every vertex the widget draw since `start` added by the
+    /// widget alpha (`AbstractWidget.getAlpha` applied to its sprite and text colours).
+    fn fade_since(&mut self, start: usize) {
+        if self.widget_alpha >= 1.0 {
+            return;
+        }
+        for vertex in &mut self.surface.vertices[start..] {
+            let [r, g, b, a] = vertex.color.to_le_bytes();
+            let a = (f32::from(a) * self.widget_alpha).round() as u8;
+            vertex.color = u32::from_le_bytes([r, g, b, a]);
         }
     }
 
@@ -262,8 +278,10 @@ impl DrawContext for GameDrawContext<'_, '_> {
     ) -> Result<(), mod_api::text::TextFormError> {
         let label = label.try_into_engine(&())?;
         let rect = self.translated_rect(rect);
+        let start = self.surface.vertices.len();
         self.game
             .native_widget_button(&mut *self.surface, rect, &label, active, highlighted);
+        self.fade_since(start);
         Ok(())
     }
     fn widget_checkbox(
@@ -276,6 +294,7 @@ impl DrawContext for GameDrawContext<'_, '_> {
     ) -> Result<(), mod_api::text::TextFormError> {
         let label = label.try_into_engine(&())?;
         let rect = self.translated_rect(rect);
+        let start = self.surface.vertices.len();
         self.game.native_widget_checkbox(
             &mut *self.surface,
             rect,
@@ -284,6 +303,7 @@ impl DrawContext for GameDrawContext<'_, '_> {
             active,
             highlighted,
         );
+        self.fade_since(start);
         Ok(())
     }
     fn widget_slider(
@@ -296,6 +316,7 @@ impl DrawContext for GameDrawContext<'_, '_> {
     ) -> Result<(), mod_api::text::TextFormError> {
         let label = label.try_into_engine(&())?;
         let rect = self.translated_rect(rect);
+        let start = self.surface.vertices.len();
         self.game.native_widget_slider(
             &mut *self.surface,
             rect,
@@ -304,12 +325,33 @@ impl DrawContext for GameDrawContext<'_, '_> {
             active,
             highlighted,
         );
+        self.fade_since(start);
         Ok(())
     }
     fn widget_text_field(&mut self, field: &TextFieldView) -> TextFieldLayout {
         let rect = self.translated_rect(field.rect);
-        self.game
-            .native_widget_text_field(&mut *self.surface, field, rect)
+        let start = self.surface.vertices.len();
+        let layout = self
+            .game
+            .native_widget_text_field(&mut *self.surface, field, rect);
+        self.fade_since(start);
+        layout
+    }
+    fn set_widget_alpha(&mut self, alpha: f32) {
+        self.widget_alpha = if alpha.is_nan() {
+            1.0
+        } else {
+            alpha.clamp(0.0, 1.0)
+        };
+    }
+    fn text_scrolling(&mut self, text: &str, rect: [i32; 4], color: u32) {
+        let [x, y, w, h] = self.translated_rect(rect.map(|v| v as f32));
+        self.game.native_text_scrolling(
+            &mut *self.surface,
+            &horizon_client::text::Text::literal(text),
+            [x, y, x + w, y + h],
+            color,
+        );
     }
 
     fn push_translation(&mut self) -> bool {

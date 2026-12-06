@@ -30,6 +30,32 @@ impl Game<'_> {
             })
             .collect()
     }
+    /// `SpriteContents.AnimatedTexture`: the frame list of the animated sprite named `sprite`
+    /// (`minecraft:block/water_still`, `block/water_still`). None for a name no model uses and
+    /// for a sprite that does not animate.
+    pub(super) fn sprite_animation(&self, sprite: &str) -> Option<mod_api::SpriteAnimation> {
+        let found = self.native_sprite_lookup().texture(sprite)?;
+        let split = self
+            .renderer
+            .as_ref()
+            .map_or(u32::MAX, |r| r.sprite_split());
+        let layer = u64::from(found.array) * u64::from(split) + u64::from(found.layer);
+        let animation = self
+            .pack
+            .context
+            .render
+            .animations
+            .iter()
+            .find(|a| u64::from(a.layer) == layer)?;
+        Some(mod_api::SpriteAnimation {
+            frames: animation
+                .sequence()
+                .iter()
+                .map(|&(index, time)| mod_api::SpriteFrame { index, time })
+                .collect(),
+            interpolate: animation.interpolates(),
+        })
+    }
     /// For a client mod: each texture's sprite by name (`minecraft:block/stone`, `block/stone`), none for one no
     /// model uses. API 380.
     pub(super) fn texture_sprites(&self, textures: &[&str]) -> Vec<Option<SpriteRef>> {
@@ -408,7 +434,11 @@ mod sprite_pixels_tests {
                 "stone is opaque"
             );
             assert!(
-                stone.as_chunks::<4>().0.iter().any(|p| p[..3] != stone[..3]),
+                stone
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .any(|p| p[..3] != stone[..3]),
                 "stone is not one flat colour"
             );
             assert!(

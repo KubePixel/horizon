@@ -252,6 +252,14 @@ impl Game<'_> {
             _ => Vec::new(),
         }
     }
+    /// `LevelRenderer.cullingFrustum`/`capturedFrustum` box test (`Renderer::frustum_contains_box`):
+    /// false on the title screen or with no renderer.
+    pub(in crate::game) fn frustum_contains_box(&self, min: [f64; 3], max: [f64; 3]) -> bool {
+        match (&self.renderer, self.title.is_some()) {
+            (Some(r), false) => r.frustum_contains_box(min, max),
+            _ => false,
+        }
+    }
     /// `Camera.depthFar`: the world far plane in blocks, as `compute_far_plane` leaves it.
     /// A mod's answer counts only when finite and beyond the near plane.
     pub(in crate::game) fn depth_far(&self) -> f32 {

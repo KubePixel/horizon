@@ -1717,6 +1717,29 @@ impl Game<'_> {
             }
         }
     }
+    /// Map `id`'s 128 by 128 texture pixels as RGBA bytes from its `colors`, after the mods'
+    /// `map_texture_pixels` hook (`MapRenderer.MapInstance.updateTexture`) rewrote them.
+    pub(super) fn map_texture_rgba(&self, id: i32, colors: &[u8]) -> Vec<u8> {
+        let rgba: Vec<u8> = colors.iter().flat_map(|&c| packed_rgba(c)).collect();
+        if !mod_api::__private::listened(mod_api::HookId::MapTexturePixels) {
+            return rgba;
+        }
+        // The mods see ARGB words and may rewrite them.
+        let mut pixels: Vec<u32> = rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|p| u32::from_be_bytes([p[3], p[0], p[1], p[2]]))
+            .collect();
+        self.native_map_texture_pixels(id, colors, &mut pixels);
+        pixels
+            .iter()
+            .flat_map(|&p| {
+                let [a, r, g, b] = p.to_be_bytes();
+                [r, g, b, a]
+            })
+            .collect()
+    }
     /// The atlas slot showing map `id`, its texture uploaded when it changed.
     pub(super) fn map_texture(&mut self, id: i32) -> Option<Rect> {
         self.map(id)?;
@@ -1737,9 +1760,9 @@ impl Game<'_> {
             .get(map_slot_sprite(slot)?)
             .copied()?;
         let m = self.maps.data.get_mut(&id)?;
-        if m.texture_dirty {
-            m.texture_dirty = false;
-            let rgba: Vec<u8> = m.colors.iter().flat_map(|&c| packed_rgba(c)).collect();
+        let colors = std::mem::take(&mut m.texture_dirty).then(|| m.colors.clone());
+        if let Some(colors) = colors {
+            let rgba = self.map_texture_rgba(id, &colors);
             let (w, h) = (self.gui.atlas.width as f32, self.gui.atlas.height as f32);
             self.map_patches.push(horizon_client::font::Patch {
                 x: (rect.u0 * w).round() as u32,
@@ -1750,6 +1773,11 @@ impl Game<'_> {
             });
         }
         Some(rect)
+    }
+    /// `MapItemSavedData.colors` of map `id` as this client has it: 128 by 128 colour bytes
+    /// (base colour id times 4 plus shade), None for a map it has not been sent.
+    pub(in crate::game) fn map_colors(&self, id: i32) -> Option<Vec<u8>> {
+        self.with_map(id, |map| map.colors.clone())
     }
     /// `MapRenderer.render`: the map texture and its decorations under `m`
     /// (map pixels 0..128, y down), drawn at depth offsets toward the viewer.
@@ -1939,9 +1967,9 @@ impl Game<'_> {
                 out.push(Vertex {
                     normal: [0; 4],
                     pos: m
-                        .transform_point3(tm.transform_point3(glam::Vec3::new(
-                            v.pos[0], v.pos[1], shift,
-                        )))
+                        .transform_point3(
+                            tm.transform_point3(glam::Vec3::new(v.pos[0], v.pos[1], shift)),
+                        )
                         .to_array(),
                     uv: v.uv,
                     layer: 0,
@@ -1956,7 +1984,11 @@ impl Game<'_> {
     /// The icons `native_map_decorations` adds to map `id`, as it is drawn
     /// (`frame`: in an item frame or on a screen, which show only what
     /// `shown_on_frame` allows).
-    pub(in crate::game) fn mod_map_decorations(&self, id: i32, frame: bool) -> Vec<mod_api::MapDecoration> {
+    pub(in crate::game) fn mod_map_decorations(
+        &self,
+        id: i32,
+        frame: bool,
+    ) -> Vec<mod_api::MapDecoration> {
         let Some(map) = self.maps.data.get(&id) else {
             return Vec::new();
         };
@@ -2041,6 +2073,8 @@ impl Game<'_> {
     }
 }
 
+#[cfg(test)]
+mod client_view_tests;
 #[cfg(test)]
 mod live_frame_tests;
 #[cfg(test)]
