@@ -19,7 +19,12 @@ fn with_probe(probe: impl Hooks + 'static, test: impl FnOnce(&mut super::Game<'_
 }
 
 fn zombie(game: &mut super::Game<'_>, id: u32) -> mod_api::LivingRef {
-    let kind = game.res.mob_types().get("minecraft:zombie").unwrap().clone();
+    let kind = game
+        .res
+        .mob_types()
+        .get("minecraft:zombie")
+        .unwrap()
+        .clone();
     game.mobs.push(Mob::new(id, kind, Vec3::ZERO, 0.0));
     game.living(game.entity(id).unwrap()).unwrap()
 }
@@ -37,14 +42,13 @@ fn enchantment_modify_value_runs_a_stacks_value_effects() {
     use crate::game::api_values::TryIntoApi;
     with_probe(Quiet, |game| {
         let mut sword = ItemStack::new("minecraft:diamond_sword", 1);
-        let plain: mod_api::ItemStack = (&sword).try_into_api().unwrap();
+        let plain: mod_api::ItemStack = sword.try_into_api().unwrap();
         sword.data_mut().enchantments = vec![(Arc::from("minecraft:sharpness"), 5)];
-        let sharp: mod_api::ItemStack = (&sword).try_into_api().unwrap();
+        let sharp: mod_api::ItemStack = sword.try_into_api().unwrap();
         let victim = zombie(game, 31).entity();
         let host: &dyn ServerHost = game;
-        let run = |stack, component, victim| {
-            host.enchantment_modify_value(stack, component, 5.0, victim)
-        };
+        let run =
+            |stack, component, victim| host.enchantment_modify_value(stack, component, 5.0, victim);
         assert_eq!(run(&sharp, "minecraft:damage", Some(victim)), 8.0);
         assert_eq!(run(&sharp, "minecraft:damage", Some(victim)), 8.0);
         assert_eq!(run(&sharp, "minecraft:damage", None), 8.0);
@@ -66,7 +70,11 @@ fn a_hidden_effect_reads_back_and_a_duration_is_set() {
         let speed = |amplifier, ticks| ActiveEffect::new(key, ticks, amplifier, false, true, true);
         assert_eq!(game.living_hidden_effect(mob, key), None);
         assert!(game.living_add_effect(mob, &speed(0, 1000)));
-        assert_eq!(game.living_hidden_effect(mob, key), None, "nothing hidden yet");
+        assert_eq!(
+            game.living_hidden_effect(mob, key),
+            None,
+            "nothing hidden yet"
+        );
         assert!(game.living_add_effect(mob, &speed(1, 100)));
         let active = game.living_effect(mob, key).unwrap();
         assert_eq!((active.amplifier, active.duration), (1, 100));
@@ -94,7 +102,10 @@ impl Hooks for FireProbe {
         _: &mut dyn ServerHost,
         event: &mut mod_api::EntitySetFireTicksEvent,
     ) -> Flow {
-        self.0.lock().unwrap().push((event.current, event.requested));
+        self.0
+            .lock()
+            .unwrap()
+            .push((event.current, event.requested));
         if event.requested == 100 {
             return Flow::Cancel;
         }
@@ -120,11 +131,23 @@ fn a_mod_vetoes_and_adjusts_a_rise_in_fire() {
         assert_eq!(game.entity_fire_ticks(entity), Some(0));
         // The engine's ignition: a sun or lava check writes the field during the mob tick.
         let watch = game.fire_watch();
-        game.mobs.iter_mut().find(|m| m.id == 33).unwrap().fire_ticks = 100;
+        game.mobs
+            .iter_mut()
+            .find(|m| m.id == 33)
+            .unwrap()
+            .fire_ticks = 100;
         game.fire_settle(watch);
-        assert_eq!(game.entity_fire_ticks(entity), Some(0), "the ignition is vetoed");
+        assert_eq!(
+            game.entity_fire_ticks(entity),
+            Some(0),
+            "the ignition is vetoed"
+        );
         let watch = game.fire_watch();
-        game.mobs.iter_mut().find(|m| m.id == 33).unwrap().fire_ticks = 80;
+        game.mobs
+            .iter_mut()
+            .find(|m| m.id == 33)
+            .unwrap()
+            .fire_ticks = 80;
         game.fire_settle(watch);
         assert_eq!(game.entity_fire_ticks(entity), Some(40));
     });
@@ -143,7 +166,10 @@ impl Hooks for EventProbe {
         _: &mut dyn ServerHost,
         event: &mut mod_api::LevelEventPlayEvent<'_>,
     ) -> Flow {
-        self.0.lock().unwrap().push((event.id, *event.pos, event.data));
+        self.0
+            .lock()
+            .unwrap()
+            .push((event.id, *event.pos, event.data));
         if event.id == 2001 {
             return Flow::Cancel;
         }
@@ -160,11 +186,19 @@ fn a_mod_drops_and_moves_the_levels_events() {
     let heard = Arc::new(Mutex::new(Vec::new()));
     with_probe(EventProbe(heard.clone()), |game| {
         let at = horizon_core::position::BlockPos::new(1, 64, 2);
-        let level_event = |id, data| LevelEvent::LevelEvent { id, pos: at, data, source: None };
+        let level_event = |id, data| LevelEvent::LevelEvent {
+            id,
+            pos: at,
+            data,
+            source: None,
+        };
         let kept = game.filter_level_events(vec![
             level_event(2001, 7),
             level_event(1009, 0),
-            LevelEvent::DropResources { pos: at, state: horizon_world::registry::BlockStateId(0) },
+            LevelEvent::DropResources {
+                pos: at,
+                state: horizon_world::registry::BlockStateId(0),
+            },
         ]);
         assert_eq!(kept.len(), 2);
         assert!(matches!(
@@ -174,7 +208,10 @@ fn a_mod_drops_and_moves_the_levels_events() {
         ));
         assert!(matches!(kept[1], LevelEvent::DropResources { .. }));
     });
-    assert_eq!(*heard.lock().unwrap(), [(2001, [1, 64, 2], 7), (1009, [1, 64, 2], 0)]);
+    assert_eq!(
+        *heard.lock().unwrap(),
+        [(2001, [1, 64, 2], 7), (1009, [1, 64, 2], 0)]
+    );
 }
 
 /// `ServerPlayer.setCamera` and `getCamera` through the host: a guest's view moves to another
@@ -195,7 +232,10 @@ fn a_mod_points_a_players_camera_at_an_entity_and_back() {
             let gone = EntityRef::new(own.epoch(), 9999);
             assert!(!game.player_set_camera(player, Some(gone)));
             assert_eq!(game.player_camera_entity(player), Some(target), "kept");
-            assert!(game.player_set_camera(player, Some(own)), "own ref is the way back");
+            assert!(
+                game.player_set_camera(player, Some(own)),
+                "own ref is the way back"
+            );
             assert_eq!(game.player_camera_entity(player), Some(own));
             assert!(game.player_set_camera(player, Some(target)));
             assert!(game.player_set_camera(player, None));

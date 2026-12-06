@@ -190,16 +190,14 @@ impl Game<'_> {
         };
         match camera {
             Some(id) => {
-                self.cmds
-                    .guest_cameras
-                    .insert(
-                        conn,
-                        GuestCamera {
-                            id,
-                            teleports: 0,
-                            spectating: host.hub.guests[gi].spectator(),
-                        },
-                    );
+                self.cmds.guest_cameras.insert(
+                    conn,
+                    GuestCamera {
+                        id,
+                        teleports: 0,
+                        spectating: host.hub.guests[gi].spectator(),
+                    },
+                );
             }
             None => {
                 self.cmds.guest_cameras.remove(&conn);
@@ -242,7 +240,11 @@ impl Game<'_> {
     /// afterwards; false, changing nothing, for a target `guest_set_camera` refuses (gone,
     /// dead, in another level) or no such guest. During that guest's own turn the change is
     /// queued for the guests' tick, which hears `/spectate` requests the same way.
-    pub(in crate::game) fn lan_player_set_camera(&mut self, conn: u32, camera: Option<i32>) -> bool {
+    pub(in crate::game) fn lan_player_set_camera(
+        &mut self,
+        conn: u32,
+        camera: Option<i32>,
+    ) -> bool {
         let Some(gi) = self
             .lan
             .as_ref()
