@@ -647,6 +647,7 @@ impl Game<'_> {
         {
             return Err(ActionRefused::InvalidSetup);
         }
+        let bodyless = !setup.collidable;
         let mut state = ScopedPlayerState::new(self.motion, self.items(), setup)?;
         let host = self.lan.as_mut().expect("validated fake's host");
         host.hub.guests.update(gi, |guest| state.swap(guest));
@@ -656,9 +657,11 @@ impl Game<'_> {
         let menus = host.menus.insert(conn, Default::default());
         // A hook that panics during the action must not leave the fake on the scoped body: its
         // own body, inventory, menus and play state are put back before the panic goes on.
+        self.scoped_bodyless = bodyless;
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             self.perform_fake_action(gi, conn, action)
         }));
+        self.scoped_bodyless = false;
         let host = self.lan.as_mut().expect("guest turns retain the host");
         let (held, other) = host.hub.guests.update(gi, |guest| {
             let held = guest
@@ -5392,6 +5395,40 @@ pub(super) mod fake_action_tests {
             assert_eq!(rod.outcome, ActionOutcome::Consumed, "the rod casts");
             assert!(game.hook.is_none(), "no hook is left for nobody to reel in");
         });
+    }
+
+    /// A fake whose scoped body stands in the cell it places into blocks the placement, and one
+    /// set up `without_body` does not (GAPS 19: a deployer beside its own fake).
+    #[test]
+    #[ignore = "daily"]
+    fn a_fake_without_a_body_places_into_the_cell_it_stands_in() {
+        use mod_api::PlayerActionSetup;
+        let setup = |collidable: bool| {
+            PlayerActionSetup::new(
+                Some(crate::game::api_values::test_snapshot(&ItemStack::new(
+                    "minecraft:oak_log",
+                    1,
+                ))),
+                [1.5, 64.0 + f64::from(1.62_f32), 0.5],
+                0.0,
+                90.0,
+                false,
+            )
+            .with_collidable(collidable)
+        };
+        for (collidable, expected) in [(true, ActionOutcome::Passed), (false, ActionOutcome::Consumed)] {
+            super::super::native_entity_refs::tests::with_game(|game| {
+                let (player, ..) = fake(game, None, 0);
+                let result = player
+                    .perform_action_scoped(game, on_top([1, 63, 0]), setup(collidable))
+                    .unwrap();
+                assert_eq!(result.outcome, expected, "collidable = {collidable}");
+                let level = game.level(game.dim.id()).unwrap();
+                let axis = game.level_block_property(level, [1, 64, 0], "axis");
+                assert_eq!(axis.is_some(), !collidable);
+                assert!(!game.scoped_bodyless, "the flag does not outlive the action");
+            });
+        }
     }
 
     #[test]

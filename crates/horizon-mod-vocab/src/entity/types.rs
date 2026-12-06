@@ -1694,9 +1694,26 @@ pub struct PlayerActionSetup {
     pub pitch: f32,
     /// Secondary use, as when holding sneak; this does not change the standing eye height.
     pub secondary_use: bool,
+    /// Whether the fake has a collidable body. With `false` the fake's own box blocks no
+    /// placement and triggers nothing for the action, as Create's `DeployerFakePlayer` has no
+    /// body in the world; other players and entities still obstruct. `true` unless
+    /// [`Self::without_body`] or [`Self::with_collidable`] says otherwise.
+    pub collidable: bool,
 }
 
 impl PlayerActionSetup {
+    /// This setup with the fake's body switched on or off (see [`Self::collidable`]).
+    pub fn with_collidable(mut self, collidable: bool) -> Self {
+        self.collidable = collidable;
+        self
+    }
+
+    /// This setup with no collidable body for the fake, so a deployer's fake player does not
+    /// block the block it places beside itself.
+    pub fn without_body(self) -> Self {
+        self.with_collidable(false)
+    }
+
     /// A scoped survival setup with the supplied main-hand stack and viewpoint.
     pub fn new(
         stack: Option<ItemStack>,
@@ -1711,6 +1728,7 @@ impl PlayerActionSetup {
             yaw,
             pitch,
             secondary_use,
+            collidable: true,
         }
     }
 }

@@ -2017,6 +2017,8 @@ struct Game<'a> {
     lan_acting_entity: Option<u32>,
     /// Whether the player currently swapped into the game is connectionless.
     lan_acting_fake: bool,
+    /// A scoped fake action that set up no collidable body (`PlayerActionSetup::without_body`).
+    scoped_bodyless: bool,
     /// A fake player's `perform_action` in progress, and what it refused.
     fake_action: std::sync::Arc<native_server::FakeAction>,
     /// Command feedback to forward to a guest.
@@ -2851,17 +2853,21 @@ impl Game<'_> {
         let (rain, thunder) = self.weather_levels(1.0);
         // Spectators ignore block triggers (Entity.isIgnoringBlockTriggers).
         let spectator = self.spectator();
-        let player_box = self.player.as_ref().filter(|_| !spectator).map(|p| {
-            let w = f64::from(p.dimensions.width) / 2.0;
-            (
-                [p.position.x - w, p.position.y, p.position.z - w],
-                [
-                    p.position.x + w,
-                    p.position.y + f64::from(p.dimensions.height),
-                    p.position.z + w,
-                ],
-            )
-        });
+        let player_box = self
+            .player
+            .as_ref()
+            .filter(|_| !spectator && !self.scoped_bodyless)
+            .map(|p| {
+                let w = f64::from(p.dimensions.width) / 2.0;
+                (
+                    [p.position.x - w, p.position.y, p.position.z - w],
+                    [
+                        p.position.x + w,
+                        p.position.y + f64::from(p.dimensions.height),
+                        p.position.z + w,
+                    ],
+                )
+            });
         let player_collision = self.player.as_ref().filter(|_| !spectator).map(|p| {
             let main_hand = self.inventory.get(self.selected).and_then(Option::as_ref);
             PlayerCollision {
@@ -11820,6 +11826,7 @@ impl<'a> Game<'a> {
             lan_acting_spawn_protection: None,
             lan_acting_entity: None,
             lan_acting_fake: false,
+            scoped_bodyless: false,
             fake_action: Default::default(),
             chat_capture: None,
             admin_feedback: Vec::new(),
