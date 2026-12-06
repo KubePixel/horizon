@@ -663,17 +663,43 @@ impl mobs::part_goals::GoalHost for Game<'_> {
                     .filter(|selection| mob.id == actor.id && selection.has_switched())
                     .and_then(|selection| selection.selected())
                     .map(|player| player.entity_id);
-                let id = match redirected {
+                // A goal's own `set_target(player)` stores `Who::Player` but no
+                // guest binding: the player the tick sees is that target.
+                let bound = || {
+                    let host = self.lan.as_ref()?;
+                    let conn = host.mob_players.get(&mob.id)?;
+                    u32::try_from(host.hub.guest(*conn)?.entity_id).ok()
+                };
+                let id = match redirected.or_else(bound) {
                     Some(id) => id,
-                    None => {
-                        let host = self.lan.as_ref()?;
-                        let conn = host.mob_players.get(&mob.id)?;
-                        u32::try_from(host.hub.guest(*conn)?.entity_id).ok()?
-                    }
+                    None if mob.id == actor.id => world.selected_player_identity()?.1,
+                    None => return None,
                 };
                 let entity = self.entity(id)?;
                 self.native_mob_valid_target(mob, self.native_entity_target(entity)?)
                     .then(|| self.living(entity))?
+            }
+            Who::Mob(id) if id != mob.id && world.live_mobs.is_none() => {
+                // A goal tick without the live list sees other mobs through the
+                // snapshot, as `set_target` stores them: read the target back
+                // from the same rows and the same valid-target rule.
+                let seen = match world.others_index {
+                    Some(index) => index.get(&id).map(|&slot| &world.others[slot as usize]),
+                    None => world.others.iter().find(|s| s.id == id),
+                }?;
+                let valid = !seen.removed
+                    && mob.valid_target(
+                        world,
+                        &mobs::goals::TargetFacts::Mob {
+                            id,
+                            species: seen.species,
+                            alive: seen.alive,
+                            invulnerable: seen.invulnerable,
+                            baby: seen.baby,
+                        },
+                    );
+                let epoch = self.native_lifecycle.epoch()?;
+                valid.then(|| LivingRef::new(EntityRef::new(epoch, id)))
             }
             Who::Mob(id) => {
                 // Mob tick temporarily lends the list, so the regular game
