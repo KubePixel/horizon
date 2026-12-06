@@ -577,6 +577,10 @@ impl MobTypes {
         Ok(Self { types: out })
     }
 }
+/// NeoForge's swim speed attribute, `NeoForgeMod.SWIM_SPEED`: a mod type's row may carry it
+/// (default 1); it multiplies the stroke of the mob swimming. It is read from the row's base
+/// value; the attribute registry does not list it.
+pub const SWIM_SPEED: &str = "neoforge:swim_speed";
 pub use horizon_client_core::who::Who;
 /// A native damage type's registry name and the tags consumed by mob combat.
 ///

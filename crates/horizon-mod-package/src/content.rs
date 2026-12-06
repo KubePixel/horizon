@@ -984,9 +984,12 @@ pub const DYE_COLORS: [&str; 16] = [
 /// the vanilla entity types a mod's type may copy: thrown item
 /// projectiles (`ThrowableItemProjectile`), then living mobs
 /// ([`LIVING_TEMPLATES`]).
-pub const ENTITY_TEMPLATES: [&str; 7] = [
+pub const ENTITY_TEMPLATES: [&str; 10] = [
     "minecraft:snowball",
     "minecraft:cat",
+    "minecraft:creeper",
+    "minecraft:drowned",
+    "minecraft:enderman",
     "minecraft:parrot",
     "minecraft:villager",
     "minecraft:wandering_trader",
@@ -1001,8 +1004,16 @@ pub const ENTITY_TEMPLATES: [&str; 7] = [
 /// which a native mod can replace (`register_goals`); a villager's is its
 /// brain. The cat, the parrot and the wolf are the tameable ones
 /// (`TamableAnimal`): a type copying one tames, sits and follows its owner.
-pub const LIVING_TEMPLATES: [&str; 6] = [
+/// The creeper swells and explodes near its target (`SwellGoal`), the enderman
+/// teleports, carries a block and turns on a player who stares at it, and the
+/// drowned is the swimming zombie (water navigation, trident throws): each is
+/// its vanilla species under the mod's id, with the vanilla hit box until the
+/// type's `dimensions` say otherwise. A flying mob is the parrot.
+pub const LIVING_TEMPLATES: [&str; 9] = [
     "minecraft:cat",
+    "minecraft:creeper",
+    "minecraft:drowned",
+    "minecraft:enderman",
     "minecraft:parrot",
     "minecraft:villager",
     "minecraft:wandering_trader",
@@ -1012,7 +1023,7 @@ pub const LIVING_TEMPLATES: [&str; 6] = [
 
 pub mod entity_sounds;
 mod entity_type;
-pub use entity_type::EntityType;
+pub use entity_type::{Dimensions, EntityType, MOB_CATEGORIES};
 
 /// A block entity type declared in code, with the blocks it supports.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1706,6 +1717,7 @@ impl Content {
                         return Err(format!("{name}: attribute {attribute} is a finite number"));
                     }
                 }
+                file.validate_living_shape(&name)?;
                 for pt in &file.passenger_attachments {
                     if !pt.iter().all(|f| f.is_finite()) {
                         return Err(format!("{name}: passenger attachments are finite numbers"));

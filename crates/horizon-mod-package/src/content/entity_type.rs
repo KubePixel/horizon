@@ -32,6 +32,14 @@ pub struct EntityType {
     /// when the content root builds.
     #[serde(default)]
     pub attributes: BTreeMap<String, f64>,
+    /// a living type's hit box in blocks, in place of its template's
+    /// (`EntityType.Builder.sized`); `eye_height` defaults to the template's.
+    #[serde(default)]
+    pub dimensions: Option<Dimensions>,
+    /// a living type's mob category (`MobCategory`: `monster`, `creature`,
+    /// `ambient`, `water_creature`...), in place of its template's.
+    #[serde(default)]
+    pub category: Option<String>,
     /// passenger attachment points (`passenger_attachments`).
     #[serde(default, deserialize_with = "deserialize_passenger_attachments")]
     pub passenger_attachments: Vec<[f32; 3]>,
@@ -39,6 +47,28 @@ pub struct EntityType {
     #[serde(default)]
     pub sounds: EntitySounds,
 }
+
+/// An entity type's hit box.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Dimensions {
+    pub width: f32,
+    pub height: f32,
+    #[serde(default)]
+    pub eye_height: Option<f32>,
+}
+
+/// `MobCategory` names.
+pub const MOB_CATEGORIES: [&str; 8] = [
+    "monster",
+    "creature",
+    "ambient",
+    "axolotls",
+    "underground_water_creature",
+    "water_creature",
+    "water_ambient",
+    "misc",
+];
 
 fn deserialize_passenger_attachments<'de, D: serde::Deserializer<'de>>(
     d: D,
@@ -84,6 +114,29 @@ fn deserialize_passenger_attachments<'de, D: serde::Deserializer<'de>>(
 }
 
 impl EntityType {
+    /// Refuses a hit box or category no mob can have.
+    pub(super) fn validate_living_shape(&self, name: &str) -> Result<(), String> {
+        if let Some(d) = self.dimensions {
+            let sized = |v: f32| v.is_finite() && v > 0.0 && v <= 16.0;
+            if !sized(d.width)
+                || !sized(d.height)
+                || !d.eye_height.is_none_or(|e| e.is_finite() && e >= 0.0)
+            {
+                return Err(format!(
+                    "{name}: dimensions are finite, above 0 and at most 16"
+                ));
+            }
+        }
+        if let Some(c) = &self.category
+            && !MOB_CATEGORIES.contains(&c.as_str())
+        {
+            return Err(format!(
+                "{name}: category {c:?} is not one of {MOB_CATEGORIES:?}"
+            ));
+        }
+        Ok(())
+    }
+
     /// whether the type copies a living mob ([`LIVING_TEMPLATES`]).
     pub fn is_living(&self) -> bool {
         LIVING_TEMPLATES.contains(&self.template.as_str())
@@ -92,6 +145,11 @@ impl EntityType {
 
 impl EntityType {
     pub(super) fn validate_thrown_attachments_and_sounds(&self, name: &str) -> Result<(), String> {
+        if self.dimensions.is_some() || self.category.is_some() {
+            return Err(format!(
+                "{name}: only a living type has dimensions and a category"
+            ));
+        }
         if self.shadow_radius.is_some() || self.shadow_strength.is_some() {
             return Err(format!(
                 "{name}: only a living type has renderer shadow overrides"

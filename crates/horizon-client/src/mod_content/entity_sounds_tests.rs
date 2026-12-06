@@ -15,6 +15,8 @@ fn a_living_mod_types_row_is_its_templates_with_its_attributes() {
         sounds: Default::default(),
         attributes: attributes.iter().map(|&(a, v)| (a.into(), v)).collect(),
         passenger_attachments: attachments.to_vec(),
+        dimensions: None,
+        category: None,
     };
     let modded = ghoul(&[("minecraft:max_health", 40.0)], &[[0.0, 0.7, -0.1]]);
     let written: serde_json::Value =
@@ -32,4 +34,33 @@ fn a_living_mod_types_row_is_its_templates_with_its_attributes() {
     assert!(!text.contains("passenger_attachments"), "{text}");
     let e = mod_entity_row(&row, &ghoul(&[("minecraft:flying_speed", 1.0)], &[])).unwrap_err();
     assert!(e.contains("not one of minecraft:zombie's"), "{e}");
+}
+
+#[test]
+fn a_living_mod_types_dimensions_and_category_replace_its_templates() {
+    let row = r#"{"width":0.6,"height":1.7,"eye_height":1.445,"category":"monster"}"#;
+    let row = serde_json::value::RawValue::from_string(row.to_owned()).unwrap();
+    let t = EntityType {
+        id: "ruby:tall".into(),
+        template: "minecraft:creeper".into(),
+        shadow_radius: None,
+        shadow_strength: None,
+        item: None,
+        damage: 0.0,
+        sounds: Default::default(),
+        attributes: Default::default(),
+        passenger_attachments: Vec::new(),
+        dimensions: Some(horizon_mod_package::content::Dimensions {
+            width: 1.0,
+            height: 2.2,
+            eye_height: None,
+        }),
+        category: Some("creature".into()),
+    };
+    let written: serde_json::Value =
+        serde_json::from_slice(&mod_entity_row(&row, &t).unwrap()).unwrap();
+    assert_eq!(written["width"], 1.0);
+    assert_eq!(written["height"], 2.2);
+    assert_eq!(written["eye_height"], 1.445);
+    assert_eq!(written["category"], "creature");
 }

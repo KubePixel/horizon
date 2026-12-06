@@ -69,10 +69,16 @@ fn a_mods_spawn_egg_spawns_the_mods_mob_isolated() {
             game.options.dedicated = Some(Vec::new());
             // a creeper is not spawned in peaceful.
             game.ui.difficulty = 2;
-            game.world
-                .chunks
-                .insert((0, 0), std::sync::Arc::new(horizon_client::chunk::Chunk::empty(0, 0)));
-            let stone = game.pack.assets.registry.default_state("minecraft:stone").unwrap();
+            game.world.chunks.insert(
+                (0, 0),
+                std::sync::Arc::new(horizon_client::chunk::Chunk::empty(0, 0)),
+            );
+            let stone = game
+                .pack
+                .assets
+                .registry
+                .default_state("minecraft:stone")
+                .unwrap();
             game.world.set(4, 99, 4, stone).unwrap();
             for item in ["eggs:jungle_creeper_spawn_egg", "eggs:blob"] {
                 assert!(game.is_spawn_egg(item), "{item}");
@@ -94,7 +100,10 @@ fn a_mods_spawn_egg_spawns_the_mods_mob_isolated() {
                 .collect();
             assert_eq!(creepers.len(), 2);
             assert_eq!(creepers[0].species(), Species::Creeper);
-            assert_eq!((creepers[0].kind.width, creepers[0].kind.height), (0.7, 1.9));
+            assert_eq!(
+                (creepers[0].kind.width, creepers[0].kind.height),
+                (0.7, 1.9)
+            );
         });
     });
     let _ = std::fs::remove_dir_all(&scratch);

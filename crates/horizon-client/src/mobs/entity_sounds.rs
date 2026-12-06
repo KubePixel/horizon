@@ -101,3 +101,7 @@ pub fn step(
 #[cfg(test)]
 #[path = "entity_sounds_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "mod_templates_tests.rs"]
+mod mod_templates_tests;

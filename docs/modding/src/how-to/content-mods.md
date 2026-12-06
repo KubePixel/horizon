@@ -743,6 +743,19 @@ only for attributes the template has; one it lacks stops the content root's buil
 { "template": "minecraft:zombie", "attributes": { "minecraft:max_health": 40.0, "minecraft:movement_speed": 0.3 } }
 ```
 
+`minecraft:creeper`, `minecraft:enderman` and `minecraft:drowned` are living templates too: the type is that mob under
+its own id, with the swell-and-explode goal of the creeper, the teleporting, block-carrying, stare-aggro enderman, or
+the swimming, water-navigating drowned (a flying mob is the parrot). The hit box, eye height and category are the
+template's unless the type sets `dimensions` (`{"width": 0.7, "height": 1.9}`, optional `eye_height`) and `category`
+(`monster`, `creature`, `ambient`, `water_creature`...). Any living type may also name NeoForge's
+`neoforge:swim_speed` in `attributes` (default 1): a multiplier of the stroke while it swims, read from the type's
+base value.
+
+A spawn egg of a mod's type is an item whose id is `<id>:<type>_spawn_egg`, or any item over a vanilla egg template
+declared with the type: `{ "template": "minecraft:pig_spawn_egg", "components": { "minecraft:entity_data": { "id":
+"ruby:ghoul" } } }`. As vanilla's, it spawns the mob on use on a block, from a dispenser and sets a spawner's mob.
+26.x spawn eggs carry no tint: the egg's look is its own item model and texture.
+
 A living type can set `sounds.ambient`, `sounds.hurt`, `sounds.death` and `sounds.step`:
 
 ```json
@@ -962,7 +975,9 @@ NeoForge's convention tags are built in: the game ships the `c:` item, block, fl
 `net.neoforged.neoforge.common.Tags` names (`c:ingots/iron`, `c:storage_blocks/raw_gold`, `c:dyes/red`,
 `c:glass_blocks`, `c:water`...), each with the vanilla members its meaning gives and a parent tag including its folder's
 tags, so a recipe naming `#c:ingots/iron` matches an iron ingot with no mod loaded. A mod's `data/c/tags` files add
-to them as to any tag. (Members come from the public `Tags` field list and vanilla's registries; a tag whose vanilla
+to them as to any tag. NeoForge's `c:` worldgen biome tags (`c:is_jungle`, `c:is_hot/overworld`, `c:is_snowy`...,
+`data/c/tags/worldgen/biome` of its jar) are built in as well, so a biome modifier naming `#c:is_jungle` applies without
+the mod shipping the tag. (Members come from the public `Tags` field list and vanilla's registries; a tag whose vanilla
 members NeoForge's docs don't name, such as `c:foods/candy`, starts empty.)
 
 Tags merge as a data pack's do. Every mod's file for one tag (vanilla's `data/minecraft/tags/`, the convention
