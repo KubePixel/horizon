@@ -209,6 +209,16 @@ pub fn build_with_conditions(
         .iter()
         .flat_map(|m| m.content.namespaces.iter().cloned())
         .collect();
+    // NeoForge's built-in `c:` biome tags come first: a mod's own file for one
+    // (Creeper Overhaul shipped hand-made copies) adds to it, and a biome
+    // modifier naming `#c:is_jungle` finds it.
+    for (path, values) in horizon_items::convention_tags::tags("biome") {
+        let file = format!("data/c/tags/worldgen/biome/{path}.json");
+        let values: Vec<J> = values.iter().map(|v| J::Str(v.clone())).collect();
+        tags.entry(file.clone())
+            .or_default()
+            .add("neoforge", &file, false, true, &values);
+    }
     for group in &loaded {
         let m = group.source;
         let declarations = format!("data/{}/horizon/", m.id);

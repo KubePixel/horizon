@@ -15,6 +15,11 @@ pub(super) fn mod_entity_row(
             serde_json::from_str(a.get()).map_err(fail)
         })?;
         for (id, value) in &t.attributes {
+            // NeoForge's swim speed is every living type's; the template rows lack it.
+            if id == crate::mobs::SWIM_SPEED {
+                attributes.insert(id.clone(), to_raw_value(value).map_err(fail)?);
+                continue;
+            }
             // Refused rather than added: the mob reads the template's class attributes.
             let Some(base) = attributes.get_mut(id) else {
                 return Err(format!(
@@ -40,6 +45,16 @@ pub(super) fn mod_entity_row(
         if let Some(value) = value {
             fields.insert(key.into(), to_raw_value(&value).map_err(fail)?);
         }
+    }
+    if let Some(d) = t.dimensions {
+        fields.insert("width".into(), to_raw_value(&d.width).map_err(fail)?);
+        fields.insert("height".into(), to_raw_value(&d.height).map_err(fail)?);
+        if let Some(eye) = d.eye_height {
+            fields.insert("eye_height".into(), to_raw_value(&eye).map_err(fail)?);
+        }
+    }
+    if let Some(category) = &t.category {
+        fields.insert("category".into(), to_raw_value(category).map_err(fail)?);
     }
     fields.insert("template".into(), to_raw_value(&t.template).map_err(fail)?);
     if t.sounds != Default::default() {

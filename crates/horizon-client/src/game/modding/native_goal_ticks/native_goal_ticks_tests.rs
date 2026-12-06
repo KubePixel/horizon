@@ -29,6 +29,9 @@ static OTHER: Mutex<Option<EntityRef>> = Mutex::new(None);
 /// read (a potion check, which the snapshot does not carry).
 static READS: Mutex<Vec<(Option<f32>, Option<[f64; 3]>, bool)>> = Mutex::new(Vec::new());
 
+/// What `SetTarget` read back as its mob's target right after setting it.
+static READ_BACK: Mutex<Option<Option<u32>>> = Mutex::new(None);
+
 fn record(id: u32, call: &'static str) {
     EVENTS.lock().unwrap().push((id, call));
 }
@@ -361,6 +364,9 @@ fn set_target_follows_the_write_rules() {
         fn start(&mut self, cx: &mut GoalContext<'_>) {
             let other = OTHER.lock().unwrap().as_ref().copied();
             cx.set_target(other.map(LivingRef::new));
+            // `Mob.getTarget` right after `setTarget`, through the goal's own view.
+            let read = cx.mob().target(cx.host()).map(|t| t.entity().id());
+            *READ_BACK.lock().unwrap() = Some(read);
         }
     }
     struct Targets;
@@ -395,6 +401,11 @@ fn set_target_follows_the_write_rules() {
             game.mobs[0].ai.target,
             Some(Who::Mob(41)),
             "a snapshot mob target stores"
+        );
+        assert_eq!(
+            *READ_BACK.lock().unwrap(),
+            Some(Some(41)),
+            "the goal reads its target back"
         );
     });
 }

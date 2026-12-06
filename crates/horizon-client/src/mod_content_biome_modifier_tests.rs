@@ -749,3 +749,40 @@ fn biome_modifiers_take_one_biome_or_a_list() {
     );
     let _ = fs::remove_dir_all(&scratch);
 }
+
+/// NeoForge's `c:` biome tags are built in: a modifier naming `#c:is_hot` (a parent tag over
+/// `is_hot/overworld`, `is_hot/nether`, `is_hot/end`) applies without the mod shipping the tag.
+#[test]
+fn biome_modifiers_find_the_built_in_convention_biome_tags() {
+    let base = biome_base("biome-convention-tags");
+    let scratch = base.parent().unwrap().to_owned();
+    let m = zinc_mod(
+        &scratch.join("zinc"),
+        &[
+            (
+                "hot",
+                r##"{"type":"neoforge:add_features","biomes":"#c:is_hot",
+                    "features":"zinc:ore_zinc","step":"underground_ores"}"##,
+            ),
+        ],
+    );
+    let out = scratch.join("out");
+    build_fixture(&base, Path::new(""), &[m], &out).unwrap();
+    let features = biome_features(&out);
+    assert_eq!(
+        features["minecraft:desert"][6],
+        serde_json::json!(["zinc:ore_zinc"])
+    );
+    assert_eq!(
+        features["minecraft:nether_wastes"][6],
+        serde_json::json!(["minecraft:ore_coal", "zinc:ore_zinc"])
+    );
+    assert_eq!(
+        features["minecraft:plains"][6],
+        serde_json::json!(["minecraft:ore_coal"])
+    );
+    let tags: BTreeMap<String, String> =
+        serde_json::from_slice(&fs::read(out.join("worldgen/biome_tags.json")).unwrap()).unwrap();
+    assert!(tags["c:is_hot/overworld"].contains("minecraft:desert"));
+    let _ = fs::remove_dir_all(&scratch);
+}

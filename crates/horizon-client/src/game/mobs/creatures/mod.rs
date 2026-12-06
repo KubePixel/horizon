@@ -7580,7 +7580,7 @@ impl Game<'_> {
                 }
                 return Ok(thrown);
             }
-            _ if item.ends_with("_spawn_egg") => return self.use_spawn_egg(stack),
+            _ if self.is_spawn_egg(item) => return self.use_spawn_egg(stack),
             _ => match horizon_client::projectiles::thrown_by_item(item) {
                 Some(t) => ProjectileKind::Thrown(t),
                 None => return Ok(false),
@@ -7735,18 +7735,43 @@ impl Game<'_> {
         )
         .then_some(hit)
     }
+    /// The type an item's default `minecraft:entity_data` component names: a
+    /// mod's egg declared as `"components": {"minecraft:entity_data": {"id": ..}}`
+    /// over a vanilla egg's template, whatever its item id is called.
+    pub(in crate::game) fn spawn_egg_declared_type(&self, item: &str) -> Option<String> {
+        let defaults = self.res.item_defaults().entries().get(item)?;
+        Some(defaults["minecraft:entity_data"]["id"].as_str()?.to_owned())
+    }
+    /// Whether the item is a spawn egg (`SpawnEggItem`): one named
+    /// `*_spawn_egg`, or one whose default components name an entity type.
+    pub(in crate::game) fn is_spawn_egg(&self, item: &str) -> bool {
+        item.ends_with("_spawn_egg") || self.spawn_egg_declared_type(item).is_some()
+    }
+    /// The type an egg stack spawns (`SpawnEggItem.getType`): its own
+    /// `minecraft:entity_data` id, else the item's declared one, else the type
+    /// its id names.
+    pub(in crate::game) fn spawn_egg_type(&self, stack: &ItemStack) -> String {
+        horizon_client::block_entity_item::spawn_egg_on_spawner(
+            stack,
+            false,
+            self.spawn_egg_declared_type(&stack.item).as_deref(),
+        )
+        .0
+    }
     /// Shared peaceful-mode eligibility for spawn eggs.
     pub(super) fn spawn_egg_allowed(&self, item: &str) -> bool {
-        let kind = item.trim_end_matches("_spawn_egg");
+        let kind = &self
+            .spawn_egg_declared_type(item)
+            .unwrap_or_else(|| horizon_client::block_entity_item::spawn_egg_type_of_name(item));
         self.ui.difficulty != 0
             || self
                 .res
                 .mob_types()
-                .get(kind)
+                .get(kind.as_str())
                 .is_none_or(|t| horizon_client::mobs::spawn_rules::allowed_in_peaceful(t.species))
     }
     /// `SpawnEggItem.useOn` for a block, or `use` for a fluid source.
-    fn use_spawn_egg(&mut self, stack: &ItemStack) -> Result<bool> {
+    pub(in crate::game) fn use_spawn_egg(&mut self, stack: &ItemStack) -> Result<bool> {
         let fluid = matches!(self.guest_use, Some(super::GuestUse::Item(_)));
         let Some(hit) = (if fluid {
             self.spawn_egg_fluid_hit()
@@ -7755,7 +7780,7 @@ impl Game<'_> {
         }) else {
             return Ok(false);
         };
-        let kind = stack.item.trim_end_matches("_spawn_egg").to_owned();
+        let kind = self.spawn_egg_type(stack);
         // ItemStack.useOn in adventure mode: an egg used on a block without a
         // matching `can_place_on` passes to `use`, whose fluid ray finds none.
         if !fluid && !self.may_use_on(hit.pos) {
@@ -7780,6 +7805,7 @@ impl Game<'_> {
         let (spawner_id, data) = horizon_client::block_entity_item::spawn_egg_on_spawner(
             stack,
             self.acting_player_is_op(),
+            self.spawn_egg_declared_type(&stack.item).as_deref(),
         );
         if let Some(done) = self.use_spawn_egg_on_spawner(hit.pos, &spawner_id, data.as_ref()) {
             if done {

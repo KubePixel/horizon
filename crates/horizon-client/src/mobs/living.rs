@@ -2008,6 +2008,14 @@ impl Mob {
                 self.kind.water_slowdown
             };
             let mut speed = 0.02f32;
+            // NeoForge's `SWIM_SPEED`: a mod type's declared base scales the stroke.
+            if let Some(scale) = self
+                .kind
+                .attributes
+                .get(crate::mobs::SWIM_SPEED)
+            {
+                speed *= *scale as f32;
+            }
             // A mod fluid's `motion_scale` against water's 0.014 scales the stroke.
             if let Some(scale) = self.extra.fluid_scale_ask {
                 speed *= (scale / 0.014) as f32;
