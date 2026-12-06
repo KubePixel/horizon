@@ -247,7 +247,8 @@ impl GeneratorData {
                         read_optional_bundle(&dir, &ov, "processor_lists")?.unwrap_or_default(),
                         &tags,
                     )
-                    .with_templates(ov.templates().clone()),
+                    .with_templates(ov.templates().clone())
+                    .with_loaded_mods(ov.loaded_mods().clone()),
                 )))
             }
         })?;

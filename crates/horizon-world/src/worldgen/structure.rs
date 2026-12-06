@@ -363,6 +363,8 @@ pub struct StructureResources {
     sources: BTreeSet<BlockStateId>,
     /// Block names in each block tag, for processors matching tags by block.
     pub block_tags: BTreeMap<String, BTreeSet<String>>,
+    /// The mods the world loads (`yungsapi:mod_loaded`).
+    pub loaded_mods: BTreeSet<String>,
 }
 impl std::fmt::Debug for StructureResources {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -432,7 +434,12 @@ impl StructureResources {
                 .iter()
                 .map(|(k, v)| (k.clone(), v.iter().cloned().collect()))
                 .collect(),
+            loaded_mods: BTreeSet::new(),
         }
+    }
+    pub fn with_loaded_mods(mut self, mods: BTreeSet<String>) -> Self {
+        self.loaded_mods = mods;
+        self
     }
     pub fn with_templates(
         mut self,
@@ -495,6 +502,8 @@ impl StructureResources {
     }
 }
 
+#[cfg(test)]
+mod yung_tests;
 #[cfg(test)]
 mod tests {
     use super::template_path;

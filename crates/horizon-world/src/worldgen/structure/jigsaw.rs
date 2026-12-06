@@ -454,6 +454,46 @@ impl Pool {
         })
     }
 }
+/// YUNG's API's `StructureCondition` of a pool element, where it depends on
+/// the loaded mods only: `Some(holds)`. `None` for a condition that reads the
+/// piece being placed (`altitude`, `depth`, `random_chance`, `piece_in_range`,
+/// `piece_in_horizontal_direction`, `rotation`, `biome`): those are not run,
+/// so the element stays pickable, with a warning once per pool.
+fn static_condition(c: &Value, resources: &StructureResources, pool: &str) -> Option<bool> {
+    if c.is_null() {
+        return Some(true);
+    }
+    let all = |key: &str| -> Option<Vec<bool>> {
+        c[key]
+            .as_array()?
+            .iter()
+            .map(|c| static_condition(c, resources, pool))
+            .collect()
+    };
+    let known = match c["type"].as_str()? {
+        "yungsapi:always_true" => Some(true),
+        "yungsapi:mod_loaded" => c["modid"]
+            .as_str()
+            .map(|id| id == "minecraft" || resources.loaded_mods.contains(id)),
+        "yungsapi:mod_loader" => c["loaders"].as_array().map(|l| {
+            l.iter().any(|l| {
+                l.as_str()
+                    .is_some_and(|l| l.eq_ignore_ascii_case("neoforge"))
+            })
+        }),
+        "yungsapi:any_of" => all("conditions").map(|v| v.contains(&true)),
+        "yungsapi:all_of" => all("conditions").map(|v| !v.contains(&false)),
+        "yungsapi:not" => static_condition(&c["condition"], resources, pool).map(|b| !b),
+        _ => None,
+    };
+    if known.is_none() {
+        static WARNED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+        if WARNED.lock().unwrap().insert(pool.to_owned()) {
+            log::warn!("Horizon: template pool {pool}: element condition {c} is not evaluated");
+        }
+    }
+    known
+}
 /// A `yungsapi:yung_single_element`'s own fields (spec-yungsapi §3, §3.2).
 #[derive(Clone, Debug, Default)]
 struct Rules {
@@ -553,6 +593,11 @@ impl Pools {
             let (mut templates, mut entries, mut raw, mut rules, mut limits) =
                 (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
             for entry in value["elements"].as_array()? {
+                // An element whose condition cannot hold here is never picked.
+                if static_condition(&entry["element"]["condition"], resources, name) == Some(false)
+                {
+                    continue;
+                }
                 let element =
                     match PoolElement::decode(&entry["element"], resources, bindings, None) {
                         Ok(element) => Arc::new(element),
