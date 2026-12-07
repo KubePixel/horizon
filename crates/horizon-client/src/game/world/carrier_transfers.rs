@@ -1278,6 +1278,7 @@ impl Game<'_> {
 
     pub(in crate::game) fn tick_live_structures(&mut self) {
         use horizon_core::nbt;
+        self.sweep_structure_seats();
         if self.live_structures.is_empty() || !self.is_logical_server() {
             return;
         }
@@ -2349,7 +2350,7 @@ impl Game<'_> {
 
     /// The live structure `structure` of the level in place, by index, for a motion step:
     /// refused like the other writes when it can't move.
-    fn movable_structure(
+    pub(in crate::game) fn movable_structure(
         &self,
         level: mod_api::LevelRef,
         structure: mod_api::StructureRef,
@@ -2490,6 +2491,12 @@ impl Game<'_> {
             [to.x, to.y, to.z]
         };
         let carried: Vec<_> = standing.iter().map(|(entity, _)| *entity).collect();
+        // A seated rider goes with its seat, not by teleport.
+        self.move_structure_seats(uuid, placement);
+        let standing: Vec<_> = standing
+            .into_iter()
+            .filter(|(entity, _)| !self.is_structure_rider(*entity))
+            .collect();
         for (entity, feet) in standing {
             self.entity_teleport_to(entity, step_of(feet), None);
         }
@@ -2620,7 +2627,53 @@ impl Game<'_> {
         Ok(step_outcome(&outcome))
     }
 
-    fn structure_level_in_place(
+    /// Turns `structure` to the absolute orientation `yaw`, `pitch`, `roll` (degrees: roll about
+    /// +Z, then pitch about +X, then yaw about +Y), then moves it by `delta`; each as far as the
+    /// kernel's sweep allows. The turn from the current orientation is at most 5 degrees.
+    pub(crate) fn level_move_structure_oriented(
+        &mut self,
+        level: mod_api::LevelRef,
+        structure: mod_api::StructureRef,
+        delta: [f64; 3],
+        yaw: f64,
+        pitch: f64,
+        roll: f64,
+    ) -> Result<mod_api::StructureMove, mod_api::StructureRefusal> {
+        use horizon_core::geometry::Vec3;
+        use horizon_world::carrier::contact::{MAX_ROTATION_RADIANS, Rotation};
+        use mod_api::StructureRefusal as R;
+        let index = self.movable_structure(level, structure)?;
+        let current = self.live_structures[index].carrier.transform().rotation();
+        let turn = |axis: [f64; 3], degrees: f64| {
+            Rotation::from_axis_angle(Vec3::new(axis[0], axis[1], axis[2]), degrees.to_radians())
+                .map_err(|_| R::Failed)
+        };
+        let target = turn([0.0, 0.0, 1.0], roll)?
+            .then(turn([1.0, 0.0, 0.0], pitch)?)
+            .then(turn([0.0, 1.0, 0.0], yaw)?);
+        // The world-axis turn `r` with `current.then(r) == target`.
+        let [w, x, y, z] = current.components();
+        let inverse = Rotation::from_components(w, -x, -y, -z).map_err(|_| R::Failed)?;
+        let [w, x, y, z] = inverse.then(target).components();
+        let angle = 2.0 * w.clamp(-1.0, 1.0).acos();
+        if angle > MAX_ROTATION_RADIANS {
+            return Err(R::TooLarge);
+        }
+        if angle > 1.0e-9 {
+            let turned = self.level_rotate_structure_detailed(
+                level,
+                structure,
+                [x, y, z],
+                angle.to_degrees(),
+            )?;
+            if turned.fraction < 1.0 {
+                return Ok(turned);
+            }
+        }
+        self.level_move_structure_detailed(level, structure, delta)
+    }
+
+    pub(in crate::game) fn structure_level_in_place(
         &self,
         level: mod_api::LevelRef,
     ) -> Result<(), mod_api::StructureRefusal> {

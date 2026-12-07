@@ -414,7 +414,7 @@ impl Game<'_> {
             .is_some_and(|target| self.detach_leash(target, drop_lead))
     }
     /// Attempts one mount, shared by handle writes and the ride command.
-    pub(super) fn start_riding_target(
+    pub(in crate::game) fn start_riding_target(
         &mut self,
         rider: Target,
         vehicle: Target,

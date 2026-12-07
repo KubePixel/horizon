@@ -65,6 +65,35 @@ and the `StructureRefusal` says why.
 | `level.structure_direction_to_world(host, structure, local) -> Option<[f64; 3]>` | A local direction in the world: only the turn applies. |
 | `level.move_structure_detailed(host, structure, delta) -> Result<StructureMove, _>` | `move_structure` that also says what held it: `StructureMove { fraction, blocker }`, where a fraction under 1.0 comes with `StructureBlocker::Block(pos)`, the world block of the first contact. |
 | `level.rotate_structure_detailed(host, structure, axis, degrees) -> Result<StructureMove, _>` | The same for a turn. |
+| `level.move_structure_oriented(host, structure, delta, yaw, pitch, roll) -> Result<StructureMove, _>` | Sets an absolute orientation (degrees: roll about +Z, then pitch about +X, then yaw about +Y, about the pivot; all zero is as assembled) and moves by `delta`. The turn is swept first and stops at a world block, naming it; the move follows only when the turn finished. A turn of more than 5 degrees from the current orientation is `TooLarge` and changes nothing: reach a far orientation in steps. A train car calls it each tick with the slope's pitch and the curve's yaw. |
+| `level.mount_structure_seat(host, structure, player, local) -> Result<(), _>` | Seats `player` at the cell-local point `local` (their feet). They ride with every move and turn, on the server and on clients; no fall damage while seated; sneaking gets off. `Failed` for a player who cannot ride. |
+| `level.dismount_structure_seat(host, player) -> Result<bool, _>` | Takes them off again; false when they had no seat. |
+
+### Trains: seats, orientation, shapes, schedules
+
+The Create port's trains need four things, and this page's calls are three of them.
+
+- **Seats.** `mount_structure_seat` keeps an invisible marker armor stand at the seat's local
+  point and seats the player on it, so the game's own seat rules do the rest: a seated player
+  follows the structure through `move_structure*` and turns on the server and on clients, a
+  fall ends, and sneaking (or the structure landing, or `dismount_structure_seat`) gets them
+  off. `player_input(player, name, flags)` still reports a seated player's keys (`1` forward,
+  `2` back, `4` left, `8` right, `16` jump, `32` sneak, `64` sprint), so the mod drives the
+  structure from those flags, one `move_structure_oriented` a tick.
+- **Orientation.** `move_structure_oriented` replaces a translation-only train: the structure
+  is drawn, collides with the world and carries riders at the orientation. Pivot the structure
+  (`assemble_structure_with_pivot`, `set_structure_pivot`) at the car's centre first. Players
+  and mobs standing on a turned structure collide with each block's bounds, not its turned
+  box (a shortcut: oriented entity collision is not built).
+- **Block shapes.** A `BlockPart::block_shape(level, event)` computes a block's outline and
+  collision from its state and neighbours: see
+  [Block shapes from the neighbours](block-shapes.md).
+- **Schedules.** A schedule is item data and a screen. The data is
+  `ItemStack::custom_data` / `set_custom_data` (the `minecraft:custom_data` compound of any
+  item, yours included) or your own component through `Component`; persist it on a held stack
+  with `ItemPlace::edit`. The screen is opened from the item's `use_item` hook with
+  `PlayerRef::open_mod_menu` (a registered mod menu type) and drawn by a client screen part:
+  see [Mod GUIs](../mod-guis.md). Neither needed a new engine call.
 
 `StructureBlocker::Entity` is reserved: a structure pushes the entities in its way along its
 step (and carries what stands on it), so no step is stopped by one today. A mod that wants a
@@ -169,4 +198,4 @@ block is in front of a world block, the world block can't be dug through it.
   data: a chest (closed), a sign with its text, a bed. Renderers that are animated (a lid
   opening, a bell swinging) or read the world (a banner's layers, a skull's profile, an end
   gateway) draw nothing on a carried cell.
-- Riding and pushing are teleports, so a rider is taken off its vehicle.
+- Riding and pushing are teleports, so a rider is taken off its vehicle. A seat from `mount_structure_seat` is the exception: the seated player stays on.
