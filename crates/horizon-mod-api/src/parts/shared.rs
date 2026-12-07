@@ -43,6 +43,13 @@ pub struct PartRegistrar {
     pub(crate) datapack_registries: Vec<crate::DatapackRegistryDeclaration>,
     pub(crate) menu_recipe_books: HashMap<String, MenuBookDeclaration>,
     pub(crate) self_refusal: Option<String>,
+    /// Why the registering mod clashes with an earlier one (the same recipe type, say): it is
+    /// rolled back whole and left out, the others load.
+    pub(crate) conflict: Option<String>,
+    /// The mods left out for a conflict, with why, in load order.
+    pub(crate) disabled: Vec<(String, String)>,
+    /// Every mod's id, by `mod_index`.
+    pub(crate) mod_ids: Vec<&'static str>,
     /// Loading warnings, by owning mod id, in registration order.
     pub(crate) warnings: Vec<(String, crate::LoadingMessage)>,
     pub(crate) recipe_book_types: HashMap<String, String>,
@@ -101,6 +108,9 @@ impl PartRegistrar {
         Self {
             menu_recipe_books: HashMap::new(),
             self_refusal: None,
+            conflict: None,
+            disabled: Vec::new(),
+            mod_ids: Vec::new(),
             warnings: Vec::new(),
             biome_modifiers: Vec::new(),
             biome_regions: Vec::new(),
@@ -223,6 +233,16 @@ pub(crate) fn namespaced(id: &str) -> bool {
 }
 
 /// Every mod's [`Hooks::register`](crate::Hooks::register) run against one registrar, in dispatch order.
+static DISABLED_BY_CONFLICT: std::sync::Mutex<Vec<(String, String)>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// The mods the last [`install_parts`] left out because they clash with an earlier mod (the same
+/// recipe type or serializer registered twice), with why: their registrations were rolled back.
+/// The game disables each whole.
+pub fn conflicting_mods() -> Vec<(String, String)> {
+    DISABLED_BY_CONFLICT.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
 pub(crate) fn register_all(
     mods: &[ModEntry],
     dimension_shape: fn(&crate::DimensionSettings) -> bool,
@@ -231,6 +251,10 @@ pub(crate) fn register_all(
         mod_vocab::__private::parts_installation::mod_entry_id(entry)
     }));
     registrar.dimension_shape = dimension_shape;
+    registrar.mod_ids = mods
+        .iter()
+        .map(mod_vocab::__private::parts_installation::mod_entry_id)
+        .collect();
     struct RestoreKeys(Option<Rc<RefCell<horizon_mod_runtime::registry_keys::Requests>>>);
     impl Drop for RestoreKeys {
         fn drop(&mut self) {
@@ -251,12 +275,16 @@ pub(crate) fn register_all(
         }
         let reason = mod_vocab::__private::take_registration_refusal(&context)
             .or_else(|| registrar.self_refusal.take());
+        let id = mod_vocab::__private::parts_installation::mod_entry_id(&mods[index]);
+        let conflict = registrar.conflict.take();
         if let Some(reason) = reason {
             rollback(&mut registrar);
-            registrar.refused.push(format!(
-                "mod {} refused registration: {reason}",
-                mod_vocab::__private::parts_installation::mod_entry_id(&mods[index])
-            ));
+            registrar
+                .refused
+                .push(format!("mod {id} refused registration: {reason}"));
+        } else if let Some(conflict) = conflict {
+            rollback(&mut registrar);
+            registrar.disabled.push((id.to_owned(), conflict));
         }
     }
     registrar.expand_block_entity_parts();
@@ -293,6 +321,7 @@ pub(crate) fn install_registrar(
     if !registrar.refused.is_empty() {
         return Err(registrar.refused);
     }
+    *DISABLED_BY_CONFLICT.lock().unwrap_or_else(|e| e.into_inner()) = registrar.disabled.clone();
     let game_rule_slots = slots.expect("every schema refusal was collected");
     let installed = Installed {
         biome_modifiers: registrar.biome_modifiers,

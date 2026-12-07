@@ -3,6 +3,9 @@
 pub use crate::parts::tests as part_tests;
 pub use mod_vocab::__private::*;
 
+/// The mods the last [`install_parts`] left out for clashing with an earlier mod, with why.
+pub use crate::parts::conflicting_mods;
+
 /// Validate registrations above the engine, deriving lookup indexes below it.
 pub fn install_parts(
     mods: &[crate::ModEntry],

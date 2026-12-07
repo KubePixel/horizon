@@ -11,7 +11,7 @@ use std::{
 include!(concat!(env!("OUT_DIR"), "/parts_registration_modules.rs"));
 impl Registrar for PartRegistrar {}
 
-pub use shared::install_parts;
+pub use shared::{conflicting_mods, install_parts};
 
 #[cfg(test)]
 use mod_vocab::__private::game::PartsLookup;

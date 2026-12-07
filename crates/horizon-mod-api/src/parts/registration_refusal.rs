@@ -50,6 +50,7 @@ impl PartRegistrar {
                     registrar.registered = registered;
                     registrar.entity_selector_bytes = entity_selector_bytes;
                     registrar.self_refusal = None;
+                    registrar.conflict = None;
                 }
             }};
         }
