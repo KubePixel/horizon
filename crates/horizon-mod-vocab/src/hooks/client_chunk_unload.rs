@@ -28,7 +28,8 @@ column belonged to: on a dimension change, the old one."##]
         side = "client",
         contract = "listen",
         neoforge = "ChunkEvent.Unload",
-        cancellable = false
+        cancellable = false,
+        fabric = "ClientChunkEvents.CHUNK_UNLOAD",
     )]
     fn client_chunk_unload();
 }

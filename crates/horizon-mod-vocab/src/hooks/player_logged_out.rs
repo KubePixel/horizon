@@ -14,7 +14,8 @@ pub trait Hooks {
         side = "server",
         version = 2,
         contract = "listen",
-        neoforge = "PlayerEvent.PlayerLoggedOutEvent"
+        neoforge = "PlayerEvent.PlayerLoggedOutEvent",
+        fabric = ["ServerPlayerEvents.LEAVE", "ServerPlayConnectionEvents.DISCONNECT"],
     )]
     fn player_logged_out();
 }

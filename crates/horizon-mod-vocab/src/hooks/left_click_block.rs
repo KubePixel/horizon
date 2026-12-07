@@ -14,7 +14,8 @@ pub trait Hooks {
         side = "server",
         contract = "cancel",
         out = "canceled",
-        neoforge = "PlayerInteractEvent.LeftClickBlock"
+        neoforge = "PlayerInteractEvent.LeftClickBlock",
+        fabric = "AttackBlockCallback.EVENT",
     )]
     fn left_click_block();
 }

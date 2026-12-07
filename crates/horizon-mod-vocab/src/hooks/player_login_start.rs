@@ -27,7 +27,8 @@ pub trait Hooks {
         out = "cancel",
         neoforge = "none (NeoForge has no login start event)",
         paper = "none (Paper's AsyncPlayerPreLoginEvent comes after authentication)",
-        target = "horizon_client_lib::lan::conn::native_player_login_start"
+        target = "horizon_client_lib::lan::conn::native_player_login_start",
+        fabric = "ServerLoginConnectionEvents.INIT",
     )]
     fn player_login_start();
 }

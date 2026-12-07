@@ -15,7 +15,8 @@ pub trait Hooks {
         side = "server",
         contract = "cancel",
         out = "canceled",
-        neoforge = "AttackEntityEvent"
+        neoforge = "AttackEntityEvent",
+        fabric = "AttackEntityCallback.EVENT",
     )]
     fn attack_entity();
 }

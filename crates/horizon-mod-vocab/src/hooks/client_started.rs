@@ -8,7 +8,8 @@ pub trait Hooks {
         side = "client",
         contract = "listen",
         neoforge = "ClientStartedEvent",
-        cancellable = false
+        cancellable = false,
+        fabric = "ClientLifecycleEvents.CLIENT_STARTED",
     )]
     fn client_started();
 }

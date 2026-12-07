@@ -89,7 +89,8 @@ answer draw the missing model, logged once for the model."#]
         side = "client",
         contract = "listen",
         context = "registration",
-        neoforge = "RegisterSpecialModelRendererEvent"
+        neoforge = "RegisterSpecialModelRendererEvent",
+        fabric = "BuiltInBlockModelsCallback.EVENT",
     )]
     fn register_special_model_renderer();
 }

@@ -73,7 +73,8 @@ layers, in a follow-up of #860, which lifts their refusal."#]
         side = "client",
         contract = "listen",
         context = "registration",
-        neoforge = "EntityRenderersEvent.AddLayers"
+        neoforge = "EntityRenderersEvent.AddLayers",
+        fabric = "LivingEntityRenderLayerRegistrationCallback.EVENT",
     )]
     fn register_entity_layers();
 }

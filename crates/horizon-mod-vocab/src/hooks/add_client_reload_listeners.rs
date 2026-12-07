@@ -18,7 +18,8 @@ pub trait Hooks {
     #[hook(
         side = "client",
         contract = "listen",
-        neoforge = "AddClientReloadListenersEvent"
+        neoforge = "AddClientReloadListenersEvent",
+        fabric = "InvalidateRenderStateCallback.EVENT",
     )]
     fn add_client_reload_listeners();
 }

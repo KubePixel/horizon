@@ -6,7 +6,8 @@ pub trait Hooks {
         side = "server",
         contract = "cancel",
         out = "claimed",
-        neoforge = "PlayerInteractEvent.EntityInteractSpecific"
+        neoforge = "PlayerInteractEvent.EntityInteractSpecific",
+        fabric = "UseEntityCallback.EVENT",
     )]
     fn entity_interact_specific();
 }

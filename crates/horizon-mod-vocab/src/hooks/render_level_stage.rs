@@ -35,7 +35,8 @@ weather stages. Nothing is dropped, and the order between stages is kept."#]
         side = "client",
         contract = "listen",
         neoforge = "RenderLevelStageEvent.AfterSky / .AfterOpaqueBlocks / .AfterOpaqueFeatures / .AfterTranslucentFeatures / .AfterTranslucentBlocks / .AfterTranslucentParticles / .OitTranslucent / .AfterWeather",
-        cancellable = false
+        cancellable = false,
+        fabric = ["LevelRenderEvents.BEFORE_RENDER_PASS", "LevelRenderEvents.AFTER_OPAQUE_TERRAIN", "LevelRenderEvents.AFTER_SOLID_FEATURES", "LevelRenderEvents.AFTER_TRANSLUCENT_FEATURES", "LevelRenderEvents.BEFORE_TRANSLUCENT_TERRAIN", "LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN"],
     )]
     fn render_level_stage();
 }

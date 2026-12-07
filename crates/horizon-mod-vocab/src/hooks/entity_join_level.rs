@@ -50,7 +50,8 @@ pub trait Hooks {
         contract = "cancel",
         out = "canceled",
         neoforge = "EntityJoinLevelEvent",
-        version = 2
+        version = 2,
+        fabric = ["ServerEntityEvents.ENTITY_LOAD", "ServerEntityEvents.ALLOW_LOAD"],
     )]
     fn entity_join_level();
 }

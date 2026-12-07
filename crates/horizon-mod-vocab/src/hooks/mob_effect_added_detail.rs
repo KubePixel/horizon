@@ -12,7 +12,8 @@ pub trait Hooks {
         side = "server",
         contract = "listen",
         neoforge = "MobEffectEvent.Added",
-        paper = "EntityPotionEffectEvent"
+        paper = "EntityPotionEffectEvent",
+        fabric = "ServerMobEffectEvents.BEFORE_ADD",
     )]
     fn mob_effect_added_detail(
         effect: &str,

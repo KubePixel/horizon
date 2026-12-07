@@ -15,7 +15,7 @@ pub trait Hooks {
     #[hook(
         side = "server",
         contract = "listen",
-        fabric = "ServerLivingEntityEvents.AFTER_DEATH",
+        fabric = ["ServerLivingEntityEvents.AFTER_DEATH", "ServerEntityCombatEvents.AFTER_KILLED_OTHER_ENTITY"],
         neoforge = "none (LivingDeathEvent fires before the death)"
     )]
     fn living_death_post();

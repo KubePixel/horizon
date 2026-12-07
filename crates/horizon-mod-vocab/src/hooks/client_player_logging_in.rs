@@ -9,7 +9,8 @@ pub trait Hooks {
         side = "client",
         contract = "listen",
         neoforge = "ClientPlayerNetworkEvent.LoggingIn",
-        cancellable = false
+        cancellable = false,
+        fabric = ["ClientPlayConnectionEvents.INIT", "ClientPlayConnectionEvents.JOIN"],
     )]
     fn client_player_logging_in();
 }

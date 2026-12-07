@@ -20,7 +20,8 @@ pub trait Hooks {
         side = "server",
         contract = "listen",
         neoforge = "ChunkEvent.Load",
-        paper = "ChunkLoadEvent"
+        paper = "ChunkLoadEvent",
+        fabric = ["ServerChunkEvents.CHUNK_LOAD", "ServerChunkEvents.CHUNK_GENERATE"],
     )]
     fn chunk_load();
 }

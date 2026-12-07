@@ -28,7 +28,8 @@ pub trait Hooks {
         side = "server",
         contract = "listen",
         neoforge = "LivingEquipmentChangeEvent",
-        cancellable = false
+        cancellable = false,
+        fabric = "ServerEntityEvents.EQUIPMENT_CHANGE",
     )]
     fn living_equipment_change();
 }

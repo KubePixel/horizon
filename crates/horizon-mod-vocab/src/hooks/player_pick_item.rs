@@ -10,7 +10,8 @@ pub trait Hooks {
         contract = "cancel",
         out = "cancel",
         neoforge = "none (NeoForge has no such event; Paper's PlayerPickItemEvent)",
-        cancellable = true
+        cancellable = true,
+        fabric = ["PlayerPickItemEvents.BLOCK", "PlayerPickItemEvents.ENTITY"],
     )]
     fn player_pick_item();
 }

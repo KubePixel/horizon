@@ -19,7 +19,8 @@ pub trait Hooks {
         contract = "cancel",
         out = "canceled",
         neoforge = "RenderPlayerEvent.Pre",
-        cancellable = true
+        cancellable = true,
+        fabric = "LivingEntityFeatureRenderEvents.ALLOW_CAPE_RENDER",
     )]
     fn render_player_pre();
 }

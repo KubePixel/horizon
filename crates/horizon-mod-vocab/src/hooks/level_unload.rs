@@ -14,7 +14,8 @@ pub trait Hooks {
         side = "server",
         contract = "listen",
         neoforge = "LevelEvent.Unload",
-        cancellable = false
+        cancellable = false,
+        fabric = "ServerLevelEvents.UNLOAD",
     )]
     fn level_unload();
 }

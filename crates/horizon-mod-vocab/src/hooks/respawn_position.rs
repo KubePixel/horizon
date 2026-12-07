@@ -24,7 +24,8 @@ pub trait Hooks {
         scope = "block",
         key = "state",
         host = "read",
-        neoforge = "IBlockExtension.getRespawnPosition, IBlockStateExtension.getRespawnPosition"
+        neoforge = "IBlockExtension.getRespawnPosition, IBlockStateExtension.getRespawnPosition",
+        fabric = "EntitySleepEvents.MODIFY_WAKE_UP_POSITION",
     )]
     fn respawn_position();
 }

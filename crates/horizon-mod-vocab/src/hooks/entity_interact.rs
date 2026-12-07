@@ -17,7 +17,8 @@ pub trait Hooks {
         version = 2,
         contract = "replace",
         out = "result",
-        neoforge = "PlayerInteractEvent.EntityInteract"
+        neoforge = "PlayerInteractEvent.EntityInteract",
+        fabric = "UseEntityCallback.EVENT",
     )]
     fn entity_interact();
 }

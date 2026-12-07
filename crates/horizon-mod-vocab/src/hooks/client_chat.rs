@@ -9,7 +9,8 @@ pub trait Hooks {
         contract = "cancel",
         out = "cancel",
         neoforge = "ClientChatEvent",
-        cancellable = true
+        cancellable = true,
+        fabric = ["ClientSendMessageEvents.ALLOW_CHAT", "ClientSendMessageEvents.MODIFY_CHAT", "ClientSendMessageEvents.CHAT", "ClientSendMessageEvents.CHAT_CANCELED"],
     )]
     fn client_chat();
 }

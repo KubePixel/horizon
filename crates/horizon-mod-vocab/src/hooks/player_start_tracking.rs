@@ -16,7 +16,8 @@ pub trait Hooks {
         side = "server",
         contract = "listen",
         neoforge = "PlayerEvent.StartTracking",
-        cancellable = false
+        cancellable = false,
+        fabric = "EntityTrackingEvents.START_TRACKING",
     )]
     fn player_start_tracking();
 }

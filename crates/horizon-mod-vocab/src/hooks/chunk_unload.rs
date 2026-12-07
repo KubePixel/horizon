@@ -8,6 +8,6 @@ pub trait Hooks {
     /// this hook aren't saved: as in vanilla, the chunk is saved before it unloads.
     /// Not told when the world closes, which `world_lifecycle` tells.
     /// Server-side.
-    #[hook(side = "server", contract = "listen", neoforge = "ChunkEvent.Unload")]
+    #[hook(side = "server", contract = "listen", neoforge = "ChunkEvent.Unload", fabric = "ServerChunkEvents.CHUNK_UNLOAD")]
     fn chunk_unload();
 }

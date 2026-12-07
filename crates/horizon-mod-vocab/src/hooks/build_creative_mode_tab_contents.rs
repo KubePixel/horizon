@@ -17,7 +17,8 @@ pub trait Hooks {
         side = "client",
         contract = "collect",
         out = "items",
-        neoforge = "BuildCreativeModeTabContentsEvent"
+        neoforge = "BuildCreativeModeTabContentsEvent",
+        fabric = "CreativeModeTabEvents.MODIFY_OUTPUT_ALL",
     )]
     fn build_creative_mode_tab_contents();
 }

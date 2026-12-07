@@ -32,7 +32,8 @@ pub trait Hooks {
         out = "canceled",
         host = "level",
         neoforge = "LivingIncomingDamageEvent",
-        target = "horizon_client::game::native_hooks::base::HitLevel<'_>::native_living_incoming_damage"
+        target = "horizon_client::game::native_hooks::base::HitLevel<'_>::native_living_incoming_damage",
+        fabric = "ServerLivingEntityEvents.ALLOW_DAMAGE",
     )]
     fn living_incoming_damage(
         entity: i32,
@@ -65,7 +66,8 @@ pub trait Hooks {
         side = "server",
         contract = "listen",
         neoforge = "EntityLeaveLevelEvent",
-        version = 2
+        version = 2,
+        fabric = "ServerEntityEvents.ENTITY_UNLOAD",
     )]
     fn entity_leave_level();
 }

@@ -8,7 +8,8 @@ pub trait Hooks {
         side = "both",
         contract = "listen",
         neoforge = "GameShuttingDownEvent",
-        cancellable = false
+        cancellable = false,
+        fabric = "ClientLifecycleEvents.CLIENT_STOPPING",
     )]
     fn game_shutting_down();
 }

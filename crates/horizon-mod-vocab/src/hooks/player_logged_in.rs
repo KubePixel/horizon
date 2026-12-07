@@ -9,7 +9,8 @@ pub trait Hooks {
     #[hook(
         side = "server",
         contract = "listen",
-        neoforge = "PlayerEvent.PlayerLoggedInEvent"
+        neoforge = "PlayerEvent.PlayerLoggedInEvent",
+        fabric = ["ServerPlayerEvents.JOIN", "ServerPlayConnectionEvents.INIT", "ServerPlayConnectionEvents.JOIN"],
     )]
     fn player_logged_in();
 }

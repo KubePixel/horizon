@@ -24,7 +24,8 @@ pub trait Hooks {
     #[hook(
         side = "server",
         contract = "listen",
-        neoforge = "PlayerEvent.PlayerChangedDimensionEvent"
+        neoforge = "PlayerEvent.PlayerChangedDimensionEvent",
+        fabric = "ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL",
     )]
     fn player_changed_dimension();
 }

@@ -42,7 +42,8 @@ pub trait Hooks {
         contract = "cancel",
         out = "ran",
         version = 2,
-        neoforge = "none (ClientChatEvent is for chat messages; client commands are added by RegisterClientCommandsEvent)"
+        neoforge = "none (ClientChatEvent is for chat messages; client commands are added by RegisterClientCommandsEvent)",
+        fabric = ["ClientSendMessageEvents.ALLOW_COMMAND", "ClientSendMessageEvents.MODIFY_COMMAND", "ClientSendMessageEvents.COMMAND", "ClientSendMessageEvents.COMMAND_CANCELED"],
     )]
     fn command();
 }

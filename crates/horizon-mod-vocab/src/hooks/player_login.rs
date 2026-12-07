@@ -20,7 +20,8 @@ pub trait Hooks {
         contract = "cancel",
         out = "cancel",
         neoforge = "PlayerNegotiationEvent",
-        cancellable = true
+        cancellable = true,
+        fabric = "ServerLoginConnectionEvents.QUERY_START",
     )]
     fn player_login();
 }

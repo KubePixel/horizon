@@ -23,7 +23,8 @@ pub trait Hooks {
         side = "server",
         contract = "listen",
         neoforge = "none (NeoForge's PlayerLoggedOutEvent is fired after the player is removed from the list; the hook listens at Bukkit's PlayerQuitEvent point)",
-        paper = "PlayerQuitEvent"
+        paper = "PlayerQuitEvent",
+        fabric = "ServerPlayerEvents.LEAVE",
     )]
     fn player_leaving();
 }

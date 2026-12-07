@@ -11,7 +11,8 @@ pub trait Hooks {
         out = "size",
         scope = "item",
         key = "stack",
-        neoforge = "RegisterClientTooltipComponentFactoriesEvent"
+        neoforge = "RegisterClientTooltipComponentFactoriesEvent",
+        fabric = "ClientTooltipComponentCallback.EVENT",
     )]
     fn tooltip_component();
 }

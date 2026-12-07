@@ -9,7 +9,8 @@ pub trait Hooks {
     #[hook(
         side = "server",
         contract = "listen",
-        neoforge = "MobEffectEvent.Added"
+        neoforge = "MobEffectEvent.Added",
+        fabric = "ServerMobEffectEvents.AFTER_ADD",
     )]
     fn mob_effect_added();
 }

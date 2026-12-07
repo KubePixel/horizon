@@ -17,7 +17,8 @@ pub trait Hooks {
         context = "data_load",
         version = 2,
         target = "horizon_world::item_defaults::native_modify_default_components",
-        neoforge = "ModifyDefaultComponentsEvent"
+        neoforge = "ModifyDefaultComponentsEvent",
+        fabric = "DefaultItemComponentEvents.MODIFY",
     )]
     fn modify_default_components();
 }

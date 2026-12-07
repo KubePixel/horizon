@@ -9,7 +9,8 @@ pub trait Hooks {
         contract = "cancel",
         out = "cancel",
         neoforge = "none (NeoForge has no such event; Bukkit's PlayerBedEnterEvent)",
-        cancellable = true
+        cancellable = true,
+        fabric = "EntitySleepEvents.START_SLEEPING",
     )]
     fn player_bed_enter();
 }

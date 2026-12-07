@@ -12,7 +12,8 @@ pub trait Hooks {
         side = "server",
         contract = "listen",
         host = "read",
-        neoforge = "AddServerReloadListenersEvent"
+        neoforge = "AddServerReloadListenersEvent",
+        fabric = "ServerLifecycleEvents.START_DATA_PACK_RELOAD",
     )]
     fn add_server_reload_listeners();
 }

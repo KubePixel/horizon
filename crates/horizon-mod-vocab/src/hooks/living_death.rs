@@ -18,7 +18,8 @@ pub trait Hooks {
         out = "cancel",
         neoforge = "LivingDeathEvent",
         cancellable = true,
-        version = 2
+        version = 2,
+        fabric = ["ServerLivingEntityEvents.ALLOW_DEATH", "ServerPlayerEvents.ALLOW_DEATH"],
     )]
     fn living_death();
 }

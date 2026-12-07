@@ -17,7 +17,8 @@ pub trait Hooks {
         contract = "cancel",
         out = "cancel",
         neoforge = "ServerChatEvent",
-        cancellable = true
+        cancellable = true,
+        fabric = ["ServerMessageDecoratorEvent.EVENT", "ServerMessageEvents.ALLOW_CHAT_MESSAGE", "ServerMessageEvents.CHAT_MESSAGE"],
     )]
     fn server_chat(
         player_id: i32,

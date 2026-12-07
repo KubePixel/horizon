@@ -7,7 +7,8 @@ pub trait Hooks {
         side = "client",
         contract = "listen",
         target = "mod_render::render::world_drawn",
-        neoforge = "RenderLevelStageEvent.AfterLevel"
+        neoforge = "RenderLevelStageEvent.AfterLevel",
+        fabric = ["LevelRenderEvents.AFTER_RENDER_PASS", "LevelRenderEvents.END_MAIN"],
     )]
     fn world_drawn();
 }

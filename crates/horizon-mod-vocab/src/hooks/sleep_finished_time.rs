@@ -32,7 +32,8 @@ pub trait Hooks {
         out = "canceled",
         neoforge = "SleepFinishedTimeEvent",
         cancellable = true,
-        version = 2
+        version = 2,
+        fabric = "EntitySleepEvents.ALLOW_RESETTING_TIME",
     )]
     fn sleep_finished_time();
 }

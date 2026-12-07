@@ -33,7 +33,8 @@ pub trait Hooks {
         side = "server",
         contract = "collect",
         out = "drops",
-        neoforge = "LivingDropsEvent, BlockDropsEvent"
+        neoforge = "LivingDropsEvent, BlockDropsEvent",
+        fabric = "LootTableEvents.MODIFY_DROPS",
     )]
     fn loot_drops();
 }

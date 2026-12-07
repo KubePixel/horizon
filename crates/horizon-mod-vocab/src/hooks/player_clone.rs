@@ -13,7 +13,8 @@ pub trait Hooks {
         side = "server",
         contract = "listen",
         neoforge = "PlayerEvent.Clone (not cancellable)",
-        cancellable = false
+        cancellable = false,
+        fabric = "ServerPlayerEvents.COPY_FROM",
     )]
     fn player_clone();
 }

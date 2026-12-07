@@ -15,7 +15,8 @@ pub trait Hooks {
         contract = "replace",
         out = "may_continue",
         neoforge = "CanContinueSleepingEvent",
-        cancellable = false
+        cancellable = false,
+        fabric = "EntitySleepEvents.ALLOW_RESETTING_TIME",
     )]
     fn can_continue_sleeping();
 }

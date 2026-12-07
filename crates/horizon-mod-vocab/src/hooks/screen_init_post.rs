@@ -7,7 +7,8 @@ pub trait Hooks {
         side = "client",
         contract = "listen",
         neoforge = "ScreenEvent.Init.Post",
-        cancellable = false
+        cancellable = false,
+        fabric = "ScreenEvents.AFTER_INIT",
     )]
     fn screen_init_post();
 }

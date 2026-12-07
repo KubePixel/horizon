@@ -37,7 +37,8 @@ pub trait Hooks {
     #[hook(
         side = "server",
         contract = "listen",
-        neoforge = "PlayerEvent.PlayerRespawnEvent"
+        neoforge = "PlayerEvent.PlayerRespawnEvent",
+        fabric = "ServerPlayerEvents.AFTER_RESPAWN",
     )]
     fn player_respawned();
 }

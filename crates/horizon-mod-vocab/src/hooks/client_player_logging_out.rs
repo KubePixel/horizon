@@ -8,7 +8,8 @@ pub trait Hooks {
         side = "client",
         contract = "listen",
         neoforge = "ClientPlayerNetworkEvent.LoggingOut",
-        cancellable = false
+        cancellable = false,
+        fabric = "ClientPlayConnectionEvents.DISCONNECT",
     )]
     fn client_player_logging_out();
 }

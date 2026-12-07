@@ -25,7 +25,8 @@ the server named it. An integrated world's own chunks have the server's
         side = "client",
         contract = "listen",
         neoforge = "ChunkEvent.Load",
-        cancellable = false
+        cancellable = false,
+        fabric = "ClientChunkEvents.CHUNK_LOAD",
     )]
     fn client_chunk_load();
 }

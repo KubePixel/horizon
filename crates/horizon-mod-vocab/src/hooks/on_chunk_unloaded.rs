@@ -37,7 +37,8 @@ subscribed costs one check."##]
         contract = "listen",
         scope = "block_entity",
         key = "entity",
-        neoforge = "IBlockEntityExtension.onChunkUnloaded"
+        neoforge = "IBlockEntityExtension.onChunkUnloaded",
+        fabric = ["ServerBlockEntityEvents.BLOCK_ENTITY_UNLOAD", "ClientBlockEntityEvents.BLOCK_ENTITY_UNLOAD"],
     )]
     fn on_chunk_unloaded();
 }

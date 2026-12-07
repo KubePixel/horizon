@@ -15,7 +15,8 @@ pub trait Hooks {
         side = "server",
         contract = "listen",
         neoforge = "LevelEvent.Load",
-        cancellable = false
+        cancellable = false,
+        fabric = "ServerLevelEvents.LOAD",
     )]
     fn level_load();
 }

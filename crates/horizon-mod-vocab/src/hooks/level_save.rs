@@ -9,7 +9,8 @@ pub trait Hooks {
         side = "server",
         contract = "listen",
         neoforge = "LevelEvent.Save",
-        paper = "WorldSaveEvent"
+        paper = "WorldSaveEvent",
+        fabric = ["ServerLifecycleEvents.BEFORE_SAVE", "ServerLifecycleEvents.AFTER_SAVE"],
     )]
     fn level_save();
 }

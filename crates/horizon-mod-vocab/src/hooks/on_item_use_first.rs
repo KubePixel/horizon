@@ -12,7 +12,8 @@ pub trait Hooks {
         out = "answer",
         scope = "item",
         key = "stack",
-        neoforge = "IItemExtension.onItemUseFirst"
+        neoforge = "IItemExtension.onItemUseFirst",
+        fabric = "ItemEvents.USE_ON",
     )]
     fn on_item_use_first();
 }

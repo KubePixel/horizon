@@ -12,7 +12,8 @@ pub trait Hooks {
         side = "server",
         contract = "listen",
         neoforge = "ServerStartedEvent",
-        cancellable = false
+        cancellable = false,
+        fabric = "ServerLifecycleEvents.SERVER_STARTED",
     )]
     fn server_started();
 }

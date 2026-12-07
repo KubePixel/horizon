@@ -15,7 +15,8 @@ pub trait Hooks {
         contract = "cancel",
         out = "cancel",
         neoforge = "PlayerSetSpawnEvent",
-        cancellable = true
+        cancellable = true,
+        fabric = "EntitySleepEvents.ALLOW_SETTING_SPAWN",
     )]
     fn player_set_spawn(
         player: u128,

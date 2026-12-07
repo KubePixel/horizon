@@ -19,7 +19,8 @@ pub trait Hooks {
     #[hook(
         side = "server",
         contract = "listen",
-        neoforge = "none (NeoForge has no event for Block.destroy; BreakEvent fires before the removal)"
+        neoforge = "none (NeoForge has no event for Block.destroy; BreakEvent fires before the removal)",
+        fabric = "PlayerBlockBreakEvents.AFTER",
     )]
     fn player_destroyed_block();
 }

@@ -23,7 +23,8 @@ pub trait Hooks {
         contract = "collect",
         out = "commands",
         neoforge = "RegisterCommandsEvent",
-        version = 2
+        version = 2,
+        fabric = "CommandRegistrationCallback.EVENT",
     )]
     fn register_commands();
 }

@@ -13,7 +13,8 @@ pub trait Hooks {
         side = "server",
         contract = "listen",
         neoforge = "ServerStoppedEvent",
-        cancellable = false
+        cancellable = false,
+        fabric = "ServerLifecycleEvents.SERVER_STOPPED",
     )]
     fn server_stopped();
 }

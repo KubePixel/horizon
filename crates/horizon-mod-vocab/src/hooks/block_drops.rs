@@ -12,7 +12,8 @@ pub trait Hooks {
         neoforge = "BlockDropsEvent",
         cancellable = true,
         version = 2,
-        target = "horizon_client::game::native_hooks::block_drops::GameLevel<'_>::native_block_drops"
+        target = "horizon_client::game::native_hooks::block_drops::GameLevel<'_>::native_block_drops",
+        fabric = "LootTableEvents.MODIFY_DROPS",
     )]
     fn block_drops(
         dimension: LevelDimension,

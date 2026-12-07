@@ -92,7 +92,8 @@ pub trait Hooks {
         out = "canceled",
         neoforge = "InputEvent.InteractionKeyMappingTriggered",
         version = 2,
-        cancellable = true
+        cancellable = true,
+        fabric = "ClientPreAttackCallback.EVENT",
     )]
     fn interaction_key_mapping_triggered();
 }

@@ -13,7 +13,8 @@ pub trait Hooks {
         side = "client",
         contract = "collect",
         out = "commands",
-        neoforge = "RegisterClientCommandsEvent"
+        neoforge = "RegisterClientCommandsEvent",
+        fabric = "ClientCommandRegistrationCallback.EVENT",
     )]
     fn register_client_commands();
 }

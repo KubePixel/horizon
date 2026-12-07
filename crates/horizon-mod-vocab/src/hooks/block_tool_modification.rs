@@ -10,7 +10,8 @@ pub trait Hooks {
         out = "cancel",
         host = "read",
         neoforge = "BlockEvent.BlockToolModificationEvent",
-        cancellable = true
+        cancellable = true,
+        fabric = "BlockTransformerEvents.MODIFY",
     )]
     fn block_tool_modification();
 }

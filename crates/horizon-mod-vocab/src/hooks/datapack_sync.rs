@@ -15,7 +15,8 @@ pub trait Hooks {
         side = "server",
         contract = "collect",
         out = "recipe_types",
-        neoforge = "OnDatapackSyncEvent"
+        neoforge = "OnDatapackSyncEvent",
+        fabric = "ServerLifecycleEvents.SYNC_DATA_PACK_CONTENTS",
     )]
     fn datapack_sync(player: PlayerRef, recipe_types: &mut Vec<String>);
 }

@@ -15,7 +15,8 @@ pub trait Hooks {
     #[hook(
         side = "client",
         contract = "listen",
-        neoforge = "RecipesReceivedEvent"
+        neoforge = "RecipesReceivedEvent",
+        fabric = "ClientRecipeSynchronizedEvent.EVENT",
     )]
     fn recipes_received();
 }

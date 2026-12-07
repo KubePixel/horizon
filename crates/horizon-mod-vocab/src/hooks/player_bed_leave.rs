@@ -34,7 +34,8 @@ stop-sleeping, and client metadata resets do not emit this server hook.
         contract = "listen",
         neoforge = "PlayerWakeUpEvent",
         cancellable = false,
-        version = 2
+        version = 2,
+        fabric = "EntitySleepEvents.STOP_SLEEPING",
     )]
     fn player_bed_leave();
 }

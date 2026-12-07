@@ -20,7 +20,8 @@ pub trait Hooks {
         scope = "item",
         key = "stack",
         host = "read",
-        neoforge = "IItemExtension.supportsEnchantment"
+        neoforge = "IItemExtension.supportsEnchantment",
+        fabric = "EnchantmentEvents.ALLOW_ENCHANTING",
     )]
     fn supports_enchantment();
 }

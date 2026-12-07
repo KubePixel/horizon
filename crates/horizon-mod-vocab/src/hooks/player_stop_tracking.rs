@@ -15,7 +15,8 @@ pub trait Hooks {
         side = "server",
         contract = "listen",
         neoforge = "PlayerEvent.StopTracking",
-        cancellable = false
+        cancellable = false,
+        fabric = "EntityTrackingEvents.STOP_TRACKING",
     )]
     fn player_stop_tracking();
 }

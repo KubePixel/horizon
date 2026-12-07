@@ -10,7 +10,8 @@ pub trait Hooks {
         out = "cancel",
         host = "read",
         neoforge = "none (NeoForge has no such event; Bukkit's BroadcastMessageEvent)",
-        cancellable = true
+        cancellable = true,
+        fabric = ["ServerMessageEvents.ALLOW_GAME_MESSAGE", "ServerMessageEvents.GAME_MESSAGE"],
     )]
     fn broadcast_message();
 }

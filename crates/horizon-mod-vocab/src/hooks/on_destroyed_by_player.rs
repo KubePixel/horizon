@@ -25,7 +25,8 @@ pub trait Hooks {
         out = "destroyed",
         scope = "block",
         key = "state",
-        neoforge = "IBlockExtension.onDestroyedByPlayer"
+        neoforge = "IBlockExtension.onDestroyedByPlayer",
+        fabric = "ClientPlayerBlockBreakEvents.AFTER",
     )]
     fn on_destroyed_by_player(
         player: u128,

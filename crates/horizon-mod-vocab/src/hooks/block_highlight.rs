@@ -9,7 +9,8 @@ pub trait Hooks {
         contract = "cancel",
         out = "canceled",
         cancellable = true,
-        neoforge = "ExtractBlockOutlineRenderStateEvent"
+        neoforge = "ExtractBlockOutlineRenderStateEvent",
+        fabric = ["LevelExtractionEvents.AFTER_BLOCK_OUTLINE_EXTRACTION", "LevelRenderEvents.BEFORE_BLOCK_OUTLINE", "LevelRenderEvents.AFTER_BLOCK_OUTLINE_EXTRACTION"],
     )]
     fn block_highlight();
 }

@@ -40,7 +40,8 @@ pub trait Hooks {
         contract = "cancel",
         out = "canceled",
         neoforge = "PlayerInteractEvent.RightClickBlock",
-        cancellable = true
+        cancellable = true,
+        fabric = ["BlockEvents.USE_WITHOUT_ITEM", "UseBlockCallback.EVENT"],
     )]
     fn right_click_block();
 }

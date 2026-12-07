@@ -19,7 +19,8 @@ pub trait Hooks {
         contract = "cancel",
         out = "canceled",
         neoforge = "CommandEvent",
-        cancellable = true
+        cancellable = true,
+        fabric = ["ServerMessageEvents.ALLOW_COMMAND_MESSAGE", "ServerMessageEvents.COMMAND_MESSAGE"],
     )]
     fn player_command();
 }

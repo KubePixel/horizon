@@ -8,7 +8,8 @@ pub trait Hooks {
         side = "client",
         contract = "listen",
         neoforge = "ScreenEvent.Init.Pre",
-        cancellable = false
+        cancellable = false,
+        fabric = "ScreenEvents.BEFORE_INIT",
     )]
     fn screen_init_pre();
 }

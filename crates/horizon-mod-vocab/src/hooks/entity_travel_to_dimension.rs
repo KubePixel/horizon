@@ -29,7 +29,8 @@ pub trait Hooks {
         contract = "cancel",
         out = "cancel",
         neoforge = "EntityTravelToDimensionEvent",
-        cancellable = true
+        cancellable = true,
+        fabric = "ServerEntityLevelChangeEvents.AFTER_ENTITY_CHANGE_LEVEL",
     )]
     fn entity_travel_to_dimension();
 }

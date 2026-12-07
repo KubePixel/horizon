@@ -9,7 +9,8 @@ pub trait Hooks {
         side = "server",
         contract = "listen",
         neoforge = "LivingConversionEvent.Post",
-        cancellable = false
+        cancellable = false,
+        fabric = "ServerLivingEntityEvents.MOB_CONVERSION",
     )]
     fn living_conversion_post();
 }

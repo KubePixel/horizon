@@ -30,7 +30,8 @@ pub trait Hooks {
         contract = "cancel",
         out = "cancel",
         neoforge = "LivingDropsEvent",
-        cancellable = true
+        cancellable = true,
+        fabric = "LootTableEvents.MODIFY_DROPS",
     )]
     fn living_drops(
         entity: u32,

@@ -23,7 +23,8 @@ pub trait Hooks {
         out = "cancel",
         version = 2,
         neoforge = "ClientChatReceivedEvent, ClientChatReceivedEvent.Player, ClientChatReceivedEvent.System",
-        cancellable = true
+        cancellable = true,
+        fabric = ["ClientReceiveMessageEvents.ALLOW_CHAT", "ClientReceiveMessageEvents.ALLOW_GAME", "ClientReceiveMessageEvents.MODIFY_GAME", "ClientReceiveMessageEvents.CHAT", "ClientReceiveMessageEvents.GAME", "ClientReceiveMessageEvents.CHAT_CANCELED", "ClientReceiveMessageEvents.GAME_CANCELED"],
     )]
     fn client_chat_received(
         system: bool,

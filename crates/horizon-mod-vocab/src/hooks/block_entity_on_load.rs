@@ -12,7 +12,8 @@ pub trait Hooks {
         contract = "listen",
         scope = "block_entity",
         key = "id",
-        neoforge = "IBlockEntityExtension.onLoad"
+        neoforge = "IBlockEntityExtension.onLoad",
+        fabric = ["ServerBlockEntityEvents.BLOCK_ENTITY_LOAD", "ClientBlockEntityEvents.BLOCK_ENTITY_LOAD"],
     )]
     fn block_entity_on_load(id: BlockEntityTypeKey, entity: BlockEntityRef);
 }

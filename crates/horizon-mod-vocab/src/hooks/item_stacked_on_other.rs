@@ -10,7 +10,8 @@ pub trait Hooks {
         neoforge = "ItemStackedOnOtherEvent",
         cancellable = true,
         version = 2,
-        target = "horizon_client_lib::menu::native_item_stacked_on_other"
+        target = "horizon_client_lib::menu::native_item_stacked_on_other",
+        fabric = "ItemClickBehaviorCallback.EVENT",
     )]
     fn item_stacked_on_other();
 }

@@ -12,7 +12,8 @@ pub trait Hooks {
         contract = "cancel",
         out = "canceled",
         neoforge = "UseItemOnBlockEvent",
-        cancellable = true
+        cancellable = true,
+        fabric = "BlockEvents.USE_ITEM_ON",
     )]
     fn use_item_on_block();
 }

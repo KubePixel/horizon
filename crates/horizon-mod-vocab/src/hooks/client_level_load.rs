@@ -13,7 +13,8 @@ pub trait Hooks {
         side = "client",
         contract = "listen",
         neoforge = "LevelEvent.Load",
-        cancellable = false
+        cancellable = false,
+        fabric = "ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE",
     )]
     fn client_level_load();
 }
