@@ -43,7 +43,12 @@ impl PackStack {
                 &vanilla
             }
         };
-        match registry_graph::check(&packs, conditions) {
+        // shortcut: item tags come from the root without the world's packs, which only `tag_empty` would read.
+        let items = horizon_items::recipe_sources::root_item_facts(
+            &self.resources,
+            &horizon_world::loot::PackOverlay::NONE,
+        );
+        match registry_graph::check(&packs, conditions, Some(&items)) {
             Ok(tags) => Ok(self.tags.get_or_init(|| tags)),
             Err(error) => {
                 report_failure(&error);

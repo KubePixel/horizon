@@ -311,15 +311,15 @@ fn only_the_highest_resource_and_replaced_tag_entries_are_admitted() {
     );
     let low = DataPack::builtin(&dir.join("low"));
     let high = DataPack::builtin(&dir.join("high"));
-    assert!(check(&[&low, &high], &vanilla()).is_ok());
-    assert!(check(&[&high, &low], &vanilla()).is_err());
+    assert!(check(&[&low, &high], &vanilla(), None).is_ok());
+    assert!(check(&[&high, &low], &vanilla(), None).is_err());
     write(
         "high",
         "tags/predicate/yes.json",
         br#"{"replace":false,"values":["p:target"]}"#,
     );
     assert!(
-        check(&[&low, &high], &vanilla())
+        check(&[&low, &high], &vanilla(), None)
             .err()
             .unwrap()
             .lines
@@ -357,8 +357,32 @@ fn a_failed_load_condition_drops_the_file_before_validation() {
     );
     let low = DataPack::builtin(&dir.join("low"));
     let high = DataPack::builtin(&dir.join("high"));
-    assert!(check(&[&low, &high], &vanilla()).is_ok());
+    assert!(check(&[&low, &high], &vanilla(), None).is_ok());
     write("high", "predicate/other.json", br#"{"value":1}"#);
-    assert!(check(&[&low, &high], &vanilla()).is_err());
+    assert!(check(&[&low, &high], &vanilla(), None).is_err());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// `neoforge:item_exists` is answered from the load's items (a mod's advancements ask for the mod's
+/// own items): kept when the item exists, dropped when it does not, unknown without items.
+#[test]
+fn item_exists_is_answered_from_the_loads_items() {
+    struct Gems(bool);
+    impl horizon_world::conditions::ItemFacts for Gems {
+        fn item_exists(&self, id: &str) -> Option<bool> {
+            Some(self.0 && id == "p:gem")
+        }
+        fn item_tag_empty(&self, _: &str) -> Option<bool> {
+            Some(true)
+        }
+    }
+    let dir = horizon_client::datapack::temp_folder().unwrap();
+    let path = dir.join("pack/data/p/predicate/gated.json");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    // No `type`: invalid once its condition keeps it.
+    std::fs::write(&path, br#"{"neoforge:conditions":[{"type":"neoforge:item_exists","item":"p:gem"}]}"#).unwrap();
+    let pack = DataPack::builtin(&dir.join("pack"));
+    assert!(check(&[&pack], &vanilla(), Some(&Gems(true))).is_err());
+    assert!(check(&[&pack], &vanilla(), Some(&Gems(false))).is_ok());
     std::fs::remove_dir_all(dir).unwrap();
 }

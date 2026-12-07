@@ -197,6 +197,7 @@ fn tag_entries(value: &Value) -> Option<Vec<(String, bool)>> {
 pub(super) fn check(
     packs: &[&DataPack],
     conditions: &horizon_world::conditions::LoadConditions,
+    items: Option<&dyn horizon_world::conditions::ItemFacts>,
 ) -> Result<BoundTags, Error> {
     let mut graph = Graph::default();
     let mut errors = BTreeMap::new();
@@ -213,7 +214,7 @@ pub(super) fn check(
                 let key = Key::element(registry, id);
                 match serde_json::from_slice(&bytes) {
                     // A failed condition drops this version and leaves an earlier pack's.
-                    Ok(value) if !conditions.allows_file(&value, &path) => {}
+                    Ok(value) if !conditions.allows_id_with_items(&value, directory, &key.id, items) => {}
                     Ok(value) => {
                         errors.remove(&key);
                         graph.values.insert(key, value);

@@ -213,6 +213,8 @@ pub(super) struct PackStack {
     pub packs: Vec<Arc<DataPack>>,
     pub enabled: Vec<String>,
     pub(super) feature_flags: Box<[String]>,
+    /// The resource root (`items.json`), for `neoforge:item_exists` in `validate`.
+    pub(super) resources: std::path::PathBuf,
     /// The predicate tags `PackStack::validate` bound (loading.rs).
     tags: std::sync::OnceLock<registry_graph::BoundTags>,
 }
@@ -244,6 +246,7 @@ pub(super) fn pack_stack(
         packs: packs.into_iter().map(Arc::new).collect(),
         enabled,
         feature_flags: enabled_features.into(),
+        resources: resources.to_path_buf(),
         tags: Default::default(),
     }
 }
