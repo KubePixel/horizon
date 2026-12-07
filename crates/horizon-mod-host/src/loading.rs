@@ -19,6 +19,7 @@ pub fn main_with(
         install_packages: mod_api::__private::install_packages,
         install_registration_data: mod_api::__private::install_registration_data,
         install_parts: mod_api::__private::install_parts,
+        conflicting_mods: mod_api::__private::conflicting_mods,
         profiler_is_enabled: mod_api::__private::profiler::is_enabled,
         profiler_start: mod_api::__private::profiler::start,
         profiler_stop: mod_api::__private::profiler::stop,
@@ -125,12 +126,28 @@ pub fn main_with(
             for warning in &order.warnings {
                 log::warn!("Horizon: {warning}");
             }
+            // A code mod whose content would be refused is left out whole, before any of its code
+            // registers: its files are not read, its registrations never run. Wasm mods carry no
+            // package path here and are not checked.
+            let by_id: std::collections::HashMap<_, _> = native
+                .packages()
+                .iter()
+                .map(|p| (p.manifest.id.as_str(), (p.path.as_path(), &p.manifest)))
+                .collect();
+            let in_order: Vec<_> = order
+                .order
+                .iter()
+                .filter(|&&i| code_ids.contains(manifests[i].id.as_str()))
+                .filter_map(|&i| by_id.get(manifests[i].id.as_str()).copied())
+                .collect();
+            horizon_client::mod_content::disable_unloadable(&in_order);
+            let on = |id: &str| horizon_client::mod_content::disabled_reason(id).is_none();
             // What every level.dat this game saves records (`fml.LoadingModList`).
             horizon_client::save::level_mods::set_loaded(Some(
                 order
                     .order
                     .iter()
-                    .filter(|&&i| code_ids.contains(manifests[i].id.as_str()))
+                    .filter(|&&i| code_ids.contains(manifests[i].id.as_str()) && on(&manifests[i].id))
                     .map(|&i| horizon_client::save::level_mods::ModRecord {
                         id: manifests[i].id.clone(),
                         version: manifests[i].version.clone(),
@@ -144,7 +161,7 @@ pub fn main_with(
             let mods: Vec<_> = order
                 .order
                 .into_iter()
-                .filter(|&i| code_ids.contains(manifests[i].id.as_str()))
+                .filter(|&i| code_ids.contains(manifests[i].id.as_str()) && on(&manifests[i].id))
                 .map(|i| entries.remove(manifests[i].id.as_str()).unwrap())
                 .collect();
             let ids: Vec<_> = mods.iter().map(|entry| entry.fields().id).collect();

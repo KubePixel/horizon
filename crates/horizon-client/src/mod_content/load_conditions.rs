@@ -169,18 +169,6 @@ pub fn build_with_conditions(
     inventory: &horizon_mod_package::enabled::EnabledMods,
     conditions: &horizon_world::conditions::LoadConditions,
 ) -> Result<Vec<String>> {
-    // Two mods owning one namespace would mix their files.
-    for (i, a) in mods.iter().enumerate() {
-        for b in &mods[..i] {
-            let (b, a) = (
-                (b.id.as_str(), b.content.namespaces.as_slice()),
-                (a.id.as_str(), a.content.namespaces.as_slice()),
-            );
-            if let Some(e) = horizon_mod_package::content::clash(b, a) {
-                return Err(e.into());
-            }
-        }
-    }
     // The overlay links to the base: a relative base would leave them dangling.
     let base = &std::path::absolute(base)?;
     let loaded = load_layers(jar_store, mods)?;
@@ -198,6 +186,7 @@ pub fn build_with_conditions(
     // Mod files, and every tag addition gathered per tag file.
     let mut tags: BTreeMap<String, TagMerge> = BTreeMap::new();
     let mut warnings = plan.warnings.clone();
+    warnings.extend(super::shadowed_files(mods));
     let mut worldgen: BTreeMap<&str, Vec<(String, String)>> = BTreeMap::new();
     let mut additions: BTreeMap<&str, Vec<Addition>> = BTreeMap::new();
     // Carvers the root leaves out: the worldgen loader drops a biome's

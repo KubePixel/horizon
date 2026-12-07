@@ -130,7 +130,8 @@ impl ModsState {
 
     fn apply_code_switches(&self, disabled: &std::collections::BTreeSet<String>) {
         for id in mod_api::__private::installed_code_ids() {
-            mod_api::__private::set_mod_enabled(id, !disabled.contains(id));
+            let left_out = horizon_client::mod_content::disabled_reason(id).is_some();
+            mod_api::__private::set_mod_enabled(id, !left_out && !disabled.contains(id));
         }
         if let Some(switches) = &self.code_switches {
             switches
@@ -826,8 +827,11 @@ pub(super) fn content_overlay(
         content_only: true,
     });
     let mut seen = std::collections::HashSet::new();
-    let packages: Vec<_> = native
-        .chain(content)
+    let all: Vec<_> = native.chain(content).collect();
+    mod_content::disable_dependents(&all.iter().map(|s| s.manifest).collect::<Vec<_>>());
+    let packages: Vec<_> = all
+        .into_iter()
+        .filter(|source| mod_content::disabled_reason(&source.manifest.id).is_none())
         .filter(|source| {
             !refused
                 .iter()
@@ -865,7 +869,7 @@ pub(super) fn content_overlay(
         let content = match content {
             Ok(content) => content,
             Err(e) => {
-                log::warn!("Horizon: mod {} content not loaded: {e}", m.id);
+                mod_content::disable_mod(&m.id, &format!("its content is refused: {e}"));
                 continue;
             }
         };
@@ -902,7 +906,7 @@ pub(super) fn content_overlay(
                 }
             }
             Ok(_) => {}
-            Err(e) => log::warn!("Horizon: mod {} content not loaded: {e}", m.id),
+            Err(e) => mod_content::disable_mod(&m.id, &format!("its content is refused: {e}")),
         }
     }
     let NativeDeclared {

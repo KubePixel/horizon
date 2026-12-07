@@ -167,8 +167,8 @@ same name the player put there is never overwritten.
 - **A modpack** is downloaded (checked the same way) into `ports/downloads/`, imported, and ported straight away
   for the selected version when it is prepared (`modpacks::import_and_port`): the jars of the mods Horizon can carry
   over come from the pack's links or Modrinth, and the message says how many of its files play. **Play** on the
-  Modpacks tab starts it with every ported mod on together. A ported mod that owns a namespace an earlier one owns
-  (the game would refuse it) is left off before the game starts and listed under the pack ("Left off: ..."); the
+  Modpacks tab starts it with every ported mod on together. A ported mod whose package cannot be read
+  is left off before the game starts and listed under the pack ("Left off: ..."); mods sharing a namespace all load; the
   coverage list says why each mod that didn't port didn't. A port that fails leaves the pack imported, with **Port**
   to try again. Measured on three packs in [modpacks.md](modpacks.md#three-packs-through-the-mod-browser-measured).
 

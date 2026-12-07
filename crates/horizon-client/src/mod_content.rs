@@ -1098,6 +1098,7 @@ pub fn accept_declared(
     types: &[BlockEntityType],
     known: &BTreeSet<String>,
 ) -> Vec<String> {
+    // A shared namespace goes to the mod that carries its name, else the later claimer.
     let owners: BTreeMap<_, _> = mods
         .iter()
         .flat_map(|m| {
@@ -1106,6 +1107,7 @@ pub fn accept_declared(
                 .iter()
                 .map(|ns| (ns.clone(), m.id.clone()))
         })
+        .chain(mods.iter().map(|m| (m.id.clone(), m.id.clone())))
         .collect();
     let owner = |id: &str| {
         let ns = id.split_once(':').map_or("", |(ns, _)| ns);
@@ -1134,6 +1136,14 @@ pub fn accept_declared(
         let types = types.iter().filter(|t| owner(&t.id) == id).cloned();
         let result = match mods.iter().position(|m| m.id == id) {
             Some(i) => {
+                let mut added = horizon_mod_package::Content::declared(&id);
+                added.blocks.clone_from(&blocks);
+                added.items.clone_from(&items);
+                added.block_entity_types = types.clone().collect();
+                if let Some(conflict) = id_conflict(mods, &id, &added) {
+                    errors.push(format!("native blocks and items of {id}: {conflict}"));
+                    continue;
+                }
                 let mut content = horizon_mod_package::Content::declared(&mods[i].id);
                 content.namespaces.clone_from(&mods[i].content.namespaces);
                 content.blocks.clone_from(&mods[i].content.blocks);
@@ -1205,6 +1215,133 @@ pub fn accept_vanilla_shapes(
     errors
 }
 
+/// Every id a mod's content declares, with what kind it is.
+fn declared_ids(content: &horizon_mod_package::Content) -> impl Iterator<Item = (&'static str, &str)> {
+    let c = content;
+    (c.blocks.iter().map(|x| ("block", x.id.as_str())))
+        .chain(c.items.iter().map(|x| ("item", x.id.as_str())))
+        .chain(c.effects.iter().map(|x| ("mob effect", x.id.as_str())))
+        .chain(c.fluids.iter().map(|x| ("fluid", x.id.as_str())))
+        .chain(c.entity_types.iter().map(|x| ("entity type", x.id.as_str())))
+        .chain(c.block_entity_types.iter().map(|x| ("block entity type", x.id.as_str())))
+        .chain(c.menu_types.iter().map(|x| ("menu type", x.id.as_str())))
+}
+
+/// Why `content` of mod `id` cannot join `mods`: it declares an id an earlier mod declares.
+/// Mods may share a namespace, but a registration id belongs to the one mod that registers it.
+pub fn id_conflict(
+    mods: &[ContentMod],
+    id: &str,
+    content: &horizon_mod_package::Content,
+) -> Option<String> {
+    let taken: BTreeMap<(&str, &str), &str> = mods
+        .iter()
+        .filter(|m| m.id != id)
+        .flat_map(|m| declared_ids(&m.content).map(|(kind, name)| ((kind, name), m.id.as_str())))
+        .collect();
+    declared_ids(content).find_map(|(kind, name)| {
+        taken.get(&(kind, name)).map(|owner| {
+            format!("mod {id} declares {kind} {name}, which mod {owner} already declares")
+        })
+    })
+}
+
+static DISABLED: std::sync::Mutex<BTreeMap<String, String>> =
+    std::sync::Mutex::new(BTreeMap::new());
+
+/// Leaves mod `id` out whole, for this run: its code does not register or run, its files do not
+/// load. The first reason stays; the error names the mod and why.
+pub fn disable_mod(id: &str, reason: &str) {
+    let mut disabled = DISABLED.lock().unwrap_or_else(|e| e.into_inner());
+    if !disabled.contains_key(id) {
+        log::error!("Horizon: mod {id} is disabled and the game starts without it: {reason}");
+        disabled.insert(id.to_owned(), reason.to_owned());
+    }
+}
+
+/// Why mod `id` was left out ([`disable_mod`]), if it was.
+pub fn disabled_reason(id: &str) -> Option<String> {
+    DISABLED.lock().unwrap_or_else(|e| e.into_inner()).get(id).cloned()
+}
+
+/// Disables each code mod of `mods` (folder or archive, manifest; in load order) whose content
+/// would be refused, before any code registers: a file the content checks refuse, an id an earlier
+/// mod already declares, or a required dependency left out. Mods share namespaces, so none
+/// is refused for that. Returns (mod id, reason) for each.
+pub fn disable_unloadable(
+    mods: &[(&Path, &horizon_mod_package::Manifest)],
+) -> Vec<(String, String)> {
+    let mut accepted: Vec<ContentMod> = Vec::new();
+    let mut refused = Vec::new();
+    for (path, manifest) in mods {
+        let id = manifest.id.as_str();
+        let reason = (manifest.dependencies.iter())
+            .find(|(dep, value)| !value.details().optional && disabled_reason(dep).is_some())
+            .map(|(dep, _)| format!("it requires mod {dep}, which is disabled"))
+            .or_else(|| {
+                match horizon_mod_package::Content::read_preflight(path, manifest) {
+                    Err(e) => Some(format!("its content is refused: {e}")),
+                    Ok(content) => match id_conflict(&accepted, id, &content) {
+                        Some(conflict) => Some(conflict),
+                        None => {
+                            accepted.push(ContentMod { id: id.to_owned(), content, jars: Vec::new() });
+                            None
+                        }
+                    },
+                }
+            });
+        if let Some(reason) = reason {
+            disable_mod(id, &reason);
+            refused.push((id.to_owned(), reason));
+        }
+    }
+    refused
+}
+
+/// Disables each of `manifests` that requires a disabled mod, until none does.
+pub fn disable_dependents(manifests: &[&horizon_mod_package::Manifest]) {
+    loop {
+        let mut changed = false;
+        for manifest in manifests {
+            let missing = (manifest.dependencies.iter())
+                .find(|(dep, value)| !value.details().optional && disabled_reason(dep).is_some());
+            if let Some((dep, _)) = missing
+                && disabled_reason(&manifest.id).is_none()
+            {
+                disable_mod(&manifest.id, &format!("it requires mod {dep}, which is disabled"));
+                changed = true;
+            }
+        }
+        if !changed {
+            return;
+        }
+    }
+}
+
+/// One line per file two mods ship at the same path, as namespaces they share allow: the later
+/// mod in load order wins, as the later pack of vanilla's stack does. Tags and the files the
+/// stacks merge (lang, sounds, atlases...) combine instead, and declarations are the mods' own.
+pub(crate) fn shadowed_files(mods: &[ContentMod]) -> Vec<String> {
+    let mut seen: BTreeMap<&str, &str> = BTreeMap::new();
+    let mut lines = Vec::new();
+    for m in mods {
+        for name in &m.content.files {
+            let tag = name.contains("/tags/") && name.ends_with(".json");
+            let declaration = name.splitn(3, '/').nth(2).is_some_and(|r| r.starts_with("horizon/"));
+            if tag || declaration || crate::packs::merge_stacks(name) {
+                continue;
+            }
+            if let Some(earlier) = seen.insert(name, &m.id) {
+                lines.push(format!(
+                    "mods {earlier} and {} both ship {name}; the later one, {}, wins",
+                    m.id, m.id
+                ));
+            }
+        }
+    }
+    lines
+}
+
 /// Check and accept one mod without disturbing previously accepted mods.
 pub fn accept_mod(
     mods: &mut Vec<ContentMod>,
@@ -1212,14 +1349,7 @@ pub fn accept_mod(
     known: &BTreeSet<String>,
 ) -> Result<()> {
     validate_components(&candidate.content, known)?;
-    let own = (
-        candidate.id.as_str(),
-        candidate.content.namespaces.as_slice(),
-    );
-    if let Some(error) = mods
-        .iter()
-        .find_map(|c| horizon_mod_package::content::clash((&c.id, &c.content.namespaces), own))
-    {
+    if let Some(error) = id_conflict(mods, &candidate.id, &candidate.content) {
         return Err(error.into());
     }
     mods.push(candidate);
