@@ -423,7 +423,7 @@ impl Game<'_> {
         }
     }
     /// `LivingEntity.stopRiding`.
-    pub(super) fn stop_riding(&mut self) {
+    pub(in crate::game) fn stop_riding(&mut self) {
         let Some(id) = self.riding else {
             return;
         };

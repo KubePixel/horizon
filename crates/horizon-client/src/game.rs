@@ -1505,6 +1505,8 @@ struct Game<'a> {
     /// The world's live carriers, each with its dimension, chunk footprint and whole record held
     /// in memory, kept by carrier_transfers.rs.
     live_structures: Vec<carrier_transfers::LiveStructure>,
+    /// The riders of moving structures' seats (`level_mount_structure_seat`).
+    structure_seats: Vec<structure_seats::StructureSeat>,
     /// A window's half-arrived structure snapshots from its server (`horizon:structures`).
     structure_snapshots: horizon_client::lan::structures::Assembler,
     /// Offline-to-account UUID migration: loaded entities retain the old UUID until saved.
@@ -2435,6 +2437,13 @@ impl Game<'_> {
         pos: [i32; 3],
         player_context: bool,
     ) -> Vec<[f64; 6]> {
+        if let Some(over) = world.shape_overrides.get(&pos) {
+            return over
+                .outline
+                .iter()
+                .map(|b| std::array::from_fn(|i| f64::from(pos[i % 3]) + b[i]))
+                .collect();
+        }
         self.outline_boxes_iter(
             world.block(pos[0], pos[1], pos[2]),
             anims,
@@ -2457,7 +2466,14 @@ impl Game<'_> {
         let facts = self.res.facts().get(state);
         let cached = self.collision.cached_shapes();
         let shape = cached.context_outline_shape(state, self.outline_context_kind());
-        let boxes: Cow<'_, [Aabb]> = if let Some(shape) = shape {
+        let boxes: Cow<'_, [Aabb]> = if let Some(over) = self.world.shape_overrides.get(&pos) {
+            Cow::Owned(
+                over.outline
+                    .iter()
+                    .map(|b| Aabb::new(Vec3::new(b[0], b[1], b[2]), Vec3::new(b[3], b[4], b[5])))
+                    .collect(),
+            )
+        } else if let Some(shape) = shape {
             Cow::Borrowed(shape.boxes())
         } else if let Some(b) = self.context_outline(pos, state, true, &self.be_anims) {
             Cow::Owned(vec![Aabb::new(
@@ -11619,6 +11635,7 @@ impl<'a> Game<'a> {
             world_root: PathBuf::new(),
             carrier_retention_snapshot: Vec::new(),
             live_structures: Vec::new(),
+            structure_seats: Vec::new(),
             structure_snapshots: Default::default(),
             owner_migration: None,
             world_flat: false,

@@ -2086,6 +2086,59 @@ pub trait LevelsBackendMut {
         degrees: f64,
     ) -> Result<StructureMove, StructureRefusal>;
     /// Side: server.
+    /// Turn `structure` to the absolute orientation `yaw`, `pitch`, `roll` (degrees) and move it
+    /// by `delta`: a train car following a slope or a curve. The orientation is that of the
+    /// structure's rotation from how it was assembled (all zero): the structure turns by `roll`
+    /// about +Z, then by `pitch` about +X, then by `yaw` about +Y (each right-handed, as
+    /// `level_rotate_structure`'s axes; a positive yaw takes +X toward -Z, a positive pitch
+    /// takes +Y toward +Z), about its pivot. The turn goes first, as far as it turns before the
+    /// blocks' real collision shapes meet a world block's, then the move; the answer is the
+    /// turn's `StructureMove` when it stopped short (the move is then not tried) and the
+    /// move's otherwise. Rendering, collision against the world and the entities standing on it
+    /// all follow the turn: standing entities and seated riders are carried by the rigid step.
+    /// Entities collide with a turned structure as with its blocks' axis-aligned boxes (the
+    /// boxes' bounds): a bound that is wider than the block leaves an apparent gap filled.
+    /// Refusals are whole, as `level_rotate_structure_detailed`'s and `level_move_structure`'s:
+    /// `TooLarge` for a turn from the current orientation of more than 5 degrees or a `delta`
+    /// of more than a block an axis, `Failed` for a non-finite angle. Reach an orientation far
+    /// from the current one in steps of at most 5 degrees.
+    #[access(WorldOnly)]
+    fn level_move_structure_oriented(
+        &mut self,
+        level: LevelRef,
+        structure: StructureRef,
+        delta: [f64; 3],
+        yaw: f64,
+        pitch: f64,
+        roll: f64,
+    ) -> Result<StructureMove, StructureRefusal>;
+    /// Side: server.
+    /// Seat `player` on `structure` at the cell-local point `local` (the seated player's feet;
+    /// a cell's centre is its offset plus 0.5). The player rides with the structure through
+    /// every move and turn on the server and on clients, takes no fall damage while seated, is
+    /// seen by `player_input` with the keys they hold, and gets off by sneaking, by
+    /// `level_dismount_structure_seat`, or when the structure lands, is removed or its seat is
+    /// freed. A player already seated by this call moves to the new seat. Refusals are whole:
+    /// those of `level_move_structure`, and `Failed` for a non-finite `local` or a player who
+    /// cannot ride (a fake player, one in another level).
+    #[access(WorldOnly)]
+    fn level_mount_structure_seat(
+        &mut self,
+        level: LevelRef,
+        structure: StructureRef,
+        player: PlayerRef,
+        local: [f64; 3],
+    ) -> Result<(), StructureRefusal>;
+    /// Side: server.
+    /// Take `player` off the seat `level_mount_structure_seat` gave them, where it is. False for
+    /// a player with no such seat. Refusals: `Client`, `Stale` and `NotInPlace`.
+    #[access(WorldOnly)]
+    fn level_dismount_structure_seat(
+        &mut self,
+        level: LevelRef,
+        player: PlayerRef,
+    ) -> Result<bool, StructureRefusal>;
+    /// Side: server.
     /// Take the block in `structure`'s local cell `local` out of it for good, with its block
     /// entity, and answer its block id (`minecraft:chest`): what a mod breaking a carried block
     /// calls, reading the cell's data first (`level_structure_cell_data`) for what it drops. No

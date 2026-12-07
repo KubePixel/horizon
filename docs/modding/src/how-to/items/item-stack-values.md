@@ -67,6 +67,18 @@ data of `minecraft:custom_model_data` reads with `stack.custom_model_data_floats
 `getCustomModelData`) and `stack.custom_model_data_strings()`; a stack with none gives empty lists, and
 `stack.components().is_none()` says a stack has no component overrides besides its damage (Bukkit's `hasItemMeta` false once `damage_component()` is none too).
 
+## Item data for your own items
+
+A mod keeps data on its items (a schedule, a filter, a counter) in the stack's
+`minecraft:custom_data` compound, which every item has, yours included:
+`stack.custom_data() -> Option<Compound>` reads the stack's own compound,
+`stack.set_custom_data(compound)` writes it beside the other components and
+`stack.clear_custom_data()` removes it. It saves, copies with `/give`, and splits and stacks
+as a component does (two stacks stack only when their compounds are equal). A mod that wants
+its own typed component implements `Component` for it instead (`stack.get`/`set`); both go through `ItemPlace::edit` to reach a stack in an inventory. To open a screen when the item is used, answer the item's `use_item` hook and call
+`PlayerRef::open_mod_menu` for a registered mod menu type (see [Mod GUIs](../mod-guis.md)); a
+screen with no menu opens from a client part.
+
 ## Game boundaries
 
 A consume or death-protection override whose opaque native effect payload cannot be decoded

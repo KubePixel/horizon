@@ -59,6 +59,18 @@ impl Game<'_> {
             Arc::from([])
         };
         self.world.positional = positional;
+        self.world.shape_states = if mod_api::__private::has_scoped_hook(mod_api::HookId::BlockShape) {
+            (0..self.pack.assets.registry.len())
+                .map(|state| {
+                    crate::game::api_values::block_state::block_listens(
+                        mod_api::HookId::BlockShape,
+                        BlockStateId(state as u32),
+                    )
+                })
+                .collect()
+        } else {
+            Arc::from([])
+        };
         let part_tables = self.resolve_part_tables();
         if hidden == self.pack.context.hidden_states
             && part_tables == *self.pack.context.part_tables

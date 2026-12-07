@@ -1076,6 +1076,7 @@ impl Game<'_> {
             // The sculk tables' watched blocks are built once per game.
             p.world.watched = std::mem::take(&mut self.world.watched);
             p.world.positional = self.world.positional.clone();
+            p.world.shape_states = self.world.shape_states.clone();
             self.swap_level(&mut p);
             // The tracked entities go with their level: a level's moves, read before its tick
             // describes its entities again, would otherwise meet the last level's (the anticheat

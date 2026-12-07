@@ -330,6 +330,25 @@ impl ItemStack {
             self.components = None;
         }
     }
+    /// `minecraft:custom_data`: the compound a mod keeps on its own items (a schedule, a
+    /// filter, a counter). None when the stack has none of its own (a prototype default is
+    /// not read) or the value is not a compound.
+    pub fn custom_data(&self) -> Option<Compound> {
+        match self.component_value("minecraft:custom_data")? {
+            Tag::Compound(data) => Some(data.clone()),
+            _ => None,
+        }
+    }
+    /// Replace the stack's `minecraft:custom_data` compound; other components stay. Persist
+    /// it on a stack in the world through `ItemPlace::edit`, which commits with its
+    /// transaction. The stack still stacks only with stacks holding an equal compound.
+    pub fn set_custom_data(&mut self, data: Compound) -> Result<(), StackError> {
+        self.set_component_value("minecraft:custom_data", Tag::Compound(data))
+    }
+    /// Remove the stack's own `minecraft:custom_data`.
+    pub fn clear_custom_data(&mut self) {
+        self.remove_component_value("minecraft:custom_data", false);
+    }
     /// The component patch, if this stack has overrides.
     pub fn components(&self) -> Option<&Components> {
         self.components.as_deref()
@@ -830,6 +849,24 @@ mod tests {
         assert_eq!(stack.count(), u32::MAX);
         stack.set_damage(u32::MAX);
         assert_eq!(stack.damage(), u32::MAX);
+    }
+
+    #[test]
+    fn custom_data_is_a_compound_kept_beside_the_other_components() {
+        let mut stack = ItemStack::of(ItemKey(0));
+        assert_eq!(stack.custom_data(), None);
+        let mut data = Compound::new();
+        data.insert(JavaString::from("stops"), Tag::Int(3));
+        stack.set(&Number, 5).unwrap();
+        stack.set_custom_data(data.clone()).unwrap();
+        assert_eq!(stack.custom_data(), Some(data.clone()));
+        assert_eq!(stack.get(&Number), Some(5));
+        let mut other = ItemStack::of(ItemKey(0));
+        other.set(&Number, 5).unwrap();
+        assert!(!stack.is_stackable_with(&other), "unequal data does not stack");
+        stack.clear_custom_data();
+        assert_eq!(stack.custom_data(), None);
+        assert!(stack.is_stackable_with(&other));
     }
 
     #[test]

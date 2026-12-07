@@ -81,6 +81,14 @@ impl DirtySections {
         self.columns.values().map(SectionMask::len).sum()
     }
 }
+/// One cell's `block_shape` answer, resolved: the outline boxes in block space and the
+/// collision shape.
+#[derive(Debug)]
+pub struct ShapeOverride {
+    pub outline: Vec<[f64; 6]>,
+    pub collision: horizon_core::geometry::VoxelShape,
+}
+
 pub struct World {
     // Initialized only for a logical server level, then borrowed by every AI worker.
     path_type_cache: OnceLock<path_type_cache::PathTypeCache>,
@@ -168,6 +176,13 @@ pub struct World {
     /// `should_hide_adjacent_fluid_face_at`, `block_dynamic_tint_values`): a write or a chunk load
     /// of one queues the position for the tick-end pass. Empty with no such part.
     pub positional: std::sync::Arc<[bool]>,
+    /// States (by id) whose parts answer `block_shape`: a write of one, or of a block beside it,
+    /// or a chunk load of one, queues the position in `shape_requests`. Empty with no such part.
+    pub shape_states: std::sync::Arc<[bool]>,
+    /// Positions whose `block_shape` answer is asked again at the tick's end.
+    pub shape_requests: FxHashSet<(i32, i32, i32)>,
+    /// The answers of `block_shape` parts, by position: collision and the outline read them.
+    pub shape_overrides: FxHashMap<[i32; 3], Arc<ShapeOverride>>,
     /// Writes of watched states: position, previous and new state.
     pub watched_writes: Vec<((i32, i32, i32), u32, u32)>,
     /// `ChunkAccess.inhabitedTime` of resident chunks: ticks a player spent
@@ -346,6 +361,14 @@ impl World {
     /// kept for them.
     pub fn install_chunk_block_entities(&mut self, chunk: &mut crate::chunk::Chunk) {
         let key = (chunk.x, chunk.z);
+        if !self.shape_states.is_empty() {
+            let shaped = &self.shape_states;
+            self.shape_requests.extend(
+                chunk
+                    .blocks_where(|s| shaped.get(s.0 as usize) == Some(&true))
+                    .into_iter().map(|pos| (pos.x, pos.y, pos.z)),
+            );
+        }
         if !self.positional.is_empty() {
             let positional = &self.positional;
             for pos in chunk.blocks_where(|s| positional.get(s.0 as usize) == Some(&true)) {
@@ -401,6 +424,9 @@ impl World {
             block_names: FxHashMap::default(),
             watched: Vec::new(),
             positional: std::sync::Arc::from([]),
+            shape_states: std::sync::Arc::from([]),
+            shape_requests: FxHashSet::default(),
+            shape_overrides: FxHashMap::default(),
             watched_writes: Vec::new(),
             inhabited: FxHashMap::default(),
             game_time: 0,
@@ -610,6 +636,11 @@ impl World {
                     && self.model_data.holds(x, y, z, self.layout().min_y()))
             {
                 self.model_data.request((x, y, z));
+            }
+            if !self.shape_states.is_empty() {
+                for [dx, dy, dz] in [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] {
+                    self.shape_requests.insert((x + dx, y + dy, z + dz));
+                }
             }
             let watches = |id: u32| self.watched.get(id as usize).copied().unwrap_or(false);
             if watches(previous) || watches(state.0) {
@@ -930,6 +961,9 @@ impl World {
     pub fn unload_chunk(&mut self, key: (i32, i32)) -> Option<Arc<Chunk>> {
         self.capability_generations.unload_chunk(key);
         self.model_data.remove_column(key.0, key.1);
+        if !self.shape_overrides.is_empty() {
+            self.shape_overrides.retain(|p, _| (p[0] >> 4, p[2] >> 4) != key);
+        }
         self.chunks.remove(&key)
     }
     /// `Level.isLoaded`: `y` is inside the build height and the chunk of `(x, z)` is loaded.

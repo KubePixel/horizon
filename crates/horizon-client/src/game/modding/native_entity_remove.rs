@@ -223,7 +223,7 @@ impl Game<'_> {
         self.flush_spill();
     }
     /// Takes out the entities mods removed since the last sweep.
-    pub(super) fn native_removals_flush(&mut self) {
+    pub(in crate::game) fn native_removals_flush(&mut self) {
         if self.persist.removals.is_empty() {
             return;
         }

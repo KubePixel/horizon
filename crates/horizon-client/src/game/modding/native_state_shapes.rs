@@ -75,6 +75,22 @@ impl Game<'_> {
         pos: [i32; 3],
         kind: BlockShapeKind,
     ) -> Vec<[f64; 6]> {
+        if let Some(over) = world.shape_overrides.get(&pos)
+            && world.block(pos[0], pos[1], pos[2]) == state
+        {
+            return match kind {
+                BlockShapeKind::Outline => over.outline.clone(),
+                _ => over
+                    .collision
+                    .boxes()
+                    .iter()
+                    .map(|b| {
+                        let (min, max) = (b.min_position(), b.max_position());
+                        [min.x, min.y, min.z, max.x, max.y, max.z]
+                    })
+                    .collect(),
+            };
+        }
         match kind {
             BlockShapeKind::Outline => self
                 .outline_boxes_iter(state, anims, pos, false)

@@ -562,6 +562,12 @@ impl<'w> BlockCollisionWorld for SceneCollisions<'w, '_> {
         p: BlockPos,
         context: &CollisionContext<'_>,
     ) -> io::Result<VoxelShape> {
+        // A `block_shape` part's answer for this cell (the map is empty with no such part).
+        if !self.world.shape_overrides.is_empty()
+            && let Some(over) = self.world.shape_overrides.get(&[p.x, p.y, p.z])
+        {
+            return Ok(over.collision.clone());
+        }
         self.binding
             .collision_shape_with_context(self, block.state, p, context)
             .map_err(io::Error::other)
