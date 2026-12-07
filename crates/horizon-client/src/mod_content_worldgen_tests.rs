@@ -185,7 +185,8 @@ fn content_root_carries_a_structure_mod() {
     let hut: serde_json::Value = serde_json::from_str(&tags["huts:has_hut"]).unwrap();
     assert_eq!(
         hut["values"],
-        serde_json::json!(["#minecraft:is_overworld", "minecraft:plains"])
+        // The built-in c: biome tags define #c:is_plains; the unknown biome is dropped.
+        serde_json::json!(["#minecraft:is_overworld", "#c:is_plains", "minecraft:plains"])
     );
     // The additions join vanilla's entries at the end and are no set or pool
     // of their own.

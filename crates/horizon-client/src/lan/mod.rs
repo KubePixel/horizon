@@ -1427,7 +1427,11 @@ mod tests {
             let stop = Arc::new(AtomicBool::new(false));
             let (shared, stopped) = (lan.shared.clone(), stop.clone());
             let accept = mod_platform::testing::inherit_mods(move |listener: &TcpListener| {
-                accept_loop(listener.try_clone().unwrap(), shared.clone(), &stopped);
+                // A Windows duplicate does not keep the original's non-blocking mode: blocking,
+                // the loop would wait in `accept` forever and never see the stop.
+                let listener = listener.try_clone().unwrap();
+                listener.set_nonblocking(true).unwrap();
+                accept_loop(listener, shared.clone(), &stopped);
             });
             let worker = spawn_accept(move || accept(&listener)).unwrap();
             // The legacy ping's one byte, which an accepted connection answers.

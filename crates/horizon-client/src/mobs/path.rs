@@ -2242,7 +2242,9 @@ mod tests {
                     if let Some(adjacent) = default {
                         return adjacent;
                     }
-                    if matches!(facts.fluid, Fluid::Water | Fluid::Modded) {
+                    // Vanilla reads the neighbour's path type, not raw water: a waterlogged
+                    // block that is not pathfindable (a campfire) is Blocked and no border.
+                    if facts.fluid == Fluid::Modded {
                         return PathType::WaterBorder;
                     }
                     if let Some(adjacent) = data::vanilla_adjacent(own) {

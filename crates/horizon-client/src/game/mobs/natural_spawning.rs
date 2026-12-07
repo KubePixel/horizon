@@ -3295,6 +3295,9 @@ mod tests {
             let (skipped, calls) = heard(true);
             assert_eq!(skipped, without, "a skipped finalization still places the pack");
             assert!(calls > 0);
+        });
+    }
+
     /// The per-lap cost of one natural-spawning pass at a fixed load: a lit grass plain of 19x19
     /// chunks, one player and `HORIZON_BENCH_MOBS` (default 3000) resident mobs, with an idle mod
     /// loaded when `HORIZON_BENCH_MODS` is set. Prints ms per
