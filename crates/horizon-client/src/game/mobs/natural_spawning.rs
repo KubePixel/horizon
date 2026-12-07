@@ -971,7 +971,9 @@ impl<H: LevelHost> SpawnLevel for Level<'_, H> {
 }
 impl<H: LevelHost> NaturalLevel for Level<'_, H> {
     fn spawn_hooks(&self) -> bool {
-        !mod_api::__private::mods().is_empty()
+        // Only a listener changes a list: cloning it per attempt for mods that never hear it was
+        // most of the pass's cost with a modpack loaded.
+        mod_api::__private::listened(mod_api::HookId::PotentialSpawns)
     }
     fn position_check(
         &self,
@@ -3293,6 +3295,69 @@ mod tests {
             let (skipped, calls) = heard(true);
             assert_eq!(skipped, without, "a skipped finalization still places the pack");
             assert!(calls > 0);
+    /// The per-lap cost of one natural-spawning pass at a fixed load: a lit grass plain of 19x19
+    /// chunks, one player and `HORIZON_BENCH_MOBS` (default 3000) resident mobs, with an idle mod
+    /// loaded when `HORIZON_BENCH_MODS` is set. Prints ms per
+    /// tick by lap; run with `--nocapture --release`.
+    #[test]
+    #[ignore = "daily"]
+    fn bench_natural_spawning_laps() {
+        use crate::game::native_entity_refs::tests::with_game;
+        use horizon_client::chunk::Chunk;
+        // A loaded mod that listens to nothing: the packs have mods, no one hears the spawns.
+        struct Idle;
+        #[mod_api::__subscriptions]
+        impl mod_api::Hooks for Idle {}
+        if std::env::var_os("HORIZON_BENCH_MODS").is_some() {
+            let entries = vec![mod_api::ModEntry::new("idle", Box::new(Idle))];
+            mod_platform::__private::install(entries.into());
+        }
+        with_game(|game| {
+            for x in -9..=9 {
+                for z in -9..=9 {
+                    let mut chunk = Chunk::empty(x, z);
+                    chunk.lit = true;
+                    game.world.chunks.insert((x, z), Arc::new(chunk));
+                }
+            }
+            let grass = game.pack.assets.registry.default_state("minecraft:grass_block");
+            for x in -144..144 {
+                for z in -144..144 {
+                    game.world.set(x, 63, z, grass.unwrap()).unwrap();
+                }
+            }
+            game.player = Some(
+                horizon_client::motion::PlayerMotion::new(game.motion, Vec3::new(8.5, 64.0, 8.5))
+                    .unwrap(),
+            );
+            game.update_chunk_tickets();
+            let count: usize = std::env::var("HORIZON_BENCH_MOBS")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(3000);
+            let ids = ["minecraft:cow", "minecraft:zombie", "minecraft:bat", "minecraft:squid"];
+            for i in 0..count {
+                let kind = game.res.mob_types().get(ids[i % ids.len()]).unwrap().clone();
+                let (x, z) = (((i * 37) % 280) as f64 - 140.0, ((i * 91) % 280) as f64 - 140.0);
+                let mut mob = Mob::new(i as u32 + 1000, kind, Vec3::new(x, 64.0, z), 0.0);
+                mob.persistent = i % 3 == 0;
+                game.mobs.push(mob);
+            }
+            let ticks = 200;
+            horizon_client::spans::enable(true);
+            let _ = horizon_client::spans::take_raw();
+            // Mobs the pass adds change the load, so the count is pinned back each tick.
+            for tick in 0..ticks {
+                game.mobs.truncate(count);
+                game.world.game_time = tick;
+                game.spawn_natural();
+            }
+            let mut spans = horizon_client::spans::take();
+            horizon_client::spans::enable(false);
+            spans.sort_by(|a, b| a.name.cmp(b.name));
+            for s in spans {
+                println!("BENCH {:<16} {:8.4} ms/tick", s.name, s.ms / ticks as f32);
+            }
         });
     }
 }
