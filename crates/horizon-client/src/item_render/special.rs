@@ -405,8 +405,12 @@ fn pattern_texture(host: &dyn SpecialHost, banner: bool, pattern: &str) -> Optio
         host.shield_texture(pattern)
     }
 }
-/// `DecoratedPotPatterns.getPatternFromItem` for one side's sherd item.
-fn pot_side(item: Option<&str>) -> String {
+/// `DecoratedPotPatterns.getPatternFromItem` for one side's sherd item: the pattern sprite of
+/// any item that provides one, a mod's too, else vanilla's naming, else the blank side.
+fn pot_side(patterns: &HashMap<String, String>, item: Option<&str>) -> String {
+    if let Some(sprite) = item.and_then(|i| patterns.get(i)) {
+        return sprite.clone();
+    }
     let item = item.map(|i| i.strip_prefix("minecraft:").unwrap_or(i));
     match item.and_then(|i| i.strip_suffix("_pottery_sherd")) {
         Some(name) => format!("entity/decorated_pot/{name}_pottery_pattern"),
@@ -665,7 +669,7 @@ pub(super) fn submit(
             }
             if let Some(side_parts) = renderer.part("decorated_pot_sides") {
                 for (i, name) in ["back", "left", "right", "front"].into_iter().enumerate() {
-                    let texture = pot_side(sides[i].as_deref());
+                    let texture = pot_side(&renderer.pot_patterns, sides[i].as_deref());
                     if let (Some(p), Some(r)) = (child(side_parts, name), sprites.get(&texture)) {
                         draw(p, name, pose, &none, *r, white, Foil::None, sink);
                     }
@@ -686,16 +690,33 @@ mod tests {
     fn pot_sides_read_both_shapes() {
         let list = serde_json::json!(["minecraft:brick", "minecraft:angler_pottery_sherd"]);
         let sides = pot_sides(&list);
+        let none = HashMap::new();
         assert_eq!(
-            pot_side(sides[0].as_deref()),
+            pot_side(&none, sides[0].as_deref()),
             "entity/decorated_pot/decorated_pot_side"
         );
         assert_eq!(
-            pot_side(sides[1].as_deref()),
+            pot_side(&none, sides[1].as_deref()),
             "entity/decorated_pot/angler_pottery_pattern"
         );
         assert_eq!(
-            pot_side(sides[3].as_deref()),
+            pot_side(&none, sides[3].as_deref()),
+            "entity/decorated_pot/decorated_pot_side"
+        );
+    }
+    #[test]
+    fn a_mods_sherd_draws_its_own_pattern_sprite() {
+        let mod_sprites: HashMap<String, String> = [(
+            "mymod:goblin_pottery_sherd".to_owned(),
+            "mymod:entity/decorated_pot/goblin_pottery_pattern".to_owned(),
+        )]
+        .into();
+        assert_eq!(
+            pot_side(&mod_sprites, Some("mymod:goblin_pottery_sherd")),
+            "mymod:entity/decorated_pot/goblin_pottery_pattern"
+        );
+        assert_eq!(
+            pot_side(&mod_sprites, Some("minecraft:brick")),
             "entity/decorated_pot/decorated_pot_side"
         );
     }

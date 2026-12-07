@@ -2582,3 +2582,37 @@ fn sign_text_revision_skips_recomparison_and_invalidates_on_edit_and_pack_reload
     renderer.render(&direct_scene, [(pos, 0u32)].iter(), &mut out_none);
     assert_eq!(out_none.len(), out_a.len());
 }
+
+#[test]
+fn a_mods_sherd_pattern_resolves_to_its_namespaced_sprite() {
+    use crate::block_entity_render::pot_pattern_sprites;
+    let brick = "minecraft:angler_pottery_sherd".to_owned();
+    let goblin = "mymod:goblin_pottery_sherd".to_owned();
+    let lost = "mymod:lost_pottery_sherd".to_owned();
+    let items = [
+        (&brick, "minecraft:angler_pottery_pattern"),
+        (&goblin, "mymod:goblin_pottery_pattern"),
+        (&lost, "mymod:unlisted_pattern"),
+    ];
+    let files: HashMap<&str, &str> = [
+        (
+            "data/minecraft/decorated_pot_pattern/angler_pottery_pattern.json",
+            r#"{"asset_id":"minecraft:angler_pottery_pattern"}"#,
+        ),
+        (
+            "data/mymod/decorated_pot_pattern/goblin_pottery_pattern.json",
+            r#"{"asset_id":"mymod:goblin_pottery_pattern"}"#,
+        ),
+    ]
+    .into();
+    let sprites = pot_pattern_sprites(items, |file| files.get(file).map(|f| f.as_bytes().to_vec()));
+    assert_eq!(
+        sprites[&brick],
+        "entity/decorated_pot/angler_pottery_pattern"
+    );
+    assert_eq!(
+        sprites[&goblin],
+        "mymod:entity/decorated_pot/goblin_pottery_pattern"
+    );
+    assert!(!sprites.contains_key(&lost), "a pattern with no file is left out");
+}

@@ -2337,9 +2337,13 @@ impl<'a> Plan<'a> {
                             );
                         }
                         if let Some(base) = &b.base_block {
-                            let field = v
-                                .at("fields/baseBlock")
-                                .ok_or("farmland template has no base block")?;
+                            // A potted template's content block is its `potted` field.
+                            let path = if b.decl.template == "minecraft:farmland" {
+                                "fields/baseBlock"
+                            } else {
+                                "fields/potted"
+                            };
+                            let field = v.at(path).ok_or("template has no base block")?;
                             *field = J::Str(base.0.to_owned());
                         }
                         // A connecting block: the chorus plant's PipeBlock
@@ -2439,7 +2443,9 @@ impl<'a> Plan<'a> {
             "landing-definitions.json" => {
                 self.names(doc, false);
                 for b in &self.blocks {
-                    if let Some(base) = &b.base_block {
+                    if let Some(base) = &b.base_block
+                        && b.decl.template == "minecraft:farmland"
+                    {
                         let entry = doc
                             .get_mut(&b.decl.id)
                             .ok_or("farmland template has no landing definition")?;

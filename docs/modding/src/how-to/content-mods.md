@@ -341,6 +341,20 @@ moss carpet rather than the candidate block.
 
 A block with template `minecraft:farmland` may set `"base_block": "namespace:block"` to choose the block it becomes when it dries out, is trampled, or has a solid block placed above it. The ID must name a registered block; without the key, the template's dirt base is used.
 
+A block with a `minecraft:potted_*` template (`minecraft:potted_poppy`) may set the same `"base_block": "namespace:block"` to
+name the plant it holds, as NeoForge's `FlowerPotBlock.addPlant` does: an empty pot then takes that plant's item, the
+potted block takes it out again, and `Host::flower_pot_potted_block(plant)` answers the potted block. Declare the potted
+block with `"item": false`; its model and loot are the mod's, as any block's.
+
+A mod's pottery sherd is an item with the component `minecraft:provides_pottery_pattern` naming a pattern
+(`mymod:goblin_pottery_pattern`) and a file `data/mymod/decorated_pot_pattern/goblin_pottery_pattern.json` with
+`{"asset_id": "mymod:goblin_pottery_pattern"}`; a decorated pot draws that side from the texture
+`assets/mymod/textures/entity/decorated_pot/goblin_pottery_pattern.png`, on the block and in hand.
+
+A mob bucket is registered with `Registrar::register_mob_bucket(bucket_item, entity, fill_sound, empty_sound)` (NeoForge's
+`MobBucketItem`): a water bucket used on the living mob picks it up with its health, flags and name, a block releases it
+with that data, a dispenser too, and `Host::bucket_entity_type(stack)` reads which mob a bucket holds (vanilla's too).
+
 A custom growing-plant head can name its pair so both blocks get the right survival check. Put `growing_plant` on the
 head block only; its `head` id must be that block, and `body` must name another declared block using the matching
 vanilla body template from the same mod (including one of its declared namespaces). The body has no item: set
@@ -762,6 +776,8 @@ A spawn egg of a mod's type is an item whose id is `<id>:<type>_spawn_egg`, or a
 declared with the type: `{ "template": "minecraft:pig_spawn_egg", "components": { "minecraft:entity_data": { "id":
 "ruby:ghoul" } } }`. As vanilla's, it spawns the mob on use on a block, from a dispenser and sets a spawner's mob.
 26.x spawn eggs carry no tint: the egg's look is its own item model and texture.
+In code, `Item::spawn_egg(id, entity)` builds that declaration, and `Host::spawn_egg_for(entity)` reads the egg of a type
+(`DeferredSpawnEggItem`'s `SpawnEggItem.byId`): the item named `<type>_spawn_egg`, else the first declared for it.
 
 A living type can set `sounds.ambient`, `sounds.hurt`, `sounds.death` and `sounds.step`:
 

@@ -1,0 +1,3 @@
+# Daily row for the mod ports' pot, spawn egg and mob bucket gaps (a content mod's potted plant, eggs and bucket).
+# PACKAGE TEST TARGET daily REASON; exact logical libtest identities, sorted.
+horizon-client game::mod_vanilla_maps_tests::a_mods_pot_egg_and_bucket_read_and_work lib daily resources

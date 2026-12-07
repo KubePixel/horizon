@@ -58,6 +58,7 @@ impl PartRegistrar {
             game_rule_categories,
             game_rules,
             custom_stats,
+            mob_buckets,
             block_entity_types,
             entity_attributes,
             general_entity_types,

@@ -638,7 +638,8 @@ pub struct Block {
     pub sign_text_color: Option<String>,
     /// Whether a new sign's text glows, false when unset.
     pub sign_text_glow: Option<bool>,
-    /// The block farmland turns into; the template's base when unset.
+    /// The block farmland turns into (the template's base when unset), or the plant a
+    /// `minecraft:potted_*` template pots (`FlowerPotBlock.addPlant`'s content block).
     pub base_block: Option<String>,
     /// Whether this block uses scaffolding-style collision (stand on top, climb up, descend
     /// through like vanilla scaffolding).
@@ -2070,8 +2071,10 @@ fn check_block(file: &Block) -> Result<(), String> {
         _ => {}
     }
     if let Some(base) = &file.base_block {
-        if file.template != "minecraft:farmland" {
-            return Err("base_block needs template minecraft:farmland".into());
+        if file.template != "minecraft:farmland" && !file.template.starts_with("minecraft:potted_") {
+            return Err(
+                "base_block needs template minecraft:farmland or a minecraft:potted_* pot".into(),
+            );
         }
         if !namespaced_id(base) {
             return Err("base_block is a block id, namespace:path".into());
@@ -3730,6 +3733,9 @@ capabilities = ["registries"]
         let parsed =
             block(r#"{"template":"minecraft:farmland","base_block":"ruby:soil"}"#).unwrap();
         assert_eq!(parsed.blocks[0].base_block.as_deref(), Some("ruby:soil"));
+        // A potted template names the plant it holds.
+        let pot = block(r#"{"template":"minecraft:potted_poppy","base_block":"ruby:flax"}"#).unwrap();
+        assert_eq!(pot.blocks[0].base_block.as_deref(), Some("ruby:flax"));
         for bad in [
             r#"{"template":"minecraft:stone","base_block":"ruby:soil"}"#,
             r#"{"template":"minecraft:farmland","base_block":"soil"}"#,

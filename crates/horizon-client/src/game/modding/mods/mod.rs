@@ -452,6 +452,22 @@ pub(super) fn register_debug_entries(role: ExecutionRole) {
     Game::native_register_debug_entries(&RegistrationContext::new(), &mut entries);
     horizon_client::debug_entries::register(entries);
 }
+/// The mob buckets the mods registered (`Registrar::register_mob_bucket`), kept once at start on
+/// every side.
+pub(super) fn register_mob_buckets() {
+    horizon_client::items::register_mod_mob_buckets(
+        mod_api::__private::mob_bucket_declarations()
+            .iter()
+            .map(|bucket| {
+                [
+                    bucket.item.clone(),
+                    bucket.entity.clone(),
+                    bucket.fill_sound.clone(),
+                    bucket.empty_sound.clone(),
+                ]
+            }),
+    );
+}
 /// The native mods' map decoration types (`native_map_decoration_types`), frozen once at start on
 /// every side.
 pub(super) fn register_map_decoration_types() {

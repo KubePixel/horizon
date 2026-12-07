@@ -9,9 +9,10 @@ use mod_api::HostTransaction;
 
 impl Game<'_> {
     /// Whether the dispenser empties `item` as a filled bucket: a bucket of a
-    /// mod fluid, or an item with an `empty_contents` Part.
+    /// mod fluid or mob, or an item with an `empty_contents` Part.
     pub(super) fn dispenses_as_filled_bucket(&self, item: &str) -> bool {
         horizon_world::fluid::mod_fluid_of_bucket(item).is_some()
+            || horizon_client::items::mod_mob_bucket(item).is_some()
             || self.empty_contents_listens(item)
     }
 
@@ -63,7 +64,7 @@ impl Game<'_> {
     /// Vanilla's emptying of `stack` into `target`: the fluid or block, the
     /// evaporation smoke and the bucket's mob. False when nothing was placed,
     /// or `stack` holds no contents vanilla knows.
-    fn empty_bucket_contents(&mut self, target: Pos, stack: &ItemStack) -> Result<bool> {
+    pub(in crate::game) fn empty_bucket_contents(&mut self, target: Pos, stack: &ItemStack) -> Result<bool> {
         let Some((content, sound, mob)) = horizon_client::items::bucket_contents(&stack.item)
         else {
             return Ok(false);

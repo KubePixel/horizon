@@ -6746,9 +6746,13 @@ impl Game<'_> {
             .is_some_and(|h| self.stack_shears(h, ability::SHEARS_REMOVE_ARMOR));
         // Bucketable.bucketMobPickup: a water bucket scoops up a fish, a
         // tadpole or an axolotl, with the data its bucket carries.
+        // A mod's `MobBucketItem` for the mob's own type comes before its template species'.
+        let picked_up = horizon_client::items::mod_mob_bucket_of_entity(&self.mobs[index].kind.id)
+            .map(|bucket| (bucket.item, bucket.fill_sound))
+            .or_else(|| bucketable(self.mobs[index].species()));
         if item == "minecraft:water_bucket"
             && self.mobs[index].alive()
-            && let Some((bucket, sound)) = bucketable(self.mobs[index].species())
+            && let Some((bucket, sound)) = picked_up
         {
             let mut filled = ItemStack::new(bucket, 1);
             filled.extra = Some(Box::new(horizon_client::entity_nbt::bucket_components(
@@ -6769,7 +6773,7 @@ impl Game<'_> {
                 let target = self.mob_entity(&self.mobs[index]);
                 self.trigger_item_entity("minecraft:player_interacted_with_entity", stack, &target);
             }
-            let species = bucket.trim_end_matches("_bucket").to_owned();
+            let species = self.mobs[index].kind.id.to_string();
             let id = self.mobs[index].id as i32;
             // Leashable.dropLeash, then discard.
             self.break_leash(id as u32, true, false);

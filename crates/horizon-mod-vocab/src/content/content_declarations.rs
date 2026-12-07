@@ -377,6 +377,20 @@ impl Block {
     }
 }
 impl Item {
+    /// A spawn egg for entity type `entity` (NeoForge's `DeferredSpawnEggItem`): the vanilla egg
+    /// template with `minecraft:entity_data` naming the type, so the item spawns it on a block,
+    /// from a dispenser and into a spawner, and `Host::spawn_egg_for(entity)` finds it. Its look
+    /// is its own item model and texture: 26.x eggs carry no tint, so the two egg colours are
+    /// the model's.
+    pub fn spawn_egg(id: impl Into<String>, entity: impl Into<String>) -> Self {
+        let mut item = Self::new(id, "minecraft:pig_spawn_egg");
+        let entity: String = entity.into();
+        let mut data = crate::Compound::new();
+        data.insert("id".into(), crate::Tag::String(entity.as_str().into()));
+        item.components
+            .push(("minecraft:entity_data".into(), Some(crate::Tag::Compound(data))));
+        item
+    }
     /// Start an unvalidated declaration request; content admission checks both identifiers.
     pub fn new(id: impl Into<String>, template: impl Into<String>) -> Self {
         Self {
@@ -384,5 +398,24 @@ impl Item {
             template: template.into(),
             ..Self::default()
         }
+    }
+}
+
+#[cfg(test)]
+mod spawn_egg_tests {
+    use super::*;
+
+    #[test]
+    fn a_spawn_egg_is_the_egg_template_naming_its_type() {
+        let egg = Item::spawn_egg("mymod:ghoul_egg", "mymod:ghoul");
+        assert_eq!(egg.template, "minecraft:pig_spawn_egg");
+        let [(name, Some(crate::Tag::Compound(data)))] = egg.components.as_slice() else {
+            panic!("one component");
+        };
+        assert_eq!(name, "minecraft:entity_data");
+        assert_eq!(
+            data.get(&"id".into()),
+            Some(&crate::Tag::String("mymod:ghoul".into()))
+        );
     }
 }
