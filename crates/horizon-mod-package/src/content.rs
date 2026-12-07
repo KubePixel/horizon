@@ -2299,6 +2299,15 @@ fn open_zip(path: &Path) -> Result<zip::ZipArchive<std::fs::File>, String> {
 /// Files under `dir`, relative to `root` with `/` separators. Symbolic links
 /// are not followed: a mod folder holds its own files.
 pub(crate) fn folder_files(root: &Path) -> Result<Vec<(String, u64)>, String> {
+    Ok(folder_files_stamped(root)?
+        .into_iter()
+        .map(|(name, size, _)| (name, size))
+        .collect())
+}
+
+/// [`folder_files`] with each file's modification time (nanoseconds since the epoch, 0 when
+/// the platform has none): what a caller keeps to know the folder is as it was.
+pub(crate) fn folder_files_stamped(root: &Path) -> Result<Vec<(String, u64, u128)>, String> {
     let mut out = Vec::new();
     for top in ["assets", "data"] {
         walk(root, &root.join(top), &mut out)?;
@@ -2306,7 +2315,7 @@ pub(crate) fn folder_files(root: &Path) -> Result<Vec<(String, u64)>, String> {
     Ok(out)
 }
 
-fn walk(root: &Path, dir: &Path, out: &mut Vec<(String, u64)>) -> Result<(), String> {
+fn walk(root: &Path, dir: &Path, out: &mut Vec<(String, u64, u128)>) -> Result<(), String> {
     match std::fs::symlink_metadata(dir) {
         Ok(m) if !m.is_dir() => {
             return Err(format!(
@@ -2320,15 +2329,23 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<(String, u64)>) -> Result<(), Str
     }
     let read = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     for entry in read {
-        let path = entry.map_err(|e| e.to_string())?.path();
-        let meta = std::fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
+        let entry = entry.map_err(|e| e.to_string())?;
+        let path = entry.path();
+        // The entry's own metadata, which does not follow a link, as `symlink_metadata` does:
+        // on Windows the listing already holds it, where reopening each file cost 100 us.
+        let meta = entry.metadata().map_err(|e| e.to_string())?;
         if meta.is_dir() {
             walk(root, &path, out)?;
         } else if meta.is_file() {
             let rel = path.strip_prefix(root).map_err(|e| e.to_string())?;
             let parts: Option<Vec<&str>> = rel.iter().map(|p| p.to_str()).collect();
             let name = parts.ok_or_else(|| format!("{} is not UTF-8", rel.display()))?;
-            out.push((name.join("/"), meta.len()));
+            let modified = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |d| d.as_nanos());
+            out.push((name.join("/"), meta.len(), modified));
         } else {
             return Err(format!(
                 "{}: unsupported file type in a content mod",
