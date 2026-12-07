@@ -8,13 +8,15 @@ Sources: `docs/fabric-map.tsv` (one row per Fabric event: status, route, note; w
 names a hook; `--label` adds the Fabric name to that hook's `fabric` label so the hook catalog carries it.
 Writes `docs/fabric-parity.md` with the per-module counts, weighted by `docs/fabric-usage.md` (mods using
 each event). `--check` fails when an event of the API list has no map row, a row names an unknown hook or
-event, or a hook label is missing (run `--label`). `tools/fabric_api_list.py` writes the API list.
+event, or a hook label is missing (run `--label`). `docs/fabric-injected-map.tsv` maps the interfaces Fabric
+API injects into vanilla classes the same way, one row per interface. `tools/fabric_api_list.py` writes the API list.
 """
 import argparse, collections, glob, json, os, re, sys
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 HOOKS = os.path.join(ROOT, 'crates', 'horizon-mod-vocab', 'src', 'hooks')
 MAP = os.path.join(ROOT, 'docs', 'fabric-map.tsv')
+INJECTED = os.path.join(ROOT, 'docs', 'fabric-injected-map.tsv')
 STATUSES = ('covered', 'partial', 'gap', 'n/a')
 
 
@@ -56,6 +58,31 @@ def with_label(attr, name):
     return body + f', fabric = {value})'
 
 
+def read_map(path, problems):
+    """A hand-written map: name -> [status, route, note]; bad rows go to `problems`."""
+    rows = {}
+    for n, line in enumerate(open(path, encoding='utf-8').read().splitlines()[1:], 2):
+        if not line.strip() or line.startswith('#'):
+            continue
+        cols = line.split('\t')
+        cols += [''] * (4 - len(cols))  # the note may be left off
+        if len(cols) != 4 or cols[1] not in STATUSES:
+            problems.append(f'{os.path.basename(path)}:{n}: want name<TAB>status<TAB>route<TAB>note, status one of {STATUSES}')
+            continue
+        rows[cols[0]] = cols[1:]
+    return rows
+
+
+def injected_uses():
+    """Mods calling each injected interface's methods, summed per interface."""
+    path = os.path.join(ROOT, 'docs', 'fabric-usage.md')
+    used = collections.Counter()
+    if os.path.exists(path):
+        for m in re.finditer(r'^\| `([\w.]+)\.(\w+)` \| (\d+) \|$', open(path, encoding='utf-8').read(), re.M):
+            used[m.group(1)] += int(m.group(3))
+    return used
+
+
 def usage():
     path = os.path.join(ROOT, 'docs', 'fabric-usage.md')
     used = {}
@@ -77,20 +104,30 @@ def main():
         for e in m['events']:
             name = f"{e['owner'].rsplit('.', 1)[-1].replace('$', '.')}.{e['name']}"
             events[name] = (mid, 'client' if '.client.' in e['owner'] else 'common')
-    rows, problems = {}, []
-    for n, line in enumerate(open(MAP, encoding='utf-8').read().splitlines()[1:], 2):
-        if not line.strip() or line.startswith('#'):
-            continue
-        cols = line.split('\t')
-        cols += [''] * (4 - len(cols))  # the note may be left off
-        if len(cols) != 4 or cols[1] not in STATUSES:
-            problems.append(f'fabric-map.tsv:{n}: want event<TAB>status<TAB>route<TAB>note, status one of {STATUSES}')
-            continue
-        if cols[0] not in events:
-            problems.append(f'fabric-map.tsv:{n}: {cols[0]} is not a Fabric API event')
-        rows[cols[0]] = cols[1:]
+    problems = []
+    rows = read_map(MAP, problems)
+    for event in rows:
+        if event not in events:
+            problems.append(f'fabric-map.tsv: {event} is not a Fabric API event')
     attrs = hook_attrs()
     by_name = {a[3]: a for a in attrs}
+    # Injected interfaces: short name -> (module, vanilla classes it is injected into).
+    interfaces = {}
+    for mid, m in api.items():
+        for target, ifaces in m['injected'].items():
+            for i in ifaces:
+                short = i.split('<')[0].replace('/', '.').rsplit('.', 1)[-1].replace('$', '.')
+                interfaces.setdefault(short, (mid, []))[1].append(target.rsplit('/', 1)[-1].replace('$', '.'))
+    injected = read_map(INJECTED, problems)
+    for name, (status, route, _) in injected.items():
+        if name not in interfaces:
+            problems.append(f'fabric-injected-map.tsv: {name} is not an injected interface')
+        for h in re.findall(r'hook:(\w+)', route):
+            if h not in by_name:
+                problems.append(f'{name}: no hook named {h}')
+    for name in interfaces:
+        if name not in injected:
+            problems.append(f'{name}: no row in fabric-injected-map.tsv')
     wanted = collections.defaultdict(list)
     for event, (status, route, _) in rows.items():
         for h in re.findall(r'hook:(\w+)', route):
@@ -171,6 +208,31 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
             o.write(f"| `{mid}` | {c['covered']} | {c['partial']} | {c['gap']} | {c['n/a']} |\n")
         o.write('\n## Events\n| event | side | mods | status | Horizon route | note |\n| --- | --- | ---: | --- | --- | --- |\n')
         o.write('\n'.join(table) + '\n')
+        uses = injected_uses()
+        icount, iweighted, itable = collections.Counter(), collections.Counter(), []
+        for name in sorted(interfaces, key=lambda n: (interfaces[n][0], n)):
+            mid, targets = interfaces[name]
+            status, route, note = injected.get(name, ('gap', '', ''))
+            icount[status] += 1
+            iweighted[status] += uses.get(name, 0)
+            route = re.sub(r'hook:(\w+)', r'`\1`', route) or '-'
+            classes = ', '.join(f'`{t}`' for t in sorted(set(targets)))
+            itable.append(f'| `{name}` | `{mid}` | {classes} | {uses.get(name, 0)} | **{status}** | {route} | {note} |')
+        o.write(f"""
+## Injected interfaces
+Fabric API adds these interfaces to vanilla classes; mods call their methods on vanilla objects. The map is
+[`fabric-injected-map.tsv`](fabric-injected-map.tsv); `calls` sums the sample's mods calling each method.
+
+| | covered | partial | gap | n/a | total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| interfaces | {icount['covered']} | {icount['partial']} | {icount['gap']} | {icount['n/a']} | {sum(icount.values())} |
+| calls in the sample | {iweighted['covered']} | {iweighted['partial']} | {iweighted['gap']} | {iweighted['n/a']} | {sum(iweighted.values())} |
+
+| interface | module | vanilla classes | calls | status | Horizon route | note |
+| --- | --- | --- | ---: | --- | --- | --- |
+""")
+        o.write('\n'.join(itable) + '\n')
+    print(f"injected interfaces: {dict(icount)}; weighted by calls: {dict(iweighted)}")
     print(f"events: {dict(counts)}; weighted by use: {dict(weighted)}")
     if problems:
         print('\n'.join(problems), file=sys.stderr)

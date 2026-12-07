@@ -1,0 +1,59 @@
+interface	status	route	note
+# One row per interface Fabric API injects into vanilla classes (see fabric-api-list.md), written by hand.
+FabricAdvancementBuilder	covered	hook:advancement_load	criteria/rewards/parent edited as JSON; datagen save() is n/a because mods ship JSON
+FabricBlock	covered	hook:block_appearance, hook:enchant_power_bonus	getAppearance; getProvidedEnchantmentPower
+FabricBlock.FabricProperties	n/a	-	blockId() is vanilla Properties plumbing; Horizon block declarations name their id
+FabricBlockState	partial	host:level_block_appearance	appearance covered; no host query for a state's enchant power (the hook only answers)
+FabricBlockGetter	partial	BlockAndTintGetter::model_data	render data covered; no biome lookup (hasBiomes/getBiomeFabric), only block_tint colour
+RenderDataBlockEntity	covered	hook:block_model_data	ModelData per block entity, read while meshing through BlockAndTintGetter::model_data
+FabricEntitySelectorParser	gap	-	only custom @tokens (EntitySelectorsRegistrar::add_entity_selector); no custom [option] parsing
+FabricTagKey	covered	host:native_translate	tag.<registry>.<ns>.<path> translated, falling back to the id
+FabricCreativeModeInventoryScreen	partial	host:creative_selected_tab	get/set tab covered; no page API (current/count/switch)
+AttachmentTarget	covered	AttachmentType::get	get/has/set/remove on entities, players, block entities, chunks and levels
+GlobalAttachmentsProvider	partial	AttachmentType::get	per-level holders only; no server-wide holder
+FabricBlockLootSubProvider	n/a	data:loot_table	datagen; Horizon mods ship loot table files
+FabricEntityLootSubProvider	n/a	data:loot_table	datagen; Horizon mods ship loot table files
+FabricRecipeOutput	n/a	data:recipe	datagen; Horizon mods ship recipe files
+FabricTagAppender	n/a	data:tag	datagen; tag files may carry a "remove" list
+FabricTagBuilder	n/a	data:tag	datagen; tag files may carry a "remove" list
+FabricMobEffect	covered	hook:on_effect_added, hook:mob_effect_remove, hook:mob_effect_expired	started, removed, expired
+FabricItem	covered	hook:crafting_remainder	with supports_enchantment, creator mod id, re-equip and block-break-reset answers
+FabricItem.Properties	covered	hook:modify_default_components, hook:damage_item	equipment slot through minecraft:equippable; custom damage
+FabricItemStack	partial	host:item_crafting_remainder	remainder and creator mod id covered; canBeEnchantedWith only client-side per item
+FabricComponentMapBuilder	covered	hook:modify_default_components	get/contains/set on the default component map
+FabricTooltipFlag	covered	hook:item_tooltip	advanced and creative flags passed in
+EntityLoadData	partial	hook:entity_join_level	loaded_from_disk covered; spawn reason only on finalize_spawn (mobs)
+FabricLootTableBuilder	covered	hook:loot_table_load	pools and functions edited in the table JSON
+FabricLootPoolBuilder	covered	hook:loot_table_load	entries, conditions and functions edited in the pool JSON
+FabricMenuProvider	covered	host:player_open_mod_menu	MenuReplace picks close-and-reopen or in place
+FabricModelManager	covered	hook:standalone_models	extra models registered, then resolved through RenderAssets::model
+FabricServerConfigurationPacketListenerImpl	covered	Registrar::register_configuration_task	IConfigurationTask::start and ConfigurationTaskContext::finish
+PacketContextProvider	n/a	-	networking internals; payload handlers get their context
+FabricEntityType.Builder	partial	Registrar::declare_general_entity	attributes and spawn placement covered; no alwaysUpdateVelocity/canPotentiallyExecuteCommands
+FabricBlockEntityType	covered	hook:block_entity_type_add_blocks	addValidBlock
+FabricBlockParticleOption	partial	ParticleOptions::block	state and tint carried; no source BlockPos
+PermissionContextOwner	covered	host:player_permission	with server permission queries and permission nodes
+FabricIngredient	covered	Ingredient::custom	custom ingredient kinds and rules
+FabricRecipeManager	partial	host:recipes_of_type	getAllOfType covered; getAllMatches has only the single-result recipe_for
+FabricRecipeAccess	covered	hook:datapack_sync	the server sends recipe types; the client reads them by type
+FabricRegistry	covered	Registrar::add_registry_alias	addAlias
+FabricBlockStateModel	partial	hook:register_data_models, hook:bake_model_loader, host:block_sprites	per-position parts picked by model data, custom quads at bake, per-state particle; no per-position code emitting quads
+FabricBlockStateModelPart	partial	BakedModelView::quads	quads editable in modify_baking_result only; no runtime part quad emission
+FabricBlockStateModelSet	partial	host:block_sprites	particle per state only; position and model data not consulted
+FabricBlockModelRenderState	partial	BlockEntityDrawContext::terrain_model	draws baked/standalone models; no custom mesh setup in a block model render state
+FabricLayerRenderState	partial	hook:item_model_update	item layers draw named models; no per-stack dynamic quad emitter
+FabricOrderedSubmitNodeCollector	partial	BlockEntityDrawContext::block	block, item, model and pipeline quads covered; no breaking-overlay submit
+FabricMaterialBaker	n/a	-	bake plumbing; Horizon quads carry sprite ids
+FabricPreparations	n/a	-	bake plumbing; Horizon quads carry sprite ids
+FabricTextureAtlas	covered	host:texture_sprites	quads name their sprite, so no UV-to-sprite finder is needed
+FabricRenderPipeline	gap	-	mod pipelines draw world quads only; no GUI pipeline draw or draw-mode control
+FabricRenderPipeline.Snippet	gap	-	as FabricRenderPipeline
+FabricRenderPipeline.Builder	gap	-	as FabricRenderPipeline
+FabricModel	covered	ModelPart::get_child	with ModelPart::copy_from; get_child is direct, not a deep search
+FabricRenderState	partial	hook:extract_entity_render_state	RenderData on entity and level states; none on block-entity render states
+DataResourceStore	covered	hook:add_server_reload_listeners	reload results kept in the mod's memory
+FabricResource	gap	-	host:resource returns the winning bytes only; no pack source
+FabricValueInput	covered	data:nbt	save data is an NBT compound (byte and long arrays included)
+FabricValueOutput	covered	data:nbt	save data is an NBT compound (byte and long arrays included)
+FabricSoundInstance	partial	host:play_local_pcm	whole decoded PCM clips; no streamed or procedural audio
+FabricTagFile	covered	data:tag	tag files may carry a "remove" list

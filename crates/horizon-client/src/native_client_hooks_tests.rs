@@ -120,6 +120,16 @@ pub(crate) fn install() {
                     mod_api::dispatch_player_login_profile(player, name, properties);
                 }
             },
+            advancement_load: |id, advancement| {
+                if mod_api::__private::listened(mod_api::HookId::AdvancementLoad) {
+                    mod_api::dispatch_advancement_load(id, advancement);
+                }
+            },
+            player_connection_ended: |name, configuration| {
+                if mod_api::__private::listened(mod_api::HookId::PlayerConnectionEnded) {
+                    mod_api::dispatch_player_connection_ended(name, configuration);
+                }
+            },
             connection_accepted: |address, cancel| {
                 if mod_api::__private::listened(mod_api::HookId::ConnectionAccepted) {
                     mod_api::dispatch_connection_accepted(address, cancel);

@@ -257,7 +257,9 @@ impl Game<'_> {
                         );
                     }
                     self.begin_book_negotiation();
+                    self.connection_phase(mod_api::ClientConnectionPhase::ConfigurationComplete);
                 }
+                Event::Phase(phase) => self.connection_phase(phase),
                 Event::Features(features) => {
                     if let Some(remote) = &mut self.remote {
                         remote.features = features.into();
@@ -310,6 +312,7 @@ impl Game<'_> {
                     // unload comes before the configuration screen, not
                     // after the next login's load.
                     self.forget_all_remote_columns();
+                    self.client_entities_leave_all();
                     if let Some(old) = self.remote.as_mut().and_then(|r| r.heard_level.take()) {
                         self.native_client_level_unload(&old);
                     }
@@ -320,6 +323,7 @@ impl Game<'_> {
                         r.reconfiguring = Some(ticks);
                         r.chat_tree_received = false;
                     }
+                    self.connection_phase(mod_api::ClientConnectionPhase::ConfigurationStart);
                 }
                 Event::Reconfigured(registries) => {
                     // handleConfigurationStart → clearClientLevel, and the next
@@ -342,6 +346,7 @@ impl Game<'_> {
                     }
                     self.ui.registries.custom_completions.clear();
                     self.set_registries(registries);
+                    self.connection_phase(mod_api::ClientConnectionPhase::ConfigurationComplete);
                 }
                 // handleTransfer: "Cannot transfer to server from
                 // singleplayer" (no ServerData), so the world just closes.
@@ -376,6 +381,7 @@ impl Game<'_> {
                     from_server,
                     exception,
                 } => {
+                    self.connection_ended_phase();
                     self.reset_book_view();
                     log::info!(
                         "Horizon: disconnected: {}",

@@ -286,3 +286,22 @@ impl ClientFishingHook {
         Self { position, biting }
     }
 }
+
+/// Where this client's connection to a server stands, for `Hooks::client_connection_phase`
+/// (Fabric's `ClientLoginConnectionEvents` and `ClientConfigurationConnectionEvents`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub enum ClientConnectionPhase {
+    /// The socket is open and the login starts (`ClientHandshakePacketListenerImpl`).
+    LoginStart,
+    /// The connection ended during the login.
+    LoginDisconnect,
+    /// The configuration starts: after the login finished, or when the server sends a
+    /// playing client back to configuration.
+    ConfigurationStart,
+    /// The configuration finished: the play state begins.
+    ConfigurationComplete,
+    /// The connection ended during a configuration.
+    ConfigurationDisconnect,
+}

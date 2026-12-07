@@ -2088,3 +2088,32 @@ fn item_exists_condition_keeps_advancements_for_registered_items() {
     assert!(tree.get("demo:kept").is_some());
     assert!(tree.get("demo:dropped").is_none());
 }
+
+/// `advancement_load` (Fabric's `AdvancementEvents.MODIFY`): a listener sees each advancement's
+/// JSON before it is parsed, and the tree keeps what it changed.
+#[test]
+fn a_mod_changes_an_advancement_as_it_loads() {
+    struct Reward;
+    #[mod_api::__subscriptions]
+    impl mod_api::Hooks for Reward {
+        fn advancement_load(&self, event: &mut mod_api::AdvancementLoadEvent<'_>) {
+            if event.id == "minecraft:story/root" {
+                event.advancement["rewards"] = json!({"experience": 7});
+            }
+        }
+    }
+    crate::native_client_hooks::test_hooks::install();
+    let data = std::env::temp_dir().join(format!("horizon-advancement-load-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&data);
+    std::fs::create_dir_all(data.join("minecraft/advancement/story")).unwrap();
+    let plain = json!({"criteria":{"never":{"trigger":"minecraft:impossible"}}});
+    for name in ["root", "other"] {
+        let path = data.join(format!("minecraft/advancement/story/{name}.json"));
+        std::fs::write(path, plain.to_string()).unwrap();
+    }
+    let mods: mod_platform::Mods = vec![mod_api::ModEntry::new("reward", Box::new(Reward))].into();
+    let tree = mod_platform::testing::with_mods(mods, || Tree::load(&data));
+    assert_eq!(tree.get("minecraft:story/root").unwrap().rewards.experience, 7);
+    assert_eq!(tree.get("minecraft:story/other").unwrap().rewards.experience, 0);
+    std::fs::remove_dir_all(data).unwrap();
+}

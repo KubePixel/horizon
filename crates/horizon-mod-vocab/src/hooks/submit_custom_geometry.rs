@@ -32,7 +32,8 @@ take GPU instances bake the same prepared geometry on the CPU instead of droppin
         side = "client",
         contract = "listen",
         neoforge = "SubmitCustomGeometryEvent",
-        cancellable = false
+        cancellable = false,
+        fabric = "LevelRenderEvents.COLLECT_SUBMITS",
     )]
     fn submit_custom_geometry();
 }

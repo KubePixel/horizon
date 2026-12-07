@@ -10,7 +10,8 @@ pub trait Hooks {
         side = "client",
         contract = "listen",
         neoforge = "RegisterDebugRenderersEvent (registration only; no per-frame event)",
-        cancellable = false
+        cancellable = false,
+        fabric = "LevelRenderEvents.BEFORE_GIZMOS",
     )]
     fn debug_renderer_draw();
 }

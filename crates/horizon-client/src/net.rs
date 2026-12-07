@@ -100,6 +100,9 @@ pub enum Event {
     FarTerrain(crate::lod_net::Offer),
     /// ClientConfigurationPacketListenerImpl.handleEnabledFeatures.
     Features(Vec<String>),
+    /// The connection reached a login or configuration phase the network thread sees first
+    /// (`client_connection_phase`).
+    Phase(mod_api::ClientConnectionPhase),
     /// Configuration finished: the play state begins with these registries.
     Joined {
         registries: Arc<Dynamic>,
@@ -184,6 +187,7 @@ impl Event {
             }
             Self::QuietCommands
             | Self::CustomBooks
+            | Self::Phase(_)
             | Self::Reconfiguring
             | Self::ClearDialog
             | Self::PackPop(_) => 0,
@@ -1168,6 +1172,7 @@ fn run(
     // ConnectScreen's connect thread hands the open connection to
     // ClientHandshakePacketListenerImpl: an end from here on is a failed login.
     reached.store(Reached::Login as u8, Ordering::Release);
+    let _ = send.send(Event::Phase(mod_api::ClientConnectionPhase::LoginStart));
     *shared_counters.lock().unwrap() = Some(c.reader.counters.clone());
     let e = |e: horizon_protocol::Error| connection_lost(e, lang);
     c.send(
@@ -1201,6 +1206,7 @@ fn run(
             login::Clientbound::LoginFinished(p) => {
                 // handleLoginFinished: the configuration listener takes over.
                 reached.store(Reached::LoggedIn as u8, Ordering::Release);
+                let _ = send.send(Event::Phase(mod_api::ClientConnectionPhase::ConfigurationStart));
                 c.send(&login::Serverbound::LoginAcknowledged(Empty).encode())
                     .map_err(e)?;
                 break p.profile;

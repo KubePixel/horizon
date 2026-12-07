@@ -3,6 +3,36 @@
 use super::Game;
 
 impl Game<'_> {
+    /// Tells `client_entity_leave` for each of `ids` the client tracks, still readable.
+    pub(super) fn client_entities_leave(&mut self, ids: &[i32]) {
+        if !mod_api::__private::listened(mod_api::HookId::ClientEntityLeave) {
+            return;
+        }
+        let Some(r) = self.remote.as_ref() else {
+            return;
+        };
+        let Some(dimension) = r.heard_level.clone() else {
+            return;
+        };
+        let gone: Vec<(i32, String)> = ids
+            .iter()
+            .filter_map(|&id| Some((id, r.tracked_entity(id)?.0.to_owned())))
+            .collect();
+        for (id, kind) in gone {
+            self.native_client_entity_leave(&dimension, id as u32, &kind);
+        }
+    }
+
+    /// The client level goes: every entity it tracks leaves, in ID order.
+    pub(super) fn client_entities_leave_all(&mut self) {
+        let Some(r) = self.remote.as_ref() else {
+            return;
+        };
+        let mut ids: Vec<i32> = r.entities.keys().copied().collect();
+        ids.sort_unstable();
+        self.client_entities_leave(&ids);
+    }
+
     pub(super) fn remove_entity(&mut self, id: i32) {
         self.remove_entities(&[id]);
     }
@@ -10,6 +40,7 @@ impl Game<'_> {
     /// `ClientboundRemoveEntitiesPacket`: a packet's ids go together, the big
     /// entity lists filtered once (#13007), each id's own cleanup in order.
     pub(super) fn remove_entities(&mut self, ids: &[i32]) {
+        self.client_entities_leave(ids);
         let removed: horizon_client::fast_hash::FxHashSet<u32> =
             ids.iter().map(|&id| id as u32).collect();
         let mut vehicles = horizon_client::fast_hash::FxHashSet::default();

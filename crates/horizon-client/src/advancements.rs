@@ -159,6 +159,13 @@ pub fn facts_asked_in(v: &Value) -> FactsAsked {
     }
     asked
 }
+/// A native mod's hook point: advancement `id`'s JSON as the tree loads, before it is parsed
+/// (`advancement_load`). Runs with no host.
+#[inline(never)]
+pub fn native_advancement_load(id: &str, advancement: &mut Value) {
+    crate::native_client_hooks::advancement_load(id, advancement);
+}
+
 fn frame(v: &Value) -> Frame {
     match v.as_str() {
         Some("goal") => Frame::Goal,
@@ -247,6 +254,9 @@ impl Tree {
                 .allows_id_with_items(&v, "advancement", &id, facts)
             {
                 continue;
+            }
+            if mod_api::__private::listened(mod_api::HookId::AdvancementLoad) {
+                native_advancement_load(&id, &mut v);
             }
             if let Some(a) = parse(&id, &v) {
                 let index = tree.list.len();

@@ -1281,6 +1281,29 @@ pub fn native_player_login_start(
     crate::native_client_hooks::player_login_start(address, name, protocol, host, cancel, reason);
 }
 
+/// A login or configuration that ended before play (`player_connection_ended`): the player's
+/// name and the phase it left. Runs on the connection thread, so the callback has no host.
+#[inline(never)]
+pub fn native_player_connection_ended(name: &str, configuration: bool) {
+    crate::native_client_hooks::player_connection_ended(name, configuration);
+}
+
+/// Tells `player_connection_ended` when dropped armed: a connection that left the login or the
+/// configuration, by any return, before play took it.
+struct ConnectionEnding {
+    name: String,
+    configuration: bool,
+    armed: bool,
+}
+
+impl Drop for ConnectionEnding {
+    fn drop(&mut self) {
+        if self.armed && mod_api::__private::listened(mod_api::HookId::PlayerConnectionEnded) {
+            native_player_connection_ended(&self.name, self.configuration);
+        }
+    }
+}
+
 /// The disconnect reason, when a mod refuses the login that sent this Login Start.
 fn refused_at_login_start(
     address: Option<std::net::IpAddr>,
@@ -1369,6 +1392,12 @@ fn serve_login(
         login_disconnect(&mut c, &reason);
         return Ok(());
     }
+    // `player_connection_ended`: every return from here before play tells the phase it left.
+    let mut ending = ConnectionEnding {
+        name: hello.name.clone(),
+        configuration: false,
+        armed: true,
+    };
     let (mut name, mut address) = (hello.name.clone(), address);
     let user_of = |name: &str, address| {
         shared
@@ -1504,9 +1533,12 @@ fn serve_login(
             );
         }
     };
+    ending.name = name.clone();
+    ending.configuration = true;
     let result = login_and_configure(&mut c, shared, uuid, &name, &user, properties);
     match result {
         Ok(Some(parts)) => {
+            ending.armed = false;
             admitted.disarm();
             play(
                 c,
@@ -3275,6 +3307,43 @@ mod tests {
         assert!(
             login_profile_properties(vec![property("n", "v", Some(&"s".repeat(1025)))]).is_none()
         );
+    }
+
+    /// `player_connection_ended` (Fabric's login and configuration `DISCONNECT`): a client that
+    /// leaves right after the login finished ends in the configuration, told with its name.
+    #[test]
+    fn a_client_leaving_in_configuration_is_told() {
+        use mod_api::{Hooks, ModEntry};
+        crate::native_client_hooks::test_hooks::install();
+        static ENDED: std::sync::Mutex<Vec<(String, bool)>> = std::sync::Mutex::new(Vec::new());
+        struct Watch;
+        #[mod_api::__subscriptions]
+        impl Hooks for Watch {
+            fn player_connection_ended(&self, event: &mut mod_api::PlayerConnectionEndedEvent<'_>) {
+                ENDED.lock().unwrap().push((event.name.to_owned(), event.configuration));
+            }
+        }
+        let lan = crate::lan::Lan::start_with(
+            Arc::new(SyncData::empty()),
+            crate::lan::NetConfig {
+                listen: false,
+                ..crate::lan::NetConfig::loopback(0, "Mods".into(), 8)
+            },
+        )
+        .unwrap();
+        let mods: mod_platform::Mods = vec![ModEntry::new("watch", Box::new(Watch))].into();
+        mod_platform::testing::with_mods(mods, || {
+            let (client, server) = horizon_protocol::connection::Pipe::pair();
+            let shared = lan.shared.clone();
+            let serve = mod_platform::testing::inherit_mods(move |_: &()| {
+                let _ = super::serve_local(server, shared);
+            });
+            let worker = horizon_guest_stack::spawn("mod-login".into(), move || serve(&())).unwrap();
+            // The client goes once the login finished, before acknowledging it.
+            login_profile(&mut Connection::local(client), "Alex");
+            worker.join().unwrap();
+        });
+        assert_eq!(*ENDED.lock().unwrap(), [("Alex".to_owned(), true)]);
     }
 
     /// A mod's login-profile edit is what the login success sends, with the login's own uuid and

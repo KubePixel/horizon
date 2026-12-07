@@ -11,7 +11,8 @@ pub trait Hooks {
         side = "client",
         contract = "listen",
         neoforge = "ExtractLevelRenderStateEvent",
-        cancellable = false
+        cancellable = false,
+        fabric = ["LevelExtractionEvents.END_EXTRACTION", "LevelRenderEvents.END_EXTRACTION"],
     )]
     fn extract_level_render_state();
 }

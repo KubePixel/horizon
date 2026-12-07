@@ -10,39 +10,39 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| events | 132 | 27 | 33 | 8 | 200 |
-| uses in the sample | 512 (95%) | 6 | 12 | 5 | 535 |
+| events | 159 | 32 | 1 | 8 | 200 |
+| uses in the sample | 521 (97%) | 9 | 0 | 5 | 535 |
 
 ## By module
 | module | covered | partial | gap | n/a |
 | --- | ---: | ---: | ---: | ---: |
-| `fabric-advancement-api-v1` | 0 | 1 | 2 | 0 |
+| `fabric-advancement-api-v1` | 3 | 0 | 0 | 0 |
 | `fabric-block-api-v1` | 1 | 0 | 0 | 0 |
 | `fabric-command-api-v2` | 2 | 0 | 0 | 0 |
 | `fabric-creative-tab-api-v1` | 1 | 0 | 0 | 0 |
 | `fabric-dimensions-v1` | 0 | 1 | 0 | 0 |
-| `fabric-entity-events-v1` | 24 | 5 | 2 | 0 |
+| `fabric-entity-events-v1` | 24 | 6 | 1 | 0 |
 | `fabric-events-interaction-v0` | 16 | 3 | 0 | 0 |
 | `fabric-item-api-v1` | 5 | 2 | 0 | 0 |
-| `fabric-lifecycle-events-v1` | 34 | 3 | 2 | 0 |
-| `fabric-loot-api-v3` | 3 | 0 | 1 | 0 |
-| `fabric-message-api-v1` | 16 | 6 | 9 | 0 |
-| `fabric-networking-api-v1` | 11 | 1 | 10 | 8 |
+| `fabric-lifecycle-events-v1` | 36 | 3 | 0 | 0 |
+| `fabric-loot-api-v3` | 4 | 0 | 0 | 0 |
+| `fabric-message-api-v1` | 23 | 8 | 0 | 0 |
+| `fabric-networking-api-v1` | 20 | 2 | 0 | 8 |
 | `fabric-object-builder-api-v1` | 1 | 0 | 0 | 0 |
-| `fabric-particles-v1` | 0 | 0 | 1 | 0 |
-| `fabric-permission-api-v1` | 1 | 0 | 1 | 0 |
+| `fabric-particles-v1` | 1 | 0 | 0 | 0 |
+| `fabric-permission-api-v1` | 2 | 0 | 0 | 0 |
 | `fabric-recipe-api-v1` | 1 | 0 | 0 | 0 |
 | `fabric-registry-sync-v0` | 1 | 0 | 0 | 0 |
-| `fabric-rendering-v1` | 13 | 4 | 5 | 0 |
+| `fabric-rendering-v1` | 16 | 6 | 0 | 0 |
 | `fabric-screen-api-v1` | 2 | 0 | 0 | 0 |
 | `fabric-transfer-api-v1` | 0 | 1 | 0 | 0 |
 
 ## Events
 | event | side | mods | status | Horizon route | note |
 | --- | --- | ---: | --- | --- | --- |
-| `AdvancementEvents.ALL_LOADED` | common | 0 | **gap** | - | no notice after the advancement load |
-| `AdvancementEvents.MODIFY` | common | 0 | **gap** | - | no hook edits a loaded advancement |
-| `AdvancementEvents.REPLACE` | common | 0 | **partial** | data: advancement files of a mod or data pack override by id | no code hook to replace a loaded advancement |
+| `AdvancementEvents.ALL_LOADED` | common | 0 | **covered** | `tags_updated` | cause ServerDataLoad: the advancements are built |
+| `AdvancementEvents.MODIFY` | common | 0 | **covered** | `advancement_load` | its JSON before it is parsed |
+| `AdvancementEvents.REPLACE` | common | 0 | **covered** | `advancement_load` | replace the JSON; data packs also override by id |
 | `FluidFlowEvents.ALLOW` | common | 0 | **covered** | `block_spread`, `fluid_place_block` | block_spread vetoes flow, fluid_place_block the stone/obsidian a flow makes |
 | `ClientCommandRegistrationCallback.EVENT` | client | 19 | **covered** | `register_client_commands` |  |
 | `CommandRegistrationCallback.EVENT` | common | 28 | **covered** | `register_commands` | the environment (dedicated/integrated) is on the host |
@@ -57,7 +57,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `EntitySleepEvents.ALLOW_SLEEPING` | common | 0 | **covered** | `can_player_sleep` |  |
 | `EntitySleepEvents.MODIFY_SLEEPING_DIRECTION` | common | 0 | **gap** | - | the bed's facing decides |
 | `EntitySleepEvents.MODIFY_WAKE_UP_POSITION` | common | 0 | **covered** | `respawn_position` |  |
-| `EntitySleepEvents.SET_BED_OCCUPATION_STATE` | common | 0 | **gap** | - | vanilla beds only |
+| `EntitySleepEvents.SET_BED_OCCUPATION_STATE` | common | 0 | **partial** | `bed_occupation` | cancel when the mod marked its own bed; no sleeper is named |
 | `EntitySleepEvents.START_SLEEPING` | common | 0 | **covered** | `player_bed_enter` |  |
 | `EntitySleepEvents.STOP_SLEEPING` | common | 1 | **covered** | `player_bed_leave` |  |
 | `ServerEntityCombatEvents.AFTER_KILLED_OTHER_ENTITY` | common | 0 | **covered** | `living_death_post` | the killer is the damage source's entity |
@@ -109,8 +109,8 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `ClientBlockEntityEvents.BLOCK_ENTITY_UNLOAD` | client | 0 | **covered** | `on_chunk_unloaded` | both sides |
 | `ClientChunkEvents.CHUNK_LOAD` | client | 3 | **covered** | `client_chunk_load` |  |
 | `ClientChunkEvents.CHUNK_UNLOAD` | client | 2 | **covered** | `client_chunk_unload` |  |
-| `ClientEntityEvents.ENTITY_LOAD` | client | 1 | **gap** | - | no client entity join hook |
-| `ClientEntityEvents.ENTITY_UNLOAD` | client | 3 | **gap** | - | no client entity leave hook |
+| `ClientEntityEvents.ENTITY_LOAD` | client | 1 | **covered** | `client_entity_join` |  |
+| `ClientEntityEvents.ENTITY_UNLOAD` | client | 3 | **covered** | `client_entity_leave` |  |
 | `ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE` | client | 0 | **covered** | `client_level_load` |  |
 | `ClientLifecycleEvents.CLIENT_STARTED` | client | 15 | **covered** | `client_started` |  |
 | `ClientLifecycleEvents.CLIENT_STOPPING` | client | 6 | **covered** | `game_shutting_down` |  |
@@ -144,26 +144,26 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `ServerTickEvents.END_SERVER_TICK` | common | 10 | **covered** | `server_tick` |  |
 | `ServerTickEvents.START_LEVEL_TICK` | common | 7 | **covered** | `level_tick_pre` |  |
 | `ServerTickEvents.START_SERVER_TICK` | common | 6 | **covered** | `server_tick` |  |
-| `LootTableEvents.ALL_LOADED` | common | 0 | **gap** | - | no notice after every table loaded |
+| `LootTableEvents.ALL_LOADED` | common | 0 | **covered** | `tags_updated` | cause ServerDataLoad: the loot tables are built and read through the helpers |
 | `LootTableEvents.MODIFY` | common | 3 | **covered** | `loot_table_load` |  |
 | `LootTableEvents.MODIFY_DROPS` | common | 1 | **covered** | `loot_drops`, `block_drops`, `living_drops` |  |
 | `LootTableEvents.REPLACE` | common | 1 | **covered** | `loot_table_load` |  |
 | `ClientReceiveMessageEvents.ALLOW_CHAT` | client | 1 | **covered** | `client_chat_received` |  |
 | `ClientReceiveMessageEvents.ALLOW_GAME` | client | 0 | **covered** | `client_chat_received` |  |
-| `ClientReceiveMessageEvents.ALLOW_SUBTITLE` | client | 0 | **gap** | - |  |
-| `ClientReceiveMessageEvents.ALLOW_TITLE` | client | 0 | **gap** | - | no title/subtitle hooks |
+| `ClientReceiveMessageEvents.ALLOW_SUBTITLE` | client | 0 | **covered** | `client_title_received` |  |
+| `ClientReceiveMessageEvents.ALLOW_TITLE` | client | 0 | **covered** | `client_title_received` |  |
 | `ClientReceiveMessageEvents.CHAT` | client | 0 | **covered** | `client_chat_received` |  |
 | `ClientReceiveMessageEvents.CHAT_CANCELED` | client | 0 | **partial** | `client_chat_received` | a cancelled message is seen by the cancelling mod only |
-| `ClientReceiveMessageEvents.CLEAR_TITLES` | client | 0 | **gap** | - |  |
+| `ClientReceiveMessageEvents.CLEAR_TITLES` | client | 0 | **covered** | `client_titles_cleared` |  |
 | `ClientReceiveMessageEvents.GAME` | client | 0 | **covered** | `client_chat_received` |  |
 | `ClientReceiveMessageEvents.GAME_CANCELED` | client | 0 | **partial** | `client_chat_received` | as CHAT_CANCELED |
 | `ClientReceiveMessageEvents.MODIFY_GAME` | client | 0 | **covered** | `client_chat_received` |  |
-| `ClientReceiveMessageEvents.MODIFY_SUBTITLE` | client | 0 | **gap** | - |  |
-| `ClientReceiveMessageEvents.MODIFY_TITLE` | client | 0 | **gap** | - |  |
-| `ClientReceiveMessageEvents.SUBTITLE` | client | 0 | **gap** | - |  |
-| `ClientReceiveMessageEvents.SUBTITLE_CANCELED` | client | 0 | **gap** | - |  |
-| `ClientReceiveMessageEvents.TITLE` | client | 0 | **gap** | - |  |
-| `ClientReceiveMessageEvents.TITLE_CANCELED` | client | 0 | **gap** | - |  |
+| `ClientReceiveMessageEvents.MODIFY_SUBTITLE` | client | 0 | **covered** | `client_title_received` |  |
+| `ClientReceiveMessageEvents.MODIFY_TITLE` | client | 0 | **covered** | `client_title_received` |  |
+| `ClientReceiveMessageEvents.SUBTITLE` | client | 0 | **covered** | `client_title_received` |  |
+| `ClientReceiveMessageEvents.SUBTITLE_CANCELED` | client | 0 | **partial** | `client_title_received` | a cancelled title is seen by the cancelling mod only |
+| `ClientReceiveMessageEvents.TITLE` | client | 0 | **covered** | `client_title_received` |  |
+| `ClientReceiveMessageEvents.TITLE_CANCELED` | client | 0 | **partial** | `client_title_received` | a cancelled title is seen by the cancelling mod only |
 | `ClientSendMessageEvents.ALLOW_CHAT` | client | 0 | **covered** | `client_chat` |  |
 | `ClientSendMessageEvents.ALLOW_COMMAND` | client | 0 | **covered** | `command` |  |
 | `ClientSendMessageEvents.CHAT` | client | 0 | **covered** | `client_chat` |  |
@@ -179,14 +179,14 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `ServerMessageEvents.CHAT_MESSAGE` | common | 0 | **covered** | `server_chat` |  |
 | `ServerMessageEvents.COMMAND_MESSAGE` | common | 0 | **covered** | `player_command` |  |
 | `ServerMessageEvents.GAME_MESSAGE` | common | 0 | **partial** | `broadcast_message` | as ALLOW_GAME_MESSAGE |
-| `ClientConfigurationConnectionEvents.COMPLETE` | client | 1 | **gap** | - |  |
-| `ClientConfigurationConnectionEvents.DISCONNECT` | client | 0 | **gap** | - |  |
-| `ClientConfigurationConnectionEvents.INIT` | client | 1 | **gap** | - | no client configuration-phase hooks |
-| `ClientConfigurationConnectionEvents.READY` | client | 0 | **gap** | - |  |
-| `ClientConfigurationConnectionEvents.START` | client | 0 | **gap** | - |  |
-| `ClientLoginConnectionEvents.DISCONNECT` | client | 0 | **gap** | - |  |
-| `ClientLoginConnectionEvents.INIT` | client | 0 | **gap** | - | no client login-phase hooks |
-| `ClientLoginConnectionEvents.QUERY_START` | client | 0 | **gap** | - |  |
+| `ClientConfigurationConnectionEvents.COMPLETE` | client | 1 | **covered** | `client_connection_phase` | ConfigurationComplete |
+| `ClientConfigurationConnectionEvents.DISCONNECT` | client | 0 | **covered** | `client_connection_phase` | ConfigurationDisconnect |
+| `ClientConfigurationConnectionEvents.INIT` | client | 1 | **covered** | `client_connection_phase` | ConfigurationStart |
+| `ClientConfigurationConnectionEvents.READY` | client | 0 | **covered** | `client_connection_phase` | ConfigurationComplete |
+| `ClientConfigurationConnectionEvents.START` | client | 0 | **covered** | `client_connection_phase` | ConfigurationStart |
+| `ClientLoginConnectionEvents.DISCONNECT` | client | 0 | **covered** | `client_connection_phase` | LoginDisconnect |
+| `ClientLoginConnectionEvents.INIT` | client | 0 | **covered** | `client_connection_phase` | LoginStart |
+| `ClientLoginConnectionEvents.QUERY_START` | client | 0 | **partial** | `client_connection_phase` | LoginStart; the game answers login queries, no mod query handler |
 | `ClientPlayConnectionEvents.DISCONNECT` | client | 18 | **covered** | `client_player_logging_out` |  |
 | `ClientPlayConnectionEvents.INIT` | client | 5 | **covered** | `client_player_logging_in` |  |
 | `ClientPlayConnectionEvents.JOIN` | client | 13 | **covered** | `client_player_logging_in` |  |
@@ -198,8 +198,8 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `EntityTrackingEvents.STOP_TRACKING` | common | 2 | **covered** | `player_stop_tracking` |  |
 | `ServerConfigurationConnectionEvents.BEFORE_CONFIGURE` | common | 0 | **covered** | Registrar::register_configuration_task | tasks run in the configuration phase |
 | `ServerConfigurationConnectionEvents.CONFIGURE` | common | 4 | **covered** | Registrar::register_configuration_task |  |
-| `ServerConfigurationConnectionEvents.DISCONNECT` | common | 0 | **gap** | - | no notice for a peer leaving during configuration |
-| `ServerLoginConnectionEvents.DISCONNECT` | common | 0 | **gap** | - |  |
+| `ServerConfigurationConnectionEvents.DISCONNECT` | common | 0 | **covered** | `player_connection_ended` | configuration true |
+| `ServerLoginConnectionEvents.DISCONNECT` | common | 0 | **covered** | `player_connection_ended` | configuration false |
 | `ServerLoginConnectionEvents.INIT` | common | 0 | **covered** | `player_login_start` |  |
 | `ServerLoginConnectionEvents.QUERY_START` | common | 2 | **partial** | `player_login` | login queries are the game's; a mod answers in configuration tasks |
 | `ServerPlayConnectionEvents.DISCONNECT` | common | 7 | **covered** | `player_logged_out` |  |
@@ -210,9 +210,9 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `ServerboundPlayChannelEvents.REGISTER` | client | 2 | **n/a** | Registrar::add_payload |  |
 | `ServerboundPlayChannelEvents.UNREGISTER` | client | 1 | **n/a** | Registrar::add_payload |  |
 | `FabricDefaultAttributeRegistry.MODIFY` | common | 0 | **covered** | Registrar::modify_entity_attributes |  |
-| `ParticleRenderEvents.ALLOW_TERRAIN_PARTICLE_TINT` | client | 0 | **gap** | - | terrain particles always take the block's tint |
+| `ParticleRenderEvents.ALLOW_TERRAIN_PARTICLE_TINT` | client | 0 | **covered** | `register_block_tint_sources` | BlockTintSource::color_as_terrain_particle answers the colour; white leaves the particle untinted |
 | `PermissionEvents.ON_REQUEST` | common | 0 | **covered** | Registrar::register_permission_handler, Registrar::register_permission_resolver |  |
-| `PermissionEvents.PREPARE_OFFLINE_PLAYER` | common | 0 | **gap** | - | permissions are asked for online players |
+| `PermissionEvents.PREPARE_OFFLINE_PLAYER` | common | 0 | **covered** | Registrar::register_permission_handler | the handler is asked with an offline UUID and loads what it needs |
 | `ClientRecipeSynchronizedEvent.EVENT` | client | 2 | **covered** | `recipes_received` |  |
 | `DynamicRegistrySetupCallback.EVENT` | common | 0 | **covered** | Registrar::declare_datapack_registry |  |
 | `BuiltInBlockModelsCallback.EVENT` | client | 1 | **covered** | `register_special_model_renderer` |  |
@@ -220,7 +220,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `ExtractItemDecorationsCallback.EVENT` | client | 1 | **partial** | `item_bar` | the bar; no free-form decoration layer |
 | `InvalidateRenderStateCallback.EVENT` | client | 1 | **covered** | `add_client_reload_listeners` |  |
 | `LevelExtractionEvents.AFTER_BLOCK_OUTLINE_EXTRACTION` | client | 1 | **covered** | `block_highlight` |  |
-| `LevelExtractionEvents.END_EXTRACTION` | client | 1 | **gap** | - | render extraction phases are internal |
+| `LevelExtractionEvents.END_EXTRACTION` | client | 1 | **covered** | `extract_level_render_state` | once a frame as the world is extracted, before drawing; the mod stores its own render data |
 | `LevelRenderEvents.AFTER_BLOCK_OUTLINE_EXTRACTION` | client | 0 | **covered** | `block_highlight` |  |
 | `LevelRenderEvents.AFTER_OPAQUE_TERRAIN` | client | 1 | **covered** | `render_level_stage` | AfterOpaqueBlocks |
 | `LevelRenderEvents.AFTER_RENDER_PASS` | client | 0 | **covered** | `world_drawn` | AfterLevel |
@@ -228,15 +228,84 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `LevelRenderEvents.AFTER_TRANSLUCENT_FEATURES` | client | 1 | **covered** | `render_level_stage` | AfterTranslucentFeatures |
 | `LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN` | client | 1 | **covered** | `render_level_stage` | AfterTranslucentBlocks |
 | `LevelRenderEvents.BEFORE_BLOCK_OUTLINE` | client | 1 | **covered** | `block_highlight` |  |
-| `LevelRenderEvents.BEFORE_GIZMOS` | client | 1 | **gap** | - |  |
+| `LevelRenderEvents.BEFORE_GIZMOS` | client | 1 | **partial** | `debug_renderer_draw` | registered debug renderers draw there; no free pre-gizmo stage |
 | `LevelRenderEvents.BEFORE_RENDER_PASS` | client | 0 | **partial** | `render_level_stage` | stages after sky/opaque/translucent; no pass start |
 | `LevelRenderEvents.BEFORE_TRANSLUCENT_TERRAIN` | client | 0 | **partial** | `render_level_stage` | AfterOpaqueFeatures is the nearest stage |
-| `LevelRenderEvents.COLLECT_SUBMITS` | client | 1 | **gap** | - |  |
-| `LevelRenderEvents.END_EXTRACTION` | client | 1 | **gap** | - |  |
+| `LevelRenderEvents.COLLECT_SUBMITS` | client | 1 | **covered** | `submit_custom_geometry` | geometry submitted with the frame's features |
+| `LevelRenderEvents.END_EXTRACTION` | client | 1 | **covered** | `extract_level_render_state` | as LevelExtractionEvents.END_EXTRACTION |
 | `LevelRenderEvents.END_MAIN` | client | 2 | **covered** | `world_drawn` |  |
-| `LevelRenderEvents.START_MAIN` | client | 2 | **gap** | - |  |
+| `LevelRenderEvents.START_MAIN` | client | 2 | **partial** | `render_level_stage` | AfterSky is the earliest stage; nothing before the sky |
 | `LivingEntityFeatureRenderEvents.ALLOW_CAPE_RENDER` | client | 0 | **partial** | `render_player_pre` | the whole player render; no cape-only veto |
 | `LivingEntityRenderLayerRegistrationCallback.EVENT` | client | 2 | **covered** | `register_entity_layers` |  |
 | `ScreenEvents.AFTER_INIT` | client | 12 | **covered** | `screen_init_post` |  |
 | `ScreenEvents.BEFORE_INIT` | client | 7 | **covered** | `screen_init_pre` |  |
 | `FluidStorage.GENERAL_COMBINED_PROVIDER` | common | 0 | **partial** | ITEM_FLUIDS capability | providers are asked in order, first answer wins; no combined provider |
+
+## Injected interfaces
+Fabric API adds these interfaces to vanilla classes; mods call their methods on vanilla objects. The map is
+[`fabric-injected-map.tsv`](fabric-injected-map.tsv); `calls` sums the sample's mods calling each method.
+
+| | covered | partial | gap | n/a | total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| interfaces | 26 | 17 | 5 | 9 | 57 |
+| calls in the sample | 44 | 46 | 0 | 2 | 92 |
+
+| interface | module | vanilla classes | calls | status | Horizon route | note |
+| --- | --- | --- | ---: | --- | --- | --- |
+| `FabricAdvancementBuilder` | `fabric-advancement-api-v1` | `Advancement.Builder` | 0 | **covered** | `advancement_load` | criteria/rewards/parent edited as JSON; datagen save() is n/a because mods ship JSON |
+| `FabricBlock` | `fabric-block-api-v1` | `Block` | 1 | **covered** | `block_appearance`, `enchant_power_bonus` | getAppearance; getProvidedEnchantmentPower |
+| `FabricBlock.FabricProperties` | `fabric-block-api-v1` | `BlockBehaviour.Properties` | 0 | **n/a** | - | blockId() is vanilla Properties plumbing; Horizon block declarations name their id |
+| `FabricBlockState` | `fabric-block-api-v1` | `BlockState` | 3 | **partial** | host:level_block_appearance | appearance covered; no host query for a state's enchant power (the hook only answers) |
+| `FabricBlockGetter` | `fabric-block-getter-api-v2` | `BlockGetter` | 0 | **partial** | BlockAndTintGetter::model_data | render data covered; no biome lookup (hasBiomes/getBiomeFabric), only block_tint colour |
+| `RenderDataBlockEntity` | `fabric-block-getter-api-v2` | `BlockEntity` | 1 | **covered** | `block_model_data` | ModelData per block entity, read while meshing through BlockAndTintGetter::model_data |
+| `FabricEntitySelectorParser` | `fabric-command-api-v2` | `EntitySelectorParser` | 0 | **gap** | - | only custom @tokens (EntitySelectorsRegistrar::add_entity_selector); no custom [option] parsing |
+| `FabricTagKey` | `fabric-convention-tags-v2` | `TagKey` | 4 | **covered** | host:native_translate | tag.<registry>.<ns>.<path> translated, falling back to the id |
+| `FabricCreativeModeInventoryScreen` | `fabric-creative-tab-api-v1` | `CreativeModeInventoryScreen` | 1 | **partial** | host:creative_selected_tab | get/set tab covered; no page API (current/count/switch) |
+| `AttachmentTarget` | `fabric-data-attachment-api-v1` | `BlockEntity`, `ChunkAccess`, `Entity`, `Level` | 9 | **covered** | AttachmentType::get | get/has/set/remove on entities, players, block entities, chunks and levels |
+| `GlobalAttachmentsProvider` | `fabric-data-attachment-api-v1` | `Level`, `MinecraftServer` | 0 | **partial** | AttachmentType::get | per-level holders only; no server-wide holder |
+| `FabricBlockLootSubProvider` | `fabric-data-generation-api-v1` | `BlockLootSubProvider` | 0 | **n/a** | data:loot_table | datagen; Horizon mods ship loot table files |
+| `FabricEntityLootSubProvider` | `fabric-data-generation-api-v1` | `EntityLootSubProvider` | 0 | **n/a** | data:loot_table | datagen; Horizon mods ship loot table files |
+| `FabricRecipeOutput` | `fabric-data-generation-api-v1` | `RecipeOutput` | 0 | **n/a** | data:recipe | datagen; Horizon mods ship recipe files |
+| `FabricTagAppender` | `fabric-data-generation-api-v1` | `TagAppender` | 0 | **n/a** | data:tag | datagen; tag files may carry a "remove" list |
+| `FabricTagBuilder` | `fabric-data-generation-api-v1` | `TagBuilder` | 2 | **n/a** | data:tag | datagen; tag files may carry a "remove" list |
+| `FabricMobEffect` | `fabric-entity-events-v1` | `MobEffect` | 0 | **covered** | `on_effect_added`, `mob_effect_remove`, `mob_effect_expired` | started, removed, expired |
+| `FabricComponentMapBuilder` | `fabric-item-api-v1` | `DataComponentMap.Builder` | 1 | **covered** | `modify_default_components` | get/contains/set on the default component map |
+| `FabricItem` | `fabric-item-api-v1` | `Item` | 5 | **covered** | `crafting_remainder` | with supports_enchantment, creator mod id, re-equip and block-break-reset answers |
+| `FabricItem.Properties` | `fabric-item-api-v1` | `Item.Properties` | 0 | **covered** | `modify_default_components`, `damage_item` | equipment slot through minecraft:equippable; custom damage |
+| `FabricItemStack` | `fabric-item-api-v1` | `ItemStack` | 7 | **partial** | host:item_crafting_remainder | remainder and creator mod id covered; canBeEnchantedWith only client-side per item |
+| `FabricTooltipFlag` | `fabric-item-api-v1` | `TooltipFlag` | 1 | **covered** | `item_tooltip` | advanced and creative flags passed in |
+| `EntityLoadData` | `fabric-lifecycle-events-v1` | `Entity` | 2 | **partial** | `entity_join_level` | loaded_from_disk covered; spawn reason only on finalize_spawn (mobs) |
+| `FabricLootPoolBuilder` | `fabric-loot-api-v3` | `LootPool.Builder` | 6 | **covered** | `loot_table_load` | entries, conditions and functions edited in the pool JSON |
+| `FabricLootTableBuilder` | `fabric-loot-api-v3` | `LootTable.Builder` | 2 | **covered** | `loot_table_load` | pools and functions edited in the table JSON |
+| `FabricMenuProvider` | `fabric-menu-api-v1` | `MenuProvider` | 1 | **covered** | host:player_open_mod_menu | MenuReplace picks close-and-reopen or in place |
+| `FabricModelManager` | `fabric-model-loading-api-v1` | `ModelManager` | 3 | **covered** | `standalone_models` | extra models registered, then resolved through RenderAssets::model |
+| `FabricServerConfigurationPacketListenerImpl` | `fabric-networking-api-v1` | `ServerConfigurationPacketListenerImpl` | 2 | **covered** | Registrar::register_configuration_task | IConfigurationTask::start and ConfigurationTaskContext::finish |
+| `PacketContextProvider` | `fabric-networking-api-v1` | `ClientCommonPacketListenerImpl`, `ClientHandshakePacketListenerImpl`, `Connection`, `LocalPlayer`, `ServerCommonPacketListenerImpl`, `ServerHandshakePacketListenerImpl`, `ServerLoginPacketListenerImpl`, `ServerPlayer` | 0 | **n/a** | - | networking internals; payload handlers get their context |
+| `FabricBlockEntityType` | `fabric-object-builder-api-v1` | `BlockEntityType` | 1 | **covered** | `block_entity_type_add_blocks` | addValidBlock |
+| `FabricEntityType.Builder` | `fabric-object-builder-api-v1` | `EntityType.Builder` | 0 | **partial** | Registrar::declare_general_entity | attributes and spawn placement covered; no alwaysUpdateVelocity/canPotentiallyExecuteCommands |
+| `FabricBlockParticleOption` | `fabric-particles-v1` | `BlockParticleOption` | 0 | **partial** | ParticleOptions::block | state and tint carried; no source BlockPos |
+| `PermissionContextOwner` | `fabric-permission-api-v1` | `CommandSourceStack`, `Entity` | 2 | **covered** | host:player_permission | with server permission queries and permission nodes |
+| `FabricIngredient` | `fabric-recipe-api-v1` | `Ingredient` | 1 | **covered** | Ingredient::custom | custom ingredient kinds and rules |
+| `FabricRecipeAccess` | `fabric-recipe-api-v1` | `RecipeAccess` | 0 | **covered** | `datapack_sync` | the server sends recipe types; the client reads them by type |
+| `FabricRecipeManager` | `fabric-recipe-api-v1` | `RecipeManager` | 1 | **partial** | host:recipes_of_type | getAllOfType covered; getAllMatches has only the single-result recipe_for |
+| `FabricRegistry` | `fabric-registry-sync-v0` | `Registry` | 1 | **covered** | Registrar::add_registry_alias | addAlias |
+| `FabricBlockModelRenderState` | `fabric-renderer-api-v1` | `BlockModelRenderState` | 1 | **partial** | BlockEntityDrawContext::terrain_model | draws baked/standalone models; no custom mesh setup in a block model render state |
+| `FabricBlockStateModel` | `fabric-renderer-api-v1` | `BlockStateModel` | 22 | **partial** | `register_data_models`, `bake_model_loader`, host:block_sprites | per-position parts picked by model data, custom quads at bake, per-state particle; no per-position code emitting quads |
+| `FabricBlockStateModelPart` | `fabric-renderer-api-v1` | `BlockStateModelPart` | 0 | **partial** | BakedModelView::quads | quads editable in modify_baking_result only; no runtime part quad emission |
+| `FabricBlockStateModelSet` | `fabric-renderer-api-v1` | `BlockStateModelSet` | 3 | **partial** | host:block_sprites | particle per state only; position and model data not consulted |
+| `FabricLayerRenderState` | `fabric-renderer-api-v1` | `ItemStackRenderState.LayerRenderState` | 1 | **partial** | `item_model_update` | item layers draw named models; no per-stack dynamic quad emitter |
+| `FabricMaterialBaker` | `fabric-renderer-api-v1` | `MaterialBaker` | 0 | **n/a** | - | bake plumbing; Horizon quads carry sprite ids |
+| `FabricOrderedSubmitNodeCollector` | `fabric-renderer-api-v1` | `OrderedSubmitNodeCollector` | 1 | **partial** | BlockEntityDrawContext::block | block, item, model and pipeline quads covered; no breaking-overlay submit |
+| `FabricPreparations` | `fabric-renderer-api-v1` | `SpriteLoader.Preparations` | 0 | **n/a** | - | bake plumbing; Horizon quads carry sprite ids |
+| `FabricTextureAtlas` | `fabric-renderer-api-v1` | `TextureAtlas` | 2 | **covered** | host:texture_sprites | quads name their sprite, so no UV-to-sprite finder is needed |
+| `FabricModel` | `fabric-rendering-v1` | `Model` | 0 | **covered** | ModelPart::get_child | with ModelPart::copy_from; get_child is direct, not a deep search |
+| `FabricRenderPipeline` | `fabric-rendering-v1` | `RenderPipeline` | 0 | **gap** | - | mod pipelines draw world quads only; no GUI pipeline draw or draw-mode control |
+| `FabricRenderPipeline.Builder` | `fabric-rendering-v1` | `RenderPipeline.Builder` | 0 | **gap** | - | as FabricRenderPipeline |
+| `FabricRenderPipeline.Snippet` | `fabric-rendering-v1` | `RenderPipeline.Snippet` | 0 | **gap** | - | as FabricRenderPipeline |
+| `FabricRenderState` | `fabric-rendering-v1` | `BlockBreakingRenderState`, `BlockEntityRenderState`, `BlockModelRenderState`, `BlockOutlineRenderState`, `CameraEntityRenderState`, `CameraRenderState`, `EntityRenderState`, `EntityRenderState.LeashState`, `FirstPersonHandsAndItemsRenderState`, `FogData`, `GameRenderState`, `GuiRenderState`, `ItemStackRenderState`, `ItemStackRenderState.LayerRenderState`, `LevelRenderState`, `LightmapRenderState`, `MapRenderState`, `MapRenderState.MapDecorationRenderState`, `MovingBlockRenderState`, `OptionsRenderState`, `PanoramaRenderState`, `ParticlesRenderState`, `PlayerRenderState`, `PlayerRenderState.ItemActivationRenderState`, `SkyRenderState`, `WeatherRenderState`, `WindowRenderState`, `WorldBorderRenderState` | 4 | **partial** | `extract_entity_render_state` | RenderData on entity and level states; none on block-entity render states |
+| `DataResourceStore` | `fabric-resource-loader-v1` | `MinecraftServer` | 0 | **covered** | `add_server_reload_listeners` | reload results kept in the mod's memory |
+| `FabricResource` | `fabric-resource-loader-v1` | `Resource` | 0 | **gap** | - | host:resource returns the winning bytes only; no pack source |
+| `FabricValueInput` | `fabric-serialization-api-v1` | `ValueInput` | 0 | **covered** | data:nbt | save data is an NBT compound (byte and long arrays included) |
+| `FabricValueOutput` | `fabric-serialization-api-v1` | `ValueOutput` | 0 | **covered** | data:nbt | save data is an NBT compound (byte and long arrays included) |
+| `FabricSoundInstance` | `fabric-sound-api-v1` | `SoundInstance` | 0 | **partial** | host:play_local_pcm | whole decoded PCM clips; no streamed or procedural audio |
+| `FabricTagFile` | `fabric-tag-api-v1` | `TagFile` | 1 | **covered** | data:tag | tag files may carry a "remove" list |

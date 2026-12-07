@@ -35,6 +35,14 @@ impl Game<'_> {
     /// `setBlockAndUpdate(head, state.setValue(OCCUPIED, occupied))`, when
     /// the block at `head` is still a bed and not already so.
     pub(super) fn set_bed_occupied(&mut self, head: [i32; 3], occupied: bool) {
+        // `bed_occupation`: a mod's own bed block marks itself.
+        if mod_api::__private::listened(mod_api::HookId::BedOccupation) {
+            let (dimension, mut handled) = (self.dim.id().to_owned(), false);
+            self.native_bed_occupation(&dimension, head, occupied, &mut handled);
+            if handled {
+                return;
+            }
+        }
         let registry = &self.pack.assets.registry;
         let Some(mut state) = registry
             .state(self.world.block(head[0], head[1], head[2]))

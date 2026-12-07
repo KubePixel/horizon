@@ -87,6 +87,8 @@ use {
 
 mod abilities;
 mod chat_received;
+mod title_received;
+mod connection_phase;
 use chat_received::QueuedChat;
 pub(in crate::game) mod client_level_tick;
 mod entity_section_steps;

@@ -28,7 +28,7 @@ pub trait Hooks {
         side = "both",
         contract = "listen",
         neoforge = "TagsUpdatedEvent.ClientPacketReceived / .ServerDataLoad",
-        fabric = ["CommonLifecycleEvents.TAGS_LOADED", "ServerLifecycleEvents.END_DATA_PACK_RELOAD"],
+        fabric = ["CommonLifecycleEvents.TAGS_LOADED", "ServerLifecycleEvents.END_DATA_PACK_RELOAD", "AdvancementEvents.ALL_LOADED", "LootTableEvents.ALL_LOADED"],
     )]
     fn tags_updated();
 }

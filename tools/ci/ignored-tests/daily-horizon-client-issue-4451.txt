@@ -2737,3 +2737,6 @@ horizon-client game::runtime_levels_tests::a_reset_regenerates_the_vanilla_level
 horizon-client game::control::tests::benchmark_smoke_counts_each_burst_before_the_particle_tick lib daily resources
 horizon-client game::native_level_refs::environment_read_tests::temperature_at_follows_the_biome_and_the_height lib daily resources
 horizon-client game::native_player_attack::tests::a_mod_writes_a_players_attack_strength_ticker lib daily resources
+horizon-client game::native_hooks::client_entity_hooks_tests::a_client_tells_entities_joining_and_leaving_its_level lib daily resources
+horizon-client game::native_hooks::client_entity_hooks_tests::a_client_tells_titles_and_their_clear lib daily resources
+horizon-client game::native_hooks::bed_occupation_tests::a_mod_hears_bed_occupation_and_may_handle_it lib daily resources

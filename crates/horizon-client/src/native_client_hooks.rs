@@ -24,6 +24,11 @@ pub struct NativeClientHooks {
     /// `connection_accepted`: an accepted socket's IP, before anything is read from it. The
     /// listener thread calls it.
     pub connection_accepted: fn(&str, &mut bool),
+    /// `player_connection_ended`: a login (false) or configuration (true) that ended before
+    /// play, with the player's name. The connection thread calls it.
+    pub player_connection_ended: fn(&str, bool),
+    /// `advancement_load`: an advancement's id and JSON as the tree loads. No host.
+    pub advancement_load: fn(&str, &mut serde_json::Value),
     /// `player_login_start`: a Login Start's address, name, protocol and host, with the refusal
     /// and its reason. The connection thread calls it.
     pub player_login_start: fn(&str, &str, i32, &str, &mut bool, &mut Option<crate::text::Text>),
@@ -178,6 +183,18 @@ pub(crate) fn player_login_profile(
 ) {
     if let Some(hooks) = HOOKS.get() {
         (hooks.player_login_profile)(player, name, properties);
+    }
+}
+
+pub(crate) fn advancement_load(id: &str, advancement: &mut serde_json::Value) {
+    if let Some(hooks) = HOOKS.get() {
+        (hooks.advancement_load)(id, advancement);
+    }
+}
+
+pub(crate) fn player_connection_ended(name: &str, configuration: bool) {
+    if let Some(hooks) = HOOKS.get() {
+        (hooks.player_connection_ended)(name, configuration);
     }
 }
 

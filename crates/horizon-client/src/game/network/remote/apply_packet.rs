@@ -365,6 +365,8 @@ impl Game<'_> {
                 .audio
                 .stop_sounds(p.sound.as_deref(), p.source.map(|s| s as usize)),
             C::AddEntity(p) => {
+                // ClientLevel.addEntity: an ID it holds already leaves first.
+                self.client_entities_leave(&[p.id]);
                 self.audio.remove_sound_entity(p.id as u32);
                 let kind = self
                     .remote
@@ -438,6 +440,11 @@ impl Game<'_> {
                 }
                 self.move_remote_text_display(p.id, p.position, Some((rotation[0], rotation[1])));
                 self.move_remote_interaction(p.id, p.position);
+                if mod_api::__private::listened(mod_api::HookId::ClientEntityJoin)
+                    && let Some(dimension) = self.remote.as_ref().and_then(|r| r.heard_level.clone())
+                {
+                    self.native_client_entity_join(&dimension, p.id as u32, &kind);
+                }
             }
             C::RemoveEntities(p) => {
                 for &id in &p.ids {
@@ -2084,8 +2091,16 @@ impl Game<'_> {
             // setSubtitleText, setTitlesAnimation and handleTitlesClear.
             C::BossEvent(p) => self.apply_boss_event(&p),
             C::SetActionBarText(p) => self.titles.set_overlay(remote_text(&p.text), false),
-            C::SetTitleText(p) => self.titles.set_title(remote_text(&p.text)),
-            C::SetSubtitleText(p) => self.titles.set_subtitle(remote_text(&p.text)),
+            C::SetTitleText(p) => {
+                if let Some(text) = self.title_received(false, remote_text(&p.text)) {
+                    self.titles.set_title(text);
+                }
+            }
+            C::SetSubtitleText(p) => {
+                if let Some(text) = self.title_received(true, remote_text(&p.text)) {
+                    self.titles.set_subtitle(text);
+                }
+            }
             C::SetTitlesAnimation(p) => self.titles.set_times(p.fade_in, p.stay, p.fade_out),
             // ClientCommonPacketListenerImpl.handleShowDialog / handleClearDialog.
             C::ShowDialog(p) => self.show_play_dialog(&p.dialog),
@@ -2097,6 +2112,7 @@ impl Game<'_> {
                 if p.value {
                     self.titles.reset_times();
                 }
+                self.titles_cleared(p.value);
             }
             _ => {}
         }

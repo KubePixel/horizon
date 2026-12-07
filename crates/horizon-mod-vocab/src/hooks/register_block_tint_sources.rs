@@ -58,7 +58,8 @@ a pack change or F3+T. Fluids take their colour from their fluid model, not from
         side = "client",
         contract = "listen",
         context = "registration",
-        neoforge = "RegisterColorHandlersEvent.BlockTintSources"
+        neoforge = "RegisterColorHandlersEvent.BlockTintSources",
+        fabric = "ParticleRenderEvents.ALLOW_TERRAIN_PARTICLE_TINT",
     )]
     fn register_block_tint_sources();
 }

@@ -847,6 +847,9 @@ impl Game<'_> {
         if self.remote.is_some() {
             self.forget_all_remote_columns();
         }
+        if self.remote.is_some() {
+            self.client_entities_leave_all();
+        }
         if let Some(old) = self.remote.as_mut().and_then(|r| r.heard_level.take()) {
             self.native_client_level_unload(&old);
         }
