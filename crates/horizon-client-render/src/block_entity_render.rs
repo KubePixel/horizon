@@ -1784,6 +1784,40 @@ const MODELS: [(&str, &str); 27] = [
 /// `BlockEntityRenderer.getViewDistance` default.
 const VIEW_DISTANCE: f64 = 64.0;
 
+/// Each sherd item's side sprite (`DecoratedPotPatterns`, `Sheets.DECORATED_POT_MAPPER`): the
+/// item's `minecraft:provides_pottery_pattern` names a pattern, whose
+/// `data/<ns>/decorated_pot_pattern/<name>.json` gives the `asset_id` drawn from
+/// `<ns>:entity/decorated_pot/<asset>` (vanilla's own without the namespace). A mod's sherd item
+/// and pattern file take the same route as vanilla's. `read` gives a file of the data packs.
+pub fn pot_pattern_sprites<'a>(
+    items: impl IntoIterator<Item = (&'a String, &'a str)>,
+    read: impl Fn(&str) -> Option<Vec<u8>>,
+) -> HashMap<String, String> {
+    let split = |id: &str| match id.split_once(':') {
+        Some((namespace, path)) => (namespace.to_owned(), path.to_owned()),
+        None => ("minecraft".to_owned(), id.to_owned()),
+    };
+    let mut patterns = HashMap::new();
+    for (item, pattern) in items {
+        let (namespace, name) = split(pattern);
+        let file = format!("data/{namespace}/decorated_pot_pattern/{name}.json");
+        let Some(def) = read(&file).and_then(|def| serde_json::from_slice::<Value>(&def).ok())
+        else {
+            continue;
+        };
+        if let Some(asset) = def["asset_id"].as_str() {
+            let (namespace, asset) = split(asset);
+            let sprite = if namespace == "minecraft" {
+                format!("entity/decorated_pot/{asset}")
+            } else {
+                format!("{namespace}:entity/decorated_pot/{asset}")
+            };
+            patterns.insert(item.clone(), sprite);
+        }
+    }
+    patterns
+}
+
 impl BlockEntityRenderer {
     pub fn load(
         root: &ResourceRoot,
@@ -1829,23 +1863,12 @@ impl BlockEntityRenderer {
         // The packs' custom entity models (`.jem` files), before anything draws.
         renderer.set_shapes(renderer.shapes_for(root.source()));
         // Sherd items: provides_pottery_pattern -> decorated_pot_pattern asset id.
-        for (item, components) in defaults.entries() {
-            let Some(pattern) = components["minecraft:provides_pottery_pattern"].as_str() else {
-                continue;
-            };
-            let name = pattern.strip_prefix("minecraft:").unwrap_or(pattern);
-            let file = format!("data/minecraft/decorated_pot_pattern/{name}.json");
-            let Ok(def) = root.source().read(&file) else {
-                continue;
-            };
-            let def: Value = serde_json::from_slice(&def)?;
-            if let Some(asset) = def["asset_id"].as_str() {
-                let asset = asset.strip_prefix("minecraft:").unwrap_or(asset);
-                renderer
-                    .pot_patterns
-                    .insert(item.clone(), format!("entity/decorated_pot/{asset}"));
-            }
-        }
+        renderer.pot_patterns = pot_pattern_sprites(
+            defaults.entries().iter().filter_map(|(item, components)| {
+                Some((item, components["minecraft:provides_pottery_pattern"].as_str()?))
+            }),
+            |file| root.source().read(file).ok(),
+        );
         Ok(renderer)
     }
     fn new(models: HashMap<&'static str, ModelPart>, registry: &BlockRegistry) -> Self {

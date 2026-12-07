@@ -937,6 +937,8 @@ pub struct ItemRenderer {
     parts: HashMap<String, ModelPart>,
     /// The default texture of each skull type a native mod registered (`SKIN_BY_TYPE`).
     skull_textures: HashMap<&'static str, &'static str>,
+    /// Each sherd item's side sprite, a mod's included (`pot_pattern_sprites`).
+    pot_patterns: HashMap<String, String>,
     /// `colormap/grass.png` as ARGB.
     grass: Vec<i32>,
     /// `minecraft:item` registry ids (`Item.getId`).
@@ -1118,6 +1120,21 @@ impl ItemRenderer {
                 skull_textures.insert(kind, texture);
             }
         }
+        let pot_patterns = if drawn {
+            horizon_client_render::block_entity_render::pot_pattern_sprites(
+                models.prototypes.iter().filter_map(|(item, components)| {
+                    Some((
+                        item,
+                        components
+                            .get("minecraft:provides_pottery_pattern")?
+                            .as_str()?,
+                    ))
+                }),
+                |file| root.source().read(file).ok(),
+            )
+        } else {
+            HashMap::new()
+        };
         let grass = if drawn {
             root.source()
                 .read("assets/minecraft/textures/colormap/grass.png")
@@ -1162,6 +1179,7 @@ impl ItemRenderer {
             gui_drawn: Mutex::default(),
             parts,
             skull_textures,
+            pot_patterns,
             grass,
             cit,
         })
