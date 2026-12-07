@@ -11,6 +11,8 @@ pub struct Platform {
     pub install_registration_data: fn(RegistrationData),
     pub install_parts:
         fn(&[ModEntry], &RuleSchema<'_>, fn(&DimensionSettings) -> bool) -> Result<(), Vec<String>>,
+    /// The mods the last `install_parts` rolled back for clashing with an earlier one, with why.
+    pub conflicting_mods: fn() -> Vec<(String, String)>,
     pub profiler_is_enabled: fn() -> bool,
     pub profiler_start: fn() -> bool,
     pub profiler_stop: fn(),
@@ -57,6 +59,7 @@ mod tests {
             install_packages: |_, _| {},
             install_registration_data: |_| {},
             install_parts: |_, _, _| Ok(()),
+            conflicting_mods: Vec::new,
             profiler_is_enabled: || false,
             profiler_start: || true,
             profiler_stop: || {},

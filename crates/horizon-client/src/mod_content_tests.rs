@@ -2641,38 +2641,118 @@ fn a_content_root_appends_a_mods_atlas_sources() {
     let _ = fs::remove_dir_all(&scratch);
 }
 
-/// Two mods owning one namespace (one's listed namespace is the other's id,
-/// or both list it) are refused together, naming both.
+/// Mods may share a namespace (an addon's files sit in its parent's): both are accepted, the
+/// later one's file at a shared path wins with one line naming both, and a registration id
+/// still belongs to the one mod that declares it.
 #[test]
-fn mods_sharing_a_namespace_are_refused() {
-    let scratch = std::env::temp_dir().join(format!("horizon-mod-clash-{}", std::process::id()));
+fn mods_sharing_a_namespace_are_both_accepted() {
+    let scratch = std::env::temp_dir().join(format!("horizon-mod-share-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
-    let towers = folder_mod(
-        &scratch.join("towers"),
-        &[("horizon-mod.toml", &manifest("towers", "\"kaisyn\""))],
+    let loot = "data/kaisyn/loot_table/shared.json";
+    let mods = [("towers", "\"kaisyn\""), ("kaisyn", "")].map(|(id, namespaces)| {
+        folder_mod(
+            &scratch.join(id),
+            &[
+                ("horizon-mod.toml", &manifest(id, namespaces)),
+                (loot, &format!("{{\"from\": \"{id}\"}}")),
+                ("data/kaisyn/loot_table/own.json", &format!("{{\"{id}\": 1}}")),
+            ],
+        )
+    });
+    let mut accepted = Vec::new();
+    let known = BTreeSet::new();
+    for m in mods {
+        super::accept_mod(&mut accepted, m, &known).unwrap();
+    }
+    assert_eq!(
+        super::shadowed_files(&accepted),
+        [
+            "mods towers and kaisyn both ship data/kaisyn/loot_table/own.json; the later one, kaisyn, wins",
+            "mods towers and kaisyn both ship data/kaisyn/loot_table/shared.json; the later one, kaisyn, wins"
+        ]
     );
-    let kaisyn = folder_mod(
-        &scratch.join("kaisyn"),
-        &[("horizon-mod.toml", &manifest("kaisyn", ""))],
-    );
-    let other = folder_mod(
-        &scratch.join("other"),
-        &[("horizon-mod.toml", &manifest("other", "\"kaisyn\""))],
-    );
-    // The check runs before the base is read.
-    let base = scratch.join("no-base");
-    let out = scratch.join("root");
-    let e = build_fixture(&base, Path::new(""), &[towers, kaisyn], &out).unwrap_err();
+    // A registration id is one mod's: a second mod declaring it is refused, naming both.
+    let block = |dir: &str, id: &str, namespaces: &str| {
+        folder_mod(
+            &scratch.join(dir),
+            &[
+                ("horizon-mod.toml", &manifest(id, namespaces)),
+                (
+                    "data/kaisyn/horizon/block/gem.json",
+                    r#"{"template": "minecraft:iron_block"}"#,
+                ),
+            ],
+        )
+    };
+    let mut accepted = vec![block("a", "gems_a", "\"kaisyn\"")];
+    let e = super::accept_mod(&mut accepted, block("b", "gems_b", "\"kaisyn\""), &known).unwrap_err();
     assert_eq!(
         e.to_string(),
-        "mods towers and kaisyn both use the namespace kaisyn; turn one of them off"
+        "mod gems_b declares block kaisyn:gem, which mod gems_a already declares"
     );
-    let towers = folder_mod(
-        &scratch.join("towers"),
-        &[("horizon-mod.toml", &manifest("towers", "\"kaisyn\""))],
-    );
-    let e = build_fixture(&base, Path::new(""), &[towers, other], &out).unwrap_err();
-    assert!(e.to_string().starts_with("mods towers and other"), "{e}");
+    assert_eq!(accepted.len(), 1);
+    let _ = fs::remove_dir_all(&scratch);
+}
+
+/// A code mod whose content would be refused is left out whole before any code registers, with
+/// the reason; a mod that requires it goes too, and the rest stays.
+#[test]
+fn a_code_mod_with_refused_content_is_disabled_with_its_dependents() {
+    let scratch = std::env::temp_dir().join(format!("horizon-mod-refuse-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&scratch);
+    let write = |id: &str, extra: &str, files: &[(&str, &str)]| {
+        let dir = scratch.join(id);
+        for (name, text) in files {
+            let path = dir.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        let text = format!("{}{extra}", manifest(id, ""));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("horizon-mod.toml"), text).unwrap();
+        let package = horizon_mod_package::Package::read(&dir).unwrap();
+        (dir, package.manifest)
+    };
+    let menu = "data/refuse_bad/horizon/menu/inner$1.json";
+    let bad = write("refuse_bad", "", &[(menu, "{}")]);
+    let child = write("refuse_child", "
+[dependencies]
+refuse_bad = \"*\"
+", &[]);
+    let fine = write("refuse_fine", "", &[]);
+    let refused = super::disable_unloadable(&[
+        (&bad.0, &bad.1),
+        (&child.0, &child.1),
+        (&fine.0, &fine.1),
+    ]);
+    let ids: Vec<_> = refused.iter().map(|(id, _)| id.as_str()).collect();
+    assert_eq!(ids, ["refuse_bad", "refuse_child"]);
+    assert!(refused[0].1.contains("inner$1.json"), "{refused:?}");
+    assert!(refused[1].1.contains("requires mod refuse_bad"), "{refused:?}");
+    assert!(super::disabled_reason("refuse_bad").is_some());
+    assert!(super::disabled_reason("refuse_fine").is_none());
+    let _ = fs::remove_dir_all(&scratch);
+}
+
+/// Shared-namespace tags merge, as vanilla's pack stack merges a tag every pack adds to.
+#[test]
+fn tags_of_mods_sharing_a_namespace_merge() {
+    let Some(base) = prepared() else { return };
+    let scratch = std::env::temp_dir().join(format!("horizon-mod-share-tags-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&scratch);
+    let tag = "data/kaisyn/tags/block/shared.json";
+    let mods = [("towers", "\"kaisyn\"", "stone"), ("kaisyn", "", "dirt")].map(|(id, ns, block)| {
+        folder_mod(
+            &scratch.join(id),
+            &[
+                ("horizon-mod.toml", &manifest(id, ns)),
+                (tag, &format!(r#"{{"values": ["minecraft:{block}"]}}"#)),
+            ],
+        )
+    });
+    let root = resource_root_fixture(&base, Path::new(""), &mods, &scratch.join("cache")).unwrap();
+    let merged: serde_json::Value = serde_json::from_slice(&fs::read(root.join(tag)).unwrap()).unwrap();
+    assert_eq!(merged["values"], serde_json::json!(["minecraft:stone", "minecraft:dirt"]));
     let _ = fs::remove_dir_all(&scratch);
 }
 

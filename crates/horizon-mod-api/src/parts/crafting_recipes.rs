@@ -1,5 +1,22 @@
 //! Validate ownership and freeze crafting-kind registrations.
 use super::*;
+impl PartRegistrar {
+    /// `id` of `kind` was registered by mod `first` already: another mod (never the same one)
+    /// clashes, and is left out whole, naming both.
+    fn duplicate(&mut self, kind: &str, id: &str, first: usize) {
+        let owner = self.mod_ids.get(first).copied().unwrap_or(self.mod_id);
+        if owner == self.mod_id {
+            self.refused
+                .push(format!("{} registered {kind} {id} twice", self.mod_id));
+        } else {
+            self.conflict.get_or_insert(format!(
+                "mod {} registered {kind} {id}, which mod {owner} already registered",
+                self.mod_id
+            ));
+        }
+    }
+}
+
 impl RecipeSerializersRegistrar for PartRegistrar {
     fn register_recipe_type(&mut self, name: &str) {
         let id = match self.owned_declaration_id(name) {
@@ -9,9 +26,8 @@ impl RecipeSerializersRegistrar for PartRegistrar {
                 return;
             }
         };
-        if self.parts.recipe_types.contains_key(id.as_str()) {
-            self.refused
-                .push(format!("{} registered recipe type {id} twice", self.mod_id));
+        if let Some(&first) = self.parts.recipe_types.get(id.as_str()) {
+            self.duplicate("recipe type", &id, first);
         } else {
             self.parts.recipe_types.insert(id.into(), self.mod_index);
         }
@@ -37,11 +53,8 @@ impl RecipeSerializersRegistrar for PartRegistrar {
             ));
             return;
         };
-        if self.parts.recipe_serializers.contains_key(id.as_str()) {
-            self.refused.push(format!(
-                "{} registered recipe serializer {id} twice",
-                self.mod_id
-            ));
+        if let Some(&(first, ..)) = self.parts.recipe_serializers.get(id.as_str()) {
+            self.duplicate("recipe serializer", &id, first);
             return;
         }
         self.parts
@@ -234,5 +247,56 @@ mod identity_tests {
                 .any(|e| e.contains("machine:grinder_json twice")),
             "{errors:?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod conflict_tests {
+    use crate::{Hooks, ModEntry, PackageInfo, PackageKind, Registrar, RegistrationContext, Side};
+
+    /// Registers the shared recipe type, then another of its own.
+    struct Registers(&'static str, bool);
+    #[mod_api::__subscriptions]
+    impl Hooks for Registers {
+        fn register(&self, r: &mut dyn Registrar, _: &RegistrationContext) {
+            if self.1 {
+                r.register_recipe_type("shared:press");
+            }
+            r.register_recipe_type(self.0);
+        }
+    }
+
+    #[test]
+    fn a_second_mod_registering_a_recipe_type_is_rolled_back_whole_not_fatal() {
+        let package = |id: &str| {
+            PackageInfo::new(
+                id.into(),
+                "1".into(),
+                PackageKind::Code,
+                Side::Both,
+                vec![id.into(), "shared".into()],
+                vec![],
+            )
+        };
+        crate::load_state::with_test_package_inventory(vec![package("first"), package("second"), package("third")], || {
+            let mods = [
+                ModEntry::new("first", Box::new(Registers("first:a", true))),
+                ModEntry::new("second", Box::new(Registers("second:b", true))),
+                ModEntry::new("third", Box::new(Registers("third:c", false))),
+            ];
+            let registrar = super::super::register_all(&mods, |_| false);
+            assert!(registrar.refused.is_empty(), "{:?}", registrar.refused);
+            assert_eq!(
+                registrar.disabled,
+                [(
+                    "second".to_owned(),
+                    "mod second registered recipe type shared:press, which mod first already registered"
+                        .to_owned()
+                )]
+            );
+            let kept: std::collections::BTreeSet<_> =
+                registrar.parts.recipe_types.keys().map(|k| &**k).collect();
+            assert_eq!(kept, ["first:a", "shared:press", "third:c"].into());
+        });
     }
 }

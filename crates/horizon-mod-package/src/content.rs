@@ -8,8 +8,9 @@
 //! manifest lists), plus additions to vanilla tags, to the convention
 //! tags (`c`, which NeoForge and Fabric mods share) and to the villagers'
 //! work-block tags (`horizon:villager_secondary_poi/<job>`). Paths are plain, files
-//! and totals are capped, vanilla ids cannot be redefined, and no two mods
-//! share a namespace ([`clash`]).
+//! and totals are capped and vanilla ids cannot be redefined. Mods may share a
+//! namespace (addons ship files in their parent's), as NeoForge's packs do: the engine
+//! merges their tags and the later mod's file wins.
 use crate::manifest::Manifest;
 pub use horizon_core::arm_pose::ArmPose;
 use serde::Deserialize;
@@ -38,7 +39,14 @@ pub fn check_bytes(name: &str, bytes: &[u8]) -> Result<(), String> {
 /// resource-location characters, so the path means the same on every OS: Windows
 /// drops a trailing dot). No part is a Windows device name or over 255 bytes either.
 pub fn check_path(name: &str) -> Result<(), String> {
-    let bad = || format!("{name:?} is not a plain assets/ or data/ path");
+    let bad = || {
+        let hint = if name.contains('$') {
+            " ($ is not a resource character, as in vanilla; a file name uses a-z 0-9 _ . -)"
+        } else {
+            ""
+        };
+        format!("{name:?} is not a plain assets/ or data/ path{hint}")
+    };
     let mut parts = name.split('/');
     if !matches!(parts.next(), Some("assets" | "data")) {
         return Err(bad());
@@ -107,7 +115,14 @@ pub(crate) fn check_namespace(name: &str, manifest: &Manifest) -> Result<(), Str
 /// given: `[a-z0-9_.-]`, and `/` in the path too.
 /// What a fluid file's `path_type` may say.
 const PATH_TYPES: [&str; 8] = [
-    "blocked", "open", "walkable", "water", "lava", "damaging", "fire", "damage_cautious",
+    "blocked",
+    "open",
+    "walkable",
+    "water",
+    "lava",
+    "damaging",
+    "fire",
+    "damage_cautious",
 ];
 
 pub fn namespaced_id(id: &str) -> bool {
@@ -791,7 +806,11 @@ impl WorldFluid {
                 return Err(format!("{key} is a namespaced sound event id"));
             }
         }
-        if self.path_type.as_deref().is_some_and(|p| !PATH_TYPES.contains(&p)) {
+        if self
+            .path_type
+            .as_deref()
+            .is_some_and(|p| !PATH_TYPES.contains(&p))
+        {
             return Err(format!("path_type is one of {}", PATH_TYPES.join(", ")));
         }
         Ok(())
@@ -1203,17 +1222,6 @@ impl FileReader<'_> {
     }
 }
 
-/// Why two content mods cannot be on together: a namespace both own (one's
-/// id or listed namespace is the other's), which would mix their files.
-/// `a` and `b` are (mod id, owned namespaces).
-pub fn clash(a: (&str, &[String]), b: (&str, &[String])) -> Option<String> {
-    let shared = a.1.iter().find(|ns| b.1.contains(ns))?;
-    Some(format!(
-        "mods {} and {} both use the namespace {shared}; turn one of them off",
-        a.0, b.0
-    ))
-}
-
 impl Content {
     /// The content of the mod at `path` (a `.hmod` or a mod folder).
     pub fn read(path: &Path, manifest: &Manifest) -> Result<Content, String> {
@@ -1226,6 +1234,18 @@ impl Content {
         path: &Path,
         manifest: &Manifest,
         declared: &[String],
+    ) -> Result<Content, String> {
+        Self::read_checked(path, manifest, Some(declared))
+    }
+    /// [`Content::read`] before native code has registered: the one check that needs the items
+    /// code declares (a file's `crafting_remainder` naming one) is left to the real read.
+    pub fn read_preflight(path: &Path, manifest: &Manifest) -> Result<Content, String> {
+        Self::read_checked(path, manifest, None)
+    }
+    fn read_checked(
+        path: &Path,
+        manifest: &Manifest,
+        declared: Option<&[String]>,
     ) -> Result<Content, String> {
         let (source, sized) = if path.is_dir() {
             (Source::Dir(path.to_owned()), folder_files(path)?)
@@ -1445,7 +1465,7 @@ impl Content {
     }
 
     /// Where content may go, and the declarations.
-    fn check(&mut self, manifest: &Manifest, declared: &[String]) -> Result<(), String> {
+    fn check(&mut self, manifest: &Manifest, declared: Option<&[String]>) -> Result<(), String> {
         let id = manifest.id.as_str();
         let mut blocks = Vec::new();
         let mut items = Vec::new();
@@ -1605,7 +1625,10 @@ impl Content {
                     "{name}: crafting_remainder {rest:?} is no remainder (leave it out)"
                 ));
             }
-            if !vanilla_id(&rest) && !ids.contains(&rest) && !declared.contains(&rest) {
+            if !vanilla_id(&rest)
+                && !ids.contains(&rest)
+                && !declared.is_none_or(|declared| declared.contains(&rest))
+            {
                 return Err(format!(
                     "{name}: crafting_remainder {rest:?} is not a vanilla item (minecraft:...) or one of this mod's"
                 ));
@@ -3067,6 +3090,24 @@ capabilities = ["registries"]
         }
     }
 
+    /// The package check takes every field the engine's `EntityType` loads (a packer built from
+    /// an older engine refused `dimensions`), and says why a `$` file name is refused.
+    #[test]
+    fn a_living_entity_type_takes_dimensions_category_and_fire_immune() {
+        let files: &[(&str, &[u8])] = &[(
+            "data/ruby/horizon/entity_type/golem.json",
+            br#"{"template": "minecraft:zombie", "dimensions": {"width": 0.6, "height": 1.9, "eye_height": 1.7}, "category": "creature", "fire_immune": true}"#,
+        )];
+        let content = hmod("living-fields", MANIFEST_TEXT, files).unwrap();
+        let kind = &content.entity_types[0];
+        assert_eq!(kind.dimensions.map(|d| d.height), Some(1.9));
+        assert_eq!(kind.category.as_deref(), Some("creature"));
+        assert_eq!(kind.fire_immune, Some(true));
+        let files: &[(&str, &[u8])] = &[("data/ruby/horizon/menu/inner$1.json", b"{}")];
+        let e = hmod("dollar-name", MANIFEST_TEXT, files).unwrap_err();
+        assert!(e.contains("$ is not a resource character"), "{e}");
+    }
+
     #[test]
     fn entity_types_copy_a_throwable_and_name_its_item() {
         let files: &[(&str, &[u8])] = &[
@@ -4512,18 +4553,6 @@ capabilities = ["registries"]
         // A namespace it does not list is still outside.
         let other: &[(&str, &[u8])] = &[("data/other/structure/a.nbt", b"nbt")];
         assert!(hmod("listed-other", &manifest, other).is_err());
-    }
-
-    #[test]
-    fn mods_sharing_a_namespace_clash() {
-        let t_and_t = ["t_and_t".to_owned(), "kaisyn".to_owned()];
-        let kaisyn = ["kaisyn".to_owned()];
-        let ruby = ["ruby".to_owned(), "gems".to_owned()];
-        assert_eq!(
-            clash(("t_and_t", &t_and_t), ("kaisyn", &kaisyn)).as_deref(),
-            Some("mods t_and_t and kaisyn both use the namespace kaisyn; turn one of them off")
-        );
-        assert_eq!(clash(("t_and_t", &t_and_t), ("ruby", &ruby)), None);
     }
 
     #[test]

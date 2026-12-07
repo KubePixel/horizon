@@ -58,7 +58,7 @@ pub struct Imported {
     pub fetched: Fetched,
     /// The carried-over mods the profile loads.
     pub mods: Vec<PathBuf>,
-    /// Mods left off, with why: a ported one an earlier one owns a namespace of, or one whose
+    /// Mods left off, with why: a ported one whose package cannot be read, or one whose
     /// jar only CurseForge serves (CurseForge downloads coming soon).
     pub left_off: Vec<String>,
     /// The mods the port step gets and carries over (content, data tier).

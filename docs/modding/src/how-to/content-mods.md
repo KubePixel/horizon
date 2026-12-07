@@ -963,10 +963,11 @@ For example, a package with ID `ported_farmersdelight` and
 `namespaces = ["farmersdelight"]` can declare `farmersdelight:cooking_pot`
 and its `farmersdelight:` block entity type without changing saved-world IDs.
 The namespace collision fence applies. `minecraft`, `c` and
-`horizon` cannot be listed. Two mods that are on may not own the same namespace (one's id or listed namespace being
-the other's): the game keeps the first in load order and leaves the other's content out, with "mods A and B both use
-the namespace N; turn one of them off" in the log. Paths use vanilla's resource characters, at most 65,536 files, 16
-MiB each and 512 MiB in all. A mod whose content is refused is left out, with the reason in the log. The game reads
+`horizon` cannot be listed. Two mods that are on may own the same namespace (an addon's files sit in its parent's), as
+NeoForge's packs may: their tags merge, and for a file at one path the later mod in load order wins, with one line in
+the log naming both. A registration id belongs to the one mod that declares it: a second mod declaring the same
+block, item or other id is left out, with a line naming both. Paths use vanilla's resource characters, at most 65,536 files, 16
+MiB each and 512 MiB in all. A mod whose content is refused is left out whole (its code does not register or run, its files do not load), with an error naming it and the reason in the log; a mod that requires it goes too. A mod that registers a recipe type or serializer an earlier mod registered is left out the same way. The game reads
 this content into its block and item tables (`horizon_client::mod_content`, [modpacks.md](https://github.com/horizon-rust/horizon/blob/main/docs/modpacks.md)). A tag entry
 naming an id nobody registers (a block a port left out, another mod's item) is dropped, so the rest of the tag
 loads; vanilla would drop the whole tag.
