@@ -92,6 +92,9 @@ pub enum Loader {
         kind: String,
         config: Arc<serde_json::Value>,
     },
+    /// `neoforge:fluid_container` on a model: drawn by the item definition that names the model
+    /// ([`crate::item_model::ItemModelNode::adopt_fluid_containers`]), so it adds no geometry here.
+    FluidContainer,
     /// A loader nobody registered: it adds no geometry.
     Unknown(String),
 }
@@ -355,6 +358,7 @@ impl Loader {
                         .transpose()?,
                 })
             }
+            "neoforge:fluid_container" => Ok(Self::FluidContainer),
             kind if crate::model_loaders::is_registered(kind) => {
                 let mut config = serde_json::Map::new();
                 for (key, raw) in obj {

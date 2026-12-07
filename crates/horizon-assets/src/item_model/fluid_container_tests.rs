@@ -440,3 +440,48 @@ fn a_cover_is_a_mask_only_over_a_base() {
     );
     assert!(drawn.is_empty());
 }
+
+/// A model file with the loader (what a mod written before the item node ships) replaces the
+/// `minecraft:model` leaf that names it, its textures coming from the parent chain; a model without
+/// the loader stays, and a fluid mask with no file is left out.
+#[test]
+fn a_model_leaf_naming_a_fluid_container_model_file_becomes_the_node() {
+    let read = |id: &str| {
+        if id == "neoforge:item/bucket" {
+            return None;
+        }
+        Some(
+            match id {
+                "m:item/bucket" => {
+                    r#"{"parent":"neoforge:item/bucket","loader":"neoforge:fluid_container","fluid":"m:gas"}"#
+                }
+                "m:item/flask" => {
+                    r#"{"loader":"neoforge:fluid_container","fluid":"m:gas","textures":{"base":"m:item/b","fluid":"m:item/f"}}"#
+                }
+                _ => r#"{"parent":"item/generated","textures":{"layer0":"m:item/x"}}"#,
+            }
+            .to_owned(),
+        )
+    };
+    let adopt = |model: &str, textures: &[&str]| {
+        let mut node = node(&format!(r#"{{"type":"minecraft:model","model":"{model}"}}"#)).unwrap();
+        node.adopt_fluid_containers(&read, &|sprite| textures.contains(&sprite));
+        node
+    };
+    // NeoForge's own bucket parent supplies the textures; its mask file exists here.
+    let ItemModelNode::FluidContainer(c) = adopt("m:item/bucket", &["neoforge:item/mask/bucket_fluid"])
+    else {
+        panic!("not adopted")
+    };
+    assert_eq!(c.fluid, "m:gas");
+    assert_eq!(c.textures.base.as_deref(), Some("minecraft:item/bucket"));
+    assert_eq!(c.textures.fluid.as_deref(), Some("neoforge:item/mask/bucket_fluid"));
+    // No mask file: the fluid layer is left out.
+    let ItemModelNode::FluidContainer(c) = adopt("m:item/bucket", &[]) else { panic!("not adopted") };
+    assert_eq!(c.textures.fluid, None);
+    let ItemModelNode::FluidContainer(c) = adopt("m:item/flask", &["m:item/f"]) else {
+        panic!("not adopted")
+    };
+    assert_eq!(c.textures.fluid.as_deref(), Some("m:item/f"));
+    assert!(matches!(adopt("m:item/plain", &[]), ItemModelNode::Model(_)));
+}
