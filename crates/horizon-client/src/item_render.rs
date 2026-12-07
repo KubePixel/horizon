@@ -966,7 +966,19 @@ fn load_definitions(root: &ResourceSource) -> BTreeMap<String, ClientItem> {
                 continue;
             };
             match ClientItem::from_json(&text) {
-                Ok(item) => {
+                Ok(mut item) => {
+                    item.model.adopt_fluid_containers(
+                        &|model| {
+                            let (ns, path) = model.split_once(':')?;
+                            root.read_to_string(&format!("assets/{ns}/models/{path}.json"))
+                                .ok()
+                        },
+                        &|sprite| {
+                            sprite.split_once(':').is_some_and(|(ns, path)| {
+                                root.contains(&format!("assets/{ns}/textures/{path}.png"))
+                            })
+                        },
+                    );
                     out.insert(format!("{namespace}:{id}"), item);
                 }
                 Err(error) => {

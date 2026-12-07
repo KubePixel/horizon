@@ -159,6 +159,15 @@ impl TagMerge {
     }
 }
 
+/// `data/<namespace>/damage_type/<path>.json`: a damage type definition.
+fn is_damage_type(file: &str) -> bool {
+    let mut parts = file.splitn(4, '/');
+    matches!(
+        (parts.next(), parts.nth(1), parts.next()),
+        (Some("data"), Some("damage_type"), Some(rest)) if rest.ends_with(".json")
+    )
+}
+
 /// Build generated tables using the owning load's registered condition snapshot.
 /// Refuse invalid conditions before publishing the generated root.
 pub fn build_with_conditions(
@@ -235,6 +244,7 @@ pub fn build_with_conditions(
                     && (file.starts_with(&declarations)
                         || (!biomes::is_modifier(&file)
                             && !structures::is_modifier(&file)
+                            && !is_damage_type(&file)
                             && worldgen_entry(&file).is_none()))
                 {
                     continue;
@@ -248,7 +258,10 @@ pub fn build_with_conditions(
                 // Dynamic registry entries use the same owning-load conditions as tags.
                 // Evaluate before parsing required modifier fields.
                 let carver = worldgen_entry(&file).filter(|(bundle, _)| *bundle == CARVERS);
-                if biomes::is_modifier(&file) || structures::is_modifier(&file) || carver.is_some()
+                if biomes::is_modifier(&file)
+                    || structures::is_modifier(&file)
+                    || is_damage_type(&file)
+                    || carver.is_some()
                 {
                     let doc: J = serde_json::from_slice(&bytes)
                         .map_err(|e| format!("mod {}: {file}: {e}", m.id))?;
@@ -272,7 +285,11 @@ pub fn build_with_conditions(
                         remove.extend(tag_list(&doc, "remove").iter().cloned());
                     }
                 } else if !file.starts_with(&declarations) {
-                    if structures::is_modifier(&file) {
+                    if is_damage_type(&file) {
+                        // Written into the root too, where the loaders that read it alone (before
+                        // a world's pack stack exists) find the types the merged damage tags name.
+                        overlay.write(&file, &bytes)?;
+                    } else if structures::is_modifier(&file) {
                         let text = String::from_utf8(bytes).map_err(|e| format!("{file}: {e}"))?;
                         structure_modifiers.extend(structures::Modifier::read(
                             &m.id,

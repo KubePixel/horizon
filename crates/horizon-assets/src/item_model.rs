@@ -21,7 +21,9 @@ mod fluid_container;
 mod foreign;
 mod mod_properties;
 mod special;
-pub use fluid_container::{FluidAppearance, FluidContainer, FluidContainerTextures};
+pub use fluid_container::{
+    FluidAppearance, FluidContainer, FluidContainerTextures, from_model_chain as fluid_container_from_model_chain,
+};
 pub use mod_properties::{
     SpecialModelSlot, is_item_model_type, is_mod_id, is_range_property, is_select_property,
     is_skull_kind, is_tint_source, keep_mod_ids, register_item_models, register_range_properties,
@@ -655,6 +657,49 @@ impl ItemModelNode {
             },
             other => return Err(err(&format!("unknown item model type {other}"))),
         })
+    }
+    /// Swap each `minecraft:model` leaf whose model file declares the `neoforge:fluid_container`
+    /// loader (its own or a parent's) for the node of that type; `read` answers a model id's file
+    /// text and `has_texture` whether a sprite id has a file. The leaf's own transformation and
+    /// tints are dropped, as the loader's model never took them.
+    pub fn adopt_fluid_containers(
+        &mut self,
+        read: &dyn Fn(&str) -> Option<String>,
+        has_texture: &dyn Fn(&str) -> bool,
+    ) {
+        match self {
+            Self::Model(leaf) => {
+                let found = fluid_container_from_model_chain(&leaf.model, read, has_texture);
+                if let Some(container) = found {
+                    *self = Self::FluidContainer(container);
+                }
+            }
+            Self::Composite { models, .. } => {
+                models.iter_mut().for_each(|m| m.adopt_fluid_containers(read, has_texture))
+            }
+            Self::Condition {
+                on_true, on_false, ..
+            } => {
+                on_true.adopt_fluid_containers(read, has_texture);
+                on_false.adopt_fluid_containers(read, has_texture);
+            }
+            Self::Select {
+                cases, fallback, ..
+            } => {
+                cases.iter_mut().for_each(|c| c.model.adopt_fluid_containers(read, has_texture));
+                fallback.iter_mut().for_each(|f| f.adopt_fluid_containers(read, has_texture));
+            }
+            Self::RangeDispatch {
+                entries, fallback, ..
+            } => {
+                entries.iter_mut().for_each(|(_, m)| m.adopt_fluid_containers(read, has_texture));
+                fallback.iter_mut().for_each(|f| f.adopt_fluid_containers(read, has_texture));
+            }
+            Self::Registered { models, .. } => {
+                models.iter_mut().for_each(|(_, m)| m.adopt_fluid_containers(read, has_texture))
+            }
+            _ => {}
+        }
     }
     /// Every model resource id the tree can ask for.
     pub fn dependencies(&self, out: &mut Vec<String>) {

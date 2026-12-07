@@ -225,12 +225,22 @@ impl Tree {
                 Err(e) => log::warn!("Horizon: pack advancement {id} not loaded: {e}"),
             }
         }
+        // `neoforge:item_exists` asks the root's items, which sit beside the data folder.
+        let items = data
+            .parent()
+            .map(|root| horizon_items::recipe_sources::root_item_facts(root, overlay));
         for (id, mut v) in json {
             horizon_core::registry_alias::rewrite_json(
                 &mut v,
                 &["minecraft:item", "minecraft:block", "minecraft:entity_type"],
             );
-            if !overlay.conditions.allows_id(&v, "advancement", &id) {
+            let facts = items
+                .as_ref()
+                .map(|i| i as &dyn horizon_world::conditions::ItemFacts);
+            if !overlay
+                .conditions
+                .allows_id_with_items(&v, "advancement", &id, facts)
+            {
                 continue;
             }
             if let Some(a) = parse(&id, &v) {

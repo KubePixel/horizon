@@ -3977,8 +3977,29 @@ fn stamp(
         if m.content.files.is_empty() {
             // Declared in code only: nothing to read.
         } else if source.is_dir() {
-            for file in &m.content.files {
-                parts.push(meta(&source.join(file))?);
+            // Every file of every mod is a stat: on Windows one costs about 100 us, so the
+            // folders' 140,000 files are looked at across the cores rather than one by one.
+            let threads = horizon_threads::available_parallelism().map_or(1, |n| n.get());
+            let span = m.content.files.len().div_ceil(threads).max(256);
+            let stamps: Vec<std::result::Result<Vec<String>, String>> = std::thread::scope(|scope| {
+                let tasks: Vec<_> = m
+                    .content
+                    .files
+                    .chunks(span)
+                    .map(|files| {
+                        let (meta, source) = (&meta, &source);
+                        scope.spawn(move || {
+                            files
+                                .iter()
+                                .map(|file| meta(&source.join(file)).map_err(|e| e.to_string()))
+                                .collect()
+                        })
+                    })
+                    .collect();
+                tasks.into_iter().map(|t| t.join().expect("stamp thread")).collect()
+            });
+            for chunk in stamps {
+                parts.extend(chunk?);
             }
         } else {
             parts.push(meta(source)?);

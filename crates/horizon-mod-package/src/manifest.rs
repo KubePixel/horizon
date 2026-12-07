@@ -904,9 +904,7 @@ impl Package {
             }
             check_folder_file(path, MANIFEST)?;
             has_wasm = std::fs::symlink_metadata(path.join(WASM)).is_ok();
-            for (name, _) in crate::content::folder_files(path)? {
-                check_folder_file(path, &name)?;
-            }
+            check_folder_files(path, &crate::content::folder_files_stamped(path)?)?;
             let mut text = String::new();
             std::fs::File::open(path.join(MANIFEST))
                 .map_err(|e| format!("{MANIFEST}: {e}"))?
@@ -1418,6 +1416,52 @@ pub(crate) fn check_file<R: Read>(
         return Err(ContentFileError::Executable(name.into()));
     }
     Ok(())
+}
+
+/// Folders whose files passed [`check_folder_files`] in this process, by the stamp of their
+/// names, sizes and times: a boot reads each package several times, and every pass opened every file.
+static CHECKED: std::sync::Mutex<Vec<(PathBuf, u64)>> = std::sync::Mutex::new(Vec::new());
+
+/// [`check_folder_file`] for every file, across threads: each check is a stat, an open and a
+/// read of four bytes, and a mod folder holds thousands of files, each costing a virus
+/// scanner's visit on Windows. The error of the first name in order is the one returned. A
+/// folder that passed in this process with the same names, sizes and times is not read again.
+fn check_folder_files(root: &Path, files: &[(String, u64, u128)]) -> Result<(), String> {
+    use std::hash::{Hash, Hasher};
+    let mut stamp = std::collections::hash_map::DefaultHasher::new();
+    files.hash(&mut stamp);
+    let stamp = stamp.finish();
+    let held = |checked: &Vec<(PathBuf, u64)>| checked.iter().any(|(p, s)| p == root && *s == stamp);
+    if held(&CHECKED.lock().unwrap_or_else(|e| e.into_inner())) {
+        return Ok(());
+    }
+    let threads = std::thread::available_parallelism()
+        .map_or(4, |n| n.get() * 2)
+        .clamp(4, 32);
+    let span = files.len().div_ceil(threads).max(64);
+    let result = std::thread::scope(|scope| {
+        let tasks: Vec<_> = files
+            .chunks(span)
+            .map(|chunk| {
+                scope.spawn(move || {
+                    chunk
+                        .iter()
+                        .try_for_each(|(name, ..)| check_folder_file(root, name))
+                })
+            })
+            .collect();
+        // Joined in order, so the first chunk's error is the first name's.
+        tasks
+            .into_iter()
+            .map(|task| task.join().expect("folder file check"))
+            .collect::<Result<(), String>>()
+    });
+    if result.is_ok() {
+        let mut checked = CHECKED.lock().unwrap_or_else(|e| e.into_inner());
+        checked.retain(|(p, _)| p != root);
+        checked.push((root.to_owned(), stamp));
+    }
+    result
 }
 
 fn check_folder_file(root: &Path, name: &str) -> Result<(), String> {
@@ -2388,4 +2432,22 @@ issues = \"http://example.org/issues\"
         assert!(error.contains("unsupported file type"), "{error}");
         std::fs::remove_dir_all(root).unwrap();
     }
+    #[test]
+    fn folder_files_are_checked_across_threads_and_the_first_name_fails() {
+        let dir = std::env::temp_dir().join(format!("horizon-mods-folder-par-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("data/x")).unwrap();
+        for i in 0..500 {
+            std::fs::write(dir.join(format!("data/x/f{i:03}.json")), b"{}").unwrap();
+        }
+        let files = || crate::content::folder_files_stamped(&dir).unwrap();
+        assert_eq!(check_folder_files(&dir, &files()), Ok(()));
+        for name in ["data/x/f450.json", "data/x/f020.json"] {
+            std::fs::write(dir.join(name), b"MZ\x00\x00").unwrap();
+        }
+        // Rewritten with a changed size, so the passed stamp no longer matches.
+        let error = check_folder_files(&dir, &files()).unwrap_err();
+        assert!(error.contains("f020"), "{error}");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
 }

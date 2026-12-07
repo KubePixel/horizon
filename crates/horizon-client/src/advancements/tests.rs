@@ -2032,3 +2032,22 @@ fn progress_done_and_counts_match_empty_and_partial_states() {
     assert!(progress.done(a));
     assert_eq!(progress.counts(a), (1, 1));
 }
+
+#[test]
+fn item_exists_condition_keeps_advancements_for_registered_items() {
+    let root = std::env::temp_dir().join(format!("horizon-advancement-item-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("data/demo/advancement")).unwrap();
+    std::fs::write(root.join("items.json"), r#"{"demo:here":{}}"#).unwrap();
+    for (name, item) in [("kept", "demo:here"), ("dropped", "demo:gone")] {
+        let file = json!({
+            "neoforge:conditions": [{"type": "neoforge:item_exists", "item": item}],
+            "criteria": {"never": {"trigger": "minecraft:impossible"}}
+        });
+        std::fs::write(root.join(format!("data/demo/advancement/{name}.json")), file.to_string())
+            .unwrap();
+    }
+    let tree = Tree::load(&root.join("data"));
+    assert!(tree.get("demo:kept").is_some());
+    assert!(tree.get("demo:dropped").is_none());
+}

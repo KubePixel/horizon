@@ -2756,6 +2756,37 @@ fn tags_of_mods_sharing_a_namespace_merge() {
     let _ = fs::remove_dir_all(&scratch);
 }
 
+/// A mod's damage type is in the root beside the vanilla tag that names it, so a load that reads
+/// the root alone resolves the tag instead of dropping it whole.
+#[test]
+fn a_mods_damage_type_reaches_the_root_with_its_tag() {
+    let Some(base) = prepared() else { return };
+    let scratch = std::env::temp_dir().join(format!("horizon-mod-damage-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&scratch);
+    let dir = scratch.join("zap");
+    let mod_ = folder_mod(
+        &dir,
+        &[
+            ("horizon-mod.toml", &manifest("zap", "")),
+            (
+                "data/zap/damage_type/bolt.json",
+                r#"{"exhaustion": 0.0, "message_id": "zap.bolt", "scaling": "never"}"#,
+            ),
+            (
+                "data/minecraft/tags/damage_type/is_fire.json",
+                r#"{"values": ["zap:bolt"]}"#,
+            ),
+        ],
+    );
+    let root = resource_root_fixture(&base, Path::new(""), &[mod_], &scratch.join("cache")).unwrap();
+    let catalog =
+        horizon_world::damage_source::Catalog::load(&root, &horizon_world::loot::PackOverlay::NONE)
+            .unwrap();
+    assert!(catalog.tag_members("minecraft:is_fire").any(|n| n == "zap:bolt"));
+    assert!(catalog.tag_members("minecraft:is_fire").any(|n| n == "minecraft:lava"));
+    let _ = fs::remove_dir_all(&scratch);
+}
+
 #[test]
 #[ignore = "daily"]
 fn conditional_tag_layers_replace_only_when_server_inventory_accepts_them() {

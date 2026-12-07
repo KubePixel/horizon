@@ -435,7 +435,7 @@ impl ModelLibrary {
                 }
                 None
             }
-            None => None,
+            Some(Loader::FluidContainer) | None => None,
         };
         let mut textures = BTreeMap::<String, Material>::new();
         let mut unresolved_textures = BTreeSet::<String>::new();

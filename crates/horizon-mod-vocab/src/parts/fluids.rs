@@ -38,6 +38,11 @@ pub trait FluidsRegistrar {
     /// `data/<mod id>/horizon/fluid/<path>.json`, if any, says how it looks.
     fn declare_world_fluid(&mut self, path: &str, fluid: crate::WorldFluid) -> crate::FluidKey;
 
+    /// Turn on the optional milk fluid (NeoForge's `NeoForgeMod.enableMilkFluid`): the ids
+    /// `minecraft:milk` and `minecraft:flowing_milk` join the fluid registry, so tags that name them
+    /// resolve. Any number of mods may ask; the fluid is declared once. Returns `minecraft:milk`'s key.
+    fn enable_milk_fluid(&mut self) -> crate::FluidKey;
+
     /// Attach `part`, of kind `kind`, to the world fluid `fluid`.
     fn attach_fluid_part(&mut self, fluid: &str, kind: &'static str, part: Arc<dyn FluidPart>);
 }

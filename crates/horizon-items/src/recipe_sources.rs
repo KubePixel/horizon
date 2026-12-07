@@ -37,6 +37,19 @@ impl RootItems<'_> {
     }
 }
 
+/// The item facts of `root` (the folder holding `items.json`) for a load whose data files carry
+/// `neoforge:item_exists` / `neoforge:tag_empty` conditions; read on the first condition that asks.
+pub fn root_item_facts<'a>(
+    root: &'a Path,
+    overlay: &PackOverlay<'a>,
+) -> impl horizon_world::conditions::ItemFacts + 'a {
+    RootItems {
+        root,
+        overlay: *overlay,
+        facts: OnceCell::new(),
+    }
+}
+
 impl horizon_world::conditions::ItemFacts for RootItems<'_> {
     fn item_exists(&self, id: &str) -> Option<bool> {
         Some(self.facts()?.0.contains(id))
