@@ -60,6 +60,25 @@ pub trait ItemsHost {
     #[access(Metadata)]
     fn entity_type_in_tag(&self, entity_type: &str, tag: &str) -> bool;
     /// Side: both.
+    /// `FlowerPotBlock.POTTED_BY_CONTENT`: the potted block (`minecraft:potted_poppy`) the plant
+    /// block `plant` makes of an empty flower pot, the plant's potted block a mod declared
+    /// with `Block::base_block` included. None for a plant no pot holds.
+    #[access(Metadata)]
+    fn flower_pot_potted_block(&self, plant: &Identifier) -> Option<Identifier>;
+    /// Side: both.
+    /// `SpawnEggItem.byId`: the spawn egg item of entity type `entity`: the item named
+    /// `<type>_spawn_egg` when it spawns that type, else the first item, by id, whose
+    /// `minecraft:entity_data` default names it (a mod's egg declared over a vanilla egg).
+    /// None for a type without an egg.
+    #[access(Metadata)]
+    fn spawn_egg_for(&self, entity: &Identifier) -> Option<Identifier>;
+    /// Side: both.
+    /// `MobBucketItem.type`: the entity type the filled bucket `stack` holds (a vanilla fish,
+    /// axolotl, tadpole or sulfur cube bucket's, or a mod's `Registrar::register_mob_bucket`),
+    /// None for any other item.
+    #[access(Metadata)]
+    fn bucket_entity_type(&self, stack: &ItemStack) -> Option<Identifier>;
+    /// Side: both.
     /// The stack an SNBT item compound stands for, read as `ItemStack.CODEC` reads a saved
     /// item: `{id:"minecraft:diamond_sword",count:1,components:{"minecraft:damage":5}}`
     /// (`count` 1 when missing, `stone` is `minecraft:stone`). This API refuses with None:

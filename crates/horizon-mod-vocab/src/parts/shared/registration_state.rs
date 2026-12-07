@@ -9,6 +9,7 @@ pub(crate) struct Installed {
     pub(crate) game_rule_categories: Vec<String>,
     pub(crate) game_rules: Vec<crate::GameRuleDecl>,
     pub(crate) custom_stats: Vec<String>,
+    pub(crate) mob_buckets: Vec<crate::parts::mob_buckets::MobBucketDeclaration>,
     pub(crate) game_rule_slots: Vec<u32>,
     pub(crate) keys: Parts,
     pub(crate) tags: TagParts,

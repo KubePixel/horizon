@@ -3097,6 +3097,47 @@ fn mod_function(
     apply_loot(&before, &after, stack);
 }
 
+/// A mod's `MobBucketItem`: the bucket, the entity type it holds and its sounds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ModMobBucket {
+    pub item: &'static str,
+    pub entity: &'static str,
+    pub fill_sound: &'static str,
+    pub empty_sound: &'static str,
+}
+
+/// Leaked, as the mod fluids' names are: one entry per registered bucket, for the process.
+static MOD_MOB_BUCKETS: std::sync::RwLock<Vec<ModMobBucket>> = std::sync::RwLock::new(Vec::new());
+
+/// Registers mod mob buckets (`Registrar::register_mob_bucket`) once at start; a bucket
+/// registered again keeps its first entry.
+pub fn register_mod_mob_buckets(buckets: impl IntoIterator<Item = [String; 4]>) {
+    let mut table = MOD_MOB_BUCKETS.write().unwrap_or_else(|e| e.into_inner());
+    for [item, entity, fill_sound, empty_sound] in buckets {
+        if table.iter().all(|bucket| bucket.item != item) {
+            let leak = |text: String| &*Box::leak(text.into_boxed_str());
+            table.push(ModMobBucket {
+                item: leak(item),
+                entity: leak(entity),
+                fill_sound: leak(fill_sound),
+                empty_sound: leak(empty_sound),
+            });
+        }
+    }
+}
+
+/// The mod bucket `item` is.
+pub fn mod_mob_bucket(item: &str) -> Option<ModMobBucket> {
+    let table = MOD_MOB_BUCKETS.read().unwrap_or_else(|e| e.into_inner());
+    table.iter().find(|bucket| bucket.item == item).copied()
+}
+
+/// The mod bucket that holds entity type `entity` (`MobBucketItem.type`).
+pub fn mod_mob_bucket_of_entity(entity: &str) -> Option<ModMobBucket> {
+    let table = MOD_MOB_BUCKETS.read().unwrap_or_else(|e| e.into_inner());
+    table.iter().find(|bucket| bucket.entity == entity).copied()
+}
+
 /// `DispensibleContainerItem`: shared contents for hand use and dispensers.
 pub fn bucket_contents(
     item: &str,
@@ -3111,9 +3152,15 @@ pub fn bucket_contents(
         ))
     };
     Some(match item {
-        _ if !item.starts_with("minecraft:") => fluid(FluidKind::Mod(
-            horizon_world::fluid::mod_fluid_of_bucket(item)?,
-        ))?,
+        _ if !item.starts_with("minecraft:") => {
+            match horizon_world::fluid::mod_fluid_of_bucket(item) {
+                Some(mod_fluid) => fluid(FluidKind::Mod(mod_fluid))?,
+                None => {
+                    let bucket = mod_mob_bucket(item)?;
+                    (C::MobWater, bucket.empty_sound, Some(bucket.entity))
+                }
+            }
+        }
         "minecraft:water_bucket" => fluid(FluidKind::Water)?,
         "minecraft:lava_bucket" => fluid(FluidKind::Lava)?,
         "minecraft:powder_snow_bucket" => {
@@ -3279,6 +3326,34 @@ mod bucket_use_tests {
         }
         assert!(bucket_contents("minecraft:bucket").is_none());
         assert!(bucket_contents("minecraft:milk_bucket").is_none());
+    }
+    #[test]
+    fn a_mods_mob_bucket_holds_its_entity_and_empties_with_its_sound() {
+        use horizon_world::level::BucketContent as C;
+        register_mod_mob_buckets([
+            [
+                "bucketmod:ghoul_bucket".into(),
+                "bucketmod:ghoul".into(),
+                "minecraft:item.bucket.fill_fish".into(),
+                "bucketmod:item.ghoul_bucket.empty".into(),
+            ],
+            // A second entry for the same bucket is left out.
+            [
+                "bucketmod:ghoul_bucket".into(),
+                "bucketmod:other".into(),
+                "minecraft:item.bucket.fill_fish".into(),
+                "minecraft:item.bucket.empty_fish".into(),
+            ],
+        ]);
+        assert_eq!(
+            bucket_contents("bucketmod:ghoul_bucket"),
+            Some((C::MobWater, "bucketmod:item.ghoul_bucket.empty", Some("bucketmod:ghoul")))
+        );
+        assert!(bucket_contents("bucketmod:plain").is_none());
+        let bucket = mod_mob_bucket_of_entity("bucketmod:ghoul").unwrap();
+        assert_eq!(bucket.item, "bucketmod:ghoul_bucket");
+        assert_eq!(bucket.fill_sound, "minecraft:item.bucket.fill_fish");
+        assert!(mod_mob_bucket_of_entity("bucketmod:other").is_none());
     }
 }
 

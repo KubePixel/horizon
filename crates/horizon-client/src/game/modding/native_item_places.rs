@@ -152,6 +152,49 @@ impl Game<'_> {
         let tag = horizon_client::command::args::normalize(tag);
         self.res.mob_data().entity_has(&tag, entity_type)
     }
+    /// `FlowerPotBlock.POTTED_BY_CONTENT`: the potted block (`mymod:potted_flax`) of the plant
+    /// block `plant`, vanilla's and a mod's declared with `base_block`; None for a plant no pot
+    /// holds.
+    pub(super) fn flower_pot_potted_block(
+        &self,
+        plant: &mod_api::Identifier,
+    ) -> Option<mod_api::Identifier> {
+        let b = self.res.behaviours();
+        let potted = b.potted_block(b.table.block_by_name(&plant.to_string())?)?;
+        mod_api::Identifier::parse(b.table.name(b.table.default_state(potted))).ok()
+    }
+    /// `SpawnEggItem.byId(type)`: the spawn egg item of entity type `entity`. The item named
+    /// `<type>_spawn_egg` when it exists and spawns that type, else the first item (by id) whose
+    /// `minecraft:entity_data` names it.
+    pub(super) fn spawn_egg_for(&self, entity: &mod_api::Identifier) -> Option<mod_api::Identifier> {
+        let entity = entity.to_string();
+        let entries = self.res.item_defaults().entries();
+        fn spawns(data: &serde_json::Value) -> Option<&str> {
+            data["minecraft:entity_data"]["id"].as_str()
+        }
+        let named = format!("{entity}_spawn_egg");
+        let item = match entries.get(&named) {
+            Some(data) if spawns(data).is_none_or(|id| id == entity) => named,
+            _ => entries
+                .iter()
+                .find(|(_, data)| spawns(data) == Some(entity.as_str()))?
+                .0
+                .clone(),
+        };
+        mod_api::Identifier::parse(&item).ok()
+    }
+    /// `MobBucketItem.type`: the entity type the filled bucket `stack` holds, a mod's bucket
+    /// (`Registrar::register_mob_bucket`) included; None for any other item.
+    pub(super) fn bucket_entity_type(&self, stack: &ItemStack) -> Option<mod_api::Identifier> {
+        let (_, _, entity) = horizon_client::items::bucket_contents(&stack.item)?;
+        let entity = entity?;
+        let entity = if entity.contains(':') {
+            entity.to_owned()
+        } else {
+            format!("minecraft:{entity}")
+        };
+        mod_api::Identifier::parse(&entity).ok()
+    }
     /// The stack at a player's or an item entity's place; none for an empty one, a player who
     /// isn't here or is dead, an item entity not in the level in place, any other place
     /// (`ItemPlace::stack` reads those), and on a client.

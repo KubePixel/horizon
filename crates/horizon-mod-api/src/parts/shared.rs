@@ -56,6 +56,7 @@ pub struct PartRegistrar {
     pub(crate) game_rule_categories: Vec<String>,
     pub(crate) game_rules: Vec<crate::GameRuleDecl>,
     pub(crate) custom_stats: Vec<String>,
+    pub(crate) mob_buckets: Vec<MobBucketDeclaration>,
     pub(crate) mod_id: &'static str,
     pub(crate) mod_index: usize,
     /// Whether the registering mod was loaded as a wasm module.
@@ -119,6 +120,7 @@ impl PartRegistrar {
             game_rule_categories: Vec::new(),
             game_rules: Vec::new(),
             custom_stats: Vec::new(),
+            mob_buckets: Vec::new(),
             mod_id,
             mod_index: 0,
             mod_wasm: false,
@@ -337,6 +339,7 @@ pub(crate) fn install_registrar(
         game_rules: registrar.game_rules,
         game_rule_categories: registrar.game_rule_categories,
         custom_stats: registrar.custom_stats,
+        mob_buckets: registrar.mob_buckets,
         keys: registrar.parts,
         tags: registrar.tags,
         block_entity_types: registrar.block_entity_types,
