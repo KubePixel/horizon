@@ -234,6 +234,17 @@ pub enum BlockShapeKind {
     Collision,
 }
 
+/// What a block's `block_shape` part answers for one cell: boxes in block space, `[min_x,
+/// min_y, min_z, max_x, max_y, max_z]`, each inside the unit cube.
+#[derive(Clone, Debug, Default, PartialEq, horizon_mod_api_macros::Wire)]
+#[non_exhaustive]
+pub struct BlockShape {
+    /// The selection outline (`BlockState.getShape`); empty boxes make it unselectable.
+    pub outline: Vec<[f64; 6]>,
+    /// The collision shape (`BlockState.getCollisionShape`); `None` collides as `outline`.
+    pub collision: Option<Vec<[f64; 6]>>,
+}
+
 /// A block face for a level support query.
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, horizon_mod_api_macros::Wire)]
