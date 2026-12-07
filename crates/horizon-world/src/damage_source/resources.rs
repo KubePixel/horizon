@@ -11,18 +11,11 @@ use std::{collections::BTreeMap, fs, io, path::Path};
 /// `json_folder` also reads prepared vanilla files from horizon-data.bin.
 pub fn resource_files(root: &Path, kind: &str) -> io::Result<BTreeMap<String, Vec<u8>>> {
     let mut files = BTreeMap::new();
-    let namespaces = match fs::read_dir(root.join("data")) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(files),
-        Err(e) => return Err(e),
-    };
-    for namespace in namespaces {
-        let namespace = namespace?;
-        if !namespace.path().is_dir() {
-            continue;
-        }
-        let ns = namespace.file_name().to_string_lossy().into_owned();
-        let folder = match crate::json_folder::read(&namespace.path().join(kind)) {
+    let data = root.join("data");
+    // Through `json_folder::namespaces`: a mod's namespace may live only in the prepared root's
+    // data file, with no folder on the disk.
+    for ns in crate::json_folder::namespaces(&data) {
+        let folder = match crate::json_folder::read(&data.join(&ns).join(kind)) {
             Ok(folder) => folder,
             Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
             Err(e) => return Err(e),
