@@ -60,6 +60,18 @@ pub mod tests {
     }
 
     #[test]
+    pub(crate) fn enabling_the_milk_fluid_twice_declares_it_once_without_refusal() {
+        let mut first = super::PartRegistrar::new("one");
+        let mut second = super::PartRegistrar::new("two");
+        assert_eq!(first.enable_milk_fluid(), second.enable_milk_fluid());
+        assert!(first.refused.is_empty() && second.refused.is_empty());
+        let keys = first.registry_keys.borrow();
+        for id in ["minecraft:milk", "minecraft:flowing_milk"] {
+            assert!(keys.declared_fluids.contains_key(id), "{id}");
+        }
+    }
+
+    #[test]
     pub(crate) fn fluid_keys_resolve_declarations_after_requests_and_reject_unknown() {
         use mod_vocab::__private::{fluid_id, fluid_key, resolve_fluids};
         struct Request;
@@ -645,6 +657,18 @@ impl FluidsRegistrar for PartRegistrar {
             self.world_fluids.push((id, fluid));
         }
         key
+    }
+
+    fn enable_milk_fluid(&mut self) -> crate::FluidKey {
+        for id in ["minecraft:milk", "minecraft:flowing_milk"] {
+            self.registry_keys
+                .borrow_mut()
+                .declared_fluids
+                .entry(id.to_owned())
+                .or_insert(self.mod_id);
+            self.fluid_key(id);
+        }
+        self.fluid_key("minecraft:milk")
     }
 
     fn attach_fluid_part(&mut self, fluid: &str, kind: &'static str, part: Arc<dyn FluidPart>) {
