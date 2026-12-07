@@ -147,7 +147,9 @@ pub fn main_with(
                 order
                     .order
                     .iter()
-                    .filter(|&&i| code_ids.contains(manifests[i].id.as_str()) && on(&manifests[i].id))
+                    .filter(|&&i| {
+                        code_ids.contains(manifests[i].id.as_str()) && on(&manifests[i].id)
+                    })
                     .map(|&i| horizon_client::save::level_mods::ModRecord {
                         id: manifests[i].id.clone(),
                         version: manifests[i].version.clone(),

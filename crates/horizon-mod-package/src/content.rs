@@ -115,7 +115,14 @@ pub(crate) fn check_namespace(name: &str, manifest: &Manifest) -> Result<(), Str
 /// given: `[a-z0-9_.-]`, and `/` in the path too.
 /// What a fluid file's `path_type` may say.
 const PATH_TYPES: [&str; 8] = [
-    "blocked", "open", "walkable", "water", "lava", "damaging", "fire", "damage_cautious",
+    "blocked",
+    "open",
+    "walkable",
+    "water",
+    "lava",
+    "damaging",
+    "fire",
+    "damage_cautious",
 ];
 
 pub fn namespaced_id(id: &str) -> bool {
@@ -799,7 +806,11 @@ impl WorldFluid {
                 return Err(format!("{key} is a namespaced sound event id"));
             }
         }
-        if self.path_type.as_deref().is_some_and(|p| !PATH_TYPES.contains(&p)) {
+        if self
+            .path_type
+            .as_deref()
+            .is_some_and(|p| !PATH_TYPES.contains(&p))
+        {
             return Err(format!("path_type is one of {}", PATH_TYPES.join(", ")));
         }
         Ok(())
