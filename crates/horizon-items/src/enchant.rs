@@ -650,6 +650,14 @@ impl Enchantments {
                 .unwrap_or_else(|| Self::item_in(items, &e.supported, item))
         })
     }
+    /// `Enchantment.isPrimaryItem`, then the item parts' `isPrimaryItemFor`.
+    pub fn can_enchant_primary(&self, items: &Items, id: &str, item: &str) -> bool {
+        self.get(id).is_some_and(|e| {
+            self.primary_answers
+                .answer(item, &e.id)
+                .unwrap_or_else(|| self.is_primary(items, e, item))
+        })
+    }
     /// `Enchantment.isPrimaryItem`.
     pub fn is_primary(&self, items: &Items, e: &Enchantment, item: &str) -> bool {
         Self::item_in(items, &e.supported, item)
@@ -833,12 +841,7 @@ impl Enchantments {
         let mut out = Vec::new();
         for id in pool {
             let Some(e) = self.get(id) else { continue };
-            if !(book
-                || self
-                    .primary_answers
-                    .answer(item, &e.id)
-                    .unwrap_or_else(|| self.is_primary(items, e, item)))
-            {
+            if !(book || self.can_enchant_primary(items, id, item)) {
                 continue;
             }
             for level in (1..=e.max_level).rev() {

@@ -55,6 +55,16 @@ pub trait ItemsHost {
     #[access(WorldOnly)]
     fn enchantments_compatible(&self, a: &str, b: &str) -> bool;
     /// Side: both.
+    /// Fabric's `FabricItemStack.canBeEnchantedWith`: whether enchantment `enchantment` (an id such
+    /// as `minecraft:sharpness`) can go on `stack`'s item, by the world's enchantment definitions
+    /// and the item parts' answers stored when parts installed. `primary` asks the enchanting
+    /// table's rule (`EnchantingContext.PRIMARY`: `Enchantment.isPrimaryItem`, or the parts'
+    /// `is_primary_item_for`); otherwise any acceptable use, as the anvil and `/enchant`
+    /// (`ACCEPTABLE`: `isSupportedItem`, or the parts' `supports_enchantment`). False for an
+    /// unknown enchantment. An enchanted book's own rule is its callers'. API @API:item_components@.
+    #[access(WorldOnly)]
+    fn item_can_be_enchanted_with(&self, stack: &ItemStack, enchantment: &str, primary: bool) -> bool;
+    /// Side: both.
     /// `EntityType.is(TagKey)`: whether `entity_type` (`minecraft:player`) is in the entity
     /// type tag `tag` (`minecraft:cannot_be_pushed_onto_boats`).
     #[access(Metadata)]

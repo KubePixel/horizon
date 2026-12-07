@@ -362,6 +362,21 @@ impl Game<'_> {
     pub(in crate::game) fn enchantments_compatible(&self, a: &str, b: &str) -> bool {
         world_stations!(self).enchantments.compatible(a, b)
     }
+    /// Fabric's `canBeEnchantedWith`: `primary` is the enchanting table's rule, else any use.
+    pub(in crate::game) fn item_can_be_enchanted_with(
+        &self,
+        stack: &ItemStack,
+        enchantment: &str,
+        primary: bool,
+    ) -> bool {
+        let enchantments = &world_stations!(self).enchantments;
+        let items = self.res.items();
+        if primary {
+            enchantments.can_enchant_primary(items, enchantment, &stack.item)
+        } else {
+            enchantments.can_enchant(items, enchantment, &stack.item)
+        }
+    }
     /// Roll through the game's enchantment registry and the active level's random source.
     pub(in crate::game) fn item_resource_enchant_randomly(
         &mut self,
@@ -572,6 +587,28 @@ mod enchantment_conflict_tests {
             assert!(!game.enchantments_compatible("minecraft:sharpness", "minecraft:sharpness"));
             assert!(game.enchantments_compatible("minecraft:sharpness", "minecraft:unbreaking"));
             assert!(game.enchantments_compatible("minecraft:sharpness", "mod:unknown"));
+        });
+    }
+
+    /// Fabric's `canBeEnchantedWith`: sharpness is acceptable on an axe but primary only on a
+    /// sword; a stick takes neither, and an unknown enchantment goes nowhere.
+    #[test]
+    #[ignore = "daily"]
+    fn item_can_be_enchanted_with_follows_primary_and_supported_items() {
+        use horizon_client::items::ItemStack;
+        crate::game::native_entity_refs::tests::with_game(|game| {
+            let (sword, axe, stick) = (
+                ItemStack::new("minecraft:iron_sword", 1),
+                ItemStack::new("minecraft:iron_axe", 1),
+                ItemStack::new("minecraft:stick", 1),
+            );
+            const SHARPNESS: &str = "minecraft:sharpness";
+            assert!(game.item_can_be_enchanted_with(&sword, SHARPNESS, true));
+            assert!(game.item_can_be_enchanted_with(&sword, SHARPNESS, false));
+            assert!(!game.item_can_be_enchanted_with(&axe, SHARPNESS, true));
+            assert!(game.item_can_be_enchanted_with(&axe, SHARPNESS, false));
+            assert!(!game.item_can_be_enchanted_with(&stick, SHARPNESS, false));
+            assert!(!game.item_can_be_enchanted_with(&sword, "mod:unknown", false));
         });
     }
 }

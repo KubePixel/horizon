@@ -19,7 +19,7 @@ FabricTagBuilder	n/a	data:tag	datagen; tag files may carry a "remove" list
 FabricMobEffect	covered	hook:on_effect_added, hook:mob_effect_remove, hook:mob_effect_expired	started, removed, expired
 FabricItem	covered	hook:crafting_remainder	with supports_enchantment, creator mod id, re-equip and block-break-reset answers
 FabricItem.Properties	covered	hook:modify_default_components, hook:damage_item	equipment slot through minecraft:equippable; custom damage
-FabricItemStack	partial	host:item_crafting_remainder	remainder and creator mod id covered; canBeEnchantedWith only client-side per item
+FabricItemStack	covered	host:item_crafting_remainder, host:item_can_be_enchanted_with	remainder, creator mod id, and canBeEnchantedWith on both sides (primary or acceptable, with the item parts' stored answers)
 FabricComponentMapBuilder	covered	hook:modify_default_components	get/contains/set on the default component map
 FabricTooltipFlag	covered	hook:item_tooltip	advanced and creative flags passed in
 EntityLoadData	partial	hook:entity_join_level	loaded_from_disk covered; spawn reason only on finalize_spawn (mobs)

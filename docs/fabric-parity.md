@@ -247,8 +247,8 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| interfaces | 28 | 15 | 5 | 9 | 57 |
-| calls in the sample | 69 | 21 | 0 | 2 | 92 |
+| interfaces | 29 | 14 | 5 | 9 | 57 |
+| calls in the sample | 76 | 14 | 0 | 2 | 92 |
 
 | interface | module | vanilla classes | calls | status | Horizon route | note |
 | --- | --- | --- | ---: | --- | --- | --- |
@@ -272,7 +272,7 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 | `FabricComponentMapBuilder` | `fabric-item-api-v1` | `DataComponentMap.Builder` | 1 | **covered** | `modify_default_components` | get/contains/set on the default component map |
 | `FabricItem` | `fabric-item-api-v1` | `Item` | 5 | **covered** | `crafting_remainder` | with supports_enchantment, creator mod id, re-equip and block-break-reset answers |
 | `FabricItem.Properties` | `fabric-item-api-v1` | `Item.Properties` | 0 | **covered** | `modify_default_components`, `damage_item` | equipment slot through minecraft:equippable; custom damage |
-| `FabricItemStack` | `fabric-item-api-v1` | `ItemStack` | 7 | **partial** | host:item_crafting_remainder | remainder and creator mod id covered; canBeEnchantedWith only client-side per item |
+| `FabricItemStack` | `fabric-item-api-v1` | `ItemStack` | 7 | **covered** | host:item_crafting_remainder, host:item_can_be_enchanted_with | remainder, creator mod id, and canBeEnchantedWith on both sides (primary or acceptable, with the item parts' stored answers) |
 | `FabricTooltipFlag` | `fabric-item-api-v1` | `TooltipFlag` | 1 | **covered** | `item_tooltip` | advanced and creative flags passed in |
 | `EntityLoadData` | `fabric-lifecycle-events-v1` | `Entity` | 2 | **partial** | `entity_join_level` | loaded_from_disk covered; spawn reason only on finalize_spawn (mobs) |
 | `FabricLootPoolBuilder` | `fabric-loot-api-v3` | `LootPool.Builder` | 6 | **covered** | `loot_table_load` | entries, conditions and functions edited in the pool JSON |
