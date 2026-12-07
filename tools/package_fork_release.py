@@ -169,7 +169,7 @@ def make_server_edition(out: Path, tag: str, config: dict, folder: Path) -> None
     script = script.replace("@RELEASE_KEYS@", config["HORIZON_FORK_RELEASE_KEYS"])
     readme = (
         f"Horizon, KubePixel fork {tag}: dedicated server edition for Windows x64.\n\n"
-        "UNOFFICIAL fork of Horizon (https://github.com/KubePixel/horizon); use is at your own risk.\n\n"
+        "UNOFFICIAL fork of Horizon (https://github.com/KubePixel/kuberizon); use is at your own risk.\n\n"
         "1. Unpack this archive, open PowerShell in the folder and run  .\\install.ps1\n"
         "   (offline: it installs the bundled, signed game release; no download, no admin rights).\n"
         "2. Prepare the game files from YOUR OWN Minecraft 26.3 (Java 25 and the game installed once by the\n"

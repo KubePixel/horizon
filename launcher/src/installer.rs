@@ -37,7 +37,7 @@ const PUBLISHER: &str = if IS_FORK {
     "Horizon"
 };
 const ABOUT_URL: &str = if IS_FORK {
-    "https://github.com/KubePixel/horizon"
+    "https://github.com/KubePixel/kuberizon"
 } else {
     horizon_addresses::LAUNCHER_ABOUT
 };

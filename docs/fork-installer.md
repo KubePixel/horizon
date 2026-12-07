@@ -1,7 +1,7 @@
 # The KubePixel fork's offline installer and server edition
 
 How to build, sign, install, update and uninstall a release of the KubePixel fork
-([github.com/KubePixel/horizon](https://github.com/KubePixel/horizon)) on Windows x64. It is an **unofficial fork**:
+([github.com/KubePixel/kuberizon](https://github.com/KubePixel/kuberizon)) on Windows x64. It is an **unofficial fork**:
 the launcher's windows and the installer call it "Horizon (KubePixel fork)" and never "Horizon Launcher" or the
 official project. Upstream builds are unchanged: they keep reading `horizon-rust/horizon` and trust Horizon's own
 release key.
@@ -32,7 +32,7 @@ The native-mod SDK is a separate release, `sdk-<commit>`, built from the same co
 `packaging/fork/kubepixel.env` holds three build-time values, exported by the packaging script into the builds and
 read with `option_env!` (`crates/horizon-release-sign`):
 
-- `HORIZON_FORK_REPO`: the release repository (`KubePixel/horizon`). The launcher (`backend::REPO`), `horizon-server
+- `HORIZON_FORK_REPO`: the release repository (`KubePixel/kuberizon`). The launcher (`backend::REPO`), `horizon-server
   update` and the signed-download checks all use it; unset, they use `horizon-rust/horizon`.
 - `HORIZON_FORK_NAME`: the name windows show.
 - `HORIZON_FORK_RELEASE_KEYS`: the trusted public keys, base64 Ed25519, comma-separated. A fork build trusts these
@@ -117,7 +117,7 @@ Publish it as its own GitHub release, tag `sdk-<commit>` (the commit's full lowe
 (`horizon-server update` asks for `releases/latest`), with every file of that folder. Upstream's Linux and macOS
 legs are not built, so a fork SDK lists only the Windows x64 client slices: a build for another platform says the SDK
 is unavailable. A fork build reads SDK releases from its own repository
-(`https://github.com/KubePixel/horizon/releases/download/sdk-<commit>/`) and trusts the fork's key for them.
+(`https://github.com/KubePixel/kuberizon/releases/download/sdk-<commit>/`) and trusts the fork's key for them.
 
 Offline or before publishing, `HORIZON_SDK_BASE=<folder>` makes the launcher read `<folder>\sdk-<commit>\` instead of
 GitHub, with the same signature check.

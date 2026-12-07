@@ -1,6 +1,6 @@
 # NeoForge parity: what Horizon has
 
-Where Horizon stands against NeoForge 26.3's whole public API, for porting any full NeoForge mod. The live checklist of work in progress is the GitHub issue [NeoForge parity tracker](https://github.com/KubePixel/horizon/issues/2);
+Where Horizon stands against NeoForge 26.3's whole public API, for porting any full NeoForge mod. The live checklist of work in progress is the GitHub issue [NeoForge parity tracker](https://github.com/KubePixel/kuberizon/issues/2);
 this page is the full picture and is updated when work lands.
 
 ✅ has a Horizon route that works · 🟡 partial · ❌ missing
@@ -137,7 +137,7 @@ vanilla members) to their Horizon counterpart, each with the file and line it wa
 drag stack (`AbstractContainerScreen#draggingItem`, 8) and the visible section list (`LevelRenderer#visibleSections`, 4).
 Mod ports add rows beyond the 200 (rank `port:<modid>`) and end the note of a row they checked with "Checked by port:<modid>.".
 Several `hook` and `host` rows cover only part of what the mods do; their notes say so. The native target paths are
-found in the source but not yet built as mixins. Tracking: [KubePixel/horizon#4](https://github.com/KubePixel/horizon/issues/4).
+found in the source but not yet built as mixins. Tracking: [KubePixel/kuberizon#4](https://github.com/KubePixel/kuberizon/issues/4).
 
 Beyond the 200, [`mod-api/mixin-candidates.tsv`](mod-api/mixin-candidates.tsv) lists 7,836 vanilla members that
 Horizon's own doc comments name as the method a function ports (`` /// `DropperBlock.dispenseFrom`: ``), each

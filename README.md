@@ -27,7 +27,7 @@
 This fork builds what Horizon's mod loader needs to port any full NeoForge mod: every public
 event, extension method and registration API of NeoForge 26.3.
 
-- **Live tracker:** [NeoForge parity tracker](https://github.com/KubePixel/horizon/issues/2), what is being built and what has landed.
+- **Live tracker:** [NeoForge parity tracker](https://github.com/KubePixel/kuberizon/issues/2), what is being built and what has landed.
 - **Full picture:** [`docs/neoforge-parity.md`](docs/neoforge-parity.md), every NeoForge system with its Horizon route.
 - **Every event:** [`docs/neoforge-events-coverage.md`](docs/neoforge-events-coverage.md), all 389 NeoForge events, one by one.
 
