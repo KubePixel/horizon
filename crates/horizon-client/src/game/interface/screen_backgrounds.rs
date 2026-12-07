@@ -98,7 +98,7 @@ impl Game<'_> {
         std::iter::once("minecraft:end_of_frame".to_owned())
             .chain(self.post_effects.iter().cloned())
             .chain(self.mod_post_effect.clone())
-            .chain(self.spectated_post_effect.map(str::to_owned))
+            .chain(self.active_spectated_post_effect().map(str::to_owned))
             .collect()
     }
     /// `ClientHost::set_screen_post_effect`: false on the title screen or without a world.

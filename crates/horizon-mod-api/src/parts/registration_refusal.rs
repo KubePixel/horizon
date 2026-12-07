@@ -82,6 +82,7 @@ impl PartRegistrar {
             state_provider_types,
             dimensions,
             chunk_generators,
+            level_generators,
             biome_sources,
             density_function_types,
             refused

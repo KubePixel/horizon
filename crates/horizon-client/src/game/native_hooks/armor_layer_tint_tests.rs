@@ -64,7 +64,7 @@ fn a_part_recolours_and_hides_its_armor_layers() {
                 .equipment
                 .set(horizon_items::equipment::CHEST, Some(leather.clone()));
             let worn = game.mob_armor_layers(&zombie);
-            let chest = worn[1].as_deref().expect("the chestplate's layers");
+            let chest = worn.armor[1].as_ref().expect("the chestplate's layers").layers.clone();
             assert_eq!(chest.len(), 1, "{chest:?}");
             let fixed = horizon_client::mobs::render::FIXED_ARMOR_TINT;
             assert_eq!(chest[0].1, Some(fixed | 0x11_2233));

@@ -62,6 +62,7 @@ mod tests {
         let overlay = PackOverlay {
             conditions: &conditions,
             files: &files,
+            hidden: &[],
         };
         let mut recipes = HashMap::new();
         overlay_map_where(&overlay, "recipe", &mut recipes, |r| {

@@ -261,7 +261,8 @@ fn a_block_part_gives_its_block_a_path_type() {
             .get("minecraft:zombie")
             .unwrap()
             .clone();
-        let mut zombie = Mob::new(50, kind, Vec3::new(0.5, 65.0, 1.5), 0.0).path_mob();
+        let mut zombie =
+            Mob::new(50, kind, Vec3::new(0.5, 65.0, 1.5), 0.0).path_mob(&game.motion.attributes, 2);
         zombie.on_ground = true;
         let path = Finder::new(&world, &zombie, Evaluator::Walk).find(&[[8, 65, 1]], 16.0, 0, 256);
         assert!(path.is_none_or(
@@ -318,7 +319,7 @@ fn a_block_part_gives_the_nodes_beside_its_block_a_path_type() {
             .get("minecraft:zombie")
             .unwrap()
             .clone();
-        let zombie = Mob::new(77, kind, Vec3::new(1.5, 65.0, 1.5), 0.0).path_mob();
+        let zombie = Mob::new(77, kind, Vec3::new(1.5, 65.0, 1.5), 0.0).path_mob(&game.motion.attributes, 2);
         Finder::new(&world, &zombie, Evaluator::Walk).find(&[[3, 65, 3]], 16.0, 0, 64);
         assert_eq!(
             SEEN_MOB.load(std::sync::atomic::Ordering::Relaxed),

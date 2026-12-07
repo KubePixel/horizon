@@ -82,7 +82,9 @@ pub struct StructureHit {
 
 /// Why `level.assemble_structure` or `level.disassemble_structure` changed nothing: every
 /// refusal is whole, checked before any block moves, and leaves the level and the structure
-/// as they were.
+/// as they were. `level.generate_structure` (placing a registry structure such as a village)
+/// uses the same refusals: `Stale`, `Client`, `NotInPlace`, and `UnknownStructure` for a
+/// structure id the level's registry does not have.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 #[derive(horizon_mod_api_macros::Wire)]
@@ -124,6 +126,7 @@ pub enum StructureRefusal {
         pos: [i32; 3],
     },
     /// No live structure has this id and generation: it was disassembled, or never existed.
+    /// For `level.generate_structure`: no structure of that id is in the level's registry.
     UnknownStructure,
     /// The structure lives in another level than the one named; it lands only in the level it
     /// was assembled from.

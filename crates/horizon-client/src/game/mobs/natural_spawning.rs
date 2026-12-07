@@ -773,7 +773,8 @@ impl<'g, 'a> GameLevel<'g, 'a> {
                     created: Vec::new(),
                     jockey_rider: None,
                 };
-                group = horizon_client::mobs::finalize::finalize(&mut cx, &mut mob, r.reason, group);
+                group =
+                    horizon_client::mobs::finalize::finalize(&mut cx, &mut mob, r.reason, group);
                 for m in cx.created {
                     let bounds = m.bounds();
                     self.pending.borrow_mut().push(bounds);

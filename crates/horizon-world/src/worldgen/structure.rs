@@ -365,6 +365,8 @@ pub struct StructureResources {
     pub block_tags: BTreeMap<String, BTreeSet<String>>,
     /// The mods the world loads (`yungsapi:mod_loaded`).
     pub loaded_mods: BTreeSet<String>,
+    /// The pool elements of saved jigsaw pieces, by their saved JSON ([`Self::saved_element`]).
+    saved_elements: RwLock<HashMap<String, Arc<jigsaw::PoolElement>>>,
 }
 impl std::fmt::Debug for StructureResources {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -435,11 +437,29 @@ impl StructureResources {
                 .map(|(k, v)| (k.clone(), v.iter().cloned().collect()))
                 .collect(),
             loaded_mods: BTreeSet::new(),
+            saved_elements: RwLock::default(),
         }
     }
     pub fn with_loaded_mods(mut self, mods: BTreeSet<String>) -> Self {
         self.loaded_mods = mods;
         self
+    }
+    /// The pool element a saved jigsaw piece names (`pool_element`), decoded once and shared by
+    /// every piece that saved the same one. A village's houses all save the same few elements,
+    /// each with its processor lists: decoded per piece, the starts of an old world's chunks
+    /// took tens of kilobytes each, and a server kept hundreds of megabytes of copies.
+    pub(crate) fn saved_element(
+        &self,
+        element: &serde_json::Value,
+        decode: impl FnOnce(&serde_json::Value) -> Result<jigsaw::PoolElement, super::DecodeError>,
+    ) -> Result<Arc<jigsaw::PoolElement>, super::DecodeError> {
+        let key = element.to_string();
+        if let Some(found) = self.saved_elements.read().unwrap().get(&key) {
+            return Ok(found.clone());
+        }
+        let decoded = Arc::new(decode(element)?);
+        let mut kept = self.saved_elements.write().unwrap();
+        Ok(kept.entry(key).or_insert(decoded).clone())
     }
     pub fn with_templates(
         mut self,

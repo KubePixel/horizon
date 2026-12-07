@@ -91,8 +91,69 @@ pub fn spawn_egg_type_of_name(item: &str) -> String {
     }
 }
 
-/// `SpawnEggItem.useOn` on a spawner: the type it sets (`getType`: the egg's
-/// entity data id, else the egg's own type) and, for an op
+/// `SpawnEggItem.getType`: the entity type a spawn egg spawns, the id in its
+/// `minecraft:entity_data`. An egg that keeps its item's default (or carries
+/// data without an id) spawns the type its item names; one that removed the
+/// component (`pig_spawn_egg[!entity_data]`) spawns nothing (None), as does
+/// a stack that is no spawn egg: every use of it is behind `instanceof SpawnEggItem`
+/// (`Mob.checkAndHandleImportantInteractions`, the eggs' own use and dispense).
+pub fn spawn_egg_type(stack: &crate::items::ItemStack) -> Option<String> {
+    spawn_egg_type_declared(stack, None)
+}
+
+/// [`spawn_egg_type`] for an egg whose mod declared its type (`DeferredSpawnEggItem`): an egg
+/// without an entity data id spawns `declared`, whatever its item is named.
+pub fn spawn_egg_type_declared(
+    stack: &crate::items::ItemStack,
+    declared: Option<&str>,
+) -> Option<String> {
+    let Some(declared) = declared else {
+        if !stack.item.ends_with("_spawn_egg") {
+            return None;
+        }
+        return entity_data_type(stack);
+    };
+    let data = stack.data();
+    if data.is_some_and(|d| d.other("!minecraft:entity_data").is_some()) {
+        return None;
+    }
+    match data
+        .and_then(|d| d.other("minecraft:entity_data"))
+        .and_then(|c| c.get("id"))
+    {
+        Some(Tag::String(id)) => Some(namespaced(&id.to_string_lossy())),
+        _ => Some(namespaced(declared)),
+    }
+}
+
+/// The entity type a stack's `minecraft:entity_data` names (`TypedEntityData.type`), on
+/// any item, else a spawn egg's own; None when the component was removed.
+pub fn entity_data_type(stack: &crate::items::ItemStack) -> Option<String> {
+    let data = stack.data();
+    if data.is_some_and(|d| d.other("!minecraft:entity_data").is_some()) {
+        return None;
+    }
+    match data
+        .and_then(|d| d.other("minecraft:entity_data"))
+        .and_then(|c| c.get("id"))
+    {
+        Some(Tag::String(id)) => Some(namespaced(&id.to_string_lossy())),
+        _ => stack.item.strip_suffix("_spawn_egg").map(namespaced),
+    }
+}
+
+/// An identifier with `minecraft:` added when it names no namespace, as
+/// `Identifier.parse` reads `"creeper"`.
+fn namespaced(id: &str) -> String {
+    if id.contains(':') {
+        id.to_owned()
+    } else {
+        format!("minecraft:{id}")
+    }
+}
+
+/// `SpawnEggItem.useOn` on a spawner: the type it sets (`getType`, None when
+/// the egg has no type and the use fails) and, for an op
 /// (`PlayerList.isOp`), that entity data for `Spawner.setEntityData`; anyone
 /// else sets only the type (`setEntityId`). `declared` is the type the item's
 /// default `minecraft:entity_data` names (a mod's egg declared with that
@@ -102,19 +163,13 @@ pub fn spawn_egg_on_spawner(
     stack: &crate::items::ItemStack,
     op: bool,
     declared: Option<&str>,
-) -> (String, Option<Compound>) {
+) -> Option<(String, Option<Compound>)> {
+    let id = spawn_egg_type_declared(stack, declared)?;
     let data = match stack.data().and_then(|d| d.other("minecraft:entity_data")) {
         Some(Tag::Compound(c)) => Some(c),
         _ => None,
     };
-    let id = match data.and_then(|c| c.get(&JavaString::from("id"))) {
-        Some(Tag::String(id)) => id.to_string_lossy(),
-        _ => match declared {
-            Some(id) => id.to_owned(),
-            None => spawn_egg_type_of_name(&stack.item),
-        },
-    };
-    (id, data.filter(|_| op).cloned())
+    Some((id, data.filter(|_| op).cloned()))
 }
 
 /// `EntityType.updateCustomEntityTag`: the `minecraft:entity_data` a spawn egg
@@ -126,7 +181,8 @@ pub fn spawn_egg_entity_data<'a>(
     op: bool,
 ) -> Option<&'a Tag> {
     let data = stack.data()?.other("minecraft:entity_data")?;
-    if matches!(data.get("id"), Some(Tag::String(id)) if id.to_string_lossy() != spawned) {
+    if matches!(data.get("id"), Some(Tag::String(id)) if namespaced(&id.to_string_lossy()) != spawned)
+    {
         return None;
     }
     if egg_op_only(spawned) && !op {
@@ -750,12 +806,58 @@ mod tests {
         assert_eq!(canonical(&snbt("{id:\"example:nope\",x:0,y:0,z:0}")), None);
     }
 
+    /// #20722: `SpawnEggItem.getType` reads the egg's `entity_data`, not its
+    /// item id.
+    #[test]
+    fn a_spawn_egg_spawns_the_type_of_its_entity_data() {
+        let egg = |components: Option<&str>| {
+            let mut stack = crate::items::ItemStack::new("minecraft:pig_spawn_egg", 1);
+            if let Some(text) = components {
+                (stack.damage, stack.extra) =
+                    crate::item_data::decode_components(Some(&snbt(text)));
+            }
+            stack
+        };
+        let creeper = Some("minecraft:creeper".to_owned());
+        assert_eq!(spawn_egg_type(&egg(None)), Some("minecraft:pig".into()));
+        assert_eq!(
+            spawn_egg_type(&egg(Some(
+                "{\"minecraft:entity_data\":{id:\"minecraft:creeper\"}}"
+            ))),
+            creeper
+        );
+        assert_eq!(
+            spawn_egg_type(&egg(Some("{\"minecraft:entity_data\":{id:\"creeper\"}}"))),
+            creeper
+        );
+        // `pig_spawn_egg[!entity_data]`: no type, so no mob and no spawner change.
+        let removed = egg(Some("{\"!minecraft:entity_data\":{}}"));
+        assert_eq!(spawn_egg_type(&removed), None);
+        assert_eq!(spawn_egg_on_spawner(&removed, true, None), None);
+        assert_eq!(
+            spawn_egg_type(&crate::items::ItemStack::new("minecraft:stick", 1)),
+            None
+        );
+        // A stick that carries a pig's `entity_data` is no spawn egg: it spawns nothing and
+        // breeds no piglet, though its component still names the pig.
+        let mut stick = crate::items::ItemStack::new("minecraft:stick", 1);
+        (stick.damage, stick.extra) = crate::item_data::decode_components(Some(&snbt(
+            "{\"minecraft:entity_data\":{id:\"minecraft:pig\"}}",
+        )));
+        assert_eq!(spawn_egg_type(&stick), None);
+        assert!(!crate::mobs::finalize::spawn_egg_is_for(
+            &stick,
+            "minecraft:pig"
+        ));
+        assert_eq!(entity_data_type(&stick), Some("minecraft:pig".into()));
+    }
+
     #[test]
     fn a_mods_egg_names_its_own_namespaced_type_or_the_declared_one() {
         let egg = crate::items::ItemStack::new("eggs:jungle_creeper_spawn_egg", 1);
-        assert_eq!(spawn_egg_on_spawner(&egg, false, None).0, "eggs:jungle_creeper");
+        assert_eq!(spawn_egg_on_spawner(&egg, false, None).unwrap().0, "eggs:jungle_creeper");
         assert_eq!(
-            spawn_egg_on_spawner(&egg, false, Some("eggs:other")).0,
+            spawn_egg_on_spawner(&egg, false, Some("eggs:other")).unwrap().0,
             "eggs:other"
         );
         assert_eq!(spawn_egg_type_of_name("minecraft:pig_spawn_egg"), "minecraft:pig");
@@ -775,13 +877,13 @@ mod tests {
         // A plain egg: its own type, no data, op or not.
         assert_eq!(
             spawn_egg_on_spawner(&egg(None), true, None),
-            ("minecraft:zombie".into(), None)
+            Some(("minecraft:zombie".into(), None))
         );
         // Entity data: its type for anyone (getType), its data only for an op.
         let custom = egg(Some("{id:\"minecraft:skeleton\",CustomName:\"Guard\"}"));
-        let (id, data) = spawn_egg_on_spawner(&custom, false, None);
+        let (id, data) = spawn_egg_on_spawner(&custom, false, None).unwrap();
         assert_eq!((id.as_str(), data), ("minecraft:skeleton", None));
-        let (id, data) = spawn_egg_on_spawner(&custom, true, None);
+        let (id, data) = spawn_egg_on_spawner(&custom, true, None).unwrap();
         assert_eq!(id, "minecraft:skeleton");
         let data = data.expect("an op's egg carries its data");
         assert_eq!(

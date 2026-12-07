@@ -94,6 +94,7 @@ impl MotionWorld<'_, '_, '_> {
             || eye_drowns)
             && !bubble_column;
         let drowns = submerged
+            && !self.player.breathes_under_water
             && !self.player.status.water_breathing
             && !self.player.status.breath_of_the_nautilus
             && !self.player.invulnerable
@@ -135,6 +136,8 @@ impl MotionWorld<'_, '_, '_> {
                 self.loop_context,
                 self.player.entity_id as u32,
                 "minecraft:player",
+                self.player.air,
+                300,
                 vanilla,
             )
         };

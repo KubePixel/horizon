@@ -67,6 +67,7 @@ pub(crate) mod environment_effect;
 pub(crate) mod feature_renderer;
 pub(crate) mod picture_in_picture;
 pub(crate) mod main_target;
+pub(crate) mod recordings;
 pub(crate) mod render_pipeline;
 pub(crate) mod replay;
 pub(crate) mod scene;

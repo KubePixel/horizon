@@ -555,7 +555,7 @@ fn register_special_model_renderers() {
             );
         }
     }
-    let (renderers, drawers, replaced) = registry.into_all();
+    let (renderers, drawers, replaced) = registry.into_all_with_context();
     for replaced in replaced {
         let name = |id: Option<&str>| id.unwrap_or("the game").to_owned();
         log::warn!(
@@ -569,8 +569,11 @@ fn register_special_model_renderers() {
     let mut kinds: Vec<String> = renderers.keys().chain(drawers.keys()).cloned().collect();
     kinds.sort();
     let kept = horizon_assets::item_model::register_special_model_types(kinds);
-    super::native_special_renderers::register(
-        renderers.into_iter().collect(),
+    super::native_special_renderers::register_with_context(
+        renderers
+            .into_iter()
+            .map(|(kind, (context, renderer))| (kind, context, renderer))
+            .collect(),
         drawers.into_iter().collect(),
         &kept,
     );
@@ -1250,6 +1253,12 @@ fn register_block_entity_types(
     for block in mods.iter().flat_map(|m| &m.content.blocks) {
         if let Some(kind) = horizon_client::lan::chunks::block_entity_type(&block.template) {
             types.template(block.id.clone(), block.template.clone(), kind.to_owned());
+            // A template whose vanilla block holds items holds them here too, so a
+            // content mod's chest opens as a chest.
+            if horizon_client::containers::BlockEntity::has_builtin_item_container(&block.template)
+            {
+                types.add_valid(&block.id, kind)?;
+            }
         }
     }
     mod_api::__private::resolve_block_entity_types(types.names(), |id| types.key(id))
@@ -1498,6 +1507,7 @@ fn register_menu_types(
     {
         log::warn!("Horizon: the mods' menu types changed; restart the game to use them");
     }
+    containers::register_mod_block_menus(horizon_client::mod_content::block_menus(mods));
     Ok(())
 }
 

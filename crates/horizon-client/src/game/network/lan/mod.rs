@@ -5,6 +5,8 @@
 mod control;
 mod event_timings;
 #[cfg(test)]
+mod game_rule_sync_tests;
+#[cfg(test)]
 mod level_event_targets;
 mod mob_metadata;
 mod mob_states;
@@ -106,6 +108,9 @@ pub(super) struct LanHost {
     pub(super) idle_states: super::lan_idle::IdleStates,
     /// The standing riders and guest count last sent as `horizon:rider_poses`.
     pub(in crate::game) rider_poses_told: (Vec<i32>, usize),
+    /// Pearls from the players' files waiting for their chunks
+    /// (game/network/lan_ender_pearls.rs).
+    pub(super) ender_pearls: Vec<super::lan_ender_pearls::WaitingPearl>,
 }
 
 impl Game<'_> {
@@ -364,12 +369,14 @@ pub(super) fn mob_meta_sync(
     // Entity.DATA_SHARED_FLAGS_ID: on fire 0x01, sprinting 0x08 (a dashing
     // cat or ocelot), swimming 0x10 (a drowned under water,
     // `Drowned.setSwimming`), invisible 0x20 (the effect's flag) and glowing
-    // 0x40 (LivingEntity.updateGlowingStatus).
+    // 0x40 (LivingEntity.updateGlowingStatus), and a mannequin's glide 0x80
+    // (Entity.isFallFlying, which its client draws as a player's).
     let shared = i8::from(m.is_on_fire())
         | i8::from(m.extra.sprinting) << 3
         | i8::from(m.species() == Species::Drowned && m.extra.flag) << 4
         | i8::from(m.is_invisible()) << 5
-        | i8::from(m.is_currently_glowing()) << 6;
+        | i8::from(m.is_currently_glowing()) << 6
+        | i8::from(m.species() == Species::Mannequin && m.extra.fall_flying) << 7;
     if shared != 0 {
         meta.push((0, serializer::BYTE, Value::Byte(shared)));
     }
@@ -1353,6 +1360,7 @@ impl Game<'_> {
             states_next_entity: None,
             idle_states: Default::default(),
             rider_poses_told: Default::default(),
+            ender_pearls: Vec::new(),
         });
         self.audio.capture = Some(Vec::new());
         Ok(())
@@ -1450,6 +1458,8 @@ impl Game<'_> {
             }
             let _logout = host.hub.hold_player_logout(host.hub.guests[i].uuid);
             let mut g = host.hub.guests.take_for_save(i);
+            // PlayerList.remove: their ender pearls go into their file and leave the world.
+            self.take_ender_pearls(&mut g);
             self.take_parent_vehicle(&mut g);
             self.save_guest(&mut g);
             let Some(host) = self.lan.as_mut() else {
@@ -2369,7 +2379,9 @@ impl Game<'_> {
                     if guest.placed {
                         self.award_leave_game(guest.conn, guest.uuid, &guest.name);
                     }
-                    // PlayerList.remove: the vehicle it alone rides goes too.
+                    // PlayerList.remove: their ender pearls go into their file and leave the
+                    // world, and the vehicle it alone rides goes too.
+                    self.take_ender_pearls(&mut guest);
                     self.take_parent_vehicle(&mut guest);
                     self.save_guest(&mut guest);
                     drop(logout);
@@ -2519,6 +2531,8 @@ impl Game<'_> {
         // Last tick's tracked entities: enough for place collision and joins
         // before this tick moves anyone.
         let entities = std::mem::take(&mut host.states);
+        // What the guests' moves collide with, as last tick left it.
+        self.guest_entity_collisions(&mut host.hub.entity_colliders);
         let spawn = self.world_spawn_position();
         let events = {
             let clock_rate = self.network_clock_rate();
@@ -2547,6 +2561,13 @@ impl Game<'_> {
                 self.ui
                     .rules
                     .bool_at(horizon_client::gamerules::vanilla::ELYTRA_MOVEMENT_CHECK),
+            );
+            // Before `poll`: a player placed while the packets drain gets the
+            // rule as it is now in Login (`PlayerList.placeNewPlayer`).
+            host.hub.set_reduced_debug_info(
+                self.ui
+                    .rules
+                    .bool_at(horizon_client::gamerules::vanilla::REDUCED_DEBUG_INFO),
             );
             Self::sync_hub_mod_flags(&mut host.hub);
             let pass = self.level_pass;
@@ -2856,12 +2877,16 @@ impl Game<'_> {
                 host.hub.entity_event(id, event);
             }
             host.hub.far_level(&self.save);
+            // What the guests' moves collide with (a paused tick drains here).
+            let mut colliders = std::mem::take(&mut host.hub.entity_colliders);
+            self.guest_entity_collisions(&mut colliders);
             let spawn = self.world_spawn_position();
             let events = {
                 let clock_rate = self.network_clock_rate();
                 let Some(host) = self.lan.as_mut() else {
                     return;
                 };
+                host.hub.entity_colliders = colliders;
                 let mut ctx = TickCtx {
                     sea_level: self.end.locator().map_or(63, |terrain| terrain.sea_level()),
                     world: &mut self.world,
@@ -2905,6 +2930,13 @@ impl Game<'_> {
                         .rules
                         .bool_at(horizon_client::gamerules::vanilla::LIMITED_CRAFTING),
                 );
+                // `MinecraftServer.onGameRuleChanged` sends entity event 22 / 23,
+                // and `PlayerList.placeNewPlayer` puts the rule in Login.
+                host.hub.set_reduced_debug_info(
+                    self.ui
+                        .rules
+                        .bool_at(horizon_client::gamerules::vanilla::REDUCED_DEBUG_INFO),
+                );
                 // A server with several levels runs a pass for each
                 // (`tick_server`): the network is read once, before the first.
                 // Player packets may already have been drained before
@@ -2937,6 +2969,7 @@ impl Game<'_> {
                 return;
             };
             host.states = states;
+            self.lan_vehicle_effects();
         }
         if self.lan.as_ref().is_some_and(|host| !host.quiet.is_empty()) {
             self.run_quiet_commands();
@@ -3158,6 +3191,8 @@ impl Game<'_> {
         if elsewhere && let Err(e) = self.enter_level(back) {
             log::error!("could not reopen {}: {e}", back.id());
         }
+        // PrepareSpawnTask.Ready.spawn: the ender pearls their file holds, after placeNewPlayer.
+        self.load_and_spawn_ender_pearls(conn);
     }
 
     /// `AsyncPlayerSpawnLocationEvent`: the mods may move a joining player, whose saved place is
@@ -3170,7 +3205,16 @@ impl Game<'_> {
             .lan
             .as_ref()
             .and_then(|host| host.hub.guest(conn))
-            .map(|g| (g.uuid, g.name.clone(), super::Dim::from_id(&g.dimension), g.position, g.yaw, g.pitch))
+            .map(|g| {
+                (
+                    g.uuid,
+                    g.name.clone(),
+                    super::Dim::from_id(&g.dimension),
+                    g.position,
+                    g.yaw,
+                    g.pitch,
+                )
+            })
         else {
             return;
         };
@@ -3249,6 +3293,13 @@ impl Game<'_> {
         // Event 16: zombie villagers play their cure sound on each client.
         if event == 16 && self.options.execution_role.is_client() {
             self.zombie_villager_cure_sound(id as u32);
+        }
+        // Event 32: a window that simulates the world itself wobbles the
+        // stand and hears its hit (ArmorStand.handleEntityEvent).
+        if event == super::armor_stands::ARMOR_STAND_HIT_EVENT
+            && self.options.execution_role.is_client()
+        {
+            self.armor_stand_hit_event(id as u32);
         }
         // Event 63: a sniffer's digging sound loop starts (ClientPacketListener.handleEntityEvent 63).
         if event == 63 && self.options.execution_role.is_client() {
@@ -3934,6 +3985,7 @@ mod tests {
             states_next_entity: None,
             idle_states: Default::default(),
             rider_poses_told: Default::default(),
+            ender_pearls: Vec::new(),
         });
         for (block, expected) in [
             ("minecraft:ladder", false),
@@ -4493,8 +4545,8 @@ mod tests {
         let owner = [1, 2, 3, 4];
         let expected = Value::OptUuid(Some(0x00000001000000020000000300000004));
         for kind in ["minecraft:parrot", "minecraft:cat", "minecraft:wolf"] {
-            let mut mob = mob_of(kind)
-                .unwrap_or_else(|| panic!("prepared mob data missing for {kind}"));
+            let mut mob =
+                mob_of(kind).unwrap_or_else(|| panic!("prepared mob data missing for {kind}"));
             mob.extra.tame = true;
             mob.extra.owner = Some(owner);
             let metadata = |mob: &Mob| {
@@ -5489,6 +5541,7 @@ mod sources_tests {
             overlay_key(&PackOverlay {
                 conditions: &horizon_world::conditions::LoadConditions::vanilla(),
                 files,
+                hidden: &[],
             })
         };
         assert_eq!(key(&files), key(&files.clone()));
@@ -6456,6 +6509,7 @@ mod merchant_packet_tests {
                 states_next_entity: None,
                 idle_states: Default::default(),
             rider_poses_told: Default::default(),
+            ender_pearls: Vec::new(),
             });
 
             use crate::game::trading::MerchantState;
@@ -6706,7 +6760,11 @@ mod spawn_location_hook_tests {
                 assert_eq!(g.yaw, 90.0);
                 assert_eq!(g.dimension, "minecraft:overworld");
                 let other = game.lan.as_ref().unwrap().hub.guest(12).unwrap();
-                assert_eq!(other.position, [3.0, 64.0, 5.0], "another guest is not moved");
+                assert_eq!(
+                    other.position,
+                    [3.0, 64.0, 5.0],
+                    "another guest is not moved"
+                );
             });
         });
     }
