@@ -34,6 +34,12 @@ impl BlockPart for Foggy {
     fn block_fog_color(&self, _: &dyn ClientHost, event: &mut BlockFogColorEvent<'_>) {
         *event.color = [0.25, 0.5, 0.75];
     }
+    fn block_particle_sprite(&self, _: &dyn ClientHost, event: &mut mod_api::BlockParticleSpriteEvent<'_>) {
+        // A cover at x 2 breaks into what it shows; elsewhere the glass keeps its own.
+        if event.pos.x == 2 {
+            *event.sprite = "minecraft:block/oak_planks".into();
+        }
+    }
 }
 
 struct Parts;
@@ -155,6 +161,30 @@ fn a_block_part_colours_the_fog_the_camera_is_inside() {
             assert_eq!(rgb, [0.5; 3]);
             game.block_fog_color(0.0, [2.5, 64.5, 2.5], &mut rgb);
             assert_eq!(rgb, [0.25, 0.5, 0.75]);
+        });
+    });
+}
+
+/// `block_particle_sprite` (Fabric's `particleMaterial`): a block part picks the sprite its
+/// particles use by position; other positions and blocks keep the model's particle texture.
+#[test]
+#[ignore = "daily"]
+fn a_block_part_picks_its_particle_sprite_by_position() {
+    let mods = mods();
+    mod_platform::testing::with_mods(mods.clone(), || {
+        crate::game::api_values::install_parts(&mods).unwrap();
+        crate::game::native_entity_refs::tests::with_client_game(|game| {
+            game.world
+                .chunks
+                .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+            let registry = game.pack.assets.registry;
+            let glass = registry.default_state("minecraft:glass").unwrap();
+            game.world.set(2, 64, 2, glass).unwrap();
+            game.world.set(5, 64, 2, glass).unwrap();
+            let own = game.particle_sprite(glass, [5, 64, 2]).unwrap().0;
+            assert_ne!(own, "minecraft:block/oak_planks");
+            let cover = game.particle_sprite(glass, [2, 64, 2]).unwrap().0;
+            assert_eq!(cover, "minecraft:block/oak_planks");
         });
     });
 }

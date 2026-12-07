@@ -119,12 +119,13 @@ impl Game<'_> {
         particle.scale(0.6);
         self.particles.push(particle);
     }
-    pub(super) fn particle_sprite(
+    pub(in crate::game) fn particle_sprite(
         &self,
         state: BlockStateId,
         pos: [i32; 3],
     ) -> Option<(String, u32)> {
-        let sprite = Self::block_particle_sprite(&self.pack, state)?;
+        let mut sprite = Self::block_particle_sprite(&self.pack, state)?;
+        self.block_particle_sprite_at(state, pos, &mut sprite);
         let chunks = &self.world.chunks;
         let (cx, cz) = (pos[0] >> 4, pos[2] >> 4);
         let region: [[Option<&horizon_client::chunk::Chunk>; 3]; 3] = std::array::from_fn(|dz| {

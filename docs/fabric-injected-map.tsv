@@ -37,9 +37,9 @@ FabricIngredient	covered	Ingredient::custom	custom ingredient kinds and rules
 FabricRecipeManager	partial	host:recipes_of_type	getAllOfType covered; getAllMatches has only the single-result recipe_for
 FabricRecipeAccess	covered	hook:datapack_sync	the server sends recipe types; the client reads them by type
 FabricRegistry	covered	Registrar::add_registry_alias	addAlias
-FabricBlockStateModel	partial	hook:register_data_models, hook:bake_model_loader, host:block_sprites	per-position parts picked by model data, custom quads at bake, per-state particle; no per-position code emitting quads
+FabricBlockStateModel	covered	hook:register_data_models, hook:bake_model_loader, Registrar::add_section_geometry, hook:block_particle_sprite	parts picked by model data, custom quads at bake, per-position quads emitted by code reading the level (section geometry on mesh workers), particle sprite by position
 FabricBlockStateModelPart	partial	BakedModelView::quads	quads editable in modify_baking_result only; no runtime part quad emission
-FabricBlockStateModelSet	partial	host:block_sprites	particle per state only; position and model data not consulted
+FabricBlockStateModelSet	covered	hook:block_particle_sprite, host:block_sprites	particle sprite per state and position
 FabricBlockModelRenderState	partial	BlockEntityDrawContext::terrain_model	draws baked/standalone models; no custom mesh setup in a block model render state
 FabricLayerRenderState	partial	hook:item_model_update	item layers draw named models; no per-stack dynamic quad emitter
 FabricOrderedSubmitNodeCollector	partial	BlockEntityDrawContext::block	block, item, model and pipeline quads covered; no breaking-overlay submit
