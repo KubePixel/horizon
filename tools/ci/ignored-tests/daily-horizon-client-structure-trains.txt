@@ -1,0 +1,4 @@
+horizon-client game::block_shape_tests::a_part_shapes_its_cell_from_the_blocks_around_it lib daily resources
+horizon-client game::structure_train_tests::a_structure_follows_a_slope_and_a_curve_in_steps lib daily resources
+horizon-client game::structure_train_tests::a_turn_against_a_wall_stops_and_names_it lib daily resources
+horizon-client game::structure_train_tests::a_seated_player_rides_with_the_structure_and_gets_off_on_sneak lib daily resources
