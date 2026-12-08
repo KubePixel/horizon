@@ -1833,6 +1833,8 @@ struct Game<'a> {
     /// Missing profession IDs already reported for this world session.
     missing_professions: HashSet<String>,
     entity_attachments: FxHashMap<u32, horizon_mod_runtime::attachments::Attachments>,
+    /// The server's own attachments (`Holder::Global`), read from the world on first use.
+    global_attachments: Option<horizon_mod_runtime::attachments::Attachments>,
     entity_initialization: entity_initialization::EntityInitialization,
     /// Typed per-level membership follows dimensions, not the temporary world swap.
     attachment_indexes: attachment_index::Indexes,
@@ -11832,6 +11834,7 @@ impl<'a> Game<'a> {
             persist: Default::default(),
             missing_professions: Default::default(),
             entity_attachments: Default::default(),
+            global_attachments: None,
             entity_initialization: Default::default(),
             attachment_indexes: Default::default(),
             client_session_data: Default::default(),

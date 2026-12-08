@@ -262,7 +262,7 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 | `FabricTagKey` | `fabric-convention-tags-v2` | `TagKey` | 4 | **covered** | host:native_translate | tag.<registry>.<ns>.<path> translated, falling back to the id |
 | `FabricCreativeModeInventoryScreen` | `fabric-creative-tab-api-v1` | `CreativeModeInventoryScreen` | 1 | **covered** | host:creative_selected_tab, host:creative_page, host:creative_page_count, host:creative_set_page | selected tab, current page, page count and switching pages |
 | `AttachmentTarget` | `fabric-data-attachment-api-v1` | `BlockEntity`, `ChunkAccess`, `Entity`, `Level` | 9 | **covered** | AttachmentType::get | get/has/set/remove on entities, players, block entities, chunks and levels |
-| `GlobalAttachmentsProvider` | `fabric-data-attachment-api-v1` | `Level`, `MinecraftServer` | 0 | **partial** | AttachmentType::get | per-level holders only; no server-wide holder |
+| `GlobalAttachmentsProvider` | `fabric-data-attachment-api-v1` | `Level`, `MinecraftServer` | 0 | **covered** | AttachmentType::get | Holder::Global: one server-wide map saved once per world and synced to every player |
 | `FabricBlockLootSubProvider` | `fabric-data-generation-api-v1` | `BlockLootSubProvider` | 0 | **n/a** | data:loot_table | datagen; Horizon mods ship loot table files |
 | `FabricEntityLootSubProvider` | `fabric-data-generation-api-v1` | `EntityLootSubProvider` | 0 | **n/a** | data:loot_table | datagen; Horizon mods ship loot table files |
 | `FabricRecipeOutput` | `fabric-data-generation-api-v1` | `RecipeOutput` | 0 | **n/a** | data:recipe | datagen; Horizon mods ship recipe files |

@@ -1,0 +1,4 @@
+# The server's own attachments (Holder::Global, Fabric's GlobalAttachments): saved once per world and
+# reopened from any dimension, and synced to every player over a real integrated server and LAN TCP peers.
+horizon-client game::attachment_sync::global_tests::a_global_attachment_syncs_to_every_player_in_any_level lib daily network
+horizon-client game::levels::tests::a_global_attachment_is_one_per_world_and_survives_a_reopen lib daily resources

@@ -10,7 +10,7 @@ FabricEntitySelectorParser	covered	Registrar::register_entity_selector_option	cu
 FabricTagKey	covered	host:native_translate	tag.<registry>.<ns>.<path> translated, falling back to the id
 FabricCreativeModeInventoryScreen	covered	host:creative_selected_tab, host:creative_page, host:creative_page_count, host:creative_set_page	selected tab, current page, page count and switching pages
 AttachmentTarget	covered	AttachmentType::get	get/has/set/remove on entities, players, block entities, chunks and levels
-GlobalAttachmentsProvider	partial	AttachmentType::get	per-level holders only; no server-wide holder
+GlobalAttachmentsProvider	covered	AttachmentType::get	Holder::Global: one server-wide map saved once per world and synced to every player
 FabricBlockLootSubProvider	n/a	data:loot_table	datagen; Horizon mods ship loot table files
 FabricEntityLootSubProvider	n/a	data:loot_table	datagen; Horizon mods ship loot table files
 FabricRecipeOutput	n/a	data:recipe	datagen; Horizon mods ship recipe files

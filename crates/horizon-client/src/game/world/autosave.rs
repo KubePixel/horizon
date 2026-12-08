@@ -59,6 +59,7 @@ impl Game<'_> {
         }
         self.save_scoreboard();
         self.save_bossbars();
+        self.save_global_attachments()?;
         self.save_schedule();
         self.save_warden_tracker();
         self.sync_level();

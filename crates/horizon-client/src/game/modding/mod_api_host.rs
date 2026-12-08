@@ -340,7 +340,28 @@ impl Game<'_> {
                 .and_then(|host| host.hub.guests.attachments_mut(conn))
                 .ok_or(AttachmentError::MissingHolder)?);
         }
+        if holder == mod_api::Holder::Global {
+            let path = self.global_attachments_path();
+            return Ok(self
+                .global_attachments
+                .get_or_insert_with(|| horizon_client::save::load_attachments_file(&path)));
+        }
         world_attachments(&mut self.world, holder)
+    }
+
+    /// Fabric's server-wide `GlobalAttachments`: one file in the world, not per dimension.
+    fn global_attachments_path(&self) -> std::path::PathBuf {
+        self.world_root.join("data/horizon/global_attachments.dat")
+    }
+
+    /// Save the server's own attachments; nothing if no mod has touched them.
+    pub(in crate::game) fn save_global_attachments(&self) -> horizon_client::Result<()> {
+        match &self.global_attachments {
+            Some(map) => {
+                horizon_client::save::save_attachments_file(&self.global_attachments_path(), map)
+            }
+            None => Ok(()),
+        }
     }
 }
 

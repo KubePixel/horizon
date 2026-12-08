@@ -131,7 +131,7 @@ pub fn attachment_compound(tag: Option<&Tag>) -> Result<Option<&Compound>, Attac
     }
 }
 
-/// A server holder in the host's current dimension.
+/// A server holder in the host's current dimension, or the server itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 // no wire: runtime-owned selector; mod_api supplies its explicit tagged Wire codec.
@@ -143,6 +143,9 @@ pub enum Holder {
     Level,
     /// A detached player's map, available only during its clone hook.
     OriginalPlayer(u64),
+    /// The server's own map (Fabric's `GlobalAttachments`): one per world whatever the
+    /// dimension, saved once with the world and synced to every player.
+    Global,
 }
 
 /// Whether borrowing a map may create publication authority for a new value.

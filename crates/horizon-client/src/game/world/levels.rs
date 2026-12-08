@@ -3385,6 +3385,55 @@ mod tests {
         // (0, 0) is far from the new chunks: nothing calculated it.
         assert!(game.save.calculated_blending(0, 0).is_none());
     }
+
+    /// Fabric's `GlobalAttachments` (`MinecraftServer` is a `GlobalAttachmentsProvider`): one
+    /// map per world, the same from every dimension, saved once with the world rather than in
+    /// a dimension's folder, and read back on the next open.
+    #[test]
+    #[ignore = "daily"]
+    fn a_global_attachment_is_one_per_world_and_survives_a_reopen() {
+        use horizon_mod_runtime::attachments::{AttachmentCodec, AttachmentType, Holder};
+        static VALUE: AttachmentType<i32> = AttachmentType {
+            namespace: "global_test",
+            name: "value",
+            default: || 0,
+            codec: Some(AttachmentCodec {
+                encode: |n| Ok([("n".into(), horizon_core::nbt::Tag::Int(*n))].into()),
+                decode: |c| match c.get(&"n".into()) {
+                    Some(horizon_core::nbt::Tag::Int(n)) => Ok(*n),
+                    _ => Err(mod_api::AttachmentError::Decode),
+                },
+            }),
+            copy_on_death: false,
+            sync: false,
+        };
+        let root = std::path::PathBuf::from(std::env::var_os("HORIZON_TEST_RESOURCES").unwrap());
+        let home = std::path::PathBuf::from(std::env::var_os("HORIZON_HOME").unwrap())
+            .join("global-attachments");
+        let world = home.join("saves/global");
+        let _ = std::fs::remove_dir_all(&home);
+        {
+            let mut resources = None;
+            let mut game = open_game(&mut resources, &root, &home, &world);
+            game.tick_world(true).unwrap();
+            VALUE.set(&mut game, Holder::Level, 1).unwrap();
+            VALUE.set(&mut game, Holder::Global, 42).unwrap();
+            game.enter_command_level(Dim::Nether).unwrap();
+            // The Nether's level holder is its own; the global one is the Overworld's.
+            assert_eq!(VALUE.get_existing(&mut game, Holder::Level), Ok(None));
+            assert_eq!(VALUE.get_existing(&mut game, Holder::Global), Ok(Some(42)));
+            VALUE.set(&mut game, Holder::Global, 43).unwrap();
+            game.enter_command_level(Dim::Overworld).unwrap();
+            assert_eq!(VALUE.get_existing(&mut game, Holder::Global), Ok(Some(43)));
+            game.save_game().unwrap();
+        }
+        assert!(world.join("data/horizon/global_attachments.dat").is_file());
+        let mut resources = None;
+        let mut game = open_game(&mut resources, &root, &home, &world);
+        game.enter_command_level(Dim::End).unwrap();
+        assert_eq!(VALUE.get_existing(&mut game, Holder::Global), Ok(Some(43)));
+        assert_eq!(VALUE.get_existing(&mut game, Holder::Level), Ok(None));
+    }
 }
 
 #[cfg(test)]

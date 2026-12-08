@@ -3069,32 +3069,55 @@ struct LodDecoded {
 /// for how long: edits saved later show after it.
 const LOD_DECODED: usize = 1024;
 const LOD_DECODED_TTL: std::time::Duration = std::time::Duration::from_secs(30);
+/// Mod attachments saved at `path`. A file that doesn't read is moved aside to
+/// `<name>.dat.corrupt`, with a warning, and the holder starts without them (as vanilla's
+/// `SavedDataStorage` starts a saved data over when its file is broken), so the next save
+/// can't overwrite it.
+pub fn load_attachments_file(path: &Path) -> horizon_mod_runtime::attachments::Attachments {
+    let data = match try_read_dat(path) {
+        Err(DatIssue::Missing) => return Default::default(),
+        Ok(root) => match root.get("data") {
+            Some(Tag::Compound(data)) => Ok(data.clone()),
+            _ => Err("no data compound".to_owned()),
+        },
+        Err(DatIssue::Unreadable(why)) => Err(why),
+    };
+    data.map(horizon_mod_runtime::attachments::Attachments::from_nbt)
+        .unwrap_or_else(|why| {
+            let aside = path.with_extension("dat.corrupt");
+            log::warn!(
+                "{}: {why}; mod attachments start over, the file is kept as {}",
+                path.display(),
+                aside.display()
+            );
+            let _ = fs::rename(path, &aside);
+            Default::default()
+        })
+}
+
+/// Save mod attachments at `path`; nothing while they are none and the file never existed.
+pub fn save_attachments_file(
+    path: &Path,
+    attachments: &horizon_mod_runtime::attachments::Attachments,
+) -> Result<()> {
+    let data = attachments.to_nbt();
+    if data.is_empty() && !path.exists() {
+        return Ok(());
+    }
+    write_dat(
+        path,
+        Tag::compound([
+            ("data", Tag::Compound(data)),
+            ("DataVersion", Tag::Int(DATA_VERSION)),
+        ]),
+    )
+}
+
 impl SaveDir {
     /// This dimension's server-owned mod attachments: `data/horizon/attachments.dat`, Horizon's
-    /// own namespace. A file that doesn't read is moved aside to `attachments.dat.corrupt`, with
-    /// a warning, and the level opens without them (as vanilla's `SavedDataStorage` starts a
-    /// saved data over when its file is broken), so the next save can't overwrite it.
+    /// own namespace; read as [`load_attachments_file`] reads.
     pub fn load_attachments(&self) -> horizon_mod_runtime::attachments::Attachments {
-        let path = self.attachments_path();
-        let data = match try_read_dat(&path) {
-            Err(DatIssue::Missing) => return Default::default(),
-            Ok(root) => match root.get("data") {
-                Some(Tag::Compound(data)) => Ok(data.clone()),
-                _ => Err("no data compound".to_owned()),
-            },
-            Err(DatIssue::Unreadable(why)) => Err(why),
-        };
-        data.map(horizon_mod_runtime::attachments::Attachments::from_nbt)
-            .unwrap_or_else(|why| {
-                let aside = path.with_extension("dat.corrupt");
-                log::warn!(
-                    "{}: {why}; mod attachments start over, the file is kept as {}",
-                    path.display(),
-                    aside.display()
-                );
-                let _ = fs::rename(&path, &aside);
-                Default::default()
-            })
+        load_attachments_file(&self.attachments_path())
     }
 
     /// Save this dimension's server-owned mod attachments; nothing while it has none and never had.
@@ -3102,18 +3125,7 @@ impl SaveDir {
         &self,
         attachments: &horizon_mod_runtime::attachments::Attachments,
     ) -> Result<()> {
-        let path = self.attachments_path();
-        let data = attachments.to_nbt();
-        if data.is_empty() && !path.exists() {
-            return Ok(());
-        }
-        write_dat(
-            &path,
-            Tag::compound([
-                ("data", Tag::Compound(data)),
-                ("DataVersion", Tag::Int(DATA_VERSION)),
-            ]),
-        )
+        save_attachments_file(&self.attachments_path(), attachments)
     }
 
     fn attachments_path(&self) -> PathBuf {

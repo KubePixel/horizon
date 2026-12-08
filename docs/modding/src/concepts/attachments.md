@@ -118,6 +118,11 @@ Unknown mods' saved entries survive load and save without being decoded. Level
 attachments use the dimension's `data/horizon/attachments.dat` SavedData
 file, not `level.dat`.
 
+`Holder::Global` is the server's own map (Fabric's `GlobalAttachments`): one per world,
+the same from every dimension, saved once in the world's
+`data/horizon/global_attachments.dat` and synced, for a syncing type, to every player.
+It is reached through the game host, not a level hook's level host (`MissingHolder`).
+
 ## Synchronization
 
 You cannot supply a holder-aware default, custom copy handler, conditional serialization,

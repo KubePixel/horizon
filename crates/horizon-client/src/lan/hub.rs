@@ -2328,7 +2328,7 @@ impl Hub {
             queue_snapshots(
                 &mut self.attachment_snapshots,
                 g.uuid,
-                [Holder::Level, Holder::Player(g.uuid)],
+                [Holder::Level, Holder::Global, Holder::Player(g.uuid)],
             );
         }
         g.send(&C::InitializeBorder(super::border::initialize(ctx.border)));

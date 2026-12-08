@@ -24,14 +24,14 @@ fn reads_attachment_sync(guest: &Guest) -> bool {
 }
 
 /// The guests `holder`'s changes go to: those in the level in place who see it,
-/// and a player's own wherever they are.
+/// a player's own wherever they are, and every placed guest for the server's own.
 fn recipients(hub: &Hub, holder: Holder) -> impl Iterator<Item = &Guest> {
     let owner = match holder {
         Holder::Player(uuid) => hub.holder_guest(uuid, &hub.config.dimension),
         _ => None,
     };
     let sees = move |g: &Guest| match holder {
-        Holder::Level => true,
+        Holder::Level | Holder::Global => true,
         Holder::Chunk([x, z]) => g.sent_chunks.contains(&(x, z)),
         Holder::BlockEntity([x, _, z]) => g.sent_chunks.contains(&(x >> 4, z >> 4)),
         Holder::Entity(id) => g.tracker.is_tracking(id as i32),
@@ -40,7 +40,7 @@ fn recipients(hub: &Hub, holder: Holder) -> impl Iterator<Item = &Guest> {
     };
     hub.guests.iter().filter(move |g| {
         (owner.is_some_and(|o| g.conn == o.conn && g.participates_online())
-            || (hub.here(g) && sees(g)))
+            || ((hub.here(g) || holder == Holder::Global) && sees(g)))
             && reads_attachment_sync(g)
     })
 }
@@ -302,6 +302,9 @@ impl Game<'_> {
     }
 }
 
+#[cfg(test)]
+#[path = "attachment_sync/global_tests.rs"]
+mod global_tests;
 #[cfg(test)]
 #[path = "attachment_sync/route_cases_tests.rs"]
 mod route_cases_tests;

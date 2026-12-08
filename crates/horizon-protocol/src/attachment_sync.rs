@@ -70,6 +70,8 @@ pub fn encode(message: &Message) -> Result<Vec<u8>> {
             pos.iter().for_each(|&axis| w.i32(axis));
         }
         Holder::Level => w.varint(4),
+        // 5 stays free: an original player's map is never synced.
+        Holder::Global => w.varint(6),
         _ => return Err(Error::new("attachment sync: unknown holder")),
     }
     w.bool(message.replace);
@@ -108,6 +110,7 @@ pub fn decode(data: &[u8]) -> Result<Message> {
         2 => Holder::BlockEntity([r.i32()?, r.i32()?, r.i32()?]),
         3 => Holder::Chunk([r.i32()?, r.i32()?]),
         4 => Holder::Level,
+        6 => Holder::Global,
         kind => return Err(Error::new(format!("attachment sync: holder kind {kind}"))),
     };
     let replace = r.bool()?;
@@ -165,6 +168,7 @@ mod tests {
             Holder::BlockEntity([-30_000_000, -64, 29_999_999]),
             Holder::Chunk([-5, 7]),
             Holder::Level,
+            Holder::Global,
         ];
         for holder in holders {
             for replace in [true, false] {
