@@ -7,7 +7,7 @@ FabricBlockState	covered	host:level_block_appearance, host:level_enchant_power	g
 FabricBlockGetter	covered	BlockAndTintGetter::model_data, BlockAndTintGetter::biome	render data and the biome at a position (4x4x4 cells), while meshing
 RenderDataBlockEntity	covered	hook:block_model_data	ModelData per block entity, read while meshing through BlockAndTintGetter::model_data
 FabricEntitySelectorParser	covered	Registrar::register_entity_selector_option	custom [ns_path=value] options (EntitySelectorOptionRegistry.register/registerNonRepeatable): mod checks the raw value and filters candidates; custom flags only as the non-repeatable bit
-FabricTagKey	covered	host:native_translate	tag.<registry>.<ns>.<path> translated, falling back to the id
+FabricTagKey	covered	host:translate	tag.<registry>.<ns>.<path> translated, falling back to the id
 FabricCreativeModeInventoryScreen	covered	host:creative_selected_tab, host:creative_page, host:creative_page_count, host:creative_set_page	selected tab, current page, page count and switching pages
 AttachmentTarget	covered	AttachmentType::get	get/has/set/remove on entities, players, block entities, chunks and levels
 GlobalAttachmentsProvider	covered	AttachmentType::get	Holder::Global: one server-wide map saved once per world and synced to every player
