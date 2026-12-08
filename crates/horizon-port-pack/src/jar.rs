@@ -323,9 +323,33 @@ pub fn mods_toml(text: &str) -> Result<JarInfo, String> {
     })
 }
 
+/// Fabric Loader reads `fabric.mod.json` with a Gson reader, which takes raw control characters
+/// (a literal line feed in a description) inside strings; serde_json does not, so they are escaped first.
+pub fn escape_string_controls(text: &str) -> String {
+    let (mut out, mut in_string, mut escaped) = (String::with_capacity(text.len()), false, false);
+    for c in text.chars() {
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == '"' {
+                in_string = false;
+            } else if (c as u32) < 0x20 {
+                out.push_str(&format!("\\u{:04x}", c as u32));
+                continue;
+            }
+        } else if c == '"' {
+            in_string = true;
+        }
+        out.push(c);
+    }
+    out
+}
+
 pub fn fabric(text: &str) -> Result<JarInfo, String> {
-    let v: serde_json::Value =
-        serde_json::from_str(text).map_err(|e| format!("fabric.mod.json: {e}"))?;
+    let v: serde_json::Value = serde_json::from_str(&escape_string_controls(text))
+        .map_err(|e| format!("fabric.mod.json: {e}"))?;
     let s = |k: &str| v[k].as_str().unwrap_or("").to_owned();
     let license = match &v["license"] {
         serde_json::Value::Array(l) => l
@@ -953,18 +977,14 @@ another line"}]"#,
     }
 
     #[test]
-    fn modern_fabric_metadata_still_rejects_literal_line_feeds() {
-        let jar = synthetic_jar(
-            "fabric-multiline",
-            &[(
-                "fabric.mod.json",
-                "{\"id\":\"example\",\"name\":\"First\nSecond\",\"version\":\"1\"}",
-            )],
-        );
+    fn fabric_metadata_takes_literal_line_feeds_in_strings_like_fabric_loader() {
+        let info = fabric(
+            "{\n\"id\":\"example\",\"name\":\"First\nSecond \\\"q\\\"\tend\",\"version\":\"1\"\n}",
+        )
+        .unwrap();
 
-        let error = read_identity(&jar.0).unwrap_err();
-
-        assert!(error.starts_with("fabric.mod.json:"), "{error}");
+        assert_eq!(info.mod_id, "example");
+        assert_eq!(info.name, "First\nSecond \"q\"\tend");
     }
 
     #[test]

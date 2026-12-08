@@ -682,7 +682,10 @@ pub fn upgrade_loot(v: &mut Value) {
                     type_function_numbers(f);
                     upgrade_loot(f);
                 }
-                o.insert(if sequence { "functions" } else { "modifier" }.to_owned(), Value::Array(list));
+                o.insert(
+                    if sequence { "functions" } else { "modifier" }.to_owned(),
+                    Value::Array(list),
+                );
             }
             for (k, x) in o.iter_mut() {
                 if k != "condition" && k != "modifier" && k != "functions" {
@@ -1643,7 +1646,10 @@ pub fn carry(
                         bytes = serde_json::to_vec_pretty(&table).unwrap_or(bytes);
                     }
                 }
-            } else if rel.starts_with("item_modifier/") && name.starts_with("data/") && name.ends_with(".json") {
+            } else if rel.starts_with("item_modifier/")
+                && name.starts_with("data/")
+                && name.ends_with(".json")
+            {
                 if let Ok(mut modifier) = serde_json::from_slice::<Value>(&bytes) {
                     let before = modifier.clone();
                     upgrade_item_modifier(&mut modifier);
@@ -3304,7 +3310,10 @@ versionRange = "[1.20.1,1.21)"
         assert!(seq.get("function").is_none() && seq.get("modifier").is_none());
         assert_eq!(seq["functions"][0]["type"], "minecraft:set_custom_data");
         assert_eq!(seq["functions"][1]["count"]["type"], "minecraft:uniform");
-        assert_eq!(seq["functions"][1]["condition"]["type"], "minecraft:random_chance");
+        assert_eq!(
+            seq["functions"][1]["condition"]["type"],
+            "minecraft:random_chance"
+        );
         let mut list = json!([{"function": "minecraft:set_enchantments", "enchantments": {"minecraft:sharpness": 1}}]);
         upgrade_item_modifier(&mut list);
         assert_eq!(list["type"], "minecraft:sequence");
