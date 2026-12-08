@@ -247,7 +247,7 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| interfaces | 44 | 3 | 0 | 10 | 57 |
+| interfaces | 45 | 2 | 0 | 10 | 57 |
 | calls in the sample | 90 | 0 | 0 | 2 | 92 |
 
 | interface | module | vanilla classes | calls | status | Horizon route | note |
@@ -291,7 +291,7 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 | `FabricRegistry` | `fabric-registry-sync-v0` | `Registry` | 1 | **covered** | Registrar::add_registry_alias | addAlias |
 | `FabricBlockModelRenderState` | `fabric-renderer-api-v1` | `BlockModelRenderState` | 1 | **covered** | BlockEntityDrawContext::terrain_model, BlockEntityDrawContext::model | the sample's use (travelersbackpack's badge: setupMesh, emitQuads, submit) draws a loaded standalone model in an entity layer, which model(ModelRef) does |
 | `FabricBlockStateModel` | `fabric-renderer-api-v1` | `BlockStateModel` | 22 | **covered** | `register_data_models`, `bake_model_loader`, Registrar::add_section_geometry, `block_particle_sprite` | parts picked by model data, custom quads at bake, per-position quads emitted by code reading the level (section geometry on mesh workers), particle sprite by position |
-| `FabricBlockStateModelPart` | `fabric-renderer-api-v1` | `BlockStateModelPart` | 0 | **partial** | BakedModelView::quads | quads editable in modify_baking_result only; no runtime part quad emission |
+| `FabricBlockStateModelPart` | `fabric-renderer-api-v1` | `BlockStateModelPart` | 0 | **covered** | `register_block_model_emitters`, BakedModelView::quads | quads emitted while the block meshes from its position, state and level, beside or in place of its baked quads (native; BlockModelEmitter on mesh workers); baked quads editable in modify_baking_result |
 | `FabricBlockStateModelSet` | `fabric-renderer-api-v1` | `BlockStateModelSet` | 3 | **covered** | `block_particle_sprite`, host:block_sprites | particle sprite per state and position |
 | `FabricLayerRenderState` | `fabric-renderer-api-v1` | `ItemStackRenderState.LayerRenderState` | 1 | **covered** | `item_model_update`, `modify_baked_item_model` | item layers draw named models; modify_baked_item_model appends quads with their own [block, sky] light when an item model bakes (continuity emissive overlays); quads are read and appended, not removed |
 | `FabricMaterialBaker` | `fabric-renderer-api-v1` | `MaterialBaker` | 0 | **n/a** | - | bake plumbing; Horizon quads carry sprite ids |

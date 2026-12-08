@@ -38,7 +38,7 @@ FabricRecipeManager	covered	host:recipes_of_type, host:level_recipes_matching	ge
 FabricRecipeAccess	covered	hook:datapack_sync	the server sends recipe types; the client reads them by type
 FabricRegistry	covered	Registrar::add_registry_alias	addAlias
 FabricBlockStateModel	covered	hook:register_data_models, hook:bake_model_loader, Registrar::add_section_geometry, hook:block_particle_sprite	parts picked by model data, custom quads at bake, per-position quads emitted by code reading the level (section geometry on mesh workers), particle sprite by position
-FabricBlockStateModelPart	partial	BakedModelView::quads	quads editable in modify_baking_result only; no runtime part quad emission
+FabricBlockStateModelPart	covered	hook:register_block_model_emitters, BakedModelView::quads	quads emitted while the block meshes from its position, state and level, beside or in place of its baked quads (native; BlockModelEmitter on mesh workers); baked quads editable in modify_baking_result
 FabricBlockStateModelSet	covered	hook:block_particle_sprite, host:block_sprites	particle sprite per state and position
 FabricBlockModelRenderState	covered	BlockEntityDrawContext::terrain_model, BlockEntityDrawContext::model	the sample's use (travelersbackpack's badge: setupMesh, emitQuads, submit) draws a loaded standalone model in an entity layer, which model(ModelRef) does
 FabricLayerRenderState	covered	hook:item_model_update, hook:modify_baked_item_model	item layers draw named models; modify_baked_item_model appends quads with their own [block, sky] light when an item model bakes (continuity emissive overlays); quads are read and appended, not removed

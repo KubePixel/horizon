@@ -71,7 +71,7 @@ pub(super) const MAX_IN_FLIGHT_BYTES: usize = 128 << 20;
 pub(super) const QUAD_BYTES: usize = 4 * size_of::<TerrainVertex>() + size_of::<u32>();
 
 /// The mesh bytes of added quads the meshing workers hold now, out of [`MAX_IN_FLIGHT_BYTES`].
-static IN_FLIGHT: AtomicUsize = AtomicUsize::new(0);
+pub(super) static IN_FLIGHT: AtomicUsize = AtomicUsize::new(0);
 
 /// What is left of one section's budget, shared by its own blocks and every renderer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -308,7 +308,7 @@ pub(super) fn add(mesher: &Mesher<'_>, tints: &mut Tints<'_>, out: &mut SectionM
 }
 
 /// `quad` as four section vertices in its pass, drawn with atlas `layer`.
-fn emit(mesher: &Mesher<'_>, quad: &SectionQuad, layer: u16, out: &mut SectionMesh) {
+pub(super) fn emit(mesher: &Mesher<'_>, quad: &SectionQuad, layer: u16, out: &mut SectionMesh) {
     let [a, r, g, b] = quad.color.to_be_bytes().map(u32::from);
     // The alpha lands in the HDR tier's bits (`mesher::emitting`), as it always has; no fluid,
     // and no light level, as the look says. A `shaders/` pack reads the byte as it was before

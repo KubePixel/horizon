@@ -80,3 +80,58 @@ impl SectionGeometryRegistry {
         self.renderers
     }
 }
+
+/// A native mod's quads for the blocks it is registered for, made while the chunk meshes: Fabric's
+/// `FabricBlockStateModelPart.emitQuads` and `FabricBlockStateModel.emitQuads` with a
+/// `QuadEmitter`. Held by the game and asked on the meshing workers, so it keeps no mutable state
+/// and gets no `Host`.
+pub trait BlockModelEmitter: Send + Sync + 'static {
+    /// Adds the quads of `state`, the block at `pos`, through `quads`, whose `level()` reads the
+    /// block's chunk and its eight neighbours. A quad's corners here are in blocks from the
+    /// block's own lowest corner (0 to 1 spans the block) and must stay inside its section; its
+    /// sprite, UVs, colour and light are as [`SectionGeometryContext::add`] takes them. Answers
+    /// whether the block's baked model quads are drawn too: false replaces them. Asked each time
+    /// the block's section meshes, unless opaque neighbours hide the block on all six sides.
+    /// Quads it adds are taken whole or refused whole, logged once; refused, or after it
+    /// panics (then it is asked no more), the block draws its baked quads only.
+    fn emit(
+        &self,
+        level_and_quads: &mut dyn SectionGeometryContext,
+        pos: [i32; 3],
+        state: &crate::BlockState,
+    ) -> bool;
+}
+
+/// The registry `register_block_model_emitters` hands out.
+pub trait BlockModelEmitters {
+    /// Asks `emitter` for the quads of the blocks `blocks` (ids) while they mesh. A later
+    /// registration for a block replaces the earlier one.
+    fn register(&mut self, blocks: Vec<String>, emitter: Arc<dyn BlockModelEmitter>);
+}
+
+/// The game's [`BlockModelEmitters`]: the registrations in order.
+#[derive(Default)]
+// exhaustive: its field is private; the game builds it
+// no wire: process-local callback storage.
+pub struct BlockModelEmitterRegistry {
+    registrations: Vec<(Vec<String>, Arc<dyn BlockModelEmitter>)>,
+}
+
+impl BlockModelEmitters for BlockModelEmitterRegistry {
+    fn register(&mut self, blocks: Vec<String>, emitter: Arc<dyn BlockModelEmitter>) {
+        self.registrations.push((blocks, emitter));
+    }
+}
+
+impl BlockModelEmitterRegistry {
+    /// Each block's emitter, the last registration for a block winning.
+    pub fn into_emitters(self) -> std::collections::BTreeMap<String, Arc<dyn BlockModelEmitter>> {
+        let mut by_block = std::collections::BTreeMap::new();
+        for (blocks, emitter) in self.registrations {
+            for block in blocks {
+                by_block.insert(block, emitter.clone());
+            }
+        }
+        by_block
+    }
+}

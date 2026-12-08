@@ -188,7 +188,11 @@ impl MeshTables {
         let sources = has_custom_sources(by_block);
         // Section geometry reads the same values through its `level`.
         let values =
-            if sources || !self.section_geometry.is_empty() || super::face_hiding::has_native_hiders() {
+            if sources
+                || !self.section_geometry.is_empty()
+                || super::face_hiding::has_native_hiders()
+                || super::model_emit::has_block_model_emitters()
+            {
                 Some(values.ok_or(
                     "a block tint source or section geometry needs game-prepared metadata",
                 )?)

@@ -14,6 +14,7 @@ mod lighting;
 pub mod meshlet;
 mod mod_geometry;
 mod mod_tint;
+mod model_emit;
 pub mod packed;
 pub mod part_tables;
 #[cfg(test)]
@@ -45,6 +46,7 @@ pub use mod_tint::{
     ModTintValues, has_custom_block_tint_sources, register_block_tint_sources,
     register_color_resolvers, registered_color_resolver_count,
 };
+pub use model_emit::{has_block_model_emitters, register_block_model_emitters};
 #[cfg(test)]
 pub(crate) use sides::sort_tinted;
 pub use sides::{Part, Sides, group_parts};
@@ -937,6 +939,8 @@ mod mod_tint_tests;
 #[cfg(test)]
 mod model_data_tests;
 #[cfg(test)]
+mod model_emit_tests;
+#[cfg(test)]
 mod particle_tests;
 #[cfg(test)]
 mod visibility_tests;
@@ -1049,6 +1053,9 @@ pub struct MeshTables {
     mod_tints: mod_tint::ModTints,
     /// The mods' section geometry renderers (`add_section_geometry`), in registration order.
     section_geometry: Arc<[mod_geometry::Renderer]>,
+    /// By state id, the mods' block model emitters (`register_block_model_emitters`); empty
+    /// when none is bound.
+    block_emitters: Vec<Option<Arc<model_emit::Emitter>>>,
     /// Resource packs' Polytone block and fluid colormaps (#11486), and the water's.
     colormaps: Vec<Arc<crate::environment::Colormap>>,
     water_colormap: Option<u16>,
@@ -1352,15 +1359,21 @@ impl MeshTables {
             water_colormap: None,
             mod_tints: mod_tint::ModTints::default(),
             section_geometry: mod_geometry::registered(),
+            block_emitters: Vec::new(),
         };
         if let Some(registered) = mod_tint::registered() {
             tables.apply_tint_layers(assets.registry, registered, mod_tint_values)?;
-        } else if !tables.section_geometry.is_empty() || face_hiding::has_native_hiders() {
-            tables.mod_tints.values = Some(mod_tint_values.ok_or(
-                "section geometry or a face hider needs game-prepared metadata",
-            )?);
+        } else if !tables.section_geometry.is_empty()
+            || face_hiding::has_native_hiders()
+            || model_emit::has_block_model_emitters()
+        {
+            tables.mod_tints.values = Some(
+                mod_tint_values
+                    .ok_or("section geometry or a face hider needs game-prepared metadata")?,
+            );
         }
         tables.apply_registered_face_hiding(assets.registry);
+        tables.apply_registered_block_model_emitters(assets.registry);
         Ok(tables)
     }
     /// These tables with the colormaps of the Polytone block and fluid modifiers of the packs
@@ -2742,6 +2755,26 @@ impl Mesher<'_> {
                         continue;
                     }
                     let world = BlockPos::new(center.x * 16 + x, base_y + y, center.z * 16 + z);
+                    if !self.tables.block_emitters.is_empty() {
+                        let start = [out.solid.len(), out.translucent.len()];
+                        let keep_baked = model_emit::emit(
+                            self,
+                            &mut tints,
+                            &mut out,
+                            id,
+                            [world.x, world.y, world.z],
+                            [x, y, z],
+                        );
+                        if self.shader_pack {
+                            out.record_source(
+                                start,
+                                TerrainSource::new(id, [x, y, z], state.emission, false),
+                            );
+                        }
+                        if !keep_baked {
+                            continue;
+                        }
+                    }
                     let selected = by_data
                         && tints
                             .model_data

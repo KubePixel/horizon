@@ -1,0 +1,3 @@
+ids = ["hook:register_block_model_emitters", "method:Hooks::register_block_model_emitters", "type:RegisterBlockModelEmittersEvent", "trait:BlockModelEmitter", "trait:BlockModelEmitters", "type:BlockModelEmitterRegistry"]
+why = "Adds the native client register_block_model_emitters hook (Fabric's FabricBlockStateModelPart.emitQuads): a BlockModelEmitter adds a block's quads while its chunk section meshes, from its position, state and level, and may replace the baked model quads."
+migrate = "Additive. Baked models, modify_baking_result and add_section_geometry are unchanged. No Wasm API: a worker callback cannot call into a wasm instance."

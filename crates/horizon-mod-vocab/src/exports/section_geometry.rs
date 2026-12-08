@@ -1,5 +1,5 @@
 mod section_geometry;
 pub use section_geometry::{
-    SectionGeometry, SectionGeometryContext, SectionGeometryRegistry, SectionGeometryRenderers,
-    SectionQuad,
+    BlockModelEmitter, BlockModelEmitterRegistry, BlockModelEmitters, SectionGeometry,
+    SectionGeometryContext, SectionGeometryRegistry, SectionGeometryRenderers, SectionQuad,
 };

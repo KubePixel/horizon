@@ -370,6 +370,7 @@ pub(in crate::game) fn mod_tint_values(
     if !crate::mesher::has_custom_block_tint_sources()
         && !crate::mesher::has_section_geometry()
         && !crate::mesher::face_hiding::has_native_hiders()
+        && !crate::mesher::has_block_model_emitters()
     {
         return Ok(None);
     }

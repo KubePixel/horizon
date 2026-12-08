@@ -80,6 +80,7 @@ handler!(dyn ModelSelector, "ModelSelector");
 handler!(dyn FaceHider, "FaceHider");
 handler!(dyn Interaction, "Interaction");
 handler!(dyn SectionGeometry, "SectionGeometry");
+handler!(dyn BlockModelEmitter, "BlockModelEmitter");
 handler!(dyn ParticleProvider, "ParticleProvider");
 handler!(dyn EnchantmentDamageEffect, "EnchantmentDamageEffect");
 handler!(dyn CommandArgumentType, "CommandArgumentType");

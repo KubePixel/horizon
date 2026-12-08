@@ -691,11 +691,13 @@ fn register_picture_in_picture_renderers(role: ExecutionRole) {
 }
 
 /// The native mods' meshing registrations, kept once at start, before resources load: colour
-/// resolvers, then the block tint sources that read them, then section geometry renderers.
+/// resolvers, then the block tint sources that read them, then section geometry renderers and
+/// block model emitters.
 pub(super) fn register_meshing(role: ExecutionRole) {
     register_color_resolvers(role);
     register_block_tint_sources(role);
     add_section_geometry(role);
+    register_block_model_emitters(role);
 }
 
 /// The native mods' colour resolvers (`native_register_color_resolvers`), kept once at start,
@@ -728,6 +730,16 @@ pub(in crate::game) fn add_section_geometry(role: ExecutionRole) {
     let mut registry = mod_api::SectionGeometryRegistry::default();
     Game::native_add_section_geometry(&RegistrationContext::new(), &mut registry);
     horizon_client::mesher::register_section_geometry(registry.into_renderers());
+}
+/// The native mods' block model emitters (`native_register_block_model_emitters`), kept once at
+/// start, before resources load; every mesh of one of their blocks asks them for its quads.
+fn register_block_model_emitters(role: ExecutionRole) {
+    if !role.is_client() {
+        return;
+    }
+    let mut registry = mod_api::BlockModelEmitterRegistry::default();
+    Game::native_register_block_model_emitters(&RegistrationContext::new(), &mut registry);
+    horizon_client::mesher::register_block_model_emitters(registry.into_emitters());
 }
 /// The native mods' entity renderers (`native_register_entity_renderers`), kept once at start,
 /// before resources load; every resource load resolves each type's renderer.

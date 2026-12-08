@@ -75,6 +75,7 @@ pub(super) const IMPORTS: &[&str] = &[
     "CauldronInteractions",
     "SectionGeometryRenderers",
     "SectionGeometryContext",
+    "BlockModelEmitters",
     "ParticleProviders",
     "EnchantmentDamageEffects",
     "PoiTypeExtensions",
@@ -172,6 +173,7 @@ const EXPORTS: &[&str] = &[
     "FaceHider",
     "Interaction",
     "SectionGeometry",
+    "BlockModelEmitter",
     "ParticleProvider",
     "EnchantmentDamageEffect",
     "CommandArgumentType",
@@ -231,6 +233,7 @@ const WORKERS: &[&str] = &[
     "FaceHider",
     "BiomeColorResolver",
     "SectionGeometry",
+    "BlockModelEmitter",
 ];
 
 /// What a call of `method` is to the runtime, for its limits and its wait. A method given the
