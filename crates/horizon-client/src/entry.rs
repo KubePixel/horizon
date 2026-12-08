@@ -324,6 +324,11 @@ pub(crate) fn install_client_hooks() {
             }
             mod_api::dispatch_player_login_profile(player, name, properties);
         },
+        enchantment_load: |id, enchantment| {
+            if mod_api::__private::listened(mod_api::HookId::EnchantmentLoad) {
+                mod_api::dispatch_enchantment_load(id, enchantment);
+            }
+        },
         advancement_load: |id, advancement| {
             if mod_api::__private::listened(mod_api::HookId::AdvancementLoad) {
                 mod_api::dispatch_advancement_load(id, advancement);

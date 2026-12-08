@@ -120,6 +120,11 @@ pub(crate) fn install() {
                     mod_api::dispatch_player_login_profile(player, name, properties);
                 }
             },
+            enchantment_load: |id, enchantment| {
+                if mod_api::__private::listened(mod_api::HookId::EnchantmentLoad) {
+                    mod_api::dispatch_enchantment_load(id, enchantment);
+                }
+            },
             advancement_load: |id, advancement| {
                 if mod_api::__private::listened(mod_api::HookId::AdvancementLoad) {
                     mod_api::dispatch_advancement_load(id, advancement);
@@ -277,4 +282,33 @@ thread_local! {
         const { std::cell::Cell::new(None) };
     /// On this thread no mod listens to `crafting_recipe_choice`, as for a player without one.
     pub(crate) static NOT_LISTENING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// `enchantment_load` (Fabric's `EnchantmentEvents.MODIFY`): a listener sees each enchantment's
+/// JSON before it is parsed, and the registry keeps what it changed.
+#[test]
+#[ignore = "daily"]
+fn a_mod_changes_an_enchantment_as_it_loads() {
+    struct Sharper;
+    #[mod_api::__subscriptions]
+    impl mod_api::Hooks for Sharper {
+        fn enchantment_load(&self, event: &mut mod_api::EnchantmentLoadEvent<'_>) {
+            if event.id == "minecraft:sharpness" {
+                event.enchantment["max_level"] = serde_json::json!(9);
+            }
+        }
+    }
+    install();
+    let root = std::path::PathBuf::from(
+        std::env::var_os("HORIZON_TEST_RESOURCES").expect("HORIZON_TEST_RESOURCES"),
+    );
+    let defaults = horizon_world::item_defaults::read(&root).unwrap();
+    let mods: mod_platform::Mods = vec![mod_api::ModEntry::new("sharper", Box::new(Sharper))].into();
+    let loaded = mod_platform::testing::with_mods(mods, || {
+        crate::enchant::Enchantments::load(&root, &defaults).unwrap()
+    });
+    assert_eq!(loaded.get("minecraft:sharpness").unwrap().max_level, 9);
+    assert_eq!(loaded.get("minecraft:smite").unwrap().max_level, 5);
+    let plain = crate::enchant::Enchantments::load(&root, &defaults).unwrap();
+    assert_eq!(plain.get("minecraft:sharpness").unwrap().max_level, 5);
 }

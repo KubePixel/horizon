@@ -69,8 +69,8 @@ ClientPreAttackCallback.EVENT	covered	hook:interaction_key_mapping_triggered
 BlockTransformerEvents.MODIFY	covered	hook:block_tool_modification
 DefaultItemComponentEvents.MODIFY	covered	hook:modify_default_components
 EnchantmentEvents.ALLOW_ENCHANTING	covered	hook:supports_enchantment
-EnchantmentEvents.MODIFY	partial	data: enchantment files override by id	no code hook edits a loaded enchantment
-EnchantmentEvents.MODIFY_WITH_LOOKUP	partial	data: enchantment files override by id	as MODIFY
+EnchantmentEvents.MODIFY	covered	hook:enchantment_load	the JSON before it is parsed, once per enchantment in id order
+EnchantmentEvents.MODIFY_WITH_LOOKUP	covered	hook:enchantment_load	as MODIFY; tags and ids are named in the JSON
 ItemClickBehaviorCallback.EVENT	covered	hook:item_stacked_on_other
 ItemTooltipCallback.EVENT	covered	hook:item_tooltip
 # lifecycle-events-v1
@@ -195,7 +195,7 @@ DynamicRegistrySetupCallback.EVENT	covered	Registrar::declare_datapack_registry
 # rendering-v1
 BuiltInBlockModelsCallback.EVENT	covered	hook:register_special_model_renderer
 ClientTooltipComponentCallback.EVENT	covered	hook:tooltip_component
-ExtractItemDecorationsCallback.EVENT	partial	hook:item_bar	the bar; no free-form decoration layer
+ExtractItemDecorationsCallback.EVENT	covered	hook:item_decorations	per item, as NeoForge: a part attached to each item it decorates (all of them through item_keys)
 InvalidateRenderStateCallback.EVENT	covered	hook:add_client_reload_listeners
 LivingEntityFeatureRenderEvents.ALLOW_CAPE_RENDER	partial	hook:render_player_pre	the whole player render; no cape-only veto
 LivingEntityRenderLayerRegistrationCallback.EVENT	covered	hook:register_entity_layers

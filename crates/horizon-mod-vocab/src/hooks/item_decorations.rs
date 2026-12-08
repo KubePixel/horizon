@@ -14,7 +14,8 @@ pub trait Hooks {
         contract = "listen",
         scope = "item",
         key = "stack",
-        neoforge = "IItemDecorator.render"
+        neoforge = "IItemDecorator.render",
+        fabric = "ExtractItemDecorationsCallback.EVENT",
     )]
     fn item_decorations();
 }

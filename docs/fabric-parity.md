@@ -10,8 +10,8 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| events | 162 | 29 | 1 | 8 | 200 |
-| uses in the sample | 524 (97%) | 6 | 0 | 5 | 535 |
+| events | 165 | 26 | 1 | 8 | 200 |
+| uses in the sample | 526 (98%) | 4 | 0 | 5 | 535 |
 
 ## By module
 | module | covered | partial | gap | n/a |
@@ -23,7 +23,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `fabric-dimensions-v1` | 0 | 1 | 0 | 0 |
 | `fabric-entity-events-v1` | 24 | 6 | 1 | 0 |
 | `fabric-events-interaction-v0` | 17 | 2 | 0 | 0 |
-| `fabric-item-api-v1` | 5 | 2 | 0 | 0 |
+| `fabric-item-api-v1` | 7 | 0 | 0 | 0 |
 | `fabric-lifecycle-events-v1` | 36 | 3 | 0 | 0 |
 | `fabric-loot-api-v3` | 4 | 0 | 0 | 0 |
 | `fabric-message-api-v1` | 23 | 8 | 0 | 0 |
@@ -33,7 +33,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `fabric-permission-api-v1` | 2 | 0 | 0 | 0 |
 | `fabric-recipe-api-v1` | 1 | 0 | 0 | 0 |
 | `fabric-registry-sync-v0` | 1 | 0 | 0 | 0 |
-| `fabric-rendering-v1` | 18 | 4 | 0 | 0 |
+| `fabric-rendering-v1` | 19 | 3 | 0 | 0 |
 | `fabric-screen-api-v1` | 2 | 0 | 0 | 0 |
 | `fabric-transfer-api-v1` | 0 | 1 | 0 | 0 |
 
@@ -101,8 +101,8 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `BlockTransformerEvents.MODIFY` | common | 0 | **covered** | `block_tool_modification` |  |
 | `DefaultItemComponentEvents.MODIFY` | common | 5 | **covered** | `modify_default_components` |  |
 | `EnchantmentEvents.ALLOW_ENCHANTING` | common | 0 | **covered** | `supports_enchantment` |  |
-| `EnchantmentEvents.MODIFY` | common | 0 | **partial** | data: enchantment files override by id | no code hook edits a loaded enchantment |
-| `EnchantmentEvents.MODIFY_WITH_LOOKUP` | common | 1 | **partial** | data: enchantment files override by id | as MODIFY |
+| `EnchantmentEvents.MODIFY` | common | 0 | **covered** | `enchantment_load` | the JSON before it is parsed, once per enchantment in id order |
+| `EnchantmentEvents.MODIFY_WITH_LOOKUP` | common | 1 | **covered** | `enchantment_load` | as MODIFY; tags and ids are named in the JSON |
 | `ItemClickBehaviorCallback.EVENT` | common | 1 | **covered** | `item_stacked_on_other` |  |
 | `ItemTooltipCallback.EVENT` | client | 9 | **covered** | `item_tooltip` |  |
 | `ClientBlockEntityEvents.BLOCK_ENTITY_LOAD` | client | 0 | **covered** | `block_entity_on_load` | both sides |
@@ -217,7 +217,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `DynamicRegistrySetupCallback.EVENT` | common | 0 | **covered** | Registrar::declare_datapack_registry |  |
 | `BuiltInBlockModelsCallback.EVENT` | client | 1 | **covered** | `register_special_model_renderer` |  |
 | `ClientTooltipComponentCallback.EVENT` | client | 6 | **covered** | `tooltip_component` |  |
-| `ExtractItemDecorationsCallback.EVENT` | client | 1 | **partial** | `item_bar` | the bar; no free-form decoration layer |
+| `ExtractItemDecorationsCallback.EVENT` | client | 1 | **covered** | `item_decorations` | per item, as NeoForge: a part attached to each item it decorates (all of them through item_keys) |
 | `InvalidateRenderStateCallback.EVENT` | client | 1 | **covered** | `add_client_reload_listeners` |  |
 | `LevelExtractionEvents.AFTER_BLOCK_OUTLINE_EXTRACTION` | client | 1 | **covered** | `block_highlight` |  |
 | `LevelExtractionEvents.END_EXTRACTION` | client | 1 | **covered** | `extract_level_render_state` | once a frame as the world is extracted, before drawing; the mod stores its own render data |

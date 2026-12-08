@@ -27,6 +27,8 @@ pub struct NativeClientHooks {
     /// `player_connection_ended`: a login (false) or configuration (true) that ended before
     /// play, with the player's name. The connection thread calls it.
     pub player_connection_ended: fn(&str, bool),
+    /// `enchantment_load`: an enchantment's id and JSON as its registry loads. No host.
+    pub enchantment_load: fn(&str, &mut serde_json::Value),
     /// `advancement_load`: an advancement's id and JSON as the tree loads. No host.
     pub advancement_load: fn(&str, &mut serde_json::Value),
     /// `player_login_start`: a Login Start's address, name, protocol and host, with the refusal
@@ -115,7 +117,22 @@ pub(crate) mod test_hooks;
 
 /// Install the process-wide callbacks once; a second installation keeps the first and answers false.
 pub fn install(hooks: NativeClientHooks) -> bool {
+    // `horizon-items` loads the enchantments and cannot reach the mods itself.
+    crate::enchant::Enchantments::install_load_hook(native_enchantment_load);
     HOOKS.set(hooks).is_ok()
+}
+
+/// A native mod's hook point: enchantment `id`'s JSON as its registry loads, before it is
+/// parsed (`enchantment_load`). Runs with no host.
+#[inline(never)]
+pub fn native_enchantment_load(id: &str, enchantment: &mut serde_json::Value) {
+    enchantment_load(id, enchantment);
+}
+
+pub(crate) fn enchantment_load(id: &str, enchantment: &mut serde_json::Value) {
+    if let Some(hooks) = HOOKS.get() {
+        (hooks.enchantment_load)(id, enchantment);
+    }
 }
 
 /// Ask the installed adapter for a mod menu type's `stillValid` answer; with

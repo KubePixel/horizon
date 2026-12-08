@@ -187,6 +187,8 @@ pub struct ItemProps {
     /// `minecraft:brewing_fuel` present.
     pub brewing_fuel: bool,
 }
+/// The mods' `enchantment_load` hook ([`Enchantments::install_load_hook`]).
+static LOAD_HOOK: std::sync::OnceLock<fn(&str, &mut Value)> = std::sync::OnceLock::new();
 #[derive(Clone, Default)]
 pub struct Enchantments {
     pub list: Vec<Enchantment>,
@@ -342,6 +344,11 @@ impl Enchantments {
             })
             .collect();
     }
+    /// Installs the mods' `enchantment_load` hook (`horizon-client` at startup): every load hands
+    /// it each enchantment's JSON in id order, before it is parsed.
+    pub fn install_load_hook(hook: fn(&str, &mut Value)) {
+        let _ = LOAD_HOOK.set(hook);
+    }
     /// Refuse the load if a mod effect payload cannot be represented as NBT.
     /// Errors identify the enchantment; arbitrary JSON payloads had no prior refusal message.
     pub fn load(
@@ -409,6 +416,11 @@ impl Enchantments {
             crate::items::data_files(root, "enchantment", overlay)
                 .into_iter()
                 .collect();
+        if let Some(hook) = LOAD_HOOK.get() {
+            for (id, value) in &mut files {
+                hook(id, value);
+            }
+        }
         if files.values().any(HolderSetBinding::needed) {
             let binding =
                 HolderSetBinding::load(root, overlay, defaults, files.keys().cloned().collect())?;
