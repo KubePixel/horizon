@@ -92,6 +92,20 @@ impl LevelAccess for RainView<'_> {
 }
 
 impl Game<'_> {
+    /// `base` with the attributes of the level's own type over it (a mod's or a pack's type, or a
+    /// mod's `modify_dimension_attributes` edit) where this process runs the server; a client of a
+    /// server keeps `base`, as the table belongs to the last world opened here.
+    pub(in crate::game) fn own_level_environment<'a>(
+        &self,
+        level: &str,
+        base: &'a horizon_client::environment::Environment,
+    ) -> &'a horizon_client::environment::Environment {
+        if self.remote.is_some() {
+            return base;
+        }
+        horizon_client::environment::Environment::for_level(level, base)
+    }
+
     /// The attribute stack a level reads (`Level.environmentAttributes`): its environment, its
     /// rain and thunder levels and its day clock's time.
     fn level_environment_in(
@@ -106,15 +120,14 @@ impl Game<'_> {
             .and_then(|r| r.level_environment.as_ref())
         {
             Some(own) => own,
-            None => match dimension {
-                Dim::Overworld => self.res.environment(),
-                Dim::Extra(_) => horizon_client::environment::Environment::for_level(
-                    dimension.id(),
-                    self.res.environment(),
-                ),
-                Dim::Nether => self.res.nether_environment(),
-                Dim::End => self.res.end_environment(),
-            },
+            None => self.own_level_environment(
+                dimension.id(),
+                match dimension {
+                    Dim::Overworld | Dim::Extra(_) => self.res.environment(),
+                    Dim::Nether => self.res.nether_environment(),
+                    Dim::End => self.res.end_environment(),
+                },
+            ),
         };
         let weather = weather_for_level(
             world.shape,

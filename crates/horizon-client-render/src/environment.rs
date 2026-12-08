@@ -1101,8 +1101,28 @@ impl Environment {
         *LEVELS.write().unwrap_or_else(|e| e.into_inner()) = table;
     }
 
+    /// Sets `attributes` over the level's own (`set_level_attributes`), any level the vanilla ones
+    /// included: what a mod's `modify_dimension_attributes` set, at a world's open.
+    pub fn add_level_attributes(level: &str, attributes: &serde_json::Map<String, Json>) {
+        let mut levels = LEVELS.write().unwrap_or_else(|e| e.into_inner());
+        let mut json = levels
+            .get(level)
+            .map_or_else(|| serde_json::json!({}), |(json, _)| json.clone());
+        if !json["attributes"].is_object() {
+            json["attributes"] = Json::Object(Default::default());
+        }
+        if let Some(own) = json["attributes"].as_object_mut() {
+            own.extend(attributes.clone());
+        }
+        levels.insert(
+            level.to_owned(),
+            Box::leak(Box::new((json, OnceLock::new()))),
+        );
+    }
+
     /// `base` with the attributes a level's dimension type set over it, for a level a mod or a
-    /// data pack added; `base` itself for any other, or when the attributes are refused.
+    /// data pack added or a mod's `modify_dimension_attributes` changed; `base` itself for any
+    /// other, or when the attributes are refused.
     pub fn for_level<'a>(level: &str, base: &'a Environment) -> &'a Environment {
         let entry = LEVELS
             .read()

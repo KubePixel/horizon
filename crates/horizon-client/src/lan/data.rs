@@ -1088,28 +1088,41 @@ impl SyncData {
     }
 }
 
-/// The vanilla dimension type `name` (its NBT `data`) with the shape the
-/// world gives the level of that name, if its data packs changed it.
+/// The dimension type `name` (its NBT `data`) with the shape the world gives
+/// the vanilla level of that name, if its data packs changed it, and the
+/// attributes mods set on it (`modify_dimension_attributes`).
 fn changed_dimension_type(name: &str, data: &Tag, levels: &LevelShapes) -> Option<Tag> {
-    if !matches!(
+    let shape = matches!(
         name,
         "minecraft:overworld" | "minecraft:the_nether" | "minecraft:the_end"
-    ) {
-        return None;
-    }
-    let shape = levels.get(name);
-    if shape == LevelShapes::VANILLA.get(name) {
+    )
+    .then(|| levels.get(name))
+    .filter(|shape| *shape != LevelShapes::VANILLA.get(name));
+    let edits = horizon_world::dimension_type::DimensionFacts::attribute_edits(name);
+    if shape.is_none() && edits.is_none() {
         return None;
     }
     let mut data = data.clone();
     let Tag::Compound(fields) = &mut data else {
         return None;
     };
-    fields.insert("min_y".into(), Tag::Int(shape.min_y));
-    fields.insert("height".into(), Tag::Int(shape.height));
-    fields.insert("logical_height".into(), Tag::Int(shape.logical_height));
-    fields.insert("has_skylight".into(), Tag::Byte(i8::from(shape.sky_light)));
-    fields.insert("has_ceiling".into(), Tag::Byte(i8::from(shape.has_ceiling)));
+    if let Some(shape) = shape {
+        fields.insert("min_y".into(), Tag::Int(shape.min_y));
+        fields.insert("height".into(), Tag::Int(shape.height));
+        fields.insert("logical_height".into(), Tag::Int(shape.logical_height));
+        fields.insert("has_skylight".into(), Tag::Byte(i8::from(shape.sky_light)));
+        fields.insert("has_ceiling".into(), Tag::Byte(i8::from(shape.has_ceiling)));
+    }
+    if let Some(edits) = edits {
+        let attributes = fields
+            .entry("attributes".into())
+            .or_insert_with(|| Tag::Compound(Default::default()));
+        if let Tag::Compound(attributes) = attributes {
+            for (id, value) in &edits {
+                attributes.insert(id.as_str().into(), json_to_nbt(value));
+            }
+        }
+    }
     Some(data)
 }
 
@@ -1854,6 +1867,37 @@ mod tests {
             changed_dimension_type("minecraft:overworld_caves", &vanilla, &levels),
             None
         );
+    }
+
+    /// A mod's `modify_dimension_attributes` edit goes to clients over the type's own attributes.
+    #[test]
+    fn a_mods_attribute_edit_is_sent_with_the_type() {
+        use horizon_world::dimension_type::DimensionFacts;
+        let name = "test:edited_type";
+        let own = json_to_nbt(&serde_json::json!({
+            "min_y": 0, "height": 256,
+            "attributes": {"minecraft:visual/sky_color": "#78a7ff", "minecraft:gameplay/fast_lava": false}
+        }));
+        let levels = LevelShapes::VANILLA;
+        assert_eq!(changed_dimension_type(name, &own, &levels), None);
+        let edit = serde_json::json!({"minecraft:gameplay/fast_lava": true});
+        DimensionFacts::set_attribute_edits(
+            [(name.to_owned(), edit.as_object().unwrap().clone())].into(),
+        );
+        let sent = changed_dimension_type(name, &own, &levels);
+        DimensionFacts::set_attribute_edits(Default::default());
+        let sent = sent.expect("the edited type is sent");
+        let attribute = |id: &str| sent.get("attributes").and_then(|a| a.get(id)).cloned();
+        assert_eq!(
+            attribute("minecraft:gameplay/fast_lava"),
+            Some(json_to_nbt(&serde_json::json!(true)))
+        );
+        assert_eq!(
+            attribute("minecraft:visual/sky_color"),
+            Some(json_to_nbt(&serde_json::json!("#78a7ff"))),
+            "the type's other attributes are kept"
+        );
+        assert_eq!(sent.get("height"), own.get("height"));
     }
 }
 

@@ -12,7 +12,7 @@ ClientCommandRegistrationCallback.EVENT	covered	hook:register_client_commands
 # creative-tab-api-v1
 CreativeModeTabEvents.MODIFY_OUTPUT_ALL	covered	hook:build_creative_mode_tab_contents
 # dimensions-v1
-DimensionEvents.MODIFY_ATTRIBUTES	partial	Registrar::register_dimension, data: dimension_type files	attributes are set when a mod declares the dimension; no hook edits another's
+DimensionEvents.MODIFY_ATTRIBUTES	covered	hook:modify_dimension_attributes	at each world open, for the types its levels use; a level opened later by RuntimeLevels keeps its type's own
 # entity-events-v1
 EntityElytraEvents.ALLOW	covered	hook:entity_can_glide	players, at the start and every tick of a glide; mobs are not asked
 EntityElytraEvents.CUSTOM	covered	hook:entity_custom_glide	players on the server; a remote client does not predict the glide

@@ -10,7 +10,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| events | 190 | 2 | 0 | 8 | 200 |
+| events | 191 | 1 | 0 | 8 | 200 |
 | uses in the sample | 530 (99%) | 0 | 0 | 5 | 535 |
 
 ## By module
@@ -20,7 +20,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `fabric-block-api-v1` | 1 | 0 | 0 | 0 |
 | `fabric-command-api-v2` | 2 | 0 | 0 | 0 |
 | `fabric-creative-tab-api-v1` | 1 | 0 | 0 | 0 |
-| `fabric-dimensions-v1` | 0 | 1 | 0 | 0 |
+| `fabric-dimensions-v1` | 1 | 0 | 0 | 0 |
 | `fabric-entity-events-v1` | 31 | 0 | 0 | 0 |
 | `fabric-events-interaction-v0` | 19 | 0 | 0 | 0 |
 | `fabric-item-api-v1` | 7 | 0 | 0 | 0 |
@@ -47,7 +47,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `ClientCommandRegistrationCallback.EVENT` | client | 19 | **covered** | `register_client_commands` |  |
 | `CommandRegistrationCallback.EVENT` | common | 28 | **covered** | `register_commands` | the environment (dedicated/integrated) is on the host |
 | `CreativeModeTabEvents.MODIFY_OUTPUT_ALL` | common | 4 | **covered** | `build_creative_mode_tab_contents` |  |
-| `DimensionEvents.MODIFY_ATTRIBUTES` | common | 0 | **partial** | Registrar::register_dimension, data: dimension_type files | attributes are set when a mod declares the dimension; no hook edits another's |
+| `DimensionEvents.MODIFY_ATTRIBUTES` | common | 0 | **covered** | `modify_dimension_attributes` | at each world open, for the types its levels use; a level opened later by RuntimeLevels keeps its type's own |
 | `EntityElytraEvents.ALLOW` | common | 0 | **covered** | `entity_can_glide` | players, at the start and every tick of a glide; mobs are not asked |
 | `EntityElytraEvents.CUSTOM` | common | 0 | **covered** | `entity_custom_glide` | players on the server; a remote client does not predict the glide |
 | `EntitySleepEvents.ALLOW_BED` | common | 0 | **covered** | `allow_bed` | players: lying down, every sleep tick and standing up; villagers keep the bed check |

@@ -3028,7 +3028,10 @@ impl Game<'_> {
             golem_chests.extend(self.chest_other_half(key));
         }
         let native_authoritative = self.native_authoritative();
-        let environment = self.res.environment_of(&self.dimension_type().id);
+        let environment = self.own_level_environment(
+            self.dim.id(),
+            self.res.environment_of(&self.dimension_type().id),
+        );
         let other_entities = entity::entity_lists_of!(self, without_carts);
         let mut level = GameLevel {
             cake_probe: false,
@@ -6664,6 +6667,8 @@ impl Game<'_> {
         self.server_loot = loot;
         let dim = Dim::from_id(&level.dimension);
         self.level_shapes = shapes;
+        // Before the registries clients are sent are read.
+        self.modify_dimension_attributes();
         self.world_root = save_root.clone();
         // The root moves before the prepared level is installed. Until then a
         // final save must not run: the lock below only marks tag tables.

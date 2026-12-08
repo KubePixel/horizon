@@ -143,6 +143,70 @@ pub(in crate::game) fn installed_dimensions() -> Vec<ModDimension> {
         .collect()
 }
 
+impl super::Game<'_> {
+    /// Fabric's `DimensionEvents.MODIFY_ATTRIBUTES` at a world's open, once its levels' types are
+    /// set: asks the mods for each type a level uses (`modify_dimension_attributes`) and sets the
+    /// edits over the server's facts and the levels' environments, and keeps them for the types
+    /// synchronized to clients. A type whose edited attributes are refused keeps its own.
+    pub(in crate::game) fn modify_dimension_attributes(&mut self) {
+        use horizon_world::dimension_type::DimensionFacts;
+        let mut edits = std::collections::HashMap::<String, serde_json::Map<String, Value>>::new();
+        if mod_api::__private::listened(mod_api::HookId::ModifyDimensionAttributes) {
+            let levels: Vec<&'static str> = [
+                "minecraft:overworld",
+                "minecraft:the_nether",
+                "minecraft:the_end",
+            ]
+            .into_iter()
+            .chain(self.level_shapes.extra.iter().map(|level| level.id))
+            .collect();
+            for level in levels {
+                let Ok(key) = horizon_core::LevelKey::parse(level) else {
+                    continue;
+                };
+                let facts = DimensionFacts::of_level(key);
+                if !edits.contains_key(&facts.id) {
+                    let mut pushed = Vec::new();
+                    self.native_modify_dimension_attributes(&facts.id, &mut pushed);
+                    let mut set = serde_json::Map::new();
+                    for (id, value) in pushed {
+                        match serde_json::from_str(&value) {
+                            Ok(value) => {
+                                set.insert(id, value);
+                            }
+                            Err(e) => log::warn!(
+                                "modify_dimension_attributes: {id} on {}: not JSON ({e}); skipped",
+                                facts.id
+                            ),
+                        }
+                    }
+                    edits.insert(facts.id.clone(), set);
+                }
+                let set = edits[&facts.id].clone();
+                if set.is_empty() {
+                    continue;
+                }
+                match facts.with_attributes(&set) {
+                    Ok(edited) => {
+                        DimensionFacts::add_level(key, Box::leak(Box::new(edited)));
+                        horizon_client::environment::Environment::add_level_attributes(level, &set);
+                    }
+                    Err(why) => {
+                        log::warn!(
+                            "modify_dimension_attributes: {} refuses the mods' attributes \
+                             ({why}); it keeps its own",
+                            facts.id
+                        );
+                        // Nor are clients sent them.
+                        edits.insert(facts.id.clone(), Default::default());
+                    }
+                }
+            }
+        }
+        DimensionFacts::set_attribute_edits(edits);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[cfg(test)]

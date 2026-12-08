@@ -1,0 +1,3 @@
+# Daily row for the modify_dimension_attributes behaviour test (Fabric DimensionEvents.MODIFY_ATTRIBUTES).
+# PACKAGE TEST TARGET daily REASON; exact logical libtest identities, sorted.
+horizon-client game::dimension_attribute_tests::a_mod_changes_a_vanilla_dimensions_attributes lib daily resources

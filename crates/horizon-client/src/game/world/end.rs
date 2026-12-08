@@ -449,7 +449,10 @@ impl Game<'_> {
         {
             return own;
         }
-        self.res.environment_of(&self.dimension_type().id)
+        self.own_level_environment(
+            self.dim.id(),
+            self.res.environment_of(&self.dimension_type().id),
+        )
     }
 
     /// SkyRenderer.renderEndFlash, drawn after the renderer's resident sky mesh.

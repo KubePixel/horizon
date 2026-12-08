@@ -250,6 +250,11 @@ static VANILLA: LazyLock<[DimensionFacts; 4]> = LazyLock::new(|| {
 static LEVELS: LazyLock<RwLock<HashMap<LevelKey, &'static DimensionFacts>>> =
     LazyLock::new(Default::default);
 
+/// The attributes mods set on dimension types (`modify_dimension_attributes`), by type id: set at
+/// each world's open, read when the types are synchronized to clients.
+static ATTRIBUTE_EDITS: LazyLock<RwLock<HashMap<String, serde_json::Map<String, Value>>>> =
+    LazyLock::new(Default::default);
+
 impl DimensionFacts {
     /// A level's dimension type: the one a data pack or a mod gave it (`set_levels`), else a
     /// built-in level's own, else the Overworld's.
@@ -314,6 +319,35 @@ impl DimensionFacts {
 
     pub fn overworld() -> &'static Self {
         &VANILLA[0]
+    }
+
+    /// Replaces the attributes mods set on dimension types, at a world's open.
+    pub fn set_attribute_edits(edits: HashMap<String, serde_json::Map<String, Value>>) {
+        *ATTRIBUTE_EDITS.write().unwrap_or_else(|e| e.into_inner()) = edits;
+    }
+
+    /// The attributes mods set on the dimension type `type_id`, if any.
+    pub fn attribute_edits(type_id: &str) -> Option<serde_json::Map<String, Value>> {
+        let edits = ATTRIBUTE_EDITS.read().unwrap_or_else(|e| e.into_inner());
+        edits.get(type_id).filter(|e| !e.is_empty()).cloned()
+    }
+
+    /// This type with `attributes` (ids to their JSON values) over its own; an error when the game
+    /// refuses one.
+    pub fn with_attributes(
+        &self,
+        attributes: &serde_json::Map<String, Value>,
+    ) -> Result<Self, String> {
+        let h = &self.height;
+        let json = serde_json::json!({
+            "min_y": h.min_y,
+            "height": h.height,
+            "logical_height": h.logical_height,
+            "has_skylight": h.has_skylight,
+            "has_ceiling": h.has_ceiling,
+            "attributes": attributes,
+        });
+        Self::patched(self, &self.id, &json)
     }
 
     /// `EnvironmentAttributeMap.Entry.createCodec`: the dimension layer applies its entries to

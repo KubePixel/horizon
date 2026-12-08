@@ -17,8 +17,9 @@ pub(in crate::game) struct LevelFormat {
     /// Its facts (what it does to fluids, mobs, beds and time); `None` when the server sent no
     /// type the game takes.
     pub(in crate::game) facts: Option<Arc<DimensionFacts>>,
-    /// The sky, fog and cloud attributes of a level of a mod or a pack; `None` for a built-in
-    /// level, or when the type is refused.
+    /// The sky, fog and cloud attributes of a level of a mod or a pack, or of a built-in level
+    /// whose type the server sent (a pack or a mod changed it); `None` for a built-in level the
+    /// server sent no type for, or when the type is refused.
     pub(in crate::game) environment: Option<Environment>,
 }
 
@@ -52,12 +53,12 @@ impl crate::game::Game<'_> {
 }
 
 impl Remote {
-    /// The format and facts of the level `spawn` names, from the server's dimension type; `base`
-    /// is the game's own environment. The facts are cached by level and named type.
+    /// The format and facts of the level `spawn` names, from the server's dimension type; `res`
+    /// holds the game's own environments. The facts are cached by level and named type.
     pub(in crate::game) fn level_format(
         &mut self,
         spawn: &play::SpawnInfo,
-        base: &Environment,
+        res: &crate::game::Resources,
     ) -> LevelFormat {
         let dimension = self.registries.dimension(spawn.dimension_type);
         // The server's dimension type gives the level's shape, and its
@@ -81,12 +82,16 @@ impl Remote {
         let mut facts = None;
         let mut environment = None;
         if let Some((name, json)) = self.registries.dimension_json(spawn.dimension_type) {
-            if !matches!(
+            // A built-in level's type comes with data only when the server changed it (a client
+            // that knows the vanilla pack is sent none otherwise): its attributes over its own.
+            environment = if matches!(
                 spawn.dimension.as_str(),
                 "minecraft:overworld" | "minecraft:the_nether" | "minecraft:the_end"
             ) {
-                environment = Environment::with_type(base, &json);
-            }
+                Environment::with_type(res.environment_of(&name), &json)
+            } else {
+                Environment::with_type(res.environment(), &json)
+            };
             let cached = self
                 .facts_cache
                 .get(&spawn.dimension)
