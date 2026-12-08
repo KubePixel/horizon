@@ -135,7 +135,8 @@ vanilla members) to their Horizon counterpart, each with the file and line it wa
 8 mods), code-defined structure processor types (`StructureProcessor#getType`, 6), template placement
 (`StructureTemplate#placeInWorld`, 6), jigsaw pool element reads (`SinglePoolElement#template`, 5), the container
 drag stack (`AbstractContainerScreen#draggingItem`, 8) and the visible section list (`LevelRenderer#visibleSections`, 4).
-Mod ports add rows beyond the 200 (rank `port:<modid>`) and end the note of a row they checked with "Checked by port:<modid>.".
+Beyond the 200, 698 more census targets have rows (rank `census2`, every target 3 or more mods patch included):
+192 hook, 238 host, 5 native, 241 n/a, 22 gap. Mod ports add rows beyond the 200 (rank `port:<modid>`) and end the note of a row they checked with "Checked by port:<modid>.".
 Several `hook` and `host` rows cover only part of what the mods do; their notes say so. The native target paths are
 found in the source but not yet built as mixins. Tracking: [KubePixel/kuberizon#4](https://github.com/KubePixel/kuberizon/issues/4).
 

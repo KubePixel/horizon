@@ -1436,6 +1436,7 @@ fn pufferfish_bob_y(age_in_ticks: f32) -> f32 {
 /// `LivingEntityRenderer.isShaking`: a fully frozen mob (the skeleton's own
 /// `isShaking` is its stray conversion only), converting zombies, piglins
 /// and hoglins, a zombie villager being cured and a cold strider.
+#[horizon_mod_api_macros::replaceable]
 fn shaking(m: &Mob) -> bool {
     if m.is_fully_frozen() && m.species() != Species::Skeleton {
         return true;

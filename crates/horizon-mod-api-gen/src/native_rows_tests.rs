@@ -117,6 +117,42 @@ const ROWS: &[Row] = &[
         sites: 0,
         shows: &["scale.max(1.0)"],
     },
+    Row {
+        member: "onUseTick",
+        target: "horizon_client::game::brush::Game<'_>::tick_brush",
+        kind: "HEAD",
+        options: "cancellable = true\nbindings = [{ name = \"ticks\", ty = \"u32\", value = \"ticks\" }]",
+        helper: "fn slow_brush(ticks: u32) -> ::core::ops::ControlFlow<()> {\n    if ticks % 2 == 1 {\n        return ::core::ops::ControlFlow::Break(());\n    }\n    ::core::ops::ControlFlow::Continue(())\n}",
+        sites: 0,
+        shows: &["ticks % 2 == 1"],
+    },
+    Row {
+        member: "update",
+        target: "horizon_client::game::maps::Game<'_>::update_map",
+        kind: "HEAD",
+        options: "cancellable = true\nbindings = [{ name = \"id\", ty = \"i32\", value = \"id\" }]",
+        helper: "fn frozen_map(id: i32) -> ::core::ops::ControlFlow<()> {\n    if id == 7 {\n        return ::core::ops::ControlFlow::Break(());\n    }\n    ::core::ops::ControlFlow::Continue(())\n}",
+        sites: 0,
+        shows: &["id == 7"],
+    },
+    Row {
+        member: "isShaking",
+        target: "horizon_client_lib::mobs::render::shaking",
+        kind: "RETURN",
+        options: "bindings = [{ name = \"shaking\", ty = \"bool\", value = \"$value\" }]",
+        helper: "fn never_shake(shaking: bool) -> bool {\n    shaking && cfg!(debug_assertions)\n}",
+        sites: 0,
+        shows: &["cfg!(debug_assertions)"],
+    },
+    Row {
+        member: "updateSpecialPrices",
+        target: "horizon_client_lib::merchant::Session::update_special_prices",
+        kind: "HEAD",
+        options: "cancellable = true\nbindings = [{ name = \"villager\", ty = \"bool\", value = \"self.villager\" }]",
+        helper: "fn no_special_prices(villager: bool) -> ::core::ops::ControlFlow<()> {\n    if villager {\n        return ::core::ops::ControlFlow::Break(());\n    }\n    ::core::ops::ControlFlow::Continue(())\n}",
+        sites: 0,
+        shows: &["if villager"],
+    },
 ];
 
 fn root() -> PathBuf {

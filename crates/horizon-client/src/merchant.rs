@@ -250,6 +250,7 @@ impl Session {
             .collect()
     }
     /// `Villager.updateSpecialPrices` for the trading player.
+    #[horizon_mod_api_macros::replaceable]
     pub fn update_special_prices(&mut self) {
         if self.villager {
             update_special_prices(&mut self.offers, self.reputation, self.hero);
