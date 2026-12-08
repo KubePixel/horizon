@@ -1,8 +1,10 @@
 //! Render data mods attach to a frame's render states (`IRenderStateExtension`): the level's, set
 //! by `extract_level_render_state` (`ExtractLevelRenderStateEvent`), and each drawn entity's, set
-//! by `extract_entity_render_state` (`RegisterRenderStateModifiersEvent`), both read back by the
-//! draws of the same frame through `BlockEntityDrawContext::render_data` and
-//! `level_render_data`. Nothing is extracted or stored while no mod listens.
+//! by `extract_entity_render_state` (`RegisterRenderStateModifiersEvent`), and each submitted mod
+//! block entity's, set by `extract_block_entity_render_state` (Fabric's `FabricRenderState` on
+//! `BlockEntityRenderState`) and kept on its draw, all read back by the draws of the same frame
+//! through `BlockEntityDrawContext::render_data` and `level_render_data`. Nothing is extracted or
+//! stored while no mod listens.
 use super::{
     Game, native_block_entity_draw::BlockEntityDraw, native_mob_draw::entity_render_state,
 };
@@ -55,12 +57,33 @@ impl Game<'_> {
         STORE.with_borrow_mut(|s| s.entities.insert(id, data));
     }
 
+    /// The render data of the mod block entity at `pos` for the draw about to submit it
+    /// (`FabricRenderState` on `BlockEntityRenderState`); empty while no mod listens.
+    pub(in crate::game) fn extract_block_entity_render_data(
+        &self,
+        pos: [i32; 3],
+        block: &str,
+        state: horizon_world::registry::BlockStateId,
+        entity: &horizon_client::containers::ModBlockEntity,
+    ) -> RenderData {
+        use crate::game::api_values::TryIntoApi;
+        let mut data = RenderData::default();
+        if mod_api::__private::listened(HookId::ExtractBlockEntityRenderState)
+            && let Ok(api) = entity.try_into_api()
+        {
+            self.native_extract_block_entity_render_state(pos, block, state, &api, &mut data);
+        }
+        data
+    }
+
     pub(super) fn native_draw_render_data(
         &self,
         draw: &BlockEntityDraw,
         key: &str,
     ) -> Option<RenderValue> {
-        let id = draw.subject()?;
+        let Some(id) = draw.subject() else {
+            return draw.block_entity_data().raw(key).cloned();
+        };
         STORE.with_borrow(|s| s.entities.get(&id)?.raw(key).cloned())
     }
 

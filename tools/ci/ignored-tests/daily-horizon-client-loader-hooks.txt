@@ -35,6 +35,7 @@ horizon-client game::native_hooks::item_destroyed_tests::an_item_part_is_told_it
 horizon-client game::native_hooks::play_break_sound_tests::a_part_replaces_its_blocks_break_sound lib daily resources
 horizon-client game::native_hooks::scope_overlay_texture_tests::a_mod_item_with_the_spyglass_animation_scopes_with_its_own_texture lib daily resources
 horizon-client game::native_hooks::should_bob_as_entity_tests::a_part_keeps_its_dropped_item_still_and_single lib daily resources
+horizon-client game::native_render_data_tests::block_entity_data_set_at_extraction_is_read_by_its_renderer_that_frame_only lib daily resources
 horizon-client game::native_render_data_tests::data_set_at_extraction_is_read_by_the_same_frames_draw lib daily resources
 horizon-client game::native_render_data_tests::typed_render_data_reads_feed_what_the_frames_draw_reads lib daily resources
 horizon-client game::natural_spawning::tests::listeners_change_any_types_spawn_cluster_size lib daily resources

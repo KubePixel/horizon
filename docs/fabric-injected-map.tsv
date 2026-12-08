@@ -50,7 +50,7 @@ FabricRenderPipeline	gap	-	mod pipelines draw world quads only; no GUI pipeline 
 FabricRenderPipeline.Snippet	gap	-	as FabricRenderPipeline
 FabricRenderPipeline.Builder	gap	-	as FabricRenderPipeline
 FabricModel	covered	ModelPart::get_child	with ModelPart::copy_from; get_child is direct, not a deep search
-FabricRenderState	partial	hook:extract_entity_render_state	RenderData on entity and level states; none on block-entity render states; the sample sets data on PlayerRenderState and LevelRenderState only
+FabricRenderState	covered	hook:extract_entity_render_state, hook:extract_level_render_state, hook:extract_block_entity_render_state	RenderData on entity, level and mod block-entity states, read back by the same frame's draws through BlockEntityDrawContext::render_data and level_render_data; the sample sets data on PlayerRenderState and LevelRenderState only
 DataResourceStore	covered	hook:add_server_reload_listeners	reload results kept in the mod's memory
 FabricResource	partial	host:resource_pack	getFabricPackSource for server data (vanilla, mods, world/feature/built-in packs with their ids); client resources answer None because the merged asset stack keeps no pack ids
 FabricValueInput	covered	data:nbt	save data is an NBT compound (byte and long arrays included)

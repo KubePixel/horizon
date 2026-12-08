@@ -238,6 +238,9 @@ pub struct BlockEntityDraw {
     glint: bool,
     /// The entity drawn, whose render data `render_data` reads.
     subject: Option<u32>,
+    /// The drawn block entity's render data (`extract_block_entity_render_state`), which
+    /// `render_data` reads when there is no `subject`.
+    data: mod_api::RenderData,
     /// Quads keep their tint unshaded: an item's sink shades them as it shades any item's.
     flat: bool,
 }
@@ -382,6 +385,7 @@ impl BlockEntityDraw {
             records: Vec::new(),
             glint: false,
             subject: None,
+            data: mod_api::RenderData::default(),
             flat: false,
         }
     }
@@ -400,6 +404,9 @@ impl BlockEntityDraw {
     }
     pub(super) fn subject(&self) -> Option<u32> {
         self.subject
+    }
+    pub(super) fn block_entity_data(&self) -> &mod_api::RenderData {
+        &self.data
     }
 
     /// This frame on the client's animation clock (`Game::animation_time`),
@@ -831,6 +838,7 @@ impl Game<'_> {
             records: Vec::new(),
             glint: false,
             subject: None,
+            data: mod_api::RenderData::default(),
             flat: false,
         };
         let now = self.world.game_time;
@@ -897,6 +905,7 @@ impl Game<'_> {
             draw.spins.clear();
             draw.records.clear();
             draw.glint = false;
+            draw.data = self.extract_block_entity_render_data(pos, block, id, entity);
             self.api_block_entity_submit(pos, block, id, entity, &mut draw);
             self.finish_prepared_draw(&mut draw, corner, camera);
             // The turning parts, from the start of this block's vertices.
@@ -1500,6 +1509,7 @@ mod tests {
             records: Vec::new(),
             glint: false,
             subject: None,
+            data: mod_api::RenderData::default(),
             flat: false,
         }
     }

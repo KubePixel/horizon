@@ -140,3 +140,106 @@ fn typed_render_data_reads_feed_what_the_frames_draw_reads() {
         [Some("Some(0.5)|None|0.5|-1".to_string())]
     );
 }
+
+/// Block entity render data (`FabricRenderState` on `BlockEntityRenderState`): what a listener sets
+/// at extraction is what the block entity's renderer reads in that frame, and a frame where it sets
+/// nothing reads nothing.
+const SHRINE: &str = "bedata:shrine";
+static WRITE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static SUBMITTED: Mutex<Vec<Option<i64>>> = Mutex::new(Vec::new());
+
+struct Shrine;
+#[mod_api::horizon_part]
+impl mod_api::BlockPart for Shrine {}
+#[mod_api::horizon_part]
+impl mod_api::BlockEntityPart for Shrine {
+    fn block_entity_submit(
+        &self,
+        _: &dyn mod_api::ClientHost,
+        event: &mut mod_api::BlockEntitySubmitEvent<'_>,
+    ) {
+        let read = match event.draw.render_data("bedata:x") {
+            Some(mod_api::RenderValue::Int(v)) => Some(v),
+            _ => None,
+        };
+        SUBMITTED.lock().unwrap().push(read);
+    }
+}
+
+struct BlockEntityData;
+
+#[mod_api::__subscriptions]
+impl Hooks for BlockEntityData {
+    fn register(&self, r: &mut dyn mod_api::Registrar, _: &mod_api::RegistrationContext) {
+        let shrine = r.block_entity_type("shrine").blocks(&[SHRINE]).build();
+        r.block_entity_part(&shrine, Shrine).unwrap();
+    }
+    fn blocks(&self, _: &mod_api::RegistrationContext, event: &mut mod_api::BlocksEvent<'_>) {
+        event
+            .blocks
+            .push(mod_api::Block::new(SHRINE, "minecraft:stone"));
+    }
+    fn extract_block_entity_render_state(
+        &self,
+        _: &dyn mod_api::ClientHost,
+        event: &mut mod_api::ExtractBlockEntityRenderStateEvent<'_>,
+    ) {
+        assert_eq!(event.block, SHRINE);
+        if WRITE.load(std::sync::atomic::Ordering::Relaxed) {
+            event.data.set("bedata:x", i64::from(event.pos[0]) * 3);
+        }
+    }
+}
+
+#[test]
+#[ignore = "daily"]
+fn block_entity_data_set_at_extraction_is_read_by_its_renderer_that_frame_only() {
+    use crate::game::execution_role::ExecutionRole;
+    use crate::game::native_entity_refs::tests::{run_fresh_cases, with_game_role};
+    use horizon_client::containers::{BlockEntity, ModBlockEntity, ModBlockEntityFields};
+    if run_fresh_cases(
+        "game::native_render_data_tests::block_entity_data_set_at_extraction_is_read_by_its_renderer_that_frame_only",
+        "HORIZON_BLOCK_ENTITY_RENDER_DATA_CHILD",
+        &["game"],
+    ) {
+        return;
+    }
+    let mods: mod_api::Mods =
+        vec![mod_api::ModEntry::new("bedata", Box::new(BlockEntityData))].into();
+    mod_platform::__private::install(mods.clone());
+    crate::game::api_values::install_parts(&mods).unwrap();
+    let base = std::path::PathBuf::from(std::env::var_os("HORIZON_TEST_RESOURCES").unwrap());
+    let root = crate::game::mods::content_root(&base, &Default::default())
+        .unwrap()
+        .prepared()
+        .to_path_buf();
+    with_game_role(root, ExecutionRole::Client, |game| {
+        game.options.execution_role = ExecutionRole::Client;
+        game.world.chunks.insert(
+            (0, 0),
+            Arc::new(horizon_client::chunk::Chunk::empty(0, 0)),
+        );
+        let state = game.pack.assets.registry.default_state(SHRINE).unwrap();
+        let pos = [5, 64, 5];
+        game.world.set(pos[0], pos[1], pos[2], state).unwrap();
+        let entity = ModBlockEntity::new(SHRINE.into(), ModBlockEntityFields::default());
+        game.world
+            .block_entities
+            .insert((pos[0], pos[1], pos[2]), BlockEntity::Mod(Box::new(entity)));
+        let blocks = [(pos, state.0)];
+        let frame = |game: &Game<'_>| {
+            let mut out: Vec<Vertex> = Vec::new();
+            game.mod_block_entity_geometry(
+                blocks.iter(),
+                glam::DVec3::new(5.5, 64.5, 0.5),
+                0.0,
+                &mut out,
+            );
+        };
+        WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
+        frame(game);
+        WRITE.store(false, std::sync::atomic::Ordering::Relaxed);
+        frame(game);
+    });
+    assert_eq!(*SUBMITTED.lock().unwrap(), [Some(15), None]);
+}

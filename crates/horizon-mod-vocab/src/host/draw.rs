@@ -423,8 +423,9 @@ pub trait BlockEntityDrawContext {
     fn partial(&self) -> f32 {
         unimplemented!("BlockEntityDrawContext::draw_partial")
     }
-    /// `getRenderData` on the entity being drawn: the value a mod's `extract_entity_render_state`
-    /// stored under `key` this frame; none for a draw with no entity, or when nothing was stored.
+    /// `getRenderData` on the entity or mod block entity being drawn: the value a mod's
+    /// `extract_entity_render_state` or `extract_block_entity_render_state` stored under `key`
+    /// for this draw; none for a draw of neither, or when nothing was stored.
     fn render_data(&self, key: &str) -> Option<RenderValue> {
         unimplemented!("BlockEntityDrawContext::draw_render_data")
     }

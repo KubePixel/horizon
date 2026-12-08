@@ -247,8 +247,8 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| interfaces | 41 | 4 | 3 | 9 | 57 |
-| calls in the sample | 86 | 4 | 0 | 2 | 92 |
+| interfaces | 42 | 3 | 3 | 9 | 57 |
+| calls in the sample | 90 | 0 | 0 | 2 | 92 |
 
 | interface | module | vanilla classes | calls | status | Horizon route | note |
 | --- | --- | --- | ---: | --- | --- | --- |
@@ -302,7 +302,7 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 | `FabricRenderPipeline` | `fabric-rendering-v1` | `RenderPipeline` | 0 | **gap** | - | mod pipelines draw world quads only; no GUI pipeline draw or draw-mode control |
 | `FabricRenderPipeline.Builder` | `fabric-rendering-v1` | `RenderPipeline.Builder` | 0 | **gap** | - | as FabricRenderPipeline |
 | `FabricRenderPipeline.Snippet` | `fabric-rendering-v1` | `RenderPipeline.Snippet` | 0 | **gap** | - | as FabricRenderPipeline |
-| `FabricRenderState` | `fabric-rendering-v1` | `BlockBreakingRenderState`, `BlockEntityRenderState`, `BlockModelRenderState`, `BlockOutlineRenderState`, `CameraEntityRenderState`, `CameraRenderState`, `EntityRenderState`, `EntityRenderState.LeashState`, `FirstPersonHandsAndItemsRenderState`, `FogData`, `GameRenderState`, `GuiRenderState`, `ItemStackRenderState`, `ItemStackRenderState.LayerRenderState`, `LevelRenderState`, `LightmapRenderState`, `MapRenderState`, `MapRenderState.MapDecorationRenderState`, `MovingBlockRenderState`, `OptionsRenderState`, `PanoramaRenderState`, `ParticlesRenderState`, `PlayerRenderState`, `PlayerRenderState.ItemActivationRenderState`, `SkyRenderState`, `WeatherRenderState`, `WindowRenderState`, `WorldBorderRenderState` | 4 | **partial** | `extract_entity_render_state` | RenderData on entity and level states; none on block-entity render states; the sample sets data on PlayerRenderState and LevelRenderState only |
+| `FabricRenderState` | `fabric-rendering-v1` | `BlockBreakingRenderState`, `BlockEntityRenderState`, `BlockModelRenderState`, `BlockOutlineRenderState`, `CameraEntityRenderState`, `CameraRenderState`, `EntityRenderState`, `EntityRenderState.LeashState`, `FirstPersonHandsAndItemsRenderState`, `FogData`, `GameRenderState`, `GuiRenderState`, `ItemStackRenderState`, `ItemStackRenderState.LayerRenderState`, `LevelRenderState`, `LightmapRenderState`, `MapRenderState`, `MapRenderState.MapDecorationRenderState`, `MovingBlockRenderState`, `OptionsRenderState`, `PanoramaRenderState`, `ParticlesRenderState`, `PlayerRenderState`, `PlayerRenderState.ItemActivationRenderState`, `SkyRenderState`, `WeatherRenderState`, `WindowRenderState`, `WorldBorderRenderState` | 4 | **covered** | `extract_entity_render_state`, `extract_level_render_state`, `extract_block_entity_render_state` | RenderData on entity, level and mod block-entity states, read back by the same frame's draws through BlockEntityDrawContext::render_data and level_render_data; the sample sets data on PlayerRenderState and LevelRenderState only |
 | `DataResourceStore` | `fabric-resource-loader-v1` | `MinecraftServer` | 0 | **covered** | `add_server_reload_listeners` | reload results kept in the mod's memory |
 | `FabricResource` | `fabric-resource-loader-v1` | `Resource` | 0 | **partial** | host:resource_pack | getFabricPackSource for server data (vanilla, mods, world/feature/built-in packs with their ids); client resources answer None because the merged asset stack keeps no pack ids |
 | `FabricValueInput` | `fabric-serialization-api-v1` | `ValueInput` | 0 | **covered** | data:nbt | save data is an NBT compound (byte and long arrays included) |
