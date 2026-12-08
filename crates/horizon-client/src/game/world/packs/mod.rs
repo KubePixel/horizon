@@ -56,13 +56,7 @@ pub fn startup_root(
     server: &[Pack],
     mod_sources: &super::mods::ModsState,
 ) -> horizon_client::Result<horizon_assets::resource_source::ResourceRoot> {
-    let mut all = packs::discover(vanilla, &packs_dir());
-    all.extend(super::pack_finders::discover(
-        mod_api::PackType::ClientResources,
-        mod_sources,
-    ));
-    let mut enabled = packs::enabled(&all, selected);
-    enabled.extend_from_slice(server);
+    let enabled = enabled_packs(vanilla, selected, server, mod_sources);
     let base = super::mods::content_root(vanilla, mod_sources)?;
     let source = packs::resources(base.source().clone(), &enabled)?;
     Ok(horizon_assets::resource_source::ResourceRoot::new(
@@ -72,21 +66,46 @@ pub fn startup_root(
     )
     .with_data(base.data().clone(), base.data_changes().clone()))
 }
+/// The client packs `startup_root` lays over the content root, lowest first: the selection,
+/// then a server's packs on top.
+pub(super) fn enabled_packs(
+    vanilla: &Path,
+    selected: &[String],
+    server: &[Pack],
+    mod_sources: &super::mods::ModsState,
+) -> Vec<Pack> {
+    let mut all = packs::discover(vanilla, &packs_dir());
+    all.extend(super::pack_finders::discover(
+        mod_api::PackType::ClientResources,
+        mod_sources,
+    ));
+    let mut enabled = packs::enabled(&all, selected);
+    enabled.extend_from_slice(server);
+    enabled
+}
+/// Where a pack comes from as the pack screen labels it: its repository's own label, a
+/// server's (or world's) download, a built-in pack or a folder pack.
+pub(super) fn source_of(p: &Pack, downloaded: bool) -> PackSource {
+    // `WorldOpenFlows.WORLD_PACK_ID` as hex in `server/{uuid}/…`.
+    const WORLD: &str = "server/640a6a92b6cb48a0b391831586500359/";
+    match (&p.selection, downloaded) {
+        (_, true) if p.id.starts_with(WORLD) => PackSource::World,
+        (_, true) => PackSource::Server,
+        (Some(info), false) => info.source,
+        (None, false) if p.id.starts_with("file/") => PackSource::Default,
+        (None, false) => PackSource::BuiltIn,
+    }
+}
 fn info(p: &Pack) -> PackInfo {
     if let Some(info) = &p.selection {
         return info.clone();
     }
-    let built_in = !p.id.starts_with("file/");
     PackInfo {
         id: p.id.clone(),
         title: p.title.clone(),
         description: p.raw_description.clone(),
         description_style: p.description_style.clone(),
-        source: if built_in {
-            PackSource::BuiltIn
-        } else {
-            PackSource::Default
-        },
+        source: source_of(p, false),
         compat: p.compatibility,
         icon: p.icon_png().as_deref().and_then(pack_screen::load_icon),
         required: false,
@@ -99,19 +118,12 @@ fn info(p: &Pack) -> PackInfo {
 /// the selected list (`DOWNLOADED_PACK_SELECTION`), labelled as a server pack
 /// (or a world's own pack when its id is the local-world uuid).
 fn downloaded_info(p: &Pack) -> PackInfo {
-    // `WorldOpenFlows.WORLD_PACK_ID` as hex in `server/{uuid}/…`.
-    const WORLD: &str = "server/640a6a92b6cb48a0b391831586500359/";
-    let world = p.id.starts_with(WORLD);
     PackInfo {
         id: p.id.clone(),
         title: p.title.clone(),
         description: p.raw_description.clone(),
         description_style: p.description_style.clone(),
-        source: if world {
-            PackSource::World
-        } else {
-            PackSource::Server
-        },
+        source: source_of(p, true),
         compat: p.compatibility,
         icon: p.icon_png().as_deref().and_then(pack_screen::load_icon),
         required: true,

@@ -1,4 +1,5 @@
 # Fabric injected-interface host reads: a resource's pack, every matching recipe, a block's enchanting power.
 horizon-client game::enchant_power_beam_tests::level_enchant_power_reads_the_parts_answer_and_the_provider_tag lib daily resources
 horizon-client game::native_recipes::tests::recipes_matching_lists_every_match_in_order lib daily resources
+horizon-client game::native_resources::tests::client_resource_pack_names_the_pack_over_vanilla lib daily resources
 horizon-client game::native_resources::tests::resource_pack_names_the_pack_the_winning_file_comes_from lib daily resources

@@ -37,18 +37,22 @@ impl Game<'_> {
         read_winning_resource(&sources, &name, mod_api::MAX_RESOURCE_BYTES)
     }
 
-    /// The pack the winning server data file of `identifier` comes from, in `resource`'s
-    /// order: world packs, then the mods' content, then the game's own data.
+    /// The pack the winning file of `identifier` comes from, in `resource`'s order. Server
+    /// data: world packs, then the mods' content, then the game's own data. Client resources:
+    /// the selected and server packs from the top, then the mods' assets over the game's own.
     pub(in crate::game) fn resource_pack(
         &self,
         pack_type: PackType,
         identifier: &Identifier,
     ) -> Option<(String, PackSource)> {
-        use horizon_client::pack_screen::Source;
-        // shortcut: the client asset stack keeps no pack ids; ServerData only until it does.
-        if pack_type != PackType::ServerData {
-            return None;
+        match pack_type {
+            PackType::ServerData => self.data_pack_of(identifier),
+            PackType::ClientResources => self.asset_pack_of(identifier),
+            _ => None,
         }
+    }
+
+    fn data_pack_of(&self, identifier: &Identifier) -> Option<(String, PackSource)> {
         let name = format!("data/{}/{}", identifier.namespace(), identifier.path());
         if self.options.execution_role.is_logical_server()
             && let Some(pack) = self
@@ -56,20 +60,62 @@ impl Game<'_> {
                 .enabled_world_packs()
                 .find(|pack| pack.source().contains(&name))
         {
-            let source = match pack.selection.as_ref().map(|info| info.source) {
-                Some(Source::Feature) => PackSource::Feature,
-                Some(Source::BuiltIn) => PackSource::BuiltIn,
-                Some(Source::Default) => PackSource::Default,
-                Some(Source::Server) => PackSource::Server,
-                Some(Source::World) | None => PackSource::World,
-            };
-            return Some((pack.id.clone(), source));
+            let source = pack.selection.as_ref().map(|info| info.source);
+            return Some((pack.id.clone(), source.map_or(PackSource::World, pack_source)));
         }
         if self.pack.data_changes.contains(&name) {
             return Some(("mods".to_owned(), PackSource::BuiltIn));
         }
         (!self.cmds.vanilla_disabled && self.pack.data_source.contains(&name))
             .then(|| ("vanilla".to_owned(), PackSource::BuiltIn))
+    }
+
+    /// The pack stack is found again as the last reload built it (`startup_root`); the
+    /// resolved source says whether the asset survived the packs' filters at all.
+    fn asset_pack_of(&self, identifier: &Identifier) -> Option<(String, PackSource)> {
+        if !self.options.execution_role.is_client() {
+            return None;
+        }
+        let name = format!("assets/{}/{}", identifier.namespace(), identifier.path());
+        if !self.pack.source.contains(&name) {
+            return None;
+        }
+        let vanilla = self.vanilla_root();
+        let server = &self.server_packs.active;
+        let enabled =
+            super::packs::enabled_packs(&vanilla, &self.settings.resource_packs, server, &self.mods);
+        let downloaded = enabled.len() - server.len();
+        for (i, pack) in enabled.iter().enumerate().rev() {
+            let Ok(source) = pack.source.open() else {
+                continue;
+            };
+            let overlays = pack.overlays.iter().filter_map(|dir| source.subdirectory(dir).ok());
+            if std::iter::once(source.clone())
+                .chain(overlays)
+                .any(|layer| layer.contains(&name))
+            {
+                let from = super::packs::source_of(pack, i >= downloaded);
+                return Some((pack.id.clone(), pack_source(from)));
+            }
+        }
+        // Below the packs: the game's own file unless a mod's layer replaced it.
+        let id = if self.pack.source.folder_of(&name).as_deref() == Some(vanilla.as_path()) {
+            "vanilla"
+        } else {
+            "mods"
+        };
+        Some((id.to_owned(), PackSource::BuiltIn))
+    }
+}
+
+fn pack_source(source: horizon_client::pack_screen::Source) -> PackSource {
+    use horizon_client::pack_screen::Source;
+    match source {
+        Source::Feature => PackSource::Feature,
+        Source::BuiltIn => PackSource::BuiltIn,
+        Source::Default => PackSource::Default,
+        Source::Server => PackSource::Server,
+        Source::World => PackSource::World,
     }
 }
 
@@ -163,6 +209,38 @@ mod tests {
                 Some(("vanilla".to_owned(), PackSource::BuiltIn))
             );
             assert_eq!(pack_of(game, "minecraft:enchantment/not_real.json"), None);
+        });
+    }
+
+    #[test]
+    #[ignore = "daily"]
+    fn client_resource_pack_names_the_pack_over_vanilla() {
+        use horizon_client::packs;
+        super::super::native_entity_refs::tests::with_client_game(|game| {
+            let scratch = tempfile::tempdir().unwrap();
+            let pack = scratch.path().join("override");
+            std::fs::create_dir_all(pack.join("assets/minecraft/models/block")).unwrap();
+            std::fs::write(
+                pack.join("pack.mcmeta"),
+                br#"{"pack":{"description":"test","pack_format":97}}"#,
+            )
+            .unwrap();
+            std::fs::write(pack.join("assets/minecraft/models/block/stone.json"), "{}").unwrap();
+            let server = packs::folder(scratch.path(), packs::RESOURCE_FORMAT);
+            game.pack.source = packs::resources(game.pack.source.clone(), &server).unwrap();
+            game.server_packs.active = server;
+            let pack_of = |game: &crate::game::Game<'_>, value| {
+                game.resource_pack(PackType::ClientResources, &id(value))
+            };
+            assert_eq!(
+                pack_of(game, "minecraft:models/block/stone.json"),
+                Some(("file/override".to_owned(), PackSource::Server))
+            );
+            assert_eq!(
+                pack_of(game, "minecraft:models/block/dirt.json"),
+                Some(("vanilla".to_owned(), PackSource::BuiltIn))
+            );
+            assert_eq!(pack_of(game, "minecraft:models/block/not_real.json"), None);
         });
     }
 

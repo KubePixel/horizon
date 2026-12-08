@@ -24,9 +24,11 @@ pub trait ResourcesHost {
     /// answers `("vanilla", BuiltIn)` for the game's own data, `("mods", BuiltIn)` for the
     /// mods' content and data contributions, and a world pack's `/datapack` id
     /// (`file/<name>`, `mod/<location>`) with `World`, `Feature` or `BuiltIn` as its pack
-    /// screen labels it. `None` where no pack supplies the file and, for now, for client
-    /// resources: shortcut: the client asset stack is merged without pack ids; answer it
-    /// once the game keeps the selected resource packs beside their sources.
+    /// screen labels it. Client resources answer the highest selected or server resource
+    /// pack that has the file (`file/<name>` with `Default`, a built-in pack with `BuiltIn`,
+    /// a server's download with `Server` or `World`), else `("mods", BuiltIn)` for the
+    /// mods' assets and `("vanilla", BuiltIn)` for the game's own. `None` where no pack
+    /// supplies the file, and for client resources on a side without that stack.
     #[access(PublishedResources)]
     fn resource_pack(
         &self,

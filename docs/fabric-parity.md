@@ -247,7 +247,7 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| interfaces | 46 | 1 | 0 | 10 | 57 |
+| interfaces | 47 | 0 | 0 | 10 | 57 |
 | calls in the sample | 90 | 0 | 0 | 2 | 92 |
 
 | interface | module | vanilla classes | calls | status | Horizon route | note |
@@ -304,7 +304,7 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 | `FabricRenderPipeline.Snippet` | `fabric-rendering-v1` | `RenderPipeline.Snippet` | 0 | **n/a** | - | KubeRizon pipelines have no snippets: a RenderPipeline is one value whose use_pipeline_draw_mode_for_gui field the mod sets itself, so there is no Optional to inherit (usePipelineDrawModeForGui, with/withoutPipelineDrawModeForGui) |
 | `FabricRenderState` | `fabric-rendering-v1` | `BlockBreakingRenderState`, `BlockEntityRenderState`, `BlockModelRenderState`, `BlockOutlineRenderState`, `CameraEntityRenderState`, `CameraRenderState`, `EntityRenderState`, `EntityRenderState.LeashState`, `FirstPersonHandsAndItemsRenderState`, `FogData`, `GameRenderState`, `GuiRenderState`, `ItemStackRenderState`, `ItemStackRenderState.LayerRenderState`, `LevelRenderState`, `LightmapRenderState`, `MapRenderState`, `MapRenderState.MapDecorationRenderState`, `MovingBlockRenderState`, `OptionsRenderState`, `PanoramaRenderState`, `ParticlesRenderState`, `PlayerRenderState`, `PlayerRenderState.ItemActivationRenderState`, `SkyRenderState`, `WeatherRenderState`, `WindowRenderState`, `WorldBorderRenderState` | 4 | **covered** | `extract_entity_render_state`, `extract_level_render_state`, `extract_block_entity_render_state` | RenderData on entity, level and mod block-entity states, read back by the same frame's draws through BlockEntityDrawContext::render_data and level_render_data; the sample sets data on PlayerRenderState and LevelRenderState only |
 | `DataResourceStore` | `fabric-resource-loader-v1` | `MinecraftServer` | 0 | **covered** | `add_server_reload_listeners` | reload results kept in the mod's memory |
-| `FabricResource` | `fabric-resource-loader-v1` | `Resource` | 0 | **partial** | host:resource_pack | getFabricPackSource for server data (vanilla, mods, world/feature/built-in packs with their ids); client resources answer None because the merged asset stack keeps no pack ids |
+| `FabricResource` | `fabric-resource-loader-v1` | `Resource` | 0 | **covered** | host:resource_pack | getFabricPackSource: server data names vanilla, mods or the world/feature/built-in pack; client resources name the highest selected/server resource pack with the asset, else mods or vanilla |
 | `FabricValueInput` | `fabric-serialization-api-v1` | `ValueInput` | 0 | **covered** | data:nbt | save data is an NBT compound (byte and long arrays included) |
 | `FabricValueOutput` | `fabric-serialization-api-v1` | `ValueOutput` | 0 | **covered** | data:nbt | save data is an NBT compound (byte and long arrays included) |
 | `FabricSoundInstance` | `fabric-sound-api-v1` | `SoundInstance` | 0 | **covered** | host:play_local_stream, host:play_local_pcm | getAudioStream: a PcmStream the engine pulls chunk by chunk (endless or procedural, native and wasm); whole decoded clips through play_local_pcm |
