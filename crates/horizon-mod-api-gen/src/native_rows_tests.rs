@@ -109,6 +109,15 @@ const ROWS: &[Row] = &[
         shows: &["destroying.delay = 0"],
     },
     Row {
+        member: "rightClickDelay",
+        target: "horizon_client::game::hand::Game<'_>::tick_local_hand",
+        kind: "HEAD",
+        options: "bindings = [{ name = \"game\", ty = \"&mut Game<'_>\", value = \"&mut *self\" }]",
+        helper: "fn no_use_delay(game: &mut Game<'_>) {\n    game.clicks.right_click_delay = 0;\n}",
+        sites: 0,
+        shows: &["right_click_delay = 0"],
+    },
+    Row {
         member: "getNightVisionScale",
         target: "horizon_client::game::sculk::Game<'_>::night_vision_intensity",
         kind: "RETURN",
@@ -232,7 +241,9 @@ mod tests {
     fn every_native_row_resolves_and_copies() {
         table_matches_rows();
         let crate_ = copies();
-        assert_eq!(crate_.patched.len(), ROWS.len());
+        // one copy per target function; several rows may patch the same one
+        let targets: BTreeSet<_> = ROWS.iter().map(|r| r.target).collect();
+        assert_eq!(crate_.patched.len(), targets.len());
         for row in ROWS {
             let patched = crate_
                 .patched
