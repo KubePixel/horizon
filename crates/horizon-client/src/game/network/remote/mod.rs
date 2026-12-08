@@ -257,6 +257,8 @@ pub(super) struct Tracked {
     silent: bool,
     /// `Entity.vehicle`: the entity it rides (`SetPassengers`), whatever either one's type.
     pub(in crate::game) vehicle: Option<u32>,
+    /// A mod's general entity's drawn pose; none for any other type.
+    general: Option<general_entities::GeneralPose>,
 }
 
 /// `Entity.startRiding` / `removePassenger` for a `SetPassengers` packet: the
@@ -864,6 +866,7 @@ mod blocks;
 mod chat;
 mod connection;
 mod entities;
+mod general_entities;
 mod entity_updates;
 mod input;
 mod level_state;

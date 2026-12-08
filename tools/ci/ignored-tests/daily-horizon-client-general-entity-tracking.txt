@@ -1,3 +1,4 @@
-# A mod's general entity on the wire: a real game describes it to the tracker, a remote client follows it.
+# A mod's general entity on the wire: a real game describes it to the tracker, a remote client follows it and draws it with its type's registered renderer.
 horizon-client game::remote::native_entity_tests::general_entity_tests::a_hosts_general_entity_is_described_to_its_tracker lib daily resources
+horizon-client game::remote::native_entity_tests::general_entity_tests::a_remote_client_draws_a_general_entity_with_its_registered_renderer lib daily resources
 horizon-client game::remote::native_entity_tests::general_entity_tests::a_remote_client_spawns_moves_and_removes_a_general_entity lib daily resources

@@ -175,6 +175,9 @@ pub trait GeneralTypesRegistrar {
     /// wire the type takes an id after the built-in entity types', in
     /// declaring mod, then type id order. A spawn payload of the mod's own
     /// goes out from its part's `send_pairing_data`.
+    /// A client draws them with the renderer a mod registers for the type in
+    /// `register_entity_renderers`, between their last two ticks; a type
+    /// without one draws nothing.
     ///
     /// An id outside the mod's manifest-owned namespaces, a malformed id, a
     /// duplicate of this mod's or another's, a non-finite dimension, a required feature naming no

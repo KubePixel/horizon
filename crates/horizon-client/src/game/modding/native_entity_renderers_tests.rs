@@ -108,9 +108,13 @@ fn resolve(ids: &[&str]) -> (EntityRendererTable, Vec<String>) {
             )
         })
         .collect();
-    EntityRendererTable::resolve(&registered, &TYPES, &Default::default(), |id| {
-        ["minecraft:oak_boat", "ruby:bolt", "ruby:dart"].contains(&id)
-    })
+    EntityRendererTable::resolve(
+        &registered,
+        &TYPES,
+        &Default::default(),
+        super::general::general_type_catalog(),
+        |id| ["minecraft:oak_boat", "ruby:bolt", "ruby:dart"].contains(&id),
+    )
 }
 
 #[test]
@@ -162,8 +166,13 @@ fn item_frame_and_glow_item_frame_resolve_to_their_own_slots() {
             glow_renderer.clone(),
         ),
     ]);
-    let (both, unknown) =
-        EntityRendererTable::resolve(&registered, &TYPES, &Default::default(), |_| false);
+    let (both, unknown) = EntityRendererTable::resolve(
+        &registered,
+        &TYPES,
+        &Default::default(),
+        super::general::general_type_catalog(),
+        |_| false,
+    );
     assert!(unknown.is_empty());
     assert!(Arc::ptr_eq(
         &both.item_frame(false).unwrap().inner,

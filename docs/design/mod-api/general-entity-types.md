@@ -57,7 +57,15 @@ built-in `minecraft:entity_type` registry's, in the frozen registry's
 order (declaring mod, then type id); both sides compute it from the same
 both-side declarations (`tracking::general_type_id`, `general_type_name`).
 A remote client keeps the entity as a tracked entry (spawn, move, removal,
-`client_entity_join`); it draws nothing yet, as no renderer handoff exists.
+`client_entity_join`), easing to each move over three ticks as its other
+entities without a handler of their own do. A type a mod registered a
+renderer for in `register_entity_renderers` is drawn by it, in the
+single-player window from the game's own rows and on a remote client from
+the tracked entries, at the pose between their last two ticks (resolved by
+catalog slot on every resource load, `native_entity_renderers.rs`; drawn in
+`entities/general/draw.rs`); a type without one draws nothing. A local row
+keeps no previous rotation or tick count yet, so it draws at its current
+rotation with an age of the partial tick.
 The row's saved payload does not cross the network: a mod's spawn data
 goes out from its part's `send_pairing_data`, which runs as the tracker
 pairs the entity.

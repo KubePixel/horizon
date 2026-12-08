@@ -9,10 +9,13 @@
 //! (`ProjectileKind::Thrown`, by [`ThrownType::slot`]), the living types drawn as mobs (by
 //! their shared `MobType`, which the game's types never replace while it runs), and item frames
 //! (`minecraft:item_frame` and `minecraft:glow_item_frame`), whose renderer draws in place of the
-//! built-in model and layers. Each other entity family becomes a route of its own; until then a
-//! registration for one of its types is kept and the type keeps its drawing.
+//! built-in model and layers, and the mods' general types (`Registrar::declare_general_entity`, by
+//! their frozen catalog slot), which draw nothing without one. Each other entity family becomes a
+//! route of its own; until then a registration for one of its types is kept and the type keeps its
+//! drawing.
 //! Each load also asks for the layers of the living renderers (`native_entity_layers`), which draw
 //! through the same guard ([`Game::guarded_entity_draw`]).
+use super::general::GeneralTypeCatalog;
 use super::{
     Game, host::draw::GameBlockEntityDrawContext, native_block_entity_draw::BlockEntityDraw,
 };
@@ -45,6 +48,10 @@ static TABLE: RwLock<Option<EntityRendererTable>> = RwLock::new(None);
 /// Whether the last load resolved a renderer for any living type: a frame checks only this for
 /// each mob when none was registered.
 static ANY_LIVING: AtomicBool = AtomicBool::new(false);
+
+/// Whether the last load resolved a renderer for any general type: a frame checks only this when
+/// none was registered.
+static ANY_GENERAL: AtomicBool = AtomicBool::new(false);
 
 /// Whether the last load resolved a renderer for either item frame type: a frame checks only this
 /// when neither was registered.
@@ -86,17 +93,21 @@ pub(super) struct EntityRendererTable {
     item_frame: Option<Arc<Resolved<dyn EntityRenderer>>>,
     /// Registered renderer for `minecraft:glow_item_frame`.
     glow_item_frame: Option<Arc<Resolved<dyn EntityRenderer>>>,
+    /// By the general types' frozen catalog slot.
+    general: Vec<Option<Arc<Resolved<dyn EntityRenderer>>>>,
 }
 
 impl EntityRendererTable {
     /// The table for `registered`, with `thrown` the content mods' thrown types, `mobs` the
-    /// living types the game draws as mobs and `known` whether an id is any entity type; and the
-    /// ids of the registrations for no entity type, which it leaves out. A registration for a
-    /// known type no route reads yet is kept silently: the type keeps its own drawing.
+    /// living types the game draws as mobs, `general` the mods' general types and `known` whether
+    /// an id is any entity type; and the ids of the registrations for no entity type, which it
+    /// leaves out. A registration for a known type no route reads yet is kept silently: the type
+    /// keeps its own drawing.
     pub(super) fn resolve(
         registered: &BTreeMap<String, Arc<dyn EntityRenderer>>,
         thrown: &[ThrownType],
         mobs: &HashMap<String, Arc<MobType>>,
+        general: &GeneralTypeCatalog,
         known: impl Fn(&str) -> bool,
     ) -> (Self, Vec<String>) {
         let mut table = Self {
@@ -104,6 +115,7 @@ impl EntityRendererTable {
             living: FxHashMap::default(),
             item_frame: None,
             glow_item_frame: None,
+            general: vec![None; general.len()],
         };
         let mut unknown = Vec::new();
         for (id, renderer) in registered {
@@ -114,6 +126,8 @@ impl EntityRendererTable {
                 table.item_frame = Some(resolved());
             } else if id == GLOW_ITEM_FRAME {
                 table.glow_item_frame = Some(resolved());
+            } else if let Some(slot) = general.slot(id) {
+                table.general[slot] = Some(resolved());
             } else if let Some(kind) = mobs.get(id).filter(|_| id != PLAYER) {
                 table.living.insert(Arc::as_ptr(kind) as usize, resolved());
             } else if !known(id) {
@@ -141,6 +155,11 @@ impl EntityRendererTable {
         } else {
             self.item_frame.as_ref()
         }
+    }
+
+    /// The renderer of the general type in catalog slot `slot`, when a mod registered one.
+    pub(super) fn general(&self, slot: usize) -> Option<&Arc<Resolved<dyn EntityRenderer>>> {
+        self.general.get(slot)?.as_ref()
     }
 }
 
@@ -175,6 +194,22 @@ pub(in crate::game) fn item_frame_renderer(
     table.as_ref()?.item_frame(glow).cloned()
 }
 
+/// The renderer the last resource load resolved for the general type in catalog slot `slot`, when
+/// a mod registered one: with none registered for any general type, one flag check, with no lock
+/// and no lookup.
+pub(in crate::game) fn general_renderer(slot: usize) -> Option<Arc<Resolved<dyn EntityRenderer>>> {
+    if !ANY_GENERAL.load(Ordering::Relaxed) {
+        return None;
+    }
+    let table = TABLE.read().unwrap_or_else(PoisonError::into_inner);
+    table.as_ref()?.general(slot).cloned()
+}
+
+/// Whether the last resource load resolved a renderer for any general type.
+pub(in crate::game) fn any_general_renderer() -> bool {
+    ANY_GENERAL.load(Ordering::Relaxed)
+}
+
 impl Game<'_> {
     /// Resolves the registered renderers against the entity types of the resources now loaded, then
     /// asks for the living renderers' layers: at the first load and on every reload after it. A
@@ -186,6 +221,7 @@ impl Game<'_> {
             registered,
             horizon_client::projectiles::thrown_types(),
             self.res.mob_types(),
+            super::general::general_type_catalog(),
             |id| rows.contains(id),
         );
         for id in unknown {
@@ -195,9 +231,11 @@ impl Game<'_> {
         }
         let any_living = !table.living.is_empty();
         let any_item_frame = table.item_frame.is_some() || table.glow_item_frame.is_some();
+        let any_general = table.general.iter().any(Option::is_some);
         *TABLE.write().unwrap_or_else(PoisonError::into_inner) = Some(table);
         ANY_LIVING.store(any_living, Ordering::Relaxed);
         ANY_ITEM_FRAME.store(any_item_frame, Ordering::Relaxed);
+        ANY_GENERAL.store(any_general, Ordering::Relaxed);
         self.resolve_entity_layers(&rows, registered);
     }
 

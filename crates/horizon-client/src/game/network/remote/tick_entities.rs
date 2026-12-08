@@ -785,6 +785,7 @@ impl Game<'_> {
                     }));
                 }
             }
+            self.tick_remote_general_entities(&mut lerps);
             // The yaw of a boat eases toward the server's over the same steps
             // as its position, read before `step` counts one off.
             let turns: HashMap<i32, (f32, u32)> = lerps
