@@ -398,11 +398,15 @@ impl Game<'_> {
                 );
             }
         } else {
+            let old = self.selected;
             self.selected = horizon_client::mouse::ScrollWheelHandler::next_selection(
                 f64::from(wheel),
                 self.selected as i32,
                 9,
             ) as usize;
+            if mod_api::__private::listened(mod_api::HookId::HotbarScrolled) {
+                self.native_hotbar_scrolled(old as u8, self.selected as u8);
+            }
         }
     }
     /// A step of the hotbar from a controller's bumper: one wheel notch, down for the next slot,

@@ -62,7 +62,7 @@ UseEntityCallback.EVENT	covered	hook:entity_interact, hook:entity_interact_speci
 UseItemCallback.EVENT	covered	hook:right_click_item
 ClientHotbarScrollEvents.ALLOW	covered	hook:mouse_scrolling
 ClientHotbarScrollEvents.BEFORE	covered	hook:mouse_scrolling
-ClientHotbarScrollEvents.AFTER	partial	hook:mouse_scrolling	no after-scroll notice; read the selected slot next tick
+ClientHotbarScrollEvents.AFTER	covered	hook:hotbar_scrolled	
 ClientPlayerBlockBreakEvents.AFTER	partial	hook:on_destroyed_by_player	server side; the client has no after-break notice
 ClientPreAttackCallback.EVENT	covered	hook:interaction_key_mapping_triggered
 # item-api-v1

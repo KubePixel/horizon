@@ -11,7 +11,7 @@ pub trait Hooks {
         out = "canceled",
         neoforge = "InputEvent.MouseScrollingEvent",
         cancellable = true,
-        fabric = ["ClientHotbarScrollEvents.ALLOW", "ClientHotbarScrollEvents.BEFORE", "ClientHotbarScrollEvents.AFTER"],
+        fabric = ["ClientHotbarScrollEvents.ALLOW", "ClientHotbarScrollEvents.BEFORE"],
     )]
     fn mouse_scrolling();
 }

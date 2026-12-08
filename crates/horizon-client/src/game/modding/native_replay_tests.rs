@@ -482,6 +482,10 @@ impl Hooks for Heard {
         self.0.lock().unwrap().push("wheel".into());
         mod_api::Flow::Continue
     }
+    fn hotbar_scrolled(&self, _: &mut dyn ClientHost, e: &mut mod_api::HotbarScrolledEvent) {
+        let line = format!("scrolled {} {}", e.old_slot, e.new_slot);
+        self.0.lock().unwrap().push(line);
+    }
 }
 
 fn with_heard(test: impl FnOnce(&mut crate::game::Game<'_>)) -> Vec<String> {
@@ -698,7 +702,8 @@ fn a_replay_keeps_gameplay_input_off_and_leaves_mods_the_wheel() {
         assert_eq!(game.selected, 1, "a prompt over the replay takes the wheel");
         game.link_prompt = None;
     });
-    assert_eq!(heard, ["wheel", "wheel", "wheel"]);
+    // The slot the wheel moved is told once; the replay's wheel and bumper move nothing.
+    assert_eq!(heard, ["wheel", "scrolled 0 1", "wheel", "wheel"]);
 }
 
 /// A mod opens recordings by id from the title: the call accepts with a request id, the
