@@ -136,7 +136,7 @@ vanilla members) to their Horizon counterpart, each with the file and line it wa
 (`StructureTemplate#placeInWorld`, 6), jigsaw pool element reads (`SinglePoolElement#template`, 5), the container
 drag stack (`AbstractContainerScreen#draggingItem`, 8) and the visible section list (`LevelRenderer#visibleSections`, 4).
 Beyond the 200, 698 more census targets have rows (rank `census2`, every target 3 or more mods patch included):
-192 hook, 238 host, 5 native, 241 n/a, 22 gap. A 1.21.11 Fabric pack adds 322 rows (rank `census-fabric`, every vanilla target 2 or more of its mods patch): 115 hook, 39 host, 2 native, 138 n/a, 28 gap; they keep the 1.21.11 names, which may be newer than 1.21.1. Mod ports add rows beyond the 200 (rank `port:<modid>`) and end the note of a row they checked with "Checked by port:<modid>.".
+192 hook, 238 host, 5 native, 241 n/a, 22 gap. A 1.21.11 Fabric pack adds 322 rows (rank `census-fabric`, every vanilla target 2 or more of its mods patch): 120 hook, 39 host, 2 native, 138 n/a, 23 gap; they keep the 1.21.11 names, which may be newer than 1.21.1. Mod ports add rows beyond the 200 (rank `port:<modid>`) and end the note of a row they checked with "Checked by port:<modid>.".
 Several `hook` and `host` rows cover only part of what the mods do; their notes say so. The native target paths are
 found in the source but not yet built as mixins. Tracking: [KubePixel/kuberizon#4](https://github.com/KubePixel/kuberizon/issues/4).
 

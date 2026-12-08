@@ -245,6 +245,7 @@ impl Game<'_> {
         };
         // The window's own player already splashes from its motion tick.
         let own = self.remote.as_ref().map(|r| r.entity_id);
+        let mut splashing = Vec::new();
         for i in 0..self.mobs.len() {
             let m = &mut self.mobs[i];
             let fluids = fluids[i].take();
@@ -253,16 +254,28 @@ impl Game<'_> {
                 let was = m.fluids.in_water;
                 let first = m.first_tick;
                 m.fluids = fluids;
-                // Entity.doWaterSplashEffect on the client copy. Particles
-                // only: ClientLevel draws addParticle, and playSeededSound
-                // drops Entity.playSound (the server broadcasts that).
                 if m.fluids.in_water && !was && !first && Some(m.id as i32) != own {
-                    horizon_client::mobs::living::client_water_splash(m, &mut water_fx);
+                    splashing.push(i);
                 }
                 m.first_tick = false;
             }
             if let Some(name) = standing {
                 m.standing_on = Some(name);
+            }
+        }
+        // Entity.doWaterSplashEffect on the client copy, unless a mod's
+        // `entity_water_splash` canceled it. Particles only: ClientLevel draws
+        // addParticle, and playSeededSound drops Entity.playSound (the server
+        // broadcasts that).
+        for i in splashing {
+            let m = &self.mobs[i];
+            let canceled = mod_api::__private::listened(mod_api::HookId::EntityWaterSplash) && {
+                let (id, kind) = (m.id, m.kind.id.to_string());
+                let (at, v) = (m.position, m.velocity);
+                self.entity_water_splash(id, &kind, [at.x, at.y, at.z], [v.x, v.y, v.z])
+            };
+            if !canceled {
+                horizon_client::mobs::living::client_water_splash(&mut self.mobs[i], &mut water_fx);
             }
         }
         let game_time = self.world.game_time;
@@ -832,6 +845,26 @@ impl Game<'_> {
             for (id, l) in cart_lerps {
                 r.cart_lerps.entry(id).or_insert(l);
             }
+        }
+        if mod_api::__private::listened(mod_api::HookId::ClientEntityTick) {
+            self.tell_client_entity_ticks(running);
+        }
+    }
+    /// `client_entity_tick` for each entity this client's level holds, in ID order, once all of
+    /// them ticked (`ClientLevel.tickNonPassenger`); a frozen level ticks only its players.
+    fn tell_client_entity_ticks(&mut self, running: bool) {
+        let Some(r) = self.remote.as_ref() else {
+            return;
+        };
+        let mut ticked: Vec<(u32, String)> = r
+            .entities
+            .iter()
+            .filter(|(id, _)| running || r.level_players.contains_key(id))
+            .map(|(&id, t)| (id as u32, t.kind.clone()))
+            .collect();
+        ticked.sort_unstable_by_key(|&(id, _)| id);
+        for (id, kind) in ticked {
+            self.native_client_entity_tick(id, &kind);
         }
     }
 }

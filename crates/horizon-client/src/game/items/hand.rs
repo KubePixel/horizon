@@ -262,7 +262,8 @@ impl Game<'_> {
         self.mining = None;
     }
     /// `LivingEntity.swing` with `getModifiedSwingDuration`: the item's
-    /// `on_entity_swing` Part first, which may keep the swing from starting.
+    /// `on_entity_swing` Part first, then a client mod's `living_swing_client`,
+    /// either of which may keep the swing from starting.
     pub(super) fn swing_hand(&mut self, hand: Hand, animation: SwingAnimation) {
         self.try_swing_hand(hand, animation);
     }
@@ -276,6 +277,11 @@ impl Game<'_> {
             return false;
         }
         if self.native_entity_swing_event(hand) {
+            return false;
+        }
+        if let Some(own) = self.remote.as_ref().map(|r| r.entity_id as u32)
+            && self.living_swing_client(own, "minecraft:player", hand)
+        {
             return false;
         }
         let effects = &self.potions.effects;

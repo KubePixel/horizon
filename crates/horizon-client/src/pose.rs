@@ -6,6 +6,7 @@ use crate::{
     motion::{MotionWorld, PlayerMotion},
 };
 use horizon_core::geometry::{Aabb, Vec3};
+use horizon_world::native_load_context::LoopContext;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Pose {
@@ -249,7 +250,25 @@ impl MotionWorld<'_, '_, '_> {
     }
     /// Dry Player.updatePlayerPose after movement: crawl when neither standing
     /// nor crouching fits; leave the current pose if even crawling cannot fit.
+    /// A mod's `player_pose` answer then replaces the chosen pose.
     pub fn update_player_pose(&mut self) -> Result<()> {
+        self.vanilla_player_pose()?;
+        if mod_api::__private::listened(mod_api::HookId::PlayerPose) {
+            let mut pose = None;
+            let entity = self.player.entity_id as u32;
+            native_player_pose(
+                self.loop_context,
+                entity,
+                self.player.pose.into(),
+                &mut pose,
+            );
+            if let Some(pose) = pose {
+                self.player.set_pose(pose.into())?;
+            }
+        }
+        Ok(())
+    }
+    fn vanilla_player_pose(&mut self) -> Result<()> {
         // Player.getDesiredPose: sleeping, swimming, gliding, Riptide's spin.
         let desired = if self.player.sleeping {
             Pose::Sleeping
@@ -328,6 +347,19 @@ impl MotionWorld<'_, '_, '_> {
         }
         Ok(())
     }
+}
+
+/// `Player.updatePlayerPose`'s mod say (`player_pose`): `vanilla` is the pose vanilla chose for
+/// the player `entity`; a mod may set `pose` to replace it. Fires on replayed ticks too.
+#[inline(never)]
+pub fn native_player_pose(
+    context: &LoopContext,
+    entity: u32,
+    vanilla: mod_api::Pose,
+    pose: &mut Option<mod_api::Pose>,
+) {
+    let reader = horizon_client_render::api_context::LoopReader(context);
+    mod_api::dispatch_player_pose(&reader.context(), entity, vanilla, pose);
 }
 
 /// Effective dimensions for `pose` at `scale`, applying an `entity_size` answer when it holds.

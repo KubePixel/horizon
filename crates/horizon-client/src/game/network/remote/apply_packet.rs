@@ -1096,6 +1096,23 @@ impl Game<'_> {
                 } else {
                     self.remote_dragon_hurt(p.id);
                 }
+                if mod_api::__private::listened(mod_api::HookId::LivingHurtClient)
+                    && let Some(r) = self.remote.as_ref()
+                {
+                    let kind = if own {
+                        Some("minecraft:player")
+                    } else {
+                        r.tracked_entity(p.id).map(|(kind, _)| kind)
+                    }
+                    .map(str::to_owned);
+                    let damage_type = r
+                        .registries
+                        .name("minecraft:damage_type", p.source_type)
+                        .map(str::to_owned);
+                    if let Some(kind) = kind {
+                        self.native_living_hurt_client(p.id as u32, &kind, damage_type.as_deref());
+                    }
+                }
             }
             C::HurtAnimation(p) => {
                 if self.remote.as_ref().is_some_and(|r| r.entity_id == p.id) {
@@ -1323,8 +1340,16 @@ impl Game<'_> {
                 };
                 if self.remote.as_ref().is_some_and(|r| r.entity_id == p.id) {
                     self.swing_hand(hand, animation);
-                } else if let Some(m) = self.mob_index.get_mut(&mut self.mobs, p.id as u32) {
-                    m.swing_hand_modified(hand == Hand::Off, animation);
+                } else {
+                    let canceled = mod_api::__private::listened(mod_api::HookId::LivingSwingClient)
+                        && self
+                            .mob_index
+                            .get(&self.mobs, p.id as u32)
+                            .map(|m| m.kind.id.to_string())
+                            .is_some_and(|kind| self.living_swing_client(p.id as u32, &kind, hand));
+                    if !canceled && let Some(m) = self.mob_index.get_mut(&mut self.mobs, p.id as u32) {
+                        m.swing_hand_modified(hand == Hand::Off, animation);
+                    }
                 }
             }
             // The player's own instances: its maximum health (the hearts the

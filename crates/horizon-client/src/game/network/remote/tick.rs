@@ -402,6 +402,8 @@ impl Game<'_> {
         let events = std::mem::take(&mut player.events);
         self.previous_eye = self.eye;
         self.eye += (player.dimensions.eye_height - self.eye) * 0.5;
+        // A mod's `entity_water_splash` canceled this tick's splash: its particles are skipped.
+        let mut splash_canceled = false;
         for event in events {
             match event {
                 horizon_client::motion::MotionEvent::Emission {
@@ -442,6 +444,10 @@ impl Game<'_> {
                     volume,
                     pitch,
                 } => {
+                    splash_canceled = self.own_water_splash_canceled();
+                    if splash_canceled {
+                        continue;
+                    }
                     let name = if high_speed {
                         "minecraft:entity.player.splash.high_speed"
                     } else {
@@ -449,6 +455,7 @@ impl Game<'_> {
                     };
                     self.play_client_player_sound(name, volume, pitch);
                 }
+                horizon_client::motion::MotionEvent::SplashParticle { .. } if splash_canceled => {}
                 horizon_client::motion::MotionEvent::SplashParticle {
                     bubble,
                     position,
