@@ -203,17 +203,56 @@ fn template(kind: &str) -> Option<&'static str> {
     Some(types[i].1)
 }
 
-/// the settings of one entity type: a content mod's type takes its
-/// template's, other unknown types the builder defaults. A mod's type may
-/// override track deltas (`FabricEntityType.Builder.alwaysUpdateVelocity`).
+/// the general entity type `kind` a mod declared
+/// (`Registrar::declare_general_entity`), if one did.
+fn general(kind: &str) -> Option<&'static mod_api::__private::GeneralEntityTypeDeclaration> {
+    (mod_api::__private::general_entity_type_declarations().iter()).find(|t| t.id == kind)
+}
+
+/// The network id of the mods' general entity type `kind`: the ids after the
+/// built-in registry's `registered` entity types, in the order the game's
+/// frozen type registry takes (declaring mod, then type id), which both sides
+/// build alike from the same both-side mods.
+pub fn general_type_id(kind: &str, registered: usize) -> Option<i32> {
+    let declared = general(kind)?;
+    let key = |t: &'static mod_api::__private::GeneralEntityTypeDeclaration| (&t.mod_id, &t.id);
+    let before = (mod_api::__private::general_entity_type_declarations().iter())
+        .filter(|&t| key(t) < key(declared))
+        .count();
+    i32::try_from(registered + before).ok()
+}
+
+/// The general entity type of network id `id` ([`general_type_id`]'s inverse).
+pub fn general_type_name(id: i32, registered: usize) -> Option<&'static str> {
+    let index = usize::try_from(id).ok()?.checked_sub(registered)?;
+    let mut types: Vec<_> = mod_api::__private::general_entity_type_declarations()
+        .iter()
+        .collect();
+    types.sort_by(|a, b| (&a.mod_id, &a.id).cmp(&(&b.mod_id, &b.id)));
+    types.get(index).map(|t| t.id.as_str())
+}
+
+/// the settings of one entity type: a mod's general type its declared range
+/// and interval, a content mod's type its template's, other unknown types the
+/// builder defaults. A mod's type may override track deltas
+/// (`FabricEntityType.Builder.alwaysUpdateVelocity`).
 pub fn settings(kind: &str) -> (u8, u32, bool) {
     let row = |kind: &str| TRACKING.binary_search_by(|row| row.0.cmp(kind)).ok();
     if let Some(i) = row(kind) {
         return (TRACKING[i].1, TRACKING[i].2, TRACKING[i].3);
     }
-    let (range, interval, deltas) = template(kind).and_then(row).map_or((5, 3, true), |i| {
-        (TRACKING[i].1, TRACKING[i].2, TRACKING[i].3)
-    });
+    let (range, interval, deltas) = match general(kind) {
+        // shortcut: a range past 255 chunks tracks as 255, beyond any view distance.
+        // Java's `tickCount % interval` is due on the same ticks for a negative interval.
+        Some(t) => (
+            u8::try_from(t.tracking_chunks.max(0)).unwrap_or(u8::MAX),
+            t.update_interval.unsigned_abs(),
+            true,
+        ),
+        None => template(kind).and_then(row).map_or((5, 3, true), |i| {
+            (TRACKING[i].1, TRACKING[i].2, TRACKING[i].3)
+        }),
+    };
     let flags = mod_api::__private::entity_type_flags(kind);
     (
         range,

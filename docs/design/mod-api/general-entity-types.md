@@ -47,6 +47,21 @@ their own paths, and bringing them to one walk is #6509's, extendable
 later if Ari wants it wider. Wasm crossing is stage 4b; a wasm mod naming
 the hook is refused at load with that reason, never silently skipped.
 
+Tracking ships through the existing entity tracker (`lan/entity.rs`), as
+for every registered type: the server describes each general row (type,
+position, rotation, velocity, UUID, rider links) to the tracker, which
+pairs it with players within the type's declared `tracking_chunks` and
+sends its moves every `update_interval` ticks (`lan/tracking.rs`
+`settings`), then one removal on exit. The wire id is the first after the
+built-in `minecraft:entity_type` registry's, in the frozen registry's
+order (declaring mod, then type id); both sides compute it from the same
+both-side declarations (`tracking::general_type_id`, `general_type_name`).
+A remote client keeps the entity as a tracked entry (spawn, move, removal,
+`client_entity_join`); it draws nothing yet, as no renderer handoff exists.
+The row's saved payload does not cross the network: a mod's spawn data
+goes out from its part's `send_pairing_data`, which runs as the tracker
+pairs the entity.
+
 The remaining sections describe the wider design, not shipped lifecycle support.
 
 ## Evidence and limits

@@ -175,7 +175,7 @@ impl Game<'_> {
     }
 
     /// Who rides what (`Entity.getPassengers`): the players in their vehicles and
-    /// mobs on mobs.
+    /// mobs on mobs, general entities on theirs.
     pub(super) fn lan_riding(&mut self, guests: &[(u32, i32)], riding: &mut Riding) {
         riding.clear();
         // Players arrive in boarding order; the first rider drives.
@@ -194,6 +194,12 @@ impl Game<'_> {
         for vehicle in vehicles {
             for rider in self.ordered_live_passengers(vehicle) {
                 riding.add(vehicle as i32, rider as i32);
+            }
+        }
+        // General riders, in join order (`GeneralRow.mount`).
+        for g in self.resident_entities.general.rows.iter() {
+            if let Some(vehicle) = g.mount {
+                riding.add(vehicle as i32, g.id as i32);
             }
         }
         for (&vehicle, pass) in &mut riding.passengers {
@@ -568,6 +574,16 @@ impl Game<'_> {
             ));
         }
         self.lan_projectile_states(out, after);
+        // The mods' general entities (`declare_general_entity`), tracked with
+        // their type's declared range and interval (`tracking::settings`).
+        let catalog = crate::game::general::general_type_catalog();
+        for g in self.resident_entities.general.rows.iter().filter(|g| g.id > after) {
+            let p = g.position;
+            let kind = catalog.key(g.type_slot);
+            let e = add_state(out, g.id, kind, [p.x, p.y, p.z], g.rotation[0], false);
+            (e.pitch, e.head_yaw) = (g.rotation[1], g.rotation[0]);
+            e.velocity = [g.velocity.x, g.velocity.y, g.velocity.z];
+        }
         for o in self.others.iter().filter(|o| o.id > after) {
             let p = o.position;
             let e = add_state(out, o.id, &o.kind, [p.x, p.y, p.z], o.yaw, false);

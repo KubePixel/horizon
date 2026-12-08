@@ -421,3 +421,7 @@ impl super::Remote {
         self.tab_players.insert(self.profile, me);
     }
 }
+
+// The mods' general entities on the wire.
+#[path = "general_entity_tests.rs"]
+mod general_entity_tests;

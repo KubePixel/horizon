@@ -169,6 +169,13 @@ pub trait GeneralTypesRegistrar {
     /// policy, its signed integer tracking distance and update interval, its payload
     /// schema version and the loaded mods it requires.
     ///
+    /// The server tracks the type's entities to the players within
+    /// `tracking_chunks` chunks, as any registered type's: spawned on entry,
+    /// their moves sent every `update_interval` ticks, removed on exit. On the
+    /// wire the type takes an id after the built-in entity types', in
+    /// declaring mod, then type id order. A spawn payload of the mod's own
+    /// goes out from its part's `send_pairing_data`.
+    ///
     /// An id outside the mod's manifest-owned namespaces, a malformed id, a
     /// duplicate of this mod's or another's, a non-finite dimension, a required feature naming no
     /// loaded mod, or a declaration after the registry froze (the

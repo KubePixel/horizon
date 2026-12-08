@@ -372,9 +372,14 @@ impl Game<'_> {
                     .remote
                     .as_ref()
                     .and_then(|r| {
-                        r.builtin
-                            .get("minecraft:entity_type")?
-                            .name(p.kind)
+                        let ids = r.builtin.get("minecraft:entity_type")?;
+                        (ids.name(p.kind))
+                            .or_else(|| {
+                                horizon_client::lan::tracking::general_type_name(
+                                    p.kind,
+                                    ids.names.len(),
+                                )
+                            })
                             .map(str::to_owned)
                     })
                     .unwrap_or_default();

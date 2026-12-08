@@ -731,7 +731,8 @@ fn entity_type(
     if let Some(id) = types.get(kind) {
         return Some(*id);
     }
-    let id = sync.builtin.get("minecraft:entity_type")?.id(kind)?;
+    let ids = sync.builtin.get("minecraft:entity_type")?;
+    let id = (ids.id(kind)).or_else(|| super::tracking::general_type_id(kind, ids.names.len()))?;
     types.insert(kind.to_owned(), id);
     Some(id)
 }
