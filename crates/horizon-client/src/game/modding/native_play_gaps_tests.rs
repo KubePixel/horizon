@@ -243,3 +243,39 @@ fn a_mod_points_a_players_camera_at_an_entity_and_back() {
         });
     });
 }
+
+/// Fabric's `FULL_CHUNK_STATUS_CHANGE`: a forced chunk's ticket level walks the status bands,
+/// and the mod hears each crossing once, from the ticket level, not each level change.
+#[test]
+#[ignore = "daily"]
+fn a_forced_chunk_tells_its_full_status_changes() {
+    #[derive(Clone, Default)]
+    struct Heard(Arc<Mutex<Vec<([i32; 2], mod_api::FullChunkStatus, mod_api::FullChunkStatus)>>>);
+    #[mod_api::__subscriptions]
+    impl Hooks for Heard {
+        fn chunk_full_status_changed(&self, _: &mut dyn ServerHost, event: &mut mod_api::ChunkFullStatusChangedEvent) {
+            self.0.lock().unwrap().push((event.chunk.pos(), event.old, event.new));
+        }
+    }
+    use mod_api::FullChunkStatus::{BlockTicking, EntityTicking, Full, Inaccessible};
+    let heard = Heard::default();
+    with_probe(heard.clone(), |game| {
+        game.tickets.record_changes(true);
+        game.tickets.update(Some(crate::ticket_levels::Sources {
+            forced: vec![(0, 0)],
+            ..Default::default()
+        }));
+        game.run_chunk_ticket_level_updates();
+        let told = heard.0.lock().unwrap().clone();
+        let at = |pos: [i32; 2]| told.iter().filter(|t| t.0 == pos).map(|t| (t.1, t.2)).collect::<Vec<_>>();
+        assert_eq!(at([0, 0]), [(Inaccessible, EntityTicking)]);
+        assert_eq!(at([1, 0]), [(Inaccessible, BlockTicking)]);
+        assert_eq!(at([2, 0]), [(Inaccessible, Full)]);
+        assert!(told.iter().all(|t| t.1 != t.2));
+        heard.0.lock().unwrap().clear();
+        game.tickets.update(Some(crate::ticket_levels::Sources::default()));
+        game.run_chunk_ticket_level_updates();
+        let told = heard.0.lock().unwrap().clone();
+        assert!(told.contains(&([0, 0], EntityTicking, Inaccessible)), "{told:?}");
+    });
+}

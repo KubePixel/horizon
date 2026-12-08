@@ -10,8 +10,8 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| events | 185 | 6 | 1 | 8 | 200 |
-| uses in the sample | 529 (98%) | 1 | 0 | 5 | 535 |
+| events | 186 | 5 | 1 | 8 | 200 |
+| uses in the sample | 530 (99%) | 0 | 0 | 5 | 535 |
 
 ## By module
 | module | covered | partial | gap | n/a |
@@ -24,7 +24,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `fabric-entity-events-v1` | 28 | 2 | 1 | 0 |
 | `fabric-events-interaction-v0` | 19 | 0 | 0 | 0 |
 | `fabric-item-api-v1` | 7 | 0 | 0 | 0 |
-| `fabric-lifecycle-events-v1` | 38 | 1 | 0 | 0 |
+| `fabric-lifecycle-events-v1` | 39 | 0 | 0 | 0 |
 | `fabric-loot-api-v3` | 4 | 0 | 0 | 0 |
 | `fabric-message-api-v1` | 31 | 0 | 0 | 0 |
 | `fabric-networking-api-v1` | 22 | 0 | 0 | 8 |
@@ -124,7 +124,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `ServerChunkEvents.CHUNK_GENERATE` | common | 1 | **covered** | `chunk_load` | the event says whether the chunk is new |
 | `ServerChunkEvents.CHUNK_LOAD` | common | 6 | **covered** | `chunk_load` |  |
 | `ServerChunkEvents.CHUNK_UNLOAD` | common | 5 | **covered** | `chunk_unload` |  |
-| `ServerChunkEvents.FULL_CHUNK_STATUS_CHANGE` | common | 1 | **partial** | `chunk_watch`, `chunk_unwatch` | watch changes per player; no full-status notice; the sample's only reference is c2me firing it from its own chunk system, no listener |
+| `ServerChunkEvents.FULL_CHUNK_STATUS_CHANGE` | common | 1 | **covered** | `chunk_full_status_changed` | from the ticket level, as chunk_ticket_level_updated; no LevelChunk is given, a ChunkRef is |
 | `ServerEntityEvents.ALLOW_LOAD` | common | 1 | **covered** | `entity_join_level` | cancelling keeps the entity out |
 | `ServerEntityEvents.ENTITY_LOAD` | common | 4 | **covered** | `entity_join_level` |  |
 | `ServerEntityEvents.ENTITY_UNLOAD` | common | 3 | **covered** | `entity_leave_level` |  |

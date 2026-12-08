@@ -14,7 +14,6 @@ pub trait Hooks {
         side = "server",
         contract = "listen",
         neoforge = "ChunkWatchEvent.Watch",
-        fabric = "ServerChunkEvents.FULL_CHUNK_STATUS_CHANGE",
     )]
     fn chunk_watch();
     /// `chunk`'s packet went to `player` (NeoForge's `ChunkWatchEvent.Sent`,
@@ -39,7 +38,6 @@ pub trait Hooks {
         side = "server",
         contract = "listen",
         neoforge = "ChunkWatchEvent.UnWatch",
-        fabric = "ServerChunkEvents.FULL_CHUNK_STATUS_CHANGE",
     )]
     fn chunk_unwatch();
 }

@@ -80,7 +80,7 @@ ServerBlockEntityEvents.BLOCK_ENTITY_UNLOAD	covered	hook:on_chunk_unloaded
 ServerChunkEvents.CHUNK_LOAD	covered	hook:chunk_load
 ServerChunkEvents.CHUNK_GENERATE	covered	hook:chunk_load	the event says whether the chunk is new
 ServerChunkEvents.CHUNK_UNLOAD	covered	hook:chunk_unload
-ServerChunkEvents.FULL_CHUNK_STATUS_CHANGE	partial	hook:chunk_watch, hook:chunk_unwatch	watch changes per player; no full-status notice; the sample's only reference is c2me firing it from its own chunk system, no listener
+ServerChunkEvents.FULL_CHUNK_STATUS_CHANGE	covered	hook:chunk_full_status_changed	from the ticket level, as chunk_ticket_level_updated; no LevelChunk is given, a ChunkRef is
 ServerEntityEvents.ENTITY_LOAD	covered	hook:entity_join_level
 ServerEntityEvents.ALLOW_LOAD	covered	hook:entity_join_level	cancelling keeps the entity out
 ServerEntityEvents.ENTITY_UNLOAD	covered	hook:entity_leave_level

@@ -602,6 +602,17 @@ impl ChunkTicketLevel {
             Self::Unloaded => None,
         }
     }
+
+    /// The `FullChunkStatus` this level gives (`ChunkLevel.fullStatus`): 31 and lower
+    /// entity ticking, 32 block ticking, 33 full, and anything else inaccessible.
+    pub fn full_status(self) -> FullChunkStatus {
+        match self {
+            Self::Loaded(level) if level <= 31 => FullChunkStatus::EntityTicking,
+            Self::Loaded(32) => FullChunkStatus::BlockTicking,
+            Self::Loaded(33) => FullChunkStatus::Full,
+            _ => FullChunkStatus::Inaccessible,
+        }
+    }
 }
 
 /// A kind of light (`LightLayer`).

@@ -1,5 +1,6 @@
-# Daily rows for the server gameplay gap APIs: enchantment_modify_value, living_hidden_effect, living_set_effect_duration, entity_set_fire_ticks, level_event_play, player_set_camera and player_camera_entity.
+# Daily rows for the server gameplay gap APIs: enchantment_modify_value, living_hidden_effect, living_set_effect_duration, entity_set_fire_ticks, level_event_play, player_set_camera, player_camera_entity and chunk_full_status_changed.
 # PACKAGE TEST TARGET daily REASON; exact logical libtest identities, sorted.
+horizon-client game::native_play_gaps_tests::a_forced_chunk_tells_its_full_status_changes lib daily resources
 horizon-client game::native_play_gaps_tests::a_hidden_effect_reads_back_and_a_duration_is_set lib daily resources
 horizon-client game::native_play_gaps_tests::a_mod_drops_and_moves_the_levels_events lib daily resources
 horizon-client game::native_play_gaps_tests::a_mod_points_a_players_camera_at_an_entity_and_back lib daily resources

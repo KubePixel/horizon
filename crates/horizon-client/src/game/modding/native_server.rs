@@ -925,7 +925,11 @@ impl Game<'_> {
         };
         for change in changes {
             let chunk = mod_api::ChunkRef::new(level, [change.chunk.0, change.chunk.1]);
-            self.native_chunk_ticket_level_updated(chunk, told(change.old), told(change.new));
+            let (old, new) = (told(change.old), told(change.new));
+            self.native_chunk_ticket_level_updated(chunk, old, new);
+            if old.full_status() != new.full_status() {
+                self.native_chunk_full_status_changed(chunk, old.full_status(), new.full_status());
+            }
         }
     }
 
