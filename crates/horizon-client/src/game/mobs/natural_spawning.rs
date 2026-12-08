@@ -1213,7 +1213,7 @@ impl<'a> Game<'a> {
             camel_husk_size: data.camel_husk_size,
         }
     }
-    pub(super) fn natural_level(&self) -> GameLevel<'_, 'a> {
+    pub(in crate::game) fn natural_level(&self) -> GameLevel<'_, 'a> {
         let players = self.level_players();
         let nearest = players
             .iter()

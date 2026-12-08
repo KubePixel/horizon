@@ -545,7 +545,7 @@ impl Game<'_> {
             self.native_entity_target(entity)?;
         }
         let place = self.loot_place_at(origin, None);
-        horizon_world::loot::with_native_loot_place(place, || {
+        let mut drops = horizon_world::loot::with_native_loot_place(place, || {
             let this_entity = entity.is_some();
             match world_items!(self).loot_sequence(table) {
                 Some(sequence) => {
@@ -559,7 +559,9 @@ impl Game<'_> {
                     &mut self.world.random,
                 ),
             }
-        })
+        })?;
+        self.apply_table_modifiers(table, origin, None, None, tool, &mut drops);
+        Some(drops)
     }
     /// Set a block through Level.setBlock. Typed errors distinguish stale/unavailable
     /// levels; Ok(false) preserves vanilla's position/no-change refusal.

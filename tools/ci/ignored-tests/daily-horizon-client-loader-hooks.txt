@@ -10,6 +10,12 @@ horizon-client game::item_hurt_parts_tests::item_parts_decide_which_damage_hurts
 horizon-client game::loot_modifier_tests::a_broken_block_runs_the_modifiers_whose_conditions_hold lib daily resources
 horizon-client game::loot_modifier_tests::a_chests_first_roll_runs_the_modifiers lib daily resources
 horizon-client game::loot_modifier_tests::a_mob_kill_runs_the_modifiers_without_a_loot_drops_listener lib daily resources
+horizon-client game::loot_modifier_tests::a_vault_reward_runs_the_modifiers lib daily resources
+horizon-client game::loot_modifier_tests::a_trial_spawners_ominous_items_run_the_modifiers lib daily resources
+horizon-client game::loot_modifier_tests::a_broken_armor_stand_runs_the_modifiers lib daily resources
+horizon-client game::loot_modifier_tests::a_chickens_egg_runs_the_modifiers lib daily resources
+horizon-client game::loot_modifier_tests::the_attacker_condition_sees_the_killer lib daily resources
+horizon-client game::loot_modifier_tests::a_spawners_equipment_table_runs_the_modifiers lib daily resources
 horizon-client game::maps::tests::a_mod_draws_its_map_decoration_and_keeps_the_sprite_out lib daily resources
 horizon-client game::mod_registry_entries_tests::a_mod_registry_reads_like_the_games lib daily resources
 horizon-client game::model_data_tests::a_block_part_holds_model_data_for_a_position_with_no_block_entity lib daily resources

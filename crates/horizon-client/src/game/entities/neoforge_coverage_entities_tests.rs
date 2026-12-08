@@ -1876,6 +1876,7 @@ struct LoopProbe {
     jump_scale: f32,
     cancel_fall: bool,
     jumps: Arc<Mutex<u32>>,
+    velocities: Arc<Mutex<Vec<[f64; 3]>>>,
 }
 #[mod_api::__subscriptions]
 impl Hooks for LoopProbe {
@@ -1889,6 +1890,15 @@ impl Hooks for LoopProbe {
     fn living_jump(&self, _: &dyn mod_api::LoopContext, event: &mut mod_api::LivingJumpEvent<'_>) {
         if event.kind == "minecraft:player" {
             *self.jumps.lock().unwrap() += 1;
+        }
+    }
+    fn living_jump_velocity(
+        &self,
+        _: &dyn mod_api::LoopContext,
+        event: &mut mod_api::LivingJumpVelocityEvent<'_>,
+    ) {
+        if event.kind == "minecraft:player" {
+            self.velocities.lock().unwrap().push(event.velocity);
         }
     }
     fn living_fall(
@@ -1962,14 +1972,17 @@ fn a_mod_scales_the_power_of_the_players_jump() {
         || {
             crate::entry::install_client_hooks();
             let mut rises = Vec::new();
+            let mut lifts = Vec::new();
             for scale in [1.0, 2.0] {
                 let jumps = Arc::new(Mutex::new(0));
+                let velocities = Arc::new(Mutex::new(Vec::new()));
                 let mut y = 0.0;
                 with_probe(
                     LoopProbe {
                         jump_scale: scale,
                         cancel_fall: false,
                         jumps: jumps.clone(),
+                        velocities: velocities.clone(),
                     },
                     |game| {
                         let jump = horizon_client::sprint::Keys {
@@ -1981,7 +1994,13 @@ fn a_mod_scales_the_power_of_the_players_jump() {
                 );
                 assert_eq!(*jumps.lock().unwrap(), 1, "scale {scale}");
                 rises.push(y - 64.0);
+                // `living_jump_velocity` hears the same jump with the velocity just written.
+                let heard = velocities.lock().unwrap().clone();
+                assert_eq!(heard.len(), 1, "scale {scale}: {heard:?}");
+                lifts.push(heard[0][1]);
             }
+            assert!(lifts[0] > 0.4, "{lifts:?}");
+            assert!((lifts[1] / lifts[0] - 2.0).abs() < 0.01, "{lifts:?}");
             assert!(rises[0] > 0.2, "{rises:?}");
             assert!((rises[1] / rises[0] - 2.0).abs() < 0.1, "{rises:?}");
         },
@@ -2004,6 +2023,7 @@ fn a_mod_cancelling_living_fall_spares_the_player_the_damage() {
                         jump_scale: 1.0,
                         cancel_fall,
                         jumps: Arc::default(),
+                        velocities: Arc::default(),
                     },
                     |game| {
                         now = run_player_loop(game, 72.0, 40, 0, Default::default()).1

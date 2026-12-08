@@ -126,10 +126,13 @@ impl Game<'_> {
                     Some(s) => loot.roll_split(table, sequences.get(s, seed)),
                     None => loot.roll_split(table, random),
                 };
-                drops
+                let mut drops = drops
                     .iter()
                     .map(horizon_client::structure_blocks::loot_item_with_components)
-                    .collect()
+                    .collect();
+                let origin = [key.0, key.1, key.2].map(|c| c as f64 + 0.5);
+                players.game.modify_roll(loot, table, origin, &mut drops);
+                drops
             };
             f(
                 &mut vault,

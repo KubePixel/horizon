@@ -5,7 +5,7 @@ this page is the full picture and is updated when work lands.
 
 ✅ has a Horizon route that works · 🟡 partial · ❌ missing
 
-Last updated: 2026-12-02.
+Last updated: 2026-12-08.
 
 ## Core loader
 
@@ -36,9 +36,9 @@ Last updated: 2026-12-02.
 | Tags | Tags (including mod registries) | ✅ |
 | Recipes (custom types, serializers, ingredients) | `crafting_recipes`, `recipe_serializers` | ✅ |
 | Recipe book categories | `recipe_book_categories` | ✅ |
-| Global loot modifiers | `Registrar::loot_modifier_type` plus `data/neoforge/loot_modifiers/global_loot_modifiers.json` and `data/<ns>/loot_modifiers/*.json`; also `loot_drops`, `loot_table_load`, loot functions and conditions | 🟡 data route runs at the `loot_drops` step (block, mob and use drops) and on container first rolls, fishing, brushing and `/loot`; conditions see the table, block, tool, explosion, `this` entity, origin place and `killed_by_player`; vault, trial spawner, armor stand and gift rolls, and `attacker` predicates are not covered |
+| Global loot modifiers | `Registrar::loot_modifier_type` plus `data/neoforge/loot_modifiers/global_loot_modifiers.json` and `data/<ns>/loot_modifiers/*.json`; also `loot_drops`, `loot_table_load`, loot functions and conditions | ✅ every table roll: block, mob and use drops (`loot_drops` step), container first rolls, fishing, brushing, `/loot`, vault rewards, trial spawner rewards and ominous items, armor stands, gift tables (eggs, scutes), spawner equipment tables and a mod's own `roll_loot_table`; conditions see the table, block, tool, explosion, `this`, `attacker` (the killing player or mob), the origin place and `killed_by_player`. `location_check` with an offset does not hold (the place has the origin's facts only) |
 | Biome modifiers | `biome_modifiers` | ✅ |
-| Structure modifiers | Structures and biome hooks | 🟡 |
+| Structure modifiers | `data/<ns>/neoforge/structure_modifier/*.json` (add and remove spawns, clear overrides, conditions, mod order) | ✅ |
 | Worldgen (dimensions, chunk generators, biome sources, density functions, structure types) | Parts for each | ✅ |
 | Entity attributes and spawn placements | `declare_entity_attributes`, `declare_spawn_placement` | ✅ |
 | Forced chunks (ticket controllers) | `register_ticket_controller` | ✅ |
@@ -97,18 +97,18 @@ The other 53 interfaces (including the new fluid-state one), grouped by area:
 | Key mappings | `register_key_mapping` | ✅ |
 | Entity renderers and layers | `register_entity_renderers`, entity layers | ✅ |
 | Block entity renderers | Block entity drawing parts | ✅ |
-| Models (loaders, standalone, baking result) | Model loaders, standalone models, baking hooks | 🟡 |
-| `ModelData` (dynamic block models) | — | ❌ blocked on design (needs public 26.3 docs) |
+| Models (loaders, standalone, baking result) | `register_model_loaders`, `standalone_models`, `modify_baking_result`, `model_baking_completed` | ✅ |
+| `ModelData` (dynamic block models) | `block_model_data`, `block_state_model_data`, typed model properties, `register_data_models`, `register_model_selectors` | ✅ |
 | Render pipelines and shaders | `register_render_pipelines`, shader params | ✅ |
 | Particles (providers, groups) | `register_particle_providers`, particle groups | ✅ |
 | Item decorations and tooltips | `item_decorations`, tooltip hooks | ✅ |
 | Client extensions: effects (visibility, HUD and inventory icons) | Effect files and effect hooks | ✅ |
-| Client extensions: blocks (hit and break particles, sounds) | Block part hooks | ✅ except dynamic tints |
-| Client extensions: items (arm pose, bob, spread, scope, first-person overlay, hand transform, font) | Item part hooks and existing routes | ✅ / 🟡 |
-| Client extensions: armour (layer tint, texture, dye) | `armor_layer_tint`, `armor_layer_texture` | ✅ custom 3D model ❌ |
+| Client extensions: blocks (hit and break particles, sounds, tints) | Block part hooks, `block_dynamic_tint_values` | ✅ |
+| Client extensions: items (arm pose, bob, spread, scope, first-person overlay, hand transform, font) | Item part hooks and existing routes | ✅ |
+| Client extensions: armour (layer tint, texture, dye, custom 3D model) | `armor_layer_tint`, `armor_layer_texture`, `armor_model_submit` | ✅ |
 | Client extensions: fluids (textures, tint, fog) | Fluid file and fluid models | ✅ |
 | Map decoration renderers | `map_decorations` (sprites), `map_decoration_draw` (own drawing) | ✅ |
-| Hidden neighbour faces (`hidesNeighborFace`) | — | ❌ the mesher's tables can't hold these answers |
+| Hidden neighbour faces (`hidesNeighborFace`) | `register_face_hiders` (native), `register_face_hiding` (declarative, native and wasm) | ✅ |
 
 ## Beyond NeoForge (needed by Create)
 
@@ -149,6 +149,7 @@ table alone: 9%). Regenerate with `python tools/mixin_doc_index.py` (needs `pyth
 
 ## Real gaps
 
-`ModelData`, custom armour 3D models, hidden neighbour faces, and about 20 extension methods tied to
-engine internals (fire contact, landing particles, riders, entity revive, drop capture, fluid sounds,
-item destruction by damage, glide damage).
+None in NeoForge's public API: every event, every applicable extension method and every system above has a
+working route. What is left is beyond the API: the Mixin and access-transformer gaps in the table above
+([KubePixel/kuberizon#4](https://github.com/KubePixel/kuberizon/issues/4)) and the porting roadmap
+([KubePixel/kuberizon#5](https://github.com/KubePixel/kuberizon/issues/5)).

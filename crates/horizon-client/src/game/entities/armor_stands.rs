@@ -1819,12 +1819,16 @@ impl Game<'_> {
                 }
             },
         );
+        let at = [stand.position.x, stand.position.y, stand.position.z];
+        let mut stacks: Vec<ItemStack> = stacks.into_iter().map(|(stack, _)| stack).collect();
+        if !stand.small {
+            let table = "minecraft:entities/armor_stand";
+            let this = Some((stand.id, "minecraft:armor_stand"));
+            self.apply_table_modifiers(table, at, this, None, None, &mut stacks);
+        }
         self.drop_death_items(
             &dying,
-            stacks
-                .into_iter()
-                .map(|(stack, at)| (stack, at, 0))
-                .collect(),
+            stacks.into_iter().map(|stack| (stack, at, 0)).collect(),
             10,
             |_| None,
         );

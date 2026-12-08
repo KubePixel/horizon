@@ -88,14 +88,18 @@ impl TrialSpawnerLevel for GameLevel<'_, '_> {
             .block_collision_boxes(block[0], block[1], block[2])
             .is_empty()
     }
-    fn loot_items(&self, table: &str, seed: i64) -> Vec<ItemStack> {
+    fn loot_items(&self, table: &str, seed: i64, pos: [i32; 3]) -> Vec<ItemStack> {
         let Some(loot) = self.game.server_loot.get() else {
             return Vec::new();
         };
-        loot.roll_split(table, &mut LegacyRandom::new(seed))
+        let mut drops = loot
+            .roll_split(table, &mut LegacyRandom::new(seed))
             .iter()
             .map(horizon_client::structure_blocks::loot_item_with_components)
-            .collect()
+            .collect();
+        let origin = pos.map(|c| c as f64 + 0.5);
+        self.game.modify_roll(&loot, table, origin, &mut drops);
+        drops
     }
     fn seed(&self) -> i64 {
         self.game.level.seed
@@ -220,11 +224,17 @@ impl Game<'_> {
                 let Some(loot) = &loot else {
                     return false;
                 };
-                let drops = match loot.random_sequence(table) {
+                let rolled = match loot.random_sequence(table) {
                     Some(s) => loot.roll_split(table, sequences.get(s, seed)),
                     None => loot.roll_split(table, random),
                 };
-                for stack in &drops {
+                let mut drops: Vec<ItemStack> = rolled
+                    .iter()
+                    .map(horizon_client::structure_blocks::loot_item_with_components)
+                    .collect();
+                let origin = pos.map(|c| c as f64 + 0.5);
+                level.game.modify_roll(loot, table, origin, &mut drops);
+                for stack in drops.iter().cloned() {
                     // The power, which only scales the direction's x and z (0 going up).
                     random.next_double();
                     let spread = 0.017_227_5 * 2.0;
@@ -233,10 +243,7 @@ impl Game<'_> {
                         random.triangle(0.2, spread),
                         random.triangle(0.0, spread),
                     ];
-                    ejected.push((
-                        horizon_client::structure_blocks::loot_item_with_components(stack),
-                        v,
-                    ));
+                    ejected.push((stack, v));
                 }
                 !drops.is_empty()
             };

@@ -584,7 +584,7 @@ SYSTEMS = [
     (r'^Client extensions: blocks', r'hit_effects|break_particles|destroy_effects|hit_sound|break_sound'),
     (r'^Client extensions: items', r'arm_pose|bob_as_entity|spread_as_entity|scope_overlay|first_person|hand_transform'),
     (r'^Client extensions: armour', r'armor_layer|armor_tint'), (r'^Client extensions: fluids', r'fluid_model|fluid.*fog'),
-    (r'^Map decoration', r'map_decoration'), (r'^Hidden neighbour', r'hides_neighbo|hidden_neighbo'),
+    (r'^Map decoration', r'map_decoration'), (r'^Hidden neighbour', r'hides_neighbo|hidden_neighbo|face_hid'),
     (r'^Moving structures', r'moving_structure|structure_assembl|contraption|disassemble'),
 ]
 

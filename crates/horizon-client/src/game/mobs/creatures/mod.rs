@@ -2122,6 +2122,11 @@ impl Game<'_> {
                 .items()
                 .loot_table(table, false, None, &mut self.world.random),
         };
+        let mut stacks = stacks;
+        let kind = self.mobs.iter().find(|m| m.id == mob).map(|m| m.kind.id.clone());
+        if let Some(kind) = kind {
+            self.apply_table_modifiers(table, at, Some((mob, &kind)), None, None, &mut stacks);
+        }
         let dropped = !stacks.is_empty();
         for d in stacks {
             // The ItemEntity constructor's motion, from the entity's own
@@ -9113,7 +9118,7 @@ pub(super) fn projectile_entity(kind: horizon_client::mobs::DamageKind) -> Optio
 }
 /// A Horizon item stack as a loot stack (id, count, damage, enchantments,
 /// and its custom data as SNBT for `minecraft:custom_data` predicates).
-fn to_loot(stack: &ItemStack) -> horizon_world::loot::LootStack {
+pub(super) fn to_loot(stack: &ItemStack) -> horizon_world::loot::LootStack {
     let components = stack
         .custom_data()
         .map(|data| {

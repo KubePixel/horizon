@@ -179,6 +179,8 @@ pub struct ModifierConditionParams<'a> {
     pub killed_by_player: bool,
     /// `LootContextParams.THIS_ENTITY`'s facts and the matcher of an entity predicate.
     pub entity: Option<EntityTarget<'a>>,
+    /// `LootContextParams.ATTACKING_ENTITY`: the killer's facts and the same matcher.
+    pub attacker: Option<EntityTarget<'a>>,
     /// Where the roll happens, for `minecraft:location_check`.
     pub place: Option<&'a horizon_world::loot::LootPlace>,
 }
@@ -225,6 +227,7 @@ impl Items {
             entity_levels: None,
             block_levels: None,
             target: params.entity,
+            attacker: params.attacker,
             location: params
                 .place
                 .map(|_| &location as &dyn Fn(&Value) -> Option<bool>),

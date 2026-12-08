@@ -1656,6 +1656,7 @@ impl Items {
             entity_levels: None,
             block_levels: None,
             target: None,
+            attacker: None,
             location: None,
             keep_empty,
         };
@@ -1823,6 +1824,7 @@ impl Items {
             entity_levels: None,
             block_levels: roll.levels.map(|_| &ask as &LootLevels<'_, R>),
             target: None,
+            attacker: None,
             location,
             keep_empty: roll.keep_empty,
         };
@@ -1889,6 +1891,7 @@ impl Items {
             entity_levels: None,
             block_levels: None,
             target: None,
+            attacker: None,
             location: None,
             keep_empty,
         };
@@ -1925,6 +1928,7 @@ impl Items {
             entity_levels: None,
             block_levels: None,
             target: None,
+            attacker: None,
             location: None,
             keep_empty: false,
         };
@@ -1954,6 +1958,7 @@ impl Items {
             entity_levels: None,
             block_levels: None,
             target: None,
+            attacker: None,
             location: None,
             keep_empty: false,
         };
@@ -2091,6 +2096,7 @@ impl Items {
             entity_levels: levels,
             block_levels: None,
             target,
+            attacker: None,
             location: None,
             keep_empty,
         };
@@ -2227,6 +2233,8 @@ struct LootContext<'a, R> {
     /// Asked only at block enchantment readers; None keeps vanilla's level.
     block_levels: Option<&'a LootLevels<'a, R>>,
     target: Option<EntityTarget<'a>>,
+    /// `LootContextParams.ATTACKING_ENTITY`, for `entity_properties` with `attacker`.
+    attacker: Option<EntityTarget<'a>>,
     /// Bound only for the actual loot-mine location subset.
     location: Option<&'a dyn Fn(&Value) -> Option<bool>>,
     /// Command replacement consumes the emitted list positions, including empty stacks.
@@ -2423,6 +2431,12 @@ impl<R: RandomSource> LootContext<'_, R> {
             {
                 let (target, matcher) = self.target.unwrap();
                 matcher(&c["predicate"], target)
+            }
+            "minecraft:entity_properties"
+                if c["entity"].as_str() == Some("attacker") && self.attacker.is_some() =>
+            {
+                let (attacker, matcher) = self.attacker.unwrap();
+                matcher(&c["predicate"], attacker)
             }
             // `this` with no checks (snow, chorus flower) holds when an entity
             // broke the block (LootItemEntityPropertyCondition needs the entity).
@@ -4824,6 +4838,7 @@ mod tests {
             entity_levels: None,
             block_levels: None,
             target: None,
+            attacker: None,
             location: None,
             keep_empty: false,
         }
@@ -5273,6 +5288,7 @@ mod tests {
         let answered = |pick| LootContext {
             block_levels: Some(&levels),
             target: None,
+            attacker: None,
             ..ctx(&items, pick, &props, "minecraft:stone")
         };
         let count = json!({"pools":[{"rolls":1,"entries":[{"type":"minecraft:item","name":"minecraft:diamond","modifier":[{"type":"minecraft:apply_bonus","enchantment":"minecraft:fortune","formula":"minecraft:uniform_bonus_count","parameters":{"bonusMultiplier":2}}]}]}]});
@@ -5307,6 +5323,7 @@ mod tests {
         let context = LootContext {
             block_levels: Some(&levels),
             target: None,
+            attacker: None,
             ..ctx(&items, None, &props, "minecraft:stone")
         };
         for bonus in [

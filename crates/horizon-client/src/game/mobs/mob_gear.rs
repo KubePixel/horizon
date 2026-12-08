@@ -28,7 +28,7 @@ impl Game<'_> {
     /// (the mob as `this`, its random sequence) is rolled and each stack goes
     /// in the slot `EquipmentUser.resolveSlot` picks, with the table's drop
     /// chance for that slot.
-    pub(super) fn equip_from_table(&mut self, id: u32, table: &Tag) {
+    pub(in crate::game) fn equip_from_table(&mut self, id: u32, table: &Tag) {
         let Some((name, chances)) = equipment_table(table) else {
             return;
         };
@@ -46,13 +46,23 @@ impl Game<'_> {
             ..EntityLootParams::default()
         };
         let seed = self.level.seed;
-        let stacks = match loot.random_sequence(&name) {
+        let mut stacks = match loot.random_sequence(&name) {
             Some(sequence) => {
                 let random = self.rand_sequences.get(sequence, seed);
                 loot.roll_entity(&name, random, &params)
             }
             None => loot.roll_entity(&name, &mut self.world.random, &params),
         };
+        if self.has_loot_modifiers() {
+            let kind = self.mobs.iter().find(|m| m.id == id).map(|m| m.kind.id.clone());
+            let at = self.mobs.iter().find(|m| m.id == id).map(|m| m.position);
+            if let (Some(kind), Some(at)) = (kind, at) {
+                let mut items: Vec<_> = stacks.iter().map(super::creatures::from_loot).collect();
+                let this = Some((id, kind.as_str()));
+                self.apply_table_modifiers(&name, [at.x, at.y, at.z], this, None, None, &mut items);
+                stacks = items.iter().map(super::creatures::to_loot).collect();
+            }
+        }
         let mut inserted: Vec<usize> = Vec::new();
         for stack in stacks.iter().filter(|s| !s.is_empty()) {
             // `resolveSlot`: an `equippable` item goes in its own slot, any

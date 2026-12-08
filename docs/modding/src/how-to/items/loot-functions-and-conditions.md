@@ -65,5 +65,11 @@ Register a type with `Registrar::loot_modifier_type("mymod:add_item", handler)`;
 JSON). A datapack lists modifiers in `data/neoforge/loot_modifiers/global_loot_modifiers.json`
 (`entries`, in order) and each is `data/<ns>/loot_modifiers/<path>.json` with `type`, `conditions`
 and the type's own fields. They run after a block's, mob's or use's table is rolled, before the
-`loot_drops` listeners; chest and other container first rolls, fishing, brushing and `/loot` run them too, with the table id. Conditions read the table, block, tool, explosion, `this` entity (the mob that died, the player who broke the block or opened the container) and the origin place (`minecraft:location_check`); `killed_by_player` holds for a player's mob kill. Unknown types and bad files are logged and skipped. Not yet reached:
-vault, trial spawner, armor stand and gift rolls, `attacker` entity predicates, and location facts beyond the origin (fishing biome, offsets).
+`loot_drops` listeners; chest and other container first rolls, fishing, brushing, `/loot`, vault and
+trial spawner rewards, a trial spawner's ominous items, armor stands, gift tables (a chicken's egg, an
+armadillo's scute), spawner equipment tables and a mod's own `roll_loot_table` run them too, with the
+table id. Conditions read the table, block, tool, explosion, `this` entity (the mob that died, the
+player who broke the block or opened the container), `attacker` (the player or mob that caused the
+death) and the origin place (`minecraft:location_check`); `killed_by_player` holds for a player's mob
+kill. Unknown types and bad files are logged and skipped. A `location_check` with an offset does not
+hold: the place has the origin's facts only.

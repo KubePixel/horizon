@@ -349,6 +349,7 @@ fn queried_ability_tags_use_prepared_item_sets() {
         entity_levels: None,
         block_levels: None,
         target: None,
+        attacker: None,
         location: None,
         keep_empty: false,
     };

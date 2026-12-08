@@ -70,6 +70,8 @@ pub(in crate::game) struct RollFacts {
     pub place: Option<horizon_world::loot::LootPlace>,
     /// `LAST_DAMAGE_PLAYER` is set.
     pub killed_by_player: bool,
+    /// `ATTACKING_ENTITY`: the player or mob that caused the death.
+    pub attacker: Option<horizon_world::loot::LootEntity>,
 }
 
 /// Run `modifiers` over `drops`, in list order.
@@ -113,6 +115,7 @@ pub(in crate::game) fn run_loot_modifiers(
         player: context.player.is_some(),
         killed_by_player: facts.killed_by_player,
         entity: facts.entity.as_ref().map(|e| (e, &matcher as _)),
+        attacker: facts.attacker.as_ref().map(|e| (e, &matcher as _)),
         place: Some(&place),
     };
     let seed = context.origin.iter().fold(7i64, |s, c| {
@@ -182,10 +185,37 @@ impl Game<'_> {
             None if context.player.is_some() => Some(self.killer_loot_entity(None)),
             None => None,
         };
+        let killed = !context.used && context.entity.is_some();
+        let guest_where = |game: &Self, f: &dyn Fn(&horizon_client::lan::guest::Guest) -> bool| {
+            game.lan
+                .iter()
+                .flat_map(|h| h.hub.guests.iter())
+                .find(|g| f(g) && Some(g.conn) != game.lan_acting)
+                .map(|g| g.conn)
+        };
+        // The causing entity's id first (a player or a mob), else the credited player.
+        let causing = context.damage_source.map_or(0, |s| s.causing);
+        let attacker = if !killed {
+            None
+        } else if causing > 0 && self.player.is_some() && causing == self.own_entity_id() {
+            Some(self.killer_loot_entity(None))
+        } else if let Some(conn) =
+            (causing > 0).then(|| guest_where(self, &|g| g.entity_id == causing)).flatten()
+        {
+            Some(self.killer_loot_entity(Some(conn)))
+        } else if let Some(m) = self.mobs.iter().find(|m| causing > 0 && m.id == causing as u32) {
+            Some(self.mob_loot_entity(m))
+        } else if let Some(uuid) = context.player {
+            let guest = guest_where(self, &|g| g.uuid == uuid);
+            Some(self.killer_loot_entity(guest))
+        } else {
+            None
+        };
         RollFacts {
             entity,
             place: Some(place),
-            killed_by_player: !context.used && context.entity.is_some() && context.player.is_some(),
+            killed_by_player: killed && context.player.is_some(),
+            attacker,
         }
     }
     /// Run the listed modifiers over `drops`, in list order, before the `loot_drops` listeners.
@@ -249,6 +279,45 @@ impl Game<'_> {
             used: false,
         });
         self.apply_loot_modifiers(&context, drops);
+        drops.retain(|stack| stack.count > 0 && &*stack.item != "minecraft:air");
+    }
+    /// A table rolled inside a block entity's own tick (vault, trial spawner), where the
+    /// game is only borrowed: the modifiers see the table, the origin and the dimension.
+    pub(in crate::game) fn modify_roll(
+        &self,
+        loot: &horizon_world::loot::LootData,
+        table: &str,
+        origin: [f64; 3],
+        drops: &mut Vec<ItemStack>,
+    ) {
+        let Some(tables) = self.world_tables.as_ref() else {
+            return;
+        };
+        if tables.loot_modifiers.is_empty() {
+            return;
+        }
+        let context = LootDrops::from(mod_api::__private::built::LootDrops {
+            weapon: None,
+            damage_source: None,
+            table,
+            dimension: self.dim.id(),
+            origin,
+            block: None,
+            entity: None,
+            player: None,
+            tool: None,
+            explosion: None,
+            used: false,
+        });
+        run_loot_modifiers(
+            &tables.loot_modifiers,
+            &tables.items,
+            self.pack.assets.registry,
+            Some(loot),
+            &context,
+            RollFacts::default(),
+            drops,
+        );
         drops.retain(|stack| stack.count > 0 && &*stack.item != "minecraft:air");
     }
 }

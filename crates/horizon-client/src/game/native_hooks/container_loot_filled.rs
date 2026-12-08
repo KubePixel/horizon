@@ -35,6 +35,7 @@ impl Game<'_> {
             entity: Some(self.killer_loot_entity(None)),
             place: Some(self.loot_place_at(origin, None)),
             killed_by_player: false,
+            attacker: None,
         });
         self.with_level(|_, level, _| {
             level.container_fill_hook_with(table, target, origin, player, facts, drops)
