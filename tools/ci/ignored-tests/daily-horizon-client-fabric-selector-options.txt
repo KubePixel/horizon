@@ -1,0 +1,2 @@
+# Fabric's EntitySelectorOptionRegistry: a mod's [name=value] option parsed from a command filters the selected entities.
+horizon-client game::native_entity_selectors::tests::a_mod_option_parsed_from_the_command_keeps_only_the_entities_its_predicate_matches lib daily game-boot

@@ -691,6 +691,42 @@ fn a_registered_token_reads_as_a_whole_word_before_the_vanilla_letter() {
     assert_eq!(error.key, "argument.entity.selector.unknown");
 }
 #[test]
+fn a_mod_option_checks_its_raw_value_passes_negation_and_may_be_non_repeatable() {
+    let mut reg = reg();
+    for (name, repeatable) in [("test_tall", true), ("test_once", false)] {
+        reg.selector_options
+            .push(horizon_client_core::registries::SelectorOption {
+                name: name.into(),
+                description: "test.option".into(),
+                repeatable,
+                check: std::sync::Arc::new(|value, _| match value {
+                    "true" | "false" | "a b" => Ok(()),
+                    other => Err(format!("not a boolean: {other}")),
+                }),
+            });
+    }
+    let parse = |text: &str| selector::parse(&mut Reader::new(text), &reg, true);
+    let s = parse("@e[test_tall=true,test_tall= ! false ,limit=2]").unwrap();
+    assert_eq!(
+        s.options,
+        [
+            ("test_tall".to_owned(), "true".to_owned(), false),
+            ("test_tall".to_owned(), "false".to_owned(), true),
+        ]
+    );
+    assert_eq!(s.limit, 2);
+    let s = parse("@a[test_tall=\"a b\"]").unwrap();
+    assert_eq!(s.options, [("test_tall".into(), "a b".into(), false)]);
+
+    let error = parse("@e[test_tall=maybe]").unwrap_err();
+    assert_eq!(error.message.plain(), "not a boolean: maybe");
+    assert_eq!(error.cursor, "@e[test_tall=".len());
+    let error = parse("@e[test_once=true,test_once=false]").unwrap_err();
+    assert_eq!(error.key, "argument.entity.options.inapplicable");
+    let error = parse("@e[test_other=true]").unwrap_err();
+    assert_eq!(error.key, "argument.entity.options.unknown");
+}
+#[test]
 fn a_uuid_selects_by_entity_uuid() {
     // EntitySelectorParser.parseNameOrUUID: a UUID sets entityUUID and
     // includesEntities, never playerName (which findEntities checks first).

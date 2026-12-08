@@ -957,6 +957,7 @@ impl Game<'_> {
         if self.remote.is_none() {
             self.ui.registries.selector_tokens = super::native_entity_selectors::selector_tokens();
         }
+        self.ui.registries.selector_options = super::native_entity_selectors::selector_options();
         // After the export, which keys the registry with vanilla's tags.
         self.sync_stat_registries();
         self.sync_pack_tag_ids();

@@ -89,7 +89,72 @@ impl EntitySelectorsRegistrar for PartRegistrar {
             },
         );
     }
+
+    fn add_entity_selector_option(
+        &mut self,
+        id: &str,
+        description: &str,
+        repeatable: bool,
+        option: Arc<dyn crate::EntitySelectorOption>,
+    ) {
+        // Fabric's option word: `Identifier.toDebugFileName`, so vanilla's reader takes it whole.
+        let name = id.replace([':', '/'], "_");
+        let valid = id.split_once(':').is_some_and(|(namespace, path)| {
+            !namespace.is_empty()
+                && !path.is_empty()
+                && namespace
+                    .bytes()
+                    .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'-' | b'.'))
+                && path
+                    .bytes()
+                    .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'-' | b'.' | b'/'))
+        });
+        let index = self
+            .parts
+            .entity_selector_options
+            .partition_point(|info| *info.name < *name);
+        let refusal = if !valid || id.len() > 32767 || description.encode_utf16().count() > 32767
+        {
+            Some(format!(
+                "{} registered invalid selector option {id}",
+                self.mod_id
+            ))
+        } else if VANILLA_OPTIONS.contains(&name.as_str()) {
+            Some(format!(
+                "{} registered selector option {id}, which is vanilla's {name}",
+                self.mod_id
+            ))
+        } else if self
+            .parts
+            .entity_selector_options
+            .get(index)
+            .is_some_and(|other| *other.name == *name)
+        {
+            Some(format!(
+                "{} registered selector option {name} twice",
+                self.mod_id
+            ))
+        } else {
+            None
+        };
+        if let Some(refusal) = refusal {
+            self.refused.push(refusal);
+            return;
+        }
+        self.parts.entity_selector_options.insert(
+            index,
+            EntitySelectorOptionInfo {
+                name: name.into(),
+                description: description.into(),
+                repeatable,
+                option,
+            },
+        );
+    }
 }
+
+/// Vanilla's option words with an `_`, which a mod's option never replaces.
+const VANILLA_OPTIONS: [&str; 2] = ["x_rotation", "y_rotation"];
 
 /// Fixtures that tests of other crates use to install entity selector tokens.
 #[cfg(any(test, feature = "testing"))]
@@ -135,6 +200,42 @@ pub mod tests {
                 .collect::<Vec<_>>(),
             ["t0", "t1", "t2", "t3", "t4", "t5", "t6"]
         );
+    }
+
+    #[test]
+    fn option_registration_names_the_word_and_refuses_invalid_vanilla_and_duplicate_ids() {
+        struct Any;
+        impl crate::EntitySelectorOption for Any {
+            fn parse(&self, _: &str, _: bool) -> Result<(), String> {
+                Ok(())
+            }
+            fn matches(
+                &self,
+                _: &mut dyn crate::ServerHost,
+                _: &crate::CommandSource,
+                _: &str,
+                _: bool,
+                _: crate::EntityRef,
+            ) -> bool {
+                true
+            }
+        }
+        let mut registrar = super::PartRegistrar::new("options");
+        for id in ["test:tall", "test:a/b", "test_tall", "Test:x", "x:rotation", "test:tall"] {
+            registrar.add_entity_selector_option(id, "d", true, std::sync::Arc::new(Any));
+        }
+        let names: Vec<_> = registrar
+            .parts
+            .entity_selector_options
+            .iter()
+            .map(|info| info.name.as_ref())
+            .collect();
+        assert_eq!(names, ["test_a_b", "test_tall"]);
+        assert_eq!(registrar.refused.len(), 4);
+        assert!(registrar.refused[0].contains("invalid selector option test_tall"));
+        assert!(registrar.refused[1].contains("invalid selector option Test:x"));
+        assert!(registrar.refused[2].contains("vanilla's x_rotation"));
+        assert!(registrar.refused[3].contains("test_tall twice"));
     }
 
     #[test]

@@ -205,6 +205,32 @@ pub fn entity_selector_type(name: &str) -> Option<&'static dyn crate::EntitySele
         .map(|index| selectors[index].selector.as_ref())
 }
 
+/// The selector options mods registered at startup: option word, tooltip key, whether it may
+/// repeat, and its handler, for the game's command registries. Not part of the mod surface.
+pub fn entity_selector_options()
+-> impl Iterator<Item = (&'static str, &'static str, bool, &'static dyn crate::EntitySelectorOption)>
+{
+    crate::parts::installed_entity_selector_options()
+        .iter()
+        .map(|info| {
+            (
+                info.name.as_ref(),
+                info.description.as_ref(),
+                info.repeatable,
+                info.option.as_ref(),
+            )
+        })
+}
+
+/// Resolve an installed selector option's handler by its option word.
+pub fn entity_selector_option(name: &str) -> Option<&'static dyn crate::EntitySelectorOption> {
+    let options = crate::parts::installed_entity_selector_options();
+    options
+        .binary_search_by(|info| info.name.as_ref().cmp(name))
+        .ok()
+        .map(|index| options[index].option.as_ref())
+}
+
 /// The startup package inventory at an owning engine load boundary.
 pub fn loaded_mods() -> LoadedMods {
     LoadedMods::new()

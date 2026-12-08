@@ -333,7 +333,15 @@ impl<'r, 'a> SelectorParser<'r, 'a> {
             "tag" | "nbt" | "predicate" => true,
             "scores" => !self.scores_option,
             "advancements" => !self.advancements_option,
-            _ => return None,
+            // A mod's option; a non-repeatable one is spent once given (Fabric's custom flag).
+            _ => {
+                let option = self
+                    .reg
+                    .selector_options
+                    .iter()
+                    .find(|o| o.name == option)?;
+                option.repeatable || !self.s.options.iter().any(|(name, ..)| *name == option.name)
+            }
         })
     }
 
@@ -714,7 +722,32 @@ impl<'r, 'a> SelectorParser<'r, 'a> {
                 let id = read_identifier(self.reader)?;
                 self.s.predicates.push((id, inverted));
             }
-            _ => {}
+            _ => {
+                let reg = self.reg;
+                let Some(option) = reg.selector_options.iter().find(|o| o.name == key) else {
+                    return Ok(());
+                };
+                let negated = self.should_invert();
+                let start = self.reader.cursor;
+                let value = if self.reader.can_read() && matches!(self.reader.peek(), '"' | '\'') {
+                    self.reader.read_string()?
+                } else {
+                    // shortcut: an unquoted value ends at the next `,` or `]`, so it cannot nest
+                    // brackets; quote it, or upgrade when a mod needs `{...}` values.
+                    let rest = &self.reader.string[start..];
+                    let value = rest[..rest.find([',', ']']).unwrap_or(rest.len())].trim_end();
+                    self.reader.cursor += value.len();
+                    value.to_owned()
+                };
+                if let Err(message) = (option.check)(&value, negated) {
+                    self.reader.cursor = start;
+                    return Err(CommandError::at(
+                        horizon_client_core::text::Text::literal(message),
+                        self.reader,
+                    ));
+                }
+                self.s.options.push((option.name.clone(), value, negated));
+            }
         }
         Ok(())
     }
@@ -828,6 +861,14 @@ impl<'r, 'a> SelectorParser<'r, 'a> {
                     horizon_client_core::lang::get(&format!(
                         "argument.entity.options.{o}.description"
                     )),
+                );
+            }
+        }
+        for o in &self.reg.selector_options {
+            if self.can_use(&o.name) && o.name.starts_with(&lower) {
+                b.suggest_tooltip(
+                    format!("{}=", o.name),
+                    horizon_client_core::lang::get(&o.description),
                 );
             }
         }

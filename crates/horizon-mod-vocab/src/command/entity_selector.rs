@@ -78,3 +78,30 @@ pub trait EntitySelectorType: Send + Sync + 'static {
 }
 
 crate::wire::wire_handlers::handler!(dyn EntitySelectorType, "EntitySelectorType");
+
+/// A `[name=value]` option a mod registers for every selector, vanilla's and mods' tokens alike
+/// (Fabric's `EntitySelectorOptionRegistry`): `@e[mymod_color=red]`.
+///
+/// Register it once, from `Hooks::register`, with `Registrar::register_entity_selector_option`.
+/// The game keeps one value per option and calls it on the server thread: implement it to be
+/// shared, without mutable state.
+pub trait EntitySelectorOption: Send + Sync + 'static {
+    /// Check `value` when the selector is parsed: the option's raw text after `=` and an optional
+    /// `!` (`negated`), unquoted when it was quoted, else up to the next `,` or `]`.
+    /// `Err(message)` refuses the command with `message` at the value.
+    fn parse(&self, value: &str, negated: bool) -> Result<(), String>;
+
+    /// Whether `entity` stays selected, asked for each candidate with the value [`Self::parse`]
+    /// accepted, after the base selection and vanilla's options, before sorting and the limit.
+    /// `source` is the command's origin. The option applies `negated` itself.
+    fn matches(
+        &self,
+        host: &mut dyn ServerHost,
+        source: &CommandSource,
+        value: &str,
+        negated: bool,
+        entity: EntityRef,
+    ) -> bool;
+}
+
+crate::wire::wire_handlers::handler!(dyn EntitySelectorOption, "EntitySelectorOption");

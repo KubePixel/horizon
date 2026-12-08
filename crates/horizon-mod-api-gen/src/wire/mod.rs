@@ -176,6 +176,7 @@ const EXPORTS: &[&str] = &[
     "EnchantmentDamageEffect",
     "CommandArgumentType",
     "EntitySelectorType",
+    "EntitySelectorOption",
     "GroundStateProvider",
     "PlaceProvider",
     "TooltipAppender",

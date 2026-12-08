@@ -134,6 +134,8 @@ pub struct Parts {
     pub(crate) loot_modifiers: HashMap<Box<str>, (usize, Arc<dyn crate::LootModifierHandler>)>,
     /// Entity selector tokens the mods registered, by name, in registration order.
     pub(crate) entity_selectors: Vec<EntitySelectorInfo>,
+    /// Entity selector options the mods registered, in option-word order.
+    pub(crate) entity_selector_options: Vec<EntitySelectorOptionInfo>,
     /// Frozen raw payload declarations and their sole receiving owners.
     pub(crate) payloads: Option<Arc<crate::parts::payloads::Payloads>>,
     /// Only the parts that override each scoped hook, resolved at load or reload.

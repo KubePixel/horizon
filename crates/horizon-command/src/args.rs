@@ -458,6 +458,8 @@ pub struct Selector {
     pub advancements: Vec<(String, AdvCondition)>,
     /// `predicate=` ids.
     pub predicates: Vec<(String, bool)>,
+    /// Mods' options: the option word, its raw value, and whether `!` negated it.
+    pub options: Vec<(String, String, bool)>,
 }
 /// An `advancements=` entry: all done or not, or per-criterion states.
 #[derive(Clone, Debug, PartialEq)]

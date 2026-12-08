@@ -17,6 +17,23 @@ pub struct SelectorToken {
     /// A `sort=` value: `nearest`, `furthest`, `random` or `arbitrary`.
     pub sort: &'static str,
 }
+/// A `[name=value]` selector option a mod registered (Fabric's `EntitySelectorOptionRegistry`).
+#[derive(Clone)]
+pub struct SelectorOption {
+    /// The option word (`mymod_color`).
+    pub name: String,
+    /// The completion's tooltip, a translation key.
+    pub description: String,
+    /// Whether one selector may give the option more than once.
+    pub repeatable: bool,
+    /// The mod's check of the raw value and its `!`: the message it refuses with.
+    pub check: std::sync::Arc<dyn Fn(&str, bool) -> Result<(), String> + Send + Sync>,
+}
+impl std::fmt::Debug for SelectorOption {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "SelectorOption({})", self.name)
+    }
+}
 /// Who a completion is for, when a mod's own argument type completes the text:
 /// the player typing, whose command permission level is [`Registries::permission`].
 /// The mod's provider decides what to offer; the game does not filter its answer.
@@ -103,6 +120,8 @@ pub struct Registries {
     pub by_registry: BTreeMap<String, RegistryIds>,
     /// The selector tokens mods registered (`@allies`), in registration order.
     pub selector_tokens: Vec<SelectorToken>,
+    /// The `[name=value]` selector options mods registered.
+    pub selector_options: Vec<SelectorOption>,
     /// Blocks whose default state has a block entity.
     pub block_entities: std::collections::BTreeSet<String>,
     /// Block tag -> member blocks.

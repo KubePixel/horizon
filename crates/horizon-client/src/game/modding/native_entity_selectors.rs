@@ -3,7 +3,7 @@
 use super::Game;
 use super::commands::Target;
 use horizon_client::command::args::Selector;
-use horizon_client_core::registries::SelectorToken;
+use horizon_client_core::registries::{SelectorOption, SelectorToken};
 use mod_api::SelectorSort;
 
 /// The frozen base selections validated when the installed mods registered their tokens.
@@ -24,10 +24,28 @@ pub(super) fn selector_tokens() -> Vec<SelectorToken> {
         .collect()
 }
 
+/// The `[name=value]` options the installed mods registered, each checking its value with the
+/// mod's handler; a panicking handler refuses the value as an unanswered command.
+pub(super) fn selector_options() -> Vec<SelectorOption> {
+    mod_api::__private::entity_selector_options()
+        .map(|(name, description, repeatable, option)| SelectorOption {
+            name: name.to_owned(),
+            description: description.to_owned(),
+            repeatable,
+            check: std::sync::Arc::new(move |value, negated| {
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    option.parse(value, negated)
+                }))
+                    .unwrap_or_else(|_| Err(horizon_client_core::lang::get("command.failed")))
+            }),
+        })
+        .collect()
+}
+
 impl Game<'_> {
-    /// `select_in_level`, then, for a mod's token, only the candidates its type keeps: after the
-    /// base selection and the `[...]` options, before sorting and the limit. A vanilla selector
-    /// costs nothing more.
+    /// `select_in_level`, then only the candidates a mod's token type and mods' options keep:
+    /// after the base selection and vanilla's options, before sorting and the limit. A vanilla
+    /// selector costs nothing more.
     pub(super) fn native_selector_kept(
         &mut self,
         s: &Selector,
@@ -35,10 +53,24 @@ impl Game<'_> {
         origin: [f64; 3],
     ) -> Vec<(Target, f64)> {
         let selected = self.select_in_level(candidates, s, origin);
-        let Some(token) = &s.token else {
+        if s.token.is_none() && s.options.is_empty() {
             return selected;
+        }
+        let selector = match &s.token {
+            Some(token) => match mod_api::__private::entity_selector_type(token) {
+                Some(selector) => Some(selector),
+                None => return Vec::new(),
+            },
+            None => None,
         };
-        let Some(selector) = mod_api::__private::entity_selector_type(token) else {
+        let Some(options) = s
+            .options
+            .iter()
+            .map(|(name, value, negated)| {
+                mod_api::__private::entity_selector_option(name).map(|o| (o, value, *negated))
+            })
+            .collect::<Option<Vec<_>>>()
+        else {
             return Vec::new();
         };
         let Ok(source) = self.native_command_origin(self.ui.registries.permission) else {
@@ -51,9 +83,12 @@ impl Game<'_> {
                     return false;
                 };
                 let host: &mut dyn mod_api::ServerHost = self;
-                // A panicking type keeps nothing, as an unanswered predicate.
+                // A panicking type or option keeps nothing, as an unanswered predicate.
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    selector.matches(host, &source, entity)
+                    selector.is_none_or(|selector| selector.matches(&mut *host, &source, entity))
+                        && options.iter().all(|(option, value, negated)| {
+                            option.matches(&mut *host, &source, value, *negated, entity)
+                        })
                 }))
                 .unwrap_or(false)
             })
@@ -92,6 +127,75 @@ mod tests {
         fn register(&self, r: &mut dyn mod_api::Registrar, _: &mod_api::RegistrationContext) {
             r.register_entity_selector("allies", Teammates(self.0.clone()));
         }
+    }
+
+    /// `test:tall`: `true` keeps this mod's tall roster, `false` the rest; `!` flips it.
+    struct Tall;
+    impl mod_api::EntitySelectorOption for Tall {
+        fn parse(&self, value: &str, _: bool) -> Result<(), String> {
+            match value {
+                "true" | "false" => Ok(()),
+                _ => Err(format!("tall is true or false, not {value}")),
+            }
+        }
+        fn matches(
+            &self,
+            _: &mut dyn mod_api::ServerHost,
+            _: &mod_api::CommandSource,
+            value: &str,
+            negated: bool,
+            entity: mod_api::EntityRef,
+        ) -> bool {
+            (matches!(entity.id(), 112 | 115) == (value == "true")) != negated
+        }
+    }
+    struct TallMod;
+    #[mod_api::__subscriptions]
+    impl mod_api::Hooks for TallMod {
+        fn register(&self, r: &mut dyn mod_api::Registrar, _: &mod_api::RegistrationContext) {
+            r.register_entity_selector_option("test:tall", "test.option.tall", true, Tall);
+        }
+    }
+
+    #[test]
+    #[ignore = "daily"]
+    fn a_mod_option_parsed_from_the_command_keeps_only_the_entities_its_predicate_matches() {
+        let mods: mod_api::Mods =
+            vec![mod_api::ModEntry::new("option_fixture", Box::new(TallMod))].into();
+        crate::game::api_values::install_parts(&mods).unwrap();
+        mod_platform::testing::with_mods(mods, || {
+            crate::game::native_guest_turn_tests::with_guests(|game| {
+                game.build_registries();
+                game.as_guest(12, |game| {
+                    let kind = game.res.mob_types().get("minecraft:pig").unwrap().clone();
+                    for (id, x) in [(111, 1.0), (112, 2.0), (113, 1.5), (115, 3.0)] {
+                        game.mobs.push(horizon_client::mobs::Mob::new(
+                            id,
+                            kind.clone(),
+                            Vec3::new(x, 0.0, 0.0),
+                            0.0,
+                        ));
+                    }
+                    let mut select = |text: &str| {
+                        let mut reader = horizon_client::command::Reader::new(text);
+                        let selector = horizon_client::command::selector::parse(
+                            &mut reader,
+                            &game.ui.registries,
+                            true,
+                        )?;
+                        Ok::<_, horizon_client::command::CommandError>(game.select(&selector))
+                    };
+                    let tall = select("@e[type=minecraft:pig,test_tall=true]").unwrap();
+                    assert_eq!(tall.len(), 2);
+                    assert!(tall.contains(&Target::Mob(112)) && tall.contains(&Target::Mob(115)));
+                    let short = select("@e[type=minecraft:pig,test_tall=!true]").unwrap();
+                    assert_eq!(short.len(), 2);
+                    assert!(short.contains(&Target::Mob(111)) && short.contains(&Target::Mob(113)));
+                    let error = select("@e[test_tall=very]").unwrap_err();
+                    assert_eq!(error.message.plain(), "tall is true or false, not very");
+                });
+            });
+        });
     }
 
     #[test]
