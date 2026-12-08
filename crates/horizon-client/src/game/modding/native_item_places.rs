@@ -195,6 +195,20 @@ impl Game<'_> {
         };
         mod_api::Identifier::parse(&entity).ok()
     }
+    /// `BucketItem.content`: the fluid the bucket item `stack` holds (a mob bucket's water, the
+    /// sulfur cube bucket's and the empty bucket's `minecraft:empty`); None for an item no
+    /// `BucketItem` is, such as the powder snow bucket.
+    pub(super) fn item_bucket_fluid(&self, stack: &ItemStack) -> Option<mod_api::FluidKey> {
+        use horizon_world::{fluid::FluidKind, level::BucketContent};
+        let fluid = match horizon_client::items::bucket_contents(&stack.item) {
+            Some((BucketContent::Fluid(kind), ..)) => kind,
+            Some((BucketContent::MobWater, ..)) => FluidKind::Water,
+            Some((BucketContent::Nothing, ..)) => FluidKind::Empty,
+            None if &*stack.item == "minecraft:bucket" => FluidKind::Empty,
+            _ => return None,
+        };
+        mod_api::__private::fluid_key(fluid.name())
+    }
     /// The stack at a player's or an item entity's place; none for an empty one, a player who
     /// isn't here or is dead, an item entity not in the level in place, any other place
     /// (`ItemPlace::stack` reads those), and on a client.

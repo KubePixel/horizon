@@ -57,6 +57,12 @@ pub trait ClientInputClientHost {
     #[access(ClientSetup)]
     fn playing(&self) -> bool;
     /// Side: client.
+    /// `MouseHandler.isMouseGrabbed` (the `mouseGrabbed` field Fabric mods read through an
+    /// accessor): whether the game holds the pointer for turning the view, as it does in play
+    /// with no screen open. False while a screen or the pause menu has it, and with no window.
+    #[access(ClientSetup)]
+    fn pointer_grabbed(&self) -> bool;
+    /// Side: client.
     /// A vanilla mapping (`key.forward`, `key.jump`, `key.attack`…): whether
     /// it is held (`KeyMapping.isDown`), and its key's name as Controls shows
     /// it. `Ok(None)` for a mapping it doesn't answer for. Refuses an invalid

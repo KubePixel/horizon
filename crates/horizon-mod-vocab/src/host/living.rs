@@ -236,6 +236,15 @@ pub trait LivingBackend {
     #[access(WorldOnly)]
     fn living_used_item_hand(&self, living: LivingRef) -> Option<Hand>;
     /// Side: both.
+    /// The arm swing (`LivingEntity.swingState`, 26.3's form of the older `swinging`,
+    /// `swingTime` and `swingingArm` that Fabric mods read through accessors): whether a swing
+    /// is under way (`isSwinging`), the ticks it has run (`SwingState.ticks`, 0 when none is),
+    /// and its hand (`SwingDescription.hand`, the main hand when none is). A player in place, a
+    /// guest or a mob; on a client, the local player's only. None for an armor stand or the
+    /// dragon, and for a stale handle.
+    #[access(WorldOnly)]
+    fn living_swing_state(&self, living: LivingRef) -> Option<(bool, i32, Hand)>;
+    /// Side: both.
     /// `LivingEntity.isBlocking`: whether a player or a mob holds up an item that blocks attacks
     /// (a shield, or any item with `minecraft:blocks_attacks`): it is using that item, from either
     /// hand, and has used it for the component's `block_delay_seconds` (5 ticks for a shield).

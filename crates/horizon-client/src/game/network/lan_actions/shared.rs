@@ -274,6 +274,10 @@ impl GuestPlay {
     pub(in crate::game) fn attack_item(&self) -> Option<&str> {
         self.attack_item.as_deref()
     }
+    /// The guest's arm swing (`LivingEntity.swingState`).
+    pub(in crate::game) fn swing(&self) -> &horizon_client::first_person::SwingState {
+        &self.swing
+    }
     /// The item in use: its slot and for how many ticks.
     pub(super) fn using(&self) -> Option<(usize, u32)> {
         self.using

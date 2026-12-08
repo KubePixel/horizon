@@ -209,6 +209,40 @@ impl Game<'_> {
             _ => None,
         }
     }
+    /// `LivingEntity.swingState`: whether a swing is under way, its `ticks` (0 when none is)
+    /// and its hand (main when none is). On a client, the local player's only.
+    pub(in crate::game) fn living_swing_state(
+        &self,
+        living: LivingRef,
+    ) -> Option<(bool, i32, Hand)> {
+        let state = |s: &horizon_client::first_person::SwingState| {
+            (
+                s.swinging(),
+                if s.swinging() { s.ticks } else { 0 },
+                s.attack_hand(),
+            )
+        };
+        match self.native_living_read_target(living)? {
+            Target::Player => Some(state(&self.swing)),
+            Target::Guest(conn) => Some(state(self.lan.as_ref()?.play.get(&conn)?.swing())),
+            Target::Mob(id) => {
+                let m = self.mobs.iter().find(|m| m.id == id && !m.removed)?;
+                // A mob's `swing_time` counts one behind vanilla's `ticks` (`Mob::start_swing`).
+                let ticks = if m.ai.swinging {
+                    m.ai.swing_time + 1
+                } else {
+                    0
+                };
+                let hand = if m.swing_is_off_hand() {
+                    Hand::Off
+                } else {
+                    Hand::Main
+                };
+                Some((m.ai.swinging, ticks, hand))
+            }
+            _ => None,
+        }
+    }
     /// `LivingEntity.startUsingItem`: starts using the item in `hand`, for its
     /// `getUseDuration` as a mod's use-item Start hook left it, without the
     /// item's own `use` (no ammo check, no sound). True when the use started:
@@ -678,6 +712,66 @@ mod tests {
             let style = Identifier::parse("example:flag").unwrap();
             assert!(!game.living_set_waypoint_style(stale, &style));
             assert!(!game.living_set_waypoint_color(stale, Some(0xFF)));
+        });
+    }
+
+    /// `living_swing_state` reads the swing a swing started: its hand and ticks while it runs,
+    /// counted by the mob's own swing tick and the player's `SwingState.tick`, then no swing
+    /// (main hand, 0 ticks) once it is over. An armor stand keeps none.
+    #[test]
+    #[ignore = "daily"]
+    fn a_swing_reads_its_hand_and_ticks_until_it_ends() {
+        use horizon_client::entities::ArmorStand;
+        with_game(|game| {
+            let kind = game
+                .res
+                .mob_types()
+                .get("minecraft:zombie")
+                .unwrap()
+                .clone();
+            game.mobs.push(Mob::new(12, kind, Vec3::ZERO, 0.0));
+            let zombie = game.living(game.entity(12).unwrap()).unwrap();
+            assert_eq!(
+                game.living_swing_state(zombie),
+                Some((false, 0, Hand::Main))
+            );
+            assert!(game.living_swing(zombie, Hand::Off, false));
+            assert_eq!(game.living_swing_state(zombie), Some((true, 0, Hand::Off)));
+            horizon_client::mobs::ai::tick_swing(&mut game.mobs[0]);
+            assert_eq!(game.living_swing_state(zombie), Some((true, 1, Hand::Off)));
+            for _ in 0..20 {
+                horizon_client::mobs::ai::tick_swing(&mut game.mobs[0]);
+            }
+            assert_eq!(
+                game.living_swing_state(zombie),
+                Some((false, 0, Hand::Main))
+            );
+
+            game.player =
+                Some(horizon_client::motion::PlayerMotion::new(game.motion, Vec3::ZERO).unwrap());
+            crate::game::native_entity_refs::tests::bind_local_player(game, 20, 123);
+            let player = game.living(game.entity(20).unwrap()).unwrap();
+            assert_eq!(
+                game.living_swing_state(player),
+                Some((false, 0, Hand::Main))
+            );
+            assert!(game.living_swing(player, Hand::Off, false));
+            assert_eq!(game.living_swing_state(player), Some((true, 0, Hand::Off)));
+            game.swing.tick();
+            game.swing.tick();
+            assert_eq!(game.living_swing_state(player), Some((true, 2, Hand::Off)));
+            for _ in 0..20 {
+                game.swing.tick();
+            }
+            assert_eq!(
+                game.living_swing_state(player),
+                Some((false, 0, Hand::Main))
+            );
+
+            game.armor_stands
+                .push(ArmorStand::new(90, Vec3::new(0.5, 64.0, 0.5), 0.0));
+            let stand = game.living(game.entity(90).unwrap()).unwrap();
+            assert_eq!(game.living_swing_state(stand), None);
         });
     }
 

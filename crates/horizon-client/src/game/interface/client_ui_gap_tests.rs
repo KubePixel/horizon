@@ -388,7 +388,12 @@ fn a_mod_hears_and_swallows_the_mouse_look_delta() {
             )
             .unwrap(),
         );
+        assert!(
+            !(&*game as &dyn mod_api::ClientHost).pointer_grabbed(),
+            "no window grabbed it"
+        );
         game.captured = true;
+        assert!((&*game as &dyn mod_api::ClientHost).pointer_grabbed());
         game.focused = true;
         game.screen = Screen::Playing;
         game.mouse.add_motion(6.0, -2.0);

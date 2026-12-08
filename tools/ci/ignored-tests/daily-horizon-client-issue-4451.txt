@@ -1837,6 +1837,7 @@ horizon-client game::native_living_writes::tests::a_mobs_stuck_arrows_and_stinge
 horizon-client game::native_living_writes::tests::a_mobs_swing_reaches_clients_with_the_hand_asked_for lib daily resources
 horizon-client game::native_living_writes::tests::a_player_keeps_its_stuck_arrows_and_item_use_timer lib daily resources
 horizon-client game::native_living_writes::tests::a_start_a_mod_refuses_starts_nothing lib daily resources
+horizon-client game::native_living_writes::tests::a_swing_reads_its_hand_and_ticks_until_it_ends lib daily resources
 horizon-client game::native_living_writes::tests::a_use_released_from_its_own_tick_stays_released lib daily resources
 horizon-client game::native_living_writes::tests::a_use_with_the_button_up_is_released_on_its_next_tick lib daily resources
 horizon-client game::native_living_writes::tests::a_waypoint_write_on_a_mob_is_kept_with_the_waypoint lib daily resources

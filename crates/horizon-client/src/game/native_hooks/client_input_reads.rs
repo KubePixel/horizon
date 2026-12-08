@@ -12,6 +12,10 @@ impl Game<'_> {
             && self.sign_edit.is_none()
             && self.book.is_none()
     }
+    /// `MouseHandler.isMouseGrabbed`: the game holds the pointer.
+    pub(in crate::game) fn pointer_grabbed(&self) -> bool {
+        self.captured
+    }
     /// Milliseconds on the game's own clock (`Util.getMillis`), counting from the game's start:
     /// the clock the HUD's scrolling labels and the screens' text fields read too.
     pub(in crate::game) fn millis(&self) -> u64 {

@@ -89,6 +89,16 @@ pub trait ItemsHost {
     #[access(Metadata)]
     fn bucket_entity_type(&self, stack: &ItemStack) -> Option<Identifier>;
     /// Side: both.
+    /// `BucketItem.content` (`BucketItem.getContent`; Fabric mods read the field through an
+    /// accessor): the fluid the bucket item `stack` holds. `minecraft:empty` for the empty
+    /// bucket and the sulfur cube bucket, `minecraft:water` for the water bucket and the other
+    /// mob buckets (a `MobBucketItem` is a water `BucketItem`; so is a mod's
+    /// `Registrar::register_mob_bucket`), `minecraft:lava` for the lava bucket, and a mod
+    /// fluid's still fluid for that fluid's bucket. None for any other item, the powder snow
+    /// bucket included (a `SolidBucketItem`, no `BucketItem`).
+    #[access(Metadata)]
+    fn item_bucket_fluid(&self, stack: &ItemStack) -> Option<FluidKey>;
+    /// Side: both.
     /// The stack an SNBT item compound stands for, read as `ItemStack.CODEC` reads a saved
     /// item: `{id:"minecraft:diamond_sword",count:1,components:{"minecraft:damage":5}}`
     /// (`count` 1 when missing, `stone` is `minecraft:stone`). This API refuses with None:

@@ -1,6 +1,6 @@
 //! A content mod's potted plant, spawn eggs and mob bucket: the host reads
-//! `flower_pot_potted_block`, `spawn_egg_for` and `bucket_entity_type`, and a mob a water
-//! bucket picks up and a bucket releases.
+//! `flower_pot_potted_block`, `spawn_egg_for`, `bucket_entity_type` and `item_bucket_fluid`,
+//! and a mob a water bucket picks up and a bucket releases.
 use crate::game::{InteractTarget, PlayerMotion, Screen};
 use horizon_client::{items::ItemStack, mobs::Mob};
 use horizon_core::geometry::Vec3;
@@ -165,6 +165,24 @@ fn a_mods_pot_egg_and_bucket_read_and_work_isolated() {
                 let host: &dyn Host = game;
                 let api: mod_api::ItemStack = bucket.clone().try_into_api().unwrap();
                 assert_eq!(host.bucket_entity_type(&api), Some(id("maps:ghoul")));
+                // `BucketItem.content`: a mob bucket holds water, the mod's too.
+                let fluid = |item: &str| {
+                    let stack: mod_api::ItemStack = ItemStack::new(item, 1).try_into_api().unwrap();
+                    host.item_bucket_fluid(&stack)
+                };
+                for (item, holds) in [
+                    ("maps:ghoul_bucket", Some("minecraft:water")),
+                    ("minecraft:bucket", Some("minecraft:empty")),
+                    ("minecraft:water_bucket", Some("minecraft:water")),
+                    ("minecraft:lava_bucket", Some("minecraft:lava")),
+                    ("minecraft:cod_bucket", Some("minecraft:water")),
+                    ("minecraft:sulfur_cube_bucket", Some("minecraft:empty")),
+                    ("minecraft:powder_snow_bucket", None),
+                    ("minecraft:stick", None),
+                ] {
+                    let holds = holds.map(|id| host.fluid_key(id).expect("a registered fluid"));
+                    assert_eq!(fluid(item), holds, "{item}");
+                }
             }
 
             // Emptied, it releases a ghoul with that health.
