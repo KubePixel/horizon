@@ -10,7 +10,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| events | 178 | 13 | 1 | 8 | 200 |
+| events | 179 | 12 | 1 | 8 | 200 |
 | uses in the sample | 529 (98%) | 1 | 0 | 5 | 535 |
 
 ## By module
@@ -22,7 +22,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `fabric-creative-tab-api-v1` | 1 | 0 | 0 | 0 |
 | `fabric-dimensions-v1` | 0 | 1 | 0 | 0 |
 | `fabric-entity-events-v1` | 25 | 5 | 1 | 0 |
-| `fabric-events-interaction-v0` | 18 | 1 | 0 | 0 |
+| `fabric-events-interaction-v0` | 19 | 0 | 0 | 0 |
 | `fabric-item-api-v1` | 7 | 0 | 0 | 0 |
 | `fabric-lifecycle-events-v1` | 38 | 1 | 0 | 0 |
 | `fabric-loot-api-v3` | 4 | 0 | 0 | 0 |
@@ -86,7 +86,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `ClientHotbarScrollEvents.AFTER` | client | 0 | **covered** | `hotbar_scrolled` |  |
 | `ClientHotbarScrollEvents.ALLOW` | client | 0 | **covered** | `mouse_scrolling` |  |
 | `ClientHotbarScrollEvents.BEFORE` | client | 0 | **covered** | `mouse_scrolling` |  |
-| `ClientPlayerBlockBreakEvents.AFTER` | client | 0 | **partial** | `on_destroyed_by_player` | server side; the client has no after-break notice |
+| `ClientPlayerBlockBreakEvents.AFTER` | client | 0 | **covered** | `client_player_broke_block` | the predicted break on a server, the finished break in single player |
 | `ClientPreAttackCallback.EVENT` | client | 2 | **covered** | `interaction_key_mapping_triggered` |  |
 | `ItemEvents.USE` | common | 1 | **covered** | `right_click_item` |  |
 | `ItemEvents.USE_ON` | common | 1 | **covered** | `on_item_use_first` |  |

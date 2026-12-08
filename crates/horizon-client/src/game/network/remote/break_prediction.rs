@@ -43,6 +43,7 @@ impl Game<'_> {
         if wrote {
             self.world.block_entities.remove(&(pos[0], pos[1], pos[2]));
             self.client_block_written(pos, state, left, true);
+            self.client_player_broke_block(pos, state);
         }
         self.mining = None;
     }

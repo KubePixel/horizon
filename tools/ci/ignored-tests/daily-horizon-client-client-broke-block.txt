@@ -1,0 +1,2 @@
+# A client mod hears the window player's break after the block is gone (ClientPlayerBlockBreakEvents.AFTER): boots a client Game on the prepared data.
+horizon-client game::remote::tests::predicted_block_notice_tests::a_predicted_break_tells_client_mods_after_the_block_is_gone lib daily game-boot

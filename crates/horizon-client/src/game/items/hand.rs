@@ -1156,6 +1156,9 @@ impl HandWorld for GameHands<'_, '_> {
         self.game.tutorial_destroy(state, 1.0);
         let r = self.game.break_block(pos);
         self.keep(r);
+        if self.game.world.block(pos[0], pos[1], pos[2]) != state {
+            self.game.client_player_broke_block(pos, state);
+        }
         true
     }
     fn main_hand_key(&mut self) -> Option<ItemStack> {

@@ -63,7 +63,7 @@ UseItemCallback.EVENT	covered	hook:right_click_item
 ClientHotbarScrollEvents.ALLOW	covered	hook:mouse_scrolling
 ClientHotbarScrollEvents.BEFORE	covered	hook:mouse_scrolling
 ClientHotbarScrollEvents.AFTER	covered	hook:hotbar_scrolled	
-ClientPlayerBlockBreakEvents.AFTER	partial	hook:on_destroyed_by_player	server side; the client has no after-break notice
+ClientPlayerBlockBreakEvents.AFTER	covered	hook:client_player_broke_block	the predicted break on a server, the finished break in single player
 ClientPreAttackCallback.EVENT	covered	hook:interaction_key_mapping_triggered
 # item-api-v1
 BlockTransformerEvents.MODIFY	covered	hook:block_tool_modification

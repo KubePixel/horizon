@@ -33,11 +33,20 @@ impl BlockPart for Observer {
     }
 }
 struct Mod(Observer);
+/// Where `client_player_broke_block` was told.
+static BROKE: Mutex<Vec<[i32; 3]>> = Mutex::new(Vec::new());
 #[mod_api::__subscriptions]
 impl mod_api::Hooks for Mod {
     fn register(&self, r: &mut dyn Registrar, _: &mod_api::RegistrationContext) {
         let stone = r.block_key("minecraft:stone");
         r.block_part(stone, self.0.clone());
+    }
+    fn client_player_broke_block(
+        &self,
+        _: &mut dyn mod_api::ClientHost,
+        event: &mut mod_api::ClientPlayerBrokeBlockEvent,
+    ) {
+        BROKE.lock().unwrap().push(event.pos);
     }
 }
 fn with_client(name: &str, test: impl FnOnce(&mut Game<'_>, &Observer, BlockStateId)) {
@@ -286,6 +295,32 @@ fn non_op_creative_predicts_no_game_master_block_break() {
             game.predict_break([1, 64, 1], command_block, 7);
             assert_eq!(game.world.block(1, 64, 1), command_block);
             assert!(game.remote.as_ref().unwrap().predictions.is_empty());
+        },
+    );
+}
+
+/// `ClientPlayerBlockBreakEvents.AFTER`: a predicted break tells client mods once the block is
+/// gone; a game master block the player may not break is not told.
+#[test]
+#[ignore = "daily"]
+fn a_predicted_break_tells_client_mods_after_the_block_is_gone() {
+    with_client(
+        "a_predicted_break_tells_client_mods_after_the_block_is_gone",
+        |game, _, stone| {
+            BROKE.lock().unwrap().clear();
+            game.predict_break([1, 64, 1], stone, 7);
+            assert_eq!(game.world.block(1, 64, 1), game.world.air);
+            let command_block = game
+                .pack
+                .assets
+                .registry
+                .default_state("minecraft:command_block")
+                .unwrap();
+            game.world.set(2, 64, 2, command_block).unwrap();
+            game.creative = true;
+            game.ui.registries.permission = 0;
+            game.predict_break([2, 64, 2], command_block, 8);
+            assert_eq!(*BROKE.lock().unwrap(), [[1, 64, 1]]);
         },
     );
 }
