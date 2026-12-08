@@ -291,7 +291,7 @@ pub(super) fn load_core(
                 Ok::<_, String>(biomes)
             });
             let environment = Step::spawn(scope, parallel, "environment", || {
-                startup::time("core.environment", || Environment::load(resources.source()))
+                startup::time("core.environment", || Environment::load(resources.data()))
                     .map_err(|e| e.to_string())
             });
             let collision = Step::spawn(scope, parallel, "collision", || {

@@ -13,6 +13,16 @@ pub(super) fn content_files(
         .collect()
 }
 
+/// A vanilla dimension's environment, read from the passive data (`ResourceRoot::data`): the
+/// prepared root alone holds the mods' merged tags but not their raw files, so a mod's timeline
+/// a tag names would be missing there.
+pub(super) fn dimension_environment(
+    resource_root: &horizon_assets::resource_source::ResourceRoot,
+    dimension: &str,
+) -> std::result::Result<Environment, String> {
+    Environment::load_dimension(resource_root.data(), dimension).map_err(|e| e.to_string())
+}
+
 pub(super) fn load_world_rest(
     resource_root: &horizon_assets::resource_source::ResourceRoot,
     resources: &Resources,
@@ -243,22 +253,12 @@ pub(super) fn load_world_rest(
             });
             let nether_environment = named_scope(scope, "nether_environment", || {
                 startup::time("rest.nether_environment", || {
-                    text(Environment::load_dimension(
-                        &horizon_assets::resource_source::ResourceSource::directory(
-                            root.to_path_buf(),
-                        ),
-                        "the_nether",
-                    ))
+                    dimension_environment(resource_root, "the_nether")
                 })
             });
             let end_environment = named_scope(scope, "end_environment", || {
                 startup::time("rest.end_environment", || {
-                    text(Environment::load_dimension(
-                        &horizon_assets::resource_source::ResourceSource::directory(
-                            root.to_path_buf(),
-                        ),
-                        "the_end",
-                    ))
+                    dimension_environment(resource_root, "the_end")
                 })
             });
             (
@@ -291,16 +291,10 @@ pub(super) fn load_world_rest(
                 horizon_client::ambience::AmbientTables::load(root)
             }),
             startup::time("rest.nether_environment", || {
-                text(Environment::load_dimension(
-                    &horizon_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
-                    "the_nether",
-                ))
+                dimension_environment(resource_root, "the_nether")
             }),
             startup::time("rest.end_environment", || {
-                text(Environment::load_dimension(
-                    &horizon_assets::resource_source::ResourceSource::directory(root.to_path_buf()),
-                    "the_end",
-                ))
+                dimension_environment(resource_root, "the_end")
             }),
         )
     };
