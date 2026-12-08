@@ -710,6 +710,10 @@ fn animate_at(
         && ctx.registry.state(state).is_some_and(|s| s.name == block)
         && let Some(options) = options(state)
     {
+        let options = ParticleOptions {
+            block_pos: Some(pos),
+            ..options
+        };
         engine.add(&options, pos.map(|v| f64::from(v) + 0.5), [0.0; 3]);
     }
     if !facts.full_collision {
@@ -1577,7 +1581,7 @@ fn block_animate_tick(
                     let r = engine.random();
                     let p = [fx + r.next_double(), fy - 0.05, fz + r.next_double()];
                     engine.add(
-                        &ParticleOptions::block(T::FallingDust, String::new(), color),
+                        &ParticleOptions::block_at(T::FallingDust, String::new(), color, pos),
                         p,
                         [0.0; 3],
                     );

@@ -75,6 +75,7 @@ impl<C: ParticleItems + ?Sized> TryIntoEngine<C> for ApiOptions {
             ty,
             mod_particle: custom,
             block: self.block.clone(),
+            block_pos: self.block_pos,
             color: self.color,
             scale: self.scale,
             to_color: self.to_color,
@@ -112,6 +113,7 @@ impl TryIntoApi for EngineOptions {
         Ok(ApiOptions {
             ty: key,
             block: self.block.clone(),
+            block_pos: self.block_pos,
             color: self.color,
             scale: self.scale,
             to_color: self.to_color,

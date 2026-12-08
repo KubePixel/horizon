@@ -118,6 +118,8 @@ fn crumbs(game: &mut Game<'_>) -> Vec<([f64; 3], [f64; 3])> {
     for (options, _, _) in &made {
         assert_eq!(options.ty, ParticleType::Block);
         assert_eq!(options.source.as_deref(), Some("minecraft:stone"));
+        // FabricBlockParticleOption.getBlockPos(): the floor block the crumb comes from.
+        assert_eq!(options.block_pos.map(|p| p[1]), Some(99));
     }
     made.into_iter()
         .map(|(_, at, velocity)| (at, velocity))
@@ -214,4 +216,32 @@ fn every_sprinting_client_entity_leaves_a_crumb() {
     assert_eq!(made[0], expected[0], "the player's crumb");
     assert_eq!(made[1], expected[1], "the cat's crumb");
     assert_eq!(made[2], expected[2], "the ocelot's crumb");
+}
+
+/// `FabricBlockParticleOption.getBlockPos()`: `BrushItem.spawnDustParticles` throws dust whose
+/// options carry the brushed block's position; a block particle made without one carries none.
+#[test]
+#[ignore = "daily"]
+fn brushed_dust_carries_the_brushed_block_position() {
+    let mut game = game().expect("HORIZON_TEST_RESOURCES names the prepared resources");
+    let hit = crate::game::Hit {
+        pos: [3, 99, 4],
+        face: [0, 1, 0],
+        point: [3.5, 100.0, 4.5],
+        inside: false,
+    };
+    game.particles.created_requests = Some(Vec::new());
+    game.brush_dust(&hit, false);
+    let made = game.particles.created_requests.take().unwrap();
+    assert!(!made.is_empty(), "brushing throws dust");
+    for (options, _, _) in &made {
+        assert_eq!(options.ty, ParticleType::Block);
+        assert_eq!(options.block_pos, Some([3, 99, 4]));
+    }
+    let plain = horizon_client::particles::ParticleOptions::block(
+        ParticleType::Block,
+        "block/stone".into(),
+        0xFF_FFFF,
+    );
+    assert_eq!(plain.block_pos, None);
 }

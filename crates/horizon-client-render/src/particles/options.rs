@@ -40,6 +40,9 @@ pub struct ParticleOptions {
     /// `nextInt(40) + 10` after constructing the particle. Set by the client for an older
     /// server only, never read from the wire.
     pub legacy_trail_lifetime: bool,
+    /// `FabricBlockParticleOption.getBlockPos()`: the block a block particle comes from.
+    /// Never on the wire: vanilla's codec carries only the state.
+    pub block_pos: Option<[i32; 3]>,
     pub source: Option<std::sync::Arc<str>>,
     pub polytone_seed: Option<std::sync::Arc<super::polytone::Seed>>,
 }
@@ -48,6 +51,7 @@ impl ParticleOptions {
         Self {
             ty,
             block: None,
+            block_pos: None,
             color: [1.0; 4],
             scale: 1.0,
             to_color: [1.0, 0.0, 0.0],
@@ -151,6 +155,13 @@ impl ParticleOptions {
         Self {
             block: Some((sprite, tint)),
             ..Self::simple(ty)
+        }
+    }
+    /// `FabricBlockParticleOption.create(type, state, pos)`: a block particle of the block at `pos`.
+    pub fn block_at(ty: ParticleType, sprite: String, tint: u32, pos: [i32; 3]) -> Self {
+        Self {
+            block_pos: Some(pos),
+            ..Self::block(ty, sprite, tint)
         }
     }
     /// `DustParticleOptions(color, scale)`.

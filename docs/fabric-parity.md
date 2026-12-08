@@ -247,7 +247,7 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| interfaces | 39 | 6 | 3 | 9 | 57 |
+| interfaces | 40 | 5 | 3 | 9 | 57 |
 | calls in the sample | 86 | 4 | 0 | 2 | 92 |
 
 | interface | module | vanilla classes | calls | status | Horizon route | note |
@@ -283,7 +283,7 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 | `PacketContextProvider` | `fabric-networking-api-v1` | `ClientCommonPacketListenerImpl`, `ClientHandshakePacketListenerImpl`, `Connection`, `LocalPlayer`, `ServerCommonPacketListenerImpl`, `ServerHandshakePacketListenerImpl`, `ServerLoginPacketListenerImpl`, `ServerPlayer` | 0 | **n/a** | - | networking internals; payload handlers get their context |
 | `FabricBlockEntityType` | `fabric-object-builder-api-v1` | `BlockEntityType` | 1 | **covered** | `block_entity_type_add_blocks` | addValidBlock |
 | `FabricEntityType.Builder` | `fabric-object-builder-api-v1` | `EntityType.Builder` | 0 | **covered** | Registrar::declare_general_entity, Registrar::declare_entity_type_flags | attributes and spawn placement; alwaysUpdateVelocity overrides the tracker's trackDeltas; canPotentiallyExecuteCommands makes spawn egg entity data op-only (onlyOpCanSetNbt) |
-| `FabricBlockParticleOption` | `fabric-particles-v1` | `BlockParticleOption` | 0 | **partial** | ParticleOptions::block | state and tint carried; no source BlockPos |
+| `FabricBlockParticleOption` | `fabric-particles-v1` | `BlockParticleOption` | 0 | **covered** | ParticleOptions::block_at, ParticleOptions::block_pos | create(type, state, pos) and getBlockPos(): brushing, sprinting, landing, falling dust and block markers carry their block; None from the other constructors; client-side only, as vanilla's codec carries only the state |
 | `PermissionContextOwner` | `fabric-permission-api-v1` | `CommandSourceStack`, `Entity` | 2 | **covered** | host:player_permission | with server permission queries and permission nodes |
 | `FabricIngredient` | `fabric-recipe-api-v1` | `Ingredient` | 1 | **covered** | Ingredient::custom | custom ingredient kinds and rules |
 | `FabricRecipeAccess` | `fabric-recipe-api-v1` | `RecipeAccess` | 0 | **covered** | `datapack_sync` | the server sends recipe types; the client reads them by type |

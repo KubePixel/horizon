@@ -31,7 +31,7 @@ FabricServerConfigurationPacketListenerImpl	covered	Registrar::register_configur
 PacketContextProvider	n/a	-	networking internals; payload handlers get their context
 FabricEntityType.Builder	covered	Registrar::declare_general_entity, Registrar::declare_entity_type_flags	attributes and spawn placement; alwaysUpdateVelocity overrides the tracker's trackDeltas; canPotentiallyExecuteCommands makes spawn egg entity data op-only (onlyOpCanSetNbt)
 FabricBlockEntityType	covered	hook:block_entity_type_add_blocks	addValidBlock
-FabricBlockParticleOption	partial	ParticleOptions::block	state and tint carried; no source BlockPos
+FabricBlockParticleOption	covered	ParticleOptions::block_at, ParticleOptions::block_pos	create(type, state, pos) and getBlockPos(): brushing, sprinting, landing, falling dust and block markers carry their block; None from the other constructors; client-side only, as vanilla's codec carries only the state
 PermissionContextOwner	covered	host:player_permission	with server permission queries and permission nodes
 FabricIngredient	covered	Ingredient::custom	custom ingredient kinds and rules
 FabricRecipeManager	covered	host:recipes_of_type, host:level_recipes_matching	getAllOfType; getAllMatches as the ids of every matching recipe of the engine-matchable types, in table order

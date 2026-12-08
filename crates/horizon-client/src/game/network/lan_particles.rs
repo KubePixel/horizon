@@ -313,7 +313,7 @@ impl Game<'_> {
             ];
             if let Some((sprite, tint)) = self.particle_sprite(state, block) {
                 self.particles.send_particles(
-                    &ParticleOptions::block(ParticleType::Block, sprite, tint)
+                    &ParticleOptions::block_at(ParticleType::Block, sprite, tint, block)
                         .with_source(&self.res.facts().get(state).name),
                     at,
                     [0.0; 3],

@@ -29,6 +29,7 @@ mod tests {
         original.scale = 2.5;
         original.to_color = [0.1, 0.3, 0.7];
         original.block = Some(("test:sprite".into(), 0x123456));
+        original.block_pos = Some([-4, 70, 12]);
         original.item = Some(vec!["test:layer".into()]);
         original.vibration = Some((
             mod_api::client::particles::PositionSource::Entity {
@@ -45,6 +46,7 @@ mod tests {
         );
         assert_eq!(api.legacy_entity_effect, Some(true));
         assert!(api.legacy_trail_lifetime);
+        assert_eq!(api.block_pos, Some([-4, 70, 12]));
         let result = api.try_into_engine(&()).unwrap();
         assert_eq!(result.legacy_entity_effect, Some(true));
         assert!(result.legacy_trail_lifetime);
@@ -57,6 +59,7 @@ mod tests {
         assert_eq!(result.scale, 2.5);
         assert_eq!(result.to_color, [0.1, 0.3, 0.7]);
         assert_eq!(result.block, Some(("test:sprite".into(), 0x123456)));
+        assert_eq!(result.block_pos, Some([-4, 70, 12]));
         assert_eq!(result.item, Some(vec!["test:layer".into()]));
         assert_eq!(
             result.vibration,

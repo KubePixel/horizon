@@ -57,6 +57,10 @@ pub struct ParticleOptions {
     pub legacy_entity_effect: Option<bool>,
     /// Older trails choose their lifetime in the provider rather than on the wire.
     pub legacy_trail_lifetime: bool,
+    /// `FabricBlockParticleOption.getBlockPos()`: the block a block particle comes from
+    /// (broken, landed or run on, brushed, dusting down), or None when it has no source
+    /// block. Kept on this client: vanilla's network codec carries only the state.
+    pub block_pos: Option<[i32; 3]>,
 }
 impl ParticleOptions {
     /// Construct an option for a retained vanilla or custom sprite-provider key.
@@ -66,6 +70,7 @@ impl ParticleOptions {
             legacy_entity_effect: None,
             legacy_trail_lifetime: false,
             block: None,
+            block_pos: None,
             color: [1.0; 4],
             scale: 1.0,
             to_color: [1.0, 0.0, 0.0],
@@ -156,6 +161,13 @@ impl ParticleOptions {
         Self {
             block: Some((sprite, tint)),
             ..Self::simple(ty)
+        }
+    }
+    /// `FabricBlockParticleOption.create(type, state, pos)`: a block particle of the block at `pos`.
+    pub fn block_at(ty: ParticleKey, sprite: String, tint: u32, pos: [i32; 3]) -> Self {
+        Self {
+            block_pos: Some(pos),
+            ..Self::block(ty, sprite, tint)
         }
     }
     /// `DustParticleOptions(color, scale)`.
