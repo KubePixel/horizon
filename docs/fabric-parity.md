@@ -247,8 +247,8 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| interfaces | 33 | 10 | 5 | 9 | 57 |
-| calls in the sample | 81 | 9 | 0 | 2 | 92 |
+| interfaces | 34 | 9 | 5 | 9 | 57 |
+| calls in the sample | 82 | 8 | 0 | 2 | 92 |
 
 | interface | module | vanilla classes | calls | status | Horizon route | note |
 | --- | --- | --- | ---: | --- | --- | --- |
@@ -293,7 +293,7 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 | `FabricBlockStateModel` | `fabric-renderer-api-v1` | `BlockStateModel` | 22 | **covered** | `register_data_models`, `bake_model_loader`, Registrar::add_section_geometry, `block_particle_sprite` | parts picked by model data, custom quads at bake, per-position quads emitted by code reading the level (section geometry on mesh workers), particle sprite by position |
 | `FabricBlockStateModelPart` | `fabric-renderer-api-v1` | `BlockStateModelPart` | 0 | **partial** | BakedModelView::quads | quads editable in modify_baking_result only; no runtime part quad emission |
 | `FabricBlockStateModelSet` | `fabric-renderer-api-v1` | `BlockStateModelSet` | 3 | **covered** | `block_particle_sprite`, host:block_sprites | particle sprite per state and position |
-| `FabricLayerRenderState` | `fabric-renderer-api-v1` | `ItemStackRenderState.LayerRenderState` | 1 | **partial** | `item_model_update` | item layers draw named models; no per-stack dynamic quad emitter |
+| `FabricLayerRenderState` | `fabric-renderer-api-v1` | `ItemStackRenderState.LayerRenderState` | 1 | **covered** | `item_model_update`, `modify_baked_item_model` | item layers draw named models; modify_baked_item_model appends quads with their own [block, sky] light when an item model bakes (continuity emissive overlays); quads are read and appended, not removed |
 | `FabricMaterialBaker` | `fabric-renderer-api-v1` | `MaterialBaker` | 0 | **n/a** | - | bake plumbing; Horizon quads carry sprite ids |
 | `FabricOrderedSubmitNodeCollector` | `fabric-renderer-api-v1` | `OrderedSubmitNodeCollector` | 1 | **covered** | BlockEntityDrawContext::block, BlockEntityDrawContext::breaking_block | block, item, model and pipeline quads covered; submitBreakingBlockModel is breaking_block (waystones); the sample calls submitBlockModel otherwise |
 | `FabricPreparations` | `fabric-renderer-api-v1` | `SpriteLoader.Preparations` | 0 | **n/a** | - | bake plumbing; Horizon quads carry sprite ids |

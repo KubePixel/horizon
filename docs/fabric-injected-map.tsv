@@ -41,7 +41,7 @@ FabricBlockStateModel	covered	hook:register_data_models, hook:bake_model_loader,
 FabricBlockStateModelPart	partial	BakedModelView::quads	quads editable in modify_baking_result only; no runtime part quad emission
 FabricBlockStateModelSet	covered	hook:block_particle_sprite, host:block_sprites	particle sprite per state and position
 FabricBlockModelRenderState	covered	BlockEntityDrawContext::terrain_model, BlockEntityDrawContext::model	the sample's use (travelersbackpack's badge: setupMesh, emitQuads, submit) draws a loaded standalone model in an entity layer, which model(ModelRef) does
-FabricLayerRenderState	partial	hook:item_model_update	item layers draw named models; no per-stack dynamic quad emitter
+FabricLayerRenderState	covered	hook:item_model_update, hook:modify_baked_item_model	item layers draw named models; modify_baked_item_model appends quads with their own [block, sky] light when an item model bakes (continuity emissive overlays); quads are read and appended, not removed
 FabricOrderedSubmitNodeCollector	covered	BlockEntityDrawContext::block, BlockEntityDrawContext::breaking_block	block, item, model and pipeline quads covered; submitBreakingBlockModel is breaking_block (waystones); the sample calls submitBlockModel otherwise
 FabricMaterialBaker	n/a	-	bake plumbing; Horizon quads carry sprite ids
 FabricPreparations	n/a	-	bake plumbing; Horizon quads carry sprite ids
