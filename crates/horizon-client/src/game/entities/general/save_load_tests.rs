@@ -362,9 +362,12 @@ fn unknown_minecraft_kind_keeps_its_existing_path() {
                 Tag::ByteArray(vec![0; limits::QUARANTINE_RECORD_LIMIT as usize + 1]),
             );
         }
+        // The quarantine bounds are for missing mods' records only: a `minecraft:` kind takes
+        // the existing path whatever its size, where `EntityType.by` (not in the registry)
+        // decides that nothing loads.
+        assert!(game.general_quarantine_admits(&oversized, "minecraft:mystery", Vec3::new(0.5, 64.0, 0.5)));
         game.spawn_loaded_entity((0, 0), oversized, None);
-        assert_eq!(game.others.len(), 1);
-        assert_eq!(game.others[0].kind, "minecraft:mystery");
+        assert!(game.others.is_empty());
     });
 }
 
