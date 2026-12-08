@@ -124,8 +124,8 @@ mod generated {
         // The generated standalone-model dispatch builds the stub `Answered` and names the type through this path.
         pub(super) use super::super::Answered;
         pub(super) use super::super::{
-            Command, Config, Dispensed, InteractionResult, MapDecoration, MapInfo, Minimap, Screen,
-            Zoom,
+            Command, Config, Dispensed, Identifier, InteractionResult, LevelRef, MapDecoration,
+            MapInfo, Minimap, PlayerRef, Screen, ServerListStatus, Zoom,
         };
         pub struct FluidModel;
         #[derive(Clone, Copy)]

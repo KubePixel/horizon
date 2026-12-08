@@ -1,0 +1,1 @@
+pub(super) struct ServerListStatus;
