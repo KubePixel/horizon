@@ -1,0 +1,2 @@
+# entity_changed_dimension after a cross-level teleport, using prepared vanilla resources.
+horizon-client game::vehicle_teleport::teleport_cross_tests::a_cross_dimension_tp_tells_entity_changed_dimension lib daily resources

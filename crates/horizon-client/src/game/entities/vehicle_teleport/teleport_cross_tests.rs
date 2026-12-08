@@ -171,3 +171,89 @@ fn tp_accepts_the_spawnable_border_coordinates() {
         assert!(!game.run_command(command), "{command}");
     }
 }
+
+/// Refuses every travel while `refuse` is set (`entity_travel_to_dimension`),
+/// and logs each arrival `entity_changed_dimension` tells: the levels, and
+/// where the handle it gets says the entity is.
+struct LevelWatcher {
+    refuse: Arc<std::sync::atomic::AtomicBool>,
+    heard: Arc<std::sync::Mutex<Vec<(String, String, Option<[f64; 3]>)>>>,
+}
+
+#[mod_api::__subscriptions]
+impl mod_api::Hooks for LevelWatcher {
+    fn entity_travel_to_dimension(
+        &self,
+        _: &mut dyn mod_api::ServerHost,
+        _: &mut mod_api::EntityTravelToDimensionEvent,
+    ) -> mod_api::Flow {
+        if self.refuse.load(std::sync::atomic::Ordering::Relaxed) {
+            mod_api::Flow::Cancel
+        } else {
+            mod_api::Flow::Continue
+        }
+    }
+
+    fn entity_changed_dimension(
+        &self,
+        host: &mut dyn mod_api::ServerHost,
+        e: &mut mod_api::EntityChangedDimensionEvent<'_>,
+    ) {
+        let at = e.entity.position(host);
+        self.heard
+            .lock()
+            .unwrap()
+            .push((e.from.to_owned(), e.to.to_owned(), at));
+    }
+}
+
+/// `ServerEntityLevelChangeEvents.AFTER_ENTITY_CHANGE_LEVEL`: a mob (a vehicle
+/// tree) and an item (a lone traveller) a command sends to the Nether are each
+/// told once, with a handle that finds them at their destination; a travel a
+/// mod refused is not told.
+#[test]
+#[ignore = "daily"]
+fn a_cross_dimension_tp_tells_entity_changed_dimension() {
+    let refuse = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let heard = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let mods = vec![mod_api::ModEntry::new(
+        "level-watcher",
+        Box::new(LevelWatcher {
+            refuse: Arc::clone(&refuse),
+            heard: Arc::clone(&heard),
+        }),
+    )]
+    .into();
+    mod_platform::testing::with_mods(mods, || {
+        let mut game = game();
+        let back = game.enter_command_level(Dim::Nether);
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+        let _ = game.block_ticks.add_empty_chunk(ChunkPos::new(0, 0));
+        if let Some(back) = back {
+            game.enter_command_level(back);
+        }
+        assert!(game.run_command("summon minecraft:pig 0.5 2 0.5"));
+        assert!(game.run_command(
+            "summon minecraft:item 1.5 2 0.5 {Item:{id:\"minecraft:stone\",count:1}}"
+        ));
+        let pig = "execute in minecraft:the_nether run tp @e[type=minecraft:pig] 10.5 64 0.5";
+        let item = "execute in minecraft:the_nether run tp @e[type=minecraft:item] 11.5 64 0.5";
+        assert!(game.run_command(pig));
+        assert!(heard.lock().unwrap().is_empty(), "a refused travel is told");
+        assert_eq!(game.mobs.len(), 1, "the refused pig stays");
+        refuse.store(false, std::sync::atomic::Ordering::Relaxed);
+        assert!(game.run_command(pig));
+        assert!(game.run_command(item));
+        assert!(game.mobs.is_empty() && game.dropped.is_empty());
+        let told = |x| {
+            (
+                "minecraft:overworld".to_owned(),
+                "minecraft:the_nether".to_owned(),
+                Some([x, 64.0, 0.5]),
+            )
+        };
+        assert_eq!(*heard.lock().unwrap(), [told(10.5), told(11.5)]);
+    });
+}

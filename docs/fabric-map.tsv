@@ -27,7 +27,7 @@ EntitySleepEvents.ALLOW_SETTING_SPAWN	covered	hook:player_set_spawn
 EntitySleepEvents.SET_BED_OCCUPATION_STATE	partial	hook:bed_occupation	cancel when the mod marked its own bed; no sleeper is named
 EntitySleepEvents.MODIFY_WAKE_UP_POSITION	covered	hook:respawn_position
 ServerEntityCombatEvents.AFTER_KILLED_OTHER_ENTITY	covered	hook:living_death_post	the killer is the damage source's entity
-ServerEntityLevelChangeEvents.AFTER_ENTITY_CHANGE_LEVEL	partial	hook:entity_travel_to_dimension	fires before the move, can cancel; no after-move notice for non-players
+ServerEntityLevelChangeEvents.AFTER_ENTITY_CHANGE_LEVEL	covered	hook:entity_changed_dimension
 ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL	covered	hook:player_changed_dimension
 ServerLivingEntityEvents.ALLOW_DAMAGE	covered	hook:living_incoming_damage
 ServerLivingEntityEvents.AFTER_DAMAGE	covered	hook:living_damage_post

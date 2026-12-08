@@ -440,6 +440,7 @@ impl Game<'_> {
             }
             // ServerLevel.addDuringTeleport: a fresh add, not loaded from disk.
             super::persist::mark_fresh(&mut tag);
+            super::persist::mark_changed_level(&mut tag, source);
             game.enter_level(destination)?;
             game.spawn_teleported_entity(Self::chunk_of(to), tag.into(), Some(state));
             game.enter_level(source)?;
@@ -585,6 +586,7 @@ impl Game<'_> {
                     });
             }
             game.native_joins_flush(false, 0);
+            game.tell_mods_entities_changed_dimension(source, &restored_objects.arrived());
             game.enter_level(source)?;
             game.teleport_spectators_of(
                 &tree,

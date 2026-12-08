@@ -1561,9 +1561,11 @@ impl Game<'_> {
             .portal_states
             .remove(&id)
             .map_or(0, |state| state.cooldown);
+        let mut arrived = Vec::new();
         // All object-owned metadata moves, including rejected intermediate bodies;
         // ordinary destination queries still expose only admitted objects.
         for mut mob in self.move_entity_memory(source, id) {
+            arrived.push(mob.id);
             mob.position = super::vehicle_teleport::passenger_destination(from, at, mob.position);
             mob.previous = mob.position;
             let [turned_yaw, pitch] = super::vehicle_teleport::passenger_rotation(
@@ -1582,6 +1584,8 @@ impl Game<'_> {
         self.admit_transferred_object(vehicle);
         // The source may have ticked while the player's destination was loading.
         self.portals.entities.entry(id).or_default().cooldown = carried.unwrap_or(left);
+        arrived.push(id);
+        self.tell_mods_entities_changed_dimension(source, &arrived);
     }
 
     /// Tells the mods of the teleports a command made inside a level, with
@@ -1735,6 +1739,29 @@ impl Game<'_> {
         self.as_guest(conn, |g| {
             g.native_player_changed_dimension(uuid, &name, from.id(), to.id());
         });
+    }
+
+    /// `native_entity_changed_dimension` for the entities `ids` (not players)
+    /// that arrived from the level `from` in the one in place, once their
+    /// joins are told. An id no handle reaches any more is skipped. Only a
+    /// server tells, and only when a mod listens.
+    pub(in crate::game) fn tell_mods_entities_changed_dimension(&mut self, from: Dim, ids: &[u32]) {
+        if from == self.dim
+            || !self.native_authoritative()
+            || !mod_api::__private::listened(mod_api::HookId::EntityChangedDimension)
+        {
+            return;
+        }
+        let Some(epoch) = self.native_lifecycle.epoch() else {
+            return;
+        };
+        self.native_joins_flush(false, 0);
+        for &id in ids {
+            let entity = mod_api::EntityRef::new(epoch, id);
+            if self.native_entity_target(entity).is_some() {
+                self.native_entity_changed_dimension(entity, from.id(), self.dim.id());
+            }
+        }
     }
 
     /// The hub's view of the server for packets sent outside its own tick.

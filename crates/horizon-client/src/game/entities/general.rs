@@ -867,6 +867,7 @@ impl Game<'_> {
         }
         // The tree joins the destination: identities unchanged, join
         // identity new (a fresh admission — no source handle reaches it).
+        let arrived: Vec<u32> = extracted.iter().map(|(_, row)| row.id).collect();
         for (_, mut row) in extracted {
             row.join = JoinSeq::UNJOINED;
             if row.id == root_id {
@@ -875,6 +876,7 @@ impl Game<'_> {
             }
             self.resident_entities.general.rows.push(row);
         }
+        self.tell_mods_entities_changed_dimension(source, &arrived);
         if let Err(error) = self.enter_level(source) {
             log::error!("could not reopen {}: {error}", source.id());
         }

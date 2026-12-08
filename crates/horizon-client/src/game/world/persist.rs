@@ -286,6 +286,16 @@ pub(super) struct RestoredVehicleTree {
     pub(super) by_source: HashMap<u32, u32>,
 }
 
+impl RestoredVehicleTree {
+    /// The restored ids in the order they were made: the passengers before
+    /// their vehicle (`restore_vehicle_transfer`).
+    pub(super) fn arrived(&self) -> Vec<u32> {
+        let mut ids: Vec<u32> = self.by_source.values().copied().collect();
+        ids.sort_unstable();
+        ids
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 enum VehicleTreeKind {
     Mob,
@@ -381,6 +391,28 @@ fn take_moved(tag: &mut Tag) -> bool {
         Tag::Compound(c) => c.remove(&SAME_LEVEL_MOVE.into()).is_some(),
         _ => false,
     }
+}
+
+/// The key that marks an entity crossing from another level, by that
+/// level's id, for `entity_changed_dimension` once it has joined. Taken off
+/// like [`FRESH_ADD`].
+const CHANGED_LEVEL_FROM: &str = "horizon:changed_level_from";
+
+/// Mark `tag` as crossing from the level `from`.
+pub(super) fn mark_changed_level(tag: &mut Tag, from: super::Dim) {
+    if let Tag::Compound(c) = tag {
+        c.insert(CHANGED_LEVEL_FROM.into(), Tag::String(from.id().into()));
+    }
+}
+
+/// The level `tag` crosses from, if marked; the mark comes off.
+pub(super) fn take_changed_level(tag: &mut Tag) -> Option<super::Dim> {
+    let Tag::Compound(c) = tag else {
+        return None;
+    };
+    let from = c.remove(&CHANGED_LEVEL_FROM.into())?;
+    let id = horizon_client::save::text(Some(&from))?;
+    Some(super::Dim::from_id(&id))
 }
 
 /// Whether `tag` was queued as a fresh add; the mark comes off.

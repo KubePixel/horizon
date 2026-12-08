@@ -1761,6 +1761,9 @@ impl Game<'_> {
             {
                 c.insert("PortalCooldown".into(), Tag::Int(cooldown));
             }
+            if let Some(a) = self.portals.arrivals.last_mut() {
+                super::persist::mark_changed_level(&mut a.tag, self.dim);
+            }
             if let Some(a) = self.portals.arrivals.last() {
                 let (plan, uuid) = (a.plan, horizon_client::entity_nbt::uuid(&a.tag));
                 self.queue_portal_spectators(&travellers, plan, uuid);
@@ -1887,9 +1890,13 @@ impl Game<'_> {
             // ServerLevel.addDuringTeleport: a fresh add, not loaded from disk.
             if let Some(TransferredArrivalState::VehicleTree(state)) = transferred {
                 let key = Self::chunk_of(at);
-                if self.restore_vehicle_tree_state(tag, state).is_some() {
+                let from = super::persist::take_changed_level(&mut tag);
+                if let Some(restored) = self.restore_vehicle_tree_state(tag, state) {
                     self.native_joins_flush(false, 0);
                     self.native_entities_load(self.dim.id(), [key.0, key.1], 1);
+                    if let Some(from) = from {
+                        self.tell_mods_entities_changed_dimension(from, &restored.arrived());
+                    }
                 }
                 continue;
             }
@@ -2073,6 +2080,7 @@ impl Game<'_> {
                 fields.remove(&"NoGravity".into());
             }
         }
+        super::persist::mark_changed_level(&mut tag, self.dim);
         let transferred = if f.id != 0 {
             super::persist::write_attachments(&mut tag, f.id, &self.entity_attachments);
             let state = self.take_transferred_entity_state(f.id);

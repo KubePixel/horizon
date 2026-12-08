@@ -10,7 +10,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| events | 181 | 10 | 1 | 8 | 200 |
+| events | 182 | 9 | 1 | 8 | 200 |
 | uses in the sample | 529 (98%) | 1 | 0 | 5 | 535 |
 
 ## By module
@@ -21,7 +21,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `fabric-command-api-v2` | 2 | 0 | 0 | 0 |
 | `fabric-creative-tab-api-v1` | 1 | 0 | 0 | 0 |
 | `fabric-dimensions-v1` | 0 | 1 | 0 | 0 |
-| `fabric-entity-events-v1` | 26 | 4 | 1 | 0 |
+| `fabric-entity-events-v1` | 27 | 3 | 1 | 0 |
 | `fabric-events-interaction-v0` | 19 | 0 | 0 | 0 |
 | `fabric-item-api-v1` | 7 | 0 | 0 | 0 |
 | `fabric-lifecycle-events-v1` | 38 | 1 | 0 | 0 |
@@ -61,7 +61,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `EntitySleepEvents.START_SLEEPING` | common | 0 | **covered** | `player_bed_enter` |  |
 | `EntitySleepEvents.STOP_SLEEPING` | common | 1 | **covered** | `player_bed_leave` |  |
 | `ServerEntityCombatEvents.AFTER_KILLED_OTHER_ENTITY` | common | 0 | **covered** | `living_death_post` | the killer is the damage source's entity |
-| `ServerEntityLevelChangeEvents.AFTER_ENTITY_CHANGE_LEVEL` | common | 0 | **partial** | `entity_travel_to_dimension` | fires before the move, can cancel; no after-move notice for non-players |
+| `ServerEntityLevelChangeEvents.AFTER_ENTITY_CHANGE_LEVEL` | common | 0 | **covered** | `entity_changed_dimension` |  |
 | `ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL` | common | 5 | **covered** | `player_changed_dimension` |  |
 | `ServerLivingEntityEvents.AFTER_DAMAGE` | common | 1 | **covered** | `living_damage_post` |  |
 | `ServerLivingEntityEvents.AFTER_DEATH` | common | 1 | **covered** | `living_death_post` |  |

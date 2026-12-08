@@ -53,6 +53,7 @@ impl Game<'_> {
         }
         // PersistentEntitySectionManager.addEntity's `loaded`.
         let from_disk = !take_fresh(&mut tag);
+        let changed_from = take_changed_level(&mut tag);
         // An End gateway's traveller never left the level: nothing joins.
         let moved = take_moved(&mut tag);
         // Whatever was added since the last tick joins before this one.
@@ -187,6 +188,16 @@ impl Game<'_> {
             self.native_joins_skip();
         } else {
             self.native_joins_flush(from_disk, 0);
+        }
+        // An entity that crossed from another level (`mark_changed_level`).
+        if let Some(from) = changed_from
+            && let Some(entity) = uuid.and_then(|uuid| {
+                self.entity_by_uuid(mod_api::EntityUuid(
+                    horizon_client::lan::playerdata::ints_uuid(uuid),
+                ))
+            })
+        {
+            self.tell_mods_entities_changed_dimension(from, &[entity.id()]);
         }
     }
 }
