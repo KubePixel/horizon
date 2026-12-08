@@ -247,8 +247,8 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| interfaces | 32 | 11 | 5 | 9 | 57 |
-| calls in the sample | 80 | 10 | 0 | 2 | 92 |
+| interfaces | 33 | 10 | 5 | 9 | 57 |
+| calls in the sample | 81 | 9 | 0 | 2 | 92 |
 
 | interface | module | vanilla classes | calls | status | Horizon route | note |
 | --- | --- | --- | ---: | --- | --- | --- |
@@ -295,7 +295,7 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 | `FabricBlockStateModelSet` | `fabric-renderer-api-v1` | `BlockStateModelSet` | 3 | **covered** | `block_particle_sprite`, host:block_sprites | particle sprite per state and position |
 | `FabricLayerRenderState` | `fabric-renderer-api-v1` | `ItemStackRenderState.LayerRenderState` | 1 | **partial** | `item_model_update` | item layers draw named models; no per-stack dynamic quad emitter |
 | `FabricMaterialBaker` | `fabric-renderer-api-v1` | `MaterialBaker` | 0 | **n/a** | - | bake plumbing; Horizon quads carry sprite ids |
-| `FabricOrderedSubmitNodeCollector` | `fabric-renderer-api-v1` | `OrderedSubmitNodeCollector` | 1 | **partial** | BlockEntityDrawContext::block | block, item, model and pipeline quads covered; no breaking-overlay submit; the sample calls submitBlockModel only |
+| `FabricOrderedSubmitNodeCollector` | `fabric-renderer-api-v1` | `OrderedSubmitNodeCollector` | 1 | **covered** | BlockEntityDrawContext::block, BlockEntityDrawContext::breaking_block | block, item, model and pipeline quads covered; submitBreakingBlockModel is breaking_block (waystones); the sample calls submitBlockModel otherwise |
 | `FabricPreparations` | `fabric-renderer-api-v1` | `SpriteLoader.Preparations` | 0 | **n/a** | - | bake plumbing; Horizon quads carry sprite ids |
 | `FabricTextureAtlas` | `fabric-renderer-api-v1` | `TextureAtlas` | 2 | **covered** | host:texture_sprites | quads name their sprite, so no UV-to-sprite finder is needed |
 | `FabricModel` | `fabric-rendering-v1` | `Model` | 0 | **covered** | ModelPart::get_child | with ModelPart::copy_from; get_child is direct, not a deep search |
