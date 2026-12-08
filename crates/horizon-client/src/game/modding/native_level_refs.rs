@@ -842,6 +842,15 @@ impl Game<'_> {
         }
         Some(appearance)
     }
+    pub(super) fn level_enchant_power(
+        &self,
+        level: LevelRef,
+        pos: [i32; 3],
+        table: [i32; 3],
+    ) -> Option<f32> {
+        let state = self.level_block_state(level, pos)?;
+        Some(self.enchant_power(state, block_pos(pos), block_pos(table)))
+    }
     pub(super) fn level_fluid_flow(&self, level: LevelRef, pos: [i32; 3]) -> Option<Vec3> {
         let world = self.native_level_read_world(level)?;
         let [x, y, z] = pos;

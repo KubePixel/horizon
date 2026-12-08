@@ -539,7 +539,8 @@
     {
       "name": "PackSource",
       "path": "crate::client::pack_finders::PackSource",
-      "hash": "591162fd5bc9ac9c",
+      "hash": "d3178fc0ab674a73",
+      "contract_change": "appends PackSource::Default, World and Server for ResourcesHost::resource_pack; ordinals 0, 1 remain unchanged; the frozen hash was 591162fd5bc9ac9c",
       "canonical_path": "crate::client::pack_finders::PackSource"
     },
     {

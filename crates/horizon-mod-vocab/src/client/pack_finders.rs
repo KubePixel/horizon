@@ -28,6 +28,15 @@ pub enum PackSource {
     BuiltIn,
     /// An optional experiment described by its `pack.mcmeta` feature flags.
     Feature,
+    /// A pack the player added (vanilla's `PackSource.DEFAULT`). Reported by
+    /// [`ResourcesHost::resource_pack`](crate::prelude::ResourcesHost::resource_pack) only;
+    /// a pack registration refuses it.
+    Default,
+    /// A world's own data pack, under its `datapacks` folder (`PackSource.WORLD`).
+    /// Reported only, as `Default`.
+    World,
+    /// A pack a server sent (`PackSource.SERVER`). Reported only, as `Default`.
+    Server,
 }
 
 /// Where an always-active pack enters a selection that does not already name it.

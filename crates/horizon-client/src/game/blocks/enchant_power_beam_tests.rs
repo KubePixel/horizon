@@ -45,6 +45,48 @@ fn block_parts_answer_the_enchanting_power_and_the_beam_colour() {
     });
 }
 
+/// `level_enchant_power`: a part's answer, else 1 for the provider tag's bookshelf and 0 for
+/// other blocks; None where no chunk is loaded.
+#[test]
+#[ignore = "daily"]
+fn level_enchant_power_reads_the_parts_answer_and_the_provider_tag() {
+    use mod_api::{BlockPart, EnchantPowerBonusEvent, Hooks, Host, ModEntry, Registrar};
+    struct Glass;
+    #[mod_api::horizon_part]
+    impl BlockPart for Glass {
+        fn enchant_power_bonus(&self, _: &dyn Host, event: &mut EnchantPowerBonusEvent) {
+            event.power = 2.5;
+        }
+    }
+    struct Register;
+    #[mod_api::__subscriptions]
+    impl Hooks for Register {
+        fn register(&self, r: &mut dyn Registrar, _: &mod_api::RegistrationContext) {
+            let glass = r.block_key("minecraft:glass");
+            r.block_part(glass, Glass);
+        }
+    }
+    let mods = vec![ModEntry::new("power", Box::new(Register))];
+    mod_platform::testing::with_mods(mods.into(), || {
+        with_game(|game| {
+            game.world
+                .chunks
+                .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+            place(game, [-2, 0, -1], "minecraft:glass");
+            place(game, [-2, 0, 0], "minecraft:bookshelf");
+            place(game, [-2, 0, 1], "minecraft:stone");
+            let epoch = game.native_lifecycle.epoch().unwrap();
+            let level = mod_api::LevelRef::new(epoch, game.dim.key());
+            let power =
+                |game: &Game<'_>, pos: [i32; 3]| game.level_enchant_power(level, pos, TABLE);
+            assert_eq!(power(game, [6, 64, 7]), Some(2.5));
+            assert_eq!(power(game, [6, 64, 8]), Some(1.0));
+            assert_eq!(power(game, [6, 64, 9]), Some(0.0));
+            assert_eq!(power(game, [100, 64, 100]), None);
+        });
+    });
+}
+
 /// Drive the public worker entry, observing real particle requests rather than cache bits.
 pub(in crate::game) fn enchant_particles(game: &Game<'_>) -> usize {
     use horizon_client::{

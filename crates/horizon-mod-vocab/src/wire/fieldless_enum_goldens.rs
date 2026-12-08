@@ -447,7 +447,7 @@ fn existing_fieldless_enum_layouts_match_baseline() {
     );
     assert_eq!(
         <crate::client::pack_finders::PackSource as Wire>::layout(&mut vec![]),
-        0x591162fd5bc9ac9c,
+        0xd3178fc0ab674a73,
         "PackSource"
     );
     assert_eq!(

@@ -330,11 +330,17 @@ impl FnState {
     pub(in crate::game) fn pack_sources(
         &self,
     ) -> impl DoubleEndedIterator<Item = &horizon_assets::resource_source::ResourceSource> {
+        self.enabled_world_packs().map(|pack| pack.source())
+    }
+    /// The enabled world packs, highest first, as `pack_sources` gives their sources.
+    pub(in crate::game) fn enabled_world_packs(
+        &self,
+    ) -> impl DoubleEndedIterator<Item = &DataPack> {
         self.enabled
             .iter()
             .rev()
             .filter_map(|id| self.packs.iter().find(|pack| &pack.id == id))
-            .map(|pack| pack.source())
+            .map(Arc::as_ref)
     }
 
     /// The highest enabled world pack providing this data resource.

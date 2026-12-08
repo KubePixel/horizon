@@ -409,6 +409,19 @@ pub trait LevelsBackend {
         inputs: &RecipeInput,
     ) -> Result<Option<RecipeMatch>, RecipeLookupError>;
     /// Side: server.
+    /// The ids of every recipe of `recipe_type` whose `matches` accepts `inputs`, in the
+    /// table's order (Fabric's `RecipeManager.getAllMatches`); the first is the one
+    /// [`level_recipe_for`](Self::level_recipe_for) assembles, unless a mod's
+    /// `crafting_recipe_choice` picks another. A match that would make nothing still counts.
+    /// The same types, inputs and refusals as `level_recipe_for`; no match is an empty list.
+    #[access(WorldOnly)]
+    fn level_recipes_matching(
+        &self,
+        level: LevelRef,
+        recipe_type: &Identifier,
+        inputs: &RecipeInput,
+    ) -> Result<Vec<Identifier>, RecipeLookupError>;
+    /// Side: server.
     /// Every available member of the server level's entity lookup
     /// (`ServerLevel.getAllEntities`), including spectators and entities outside
     /// any spatial query. Dragon parts are not lookup members.
@@ -604,6 +617,14 @@ pub trait LevelsBackend {
         query_state: Option<BlockState>,
         query_pos: Option<[i32; 3]>,
     ) -> Option<BlockState>;
+    /// Side: both.
+    /// The enchanting power the block at `pos` gives an enchanting table at `table`
+    /// (Fabric's `BlockState.getProvidedEnchantmentPower`, NeoForge's
+    /// `getEnchantPowerBonus`): 1 for `#minecraft:enchantment_power_provider` blocks, else 0,
+    /// unless its parts answer `enchant_power_bonus`. Whether a transmitter block stands
+    /// between them is not checked. None as for `block_state`.
+    #[access(WorldOnly)]
+    fn level_enchant_power(&self, level: LevelRef, pos: [i32; 3], table: [i32; 3]) -> Option<f32>;
     /// Side: both.
     /// `FluidState.getFlow` at `pos`: the current that pushes an entity there, after the
     /// `fluid_flow` hook, as entities feel it. Zero where no fluid flows. None as for

@@ -247,15 +247,15 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| interfaces | 36 | 8 | 4 | 9 | 57 |
-| calls in the sample | 82 | 8 | 0 | 2 | 92 |
+| interfaces | 38 | 7 | 3 | 9 | 57 |
+| calls in the sample | 86 | 4 | 0 | 2 | 92 |
 
 | interface | module | vanilla classes | calls | status | Horizon route | note |
 | --- | --- | --- | ---: | --- | --- | --- |
 | `FabricAdvancementBuilder` | `fabric-advancement-api-v1` | `Advancement.Builder` | 0 | **covered** | `advancement_load` | criteria/rewards/parent edited as JSON; datagen save() is n/a because mods ship JSON |
 | `FabricBlock` | `fabric-block-api-v1` | `Block` | 1 | **covered** | `block_appearance`, `enchant_power_bonus` | getAppearance; getProvidedEnchantmentPower |
 | `FabricBlock.FabricProperties` | `fabric-block-api-v1` | `BlockBehaviour.Properties` | 0 | **n/a** | - | blockId() is vanilla Properties plumbing; Horizon block declarations name their id |
-| `FabricBlockState` | `fabric-block-api-v1` | `BlockState` | 3 | **partial** | host:level_block_appearance | appearance covered; no host query for a state's enchant power (the hook only answers) |
+| `FabricBlockState` | `fabric-block-api-v1` | `BlockState` | 3 | **covered** | host:level_block_appearance, host:level_enchant_power | getAppearance; getProvidedEnchantmentPower as the table counts it (provider tag default, parts' enchant_power_bonus answers) |
 | `FabricBlockGetter` | `fabric-block-getter-api-v2` | `BlockGetter` | 0 | **covered** | BlockAndTintGetter::model_data, BlockAndTintGetter::biome | render data and the biome at a position (4x4x4 cells), while meshing |
 | `RenderDataBlockEntity` | `fabric-block-getter-api-v2` | `BlockEntity` | 1 | **covered** | `block_model_data` | ModelData per block entity, read while meshing through BlockAndTintGetter::model_data |
 | `FabricEntitySelectorParser` | `fabric-command-api-v2` | `EntitySelectorParser` | 0 | **covered** | Registrar::register_entity_selector_option | custom [ns_path=value] options (EntitySelectorOptionRegistry.register/registerNonRepeatable): mod checks the raw value and filters candidates; custom flags only as the non-repeatable bit |
@@ -287,7 +287,7 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 | `PermissionContextOwner` | `fabric-permission-api-v1` | `CommandSourceStack`, `Entity` | 2 | **covered** | host:player_permission | with server permission queries and permission nodes |
 | `FabricIngredient` | `fabric-recipe-api-v1` | `Ingredient` | 1 | **covered** | Ingredient::custom | custom ingredient kinds and rules |
 | `FabricRecipeAccess` | `fabric-recipe-api-v1` | `RecipeAccess` | 0 | **covered** | `datapack_sync` | the server sends recipe types; the client reads them by type |
-| `FabricRecipeManager` | `fabric-recipe-api-v1` | `RecipeManager` | 1 | **partial** | host:recipes_of_type | getAllOfType covered; getAllMatches has only the single-result recipe_for; the sample calls getAllOfType only |
+| `FabricRecipeManager` | `fabric-recipe-api-v1` | `RecipeManager` | 1 | **covered** | host:recipes_of_type, host:level_recipes_matching | getAllOfType; getAllMatches as the ids of every matching recipe of the engine-matchable types, in table order |
 | `FabricRegistry` | `fabric-registry-sync-v0` | `Registry` | 1 | **covered** | Registrar::add_registry_alias | addAlias |
 | `FabricBlockModelRenderState` | `fabric-renderer-api-v1` | `BlockModelRenderState` | 1 | **covered** | BlockEntityDrawContext::terrain_model, BlockEntityDrawContext::model | the sample's use (travelersbackpack's badge: setupMesh, emitQuads, submit) draws a loaded standalone model in an entity layer, which model(ModelRef) does |
 | `FabricBlockStateModel` | `fabric-renderer-api-v1` | `BlockStateModel` | 22 | **covered** | `register_data_models`, `bake_model_loader`, Registrar::add_section_geometry, `block_particle_sprite` | parts picked by model data, custom quads at bake, per-position quads emitted by code reading the level (section geometry on mesh workers), particle sprite by position |
@@ -304,7 +304,7 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 | `FabricRenderPipeline.Snippet` | `fabric-rendering-v1` | `RenderPipeline.Snippet` | 0 | **gap** | - | as FabricRenderPipeline |
 | `FabricRenderState` | `fabric-rendering-v1` | `BlockBreakingRenderState`, `BlockEntityRenderState`, `BlockModelRenderState`, `BlockOutlineRenderState`, `CameraEntityRenderState`, `CameraRenderState`, `EntityRenderState`, `EntityRenderState.LeashState`, `FirstPersonHandsAndItemsRenderState`, `FogData`, `GameRenderState`, `GuiRenderState`, `ItemStackRenderState`, `ItemStackRenderState.LayerRenderState`, `LevelRenderState`, `LightmapRenderState`, `MapRenderState`, `MapRenderState.MapDecorationRenderState`, `MovingBlockRenderState`, `OptionsRenderState`, `PanoramaRenderState`, `ParticlesRenderState`, `PlayerRenderState`, `PlayerRenderState.ItemActivationRenderState`, `SkyRenderState`, `WeatherRenderState`, `WindowRenderState`, `WorldBorderRenderState` | 4 | **partial** | `extract_entity_render_state` | RenderData on entity and level states; none on block-entity render states; the sample sets data on PlayerRenderState and LevelRenderState only |
 | `DataResourceStore` | `fabric-resource-loader-v1` | `MinecraftServer` | 0 | **covered** | `add_server_reload_listeners` | reload results kept in the mod's memory |
-| `FabricResource` | `fabric-resource-loader-v1` | `Resource` | 0 | **gap** | - | host:resource returns the winning bytes only; no pack source |
+| `FabricResource` | `fabric-resource-loader-v1` | `Resource` | 0 | **partial** | host:resource_pack | getFabricPackSource for server data (vanilla, mods, world/feature/built-in packs with their ids); client resources answer None because the merged asset stack keeps no pack ids |
 | `FabricValueInput` | `fabric-serialization-api-v1` | `ValueInput` | 0 | **covered** | data:nbt | save data is an NBT compound (byte and long arrays included) |
 | `FabricValueOutput` | `fabric-serialization-api-v1` | `ValueOutput` | 0 | **covered** | data:nbt | save data is an NBT compound (byte and long arrays included) |
 | `FabricSoundInstance` | `fabric-sound-api-v1` | `SoundInstance` | 0 | **partial** | host:play_local_pcm | whole decoded PCM clips; no streamed or procedural audio |

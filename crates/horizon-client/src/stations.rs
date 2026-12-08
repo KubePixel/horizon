@@ -658,6 +658,10 @@ pub fn grindstone_experience(
 
 // ---------------------------------------------------------------- smithing & stonecutting
 
+fn smithing_nonempty(stack: &ItemStack) -> bool {
+    stack.count > 0 && &*stack.item != "minecraft:air"
+}
+
 #[derive(Clone, Debug)]
 pub enum Smithing {
     Transform {
@@ -937,79 +941,93 @@ impl StationRecipes {
         base: Option<&ItemStack>,
         addition: Option<&ItemStack>,
     ) -> Option<(&str, ItemStack)> {
-        let nonempty = |stack: &ItemStack| stack.count > 0 && &*stack.item != "minecraft:air";
-        let base = base.filter(|s| nonempty(s))?;
-        let optional_matches = |ingredient: &Option<Ingredient>, stack: Option<&ItemStack>| match (
-            ingredient,
-            stack.filter(|s| nonempty(s)),
-        ) {
-            (None, None) => true,
-            (Some(ingredient), Some(stack)) => ingredient.test_in(context, stack),
-            _ => false,
-        };
-        for r in &self.smithing {
-            match r {
-                Smithing::Transform {
-                    id,
-                    template: t,
-                    base: b,
-                    addition: a,
-                    result,
-                } => {
-                    if optional_matches(t, template)
-                        && b.test_in(context, base)
-                        && optional_matches(a, addition)
-                    {
-                        // `applyComponents` keeps no value equal to the prototype.
-                        let mut output = result.over(base, 0);
-                        if let Some(prototype) = self.prototypes.get(&*output.item) {
-                            item_data::drop_prototype_values(&mut output, prototype);
-                        }
-                        let (mut max_stack, mut max_damage) = self
-                            .item_limits
-                            .get(&output.item)
-                            .copied()
-                            .unwrap_or((64, 0));
-                        if let Some(data) = output.data() {
-                            for (key, value) in &data.other {
-                                match (key.as_str(), value) {
-                                    (
-                                        "minecraft:max_stack_size",
-                                        horizon_core::nbt::Tag::Int(n),
-                                    ) => max_stack = *n as u32,
-                                    ("!minecraft:max_stack_size", _) => max_stack = 1,
-                                    ("minecraft:max_damage", horizon_core::nbt::Tag::Int(n)) => {
-                                        max_damage = *n as u32
-                                    }
-                                    ("!minecraft:max_damage", _) => max_damage = 0,
-                                    _ => {}
-                                }
+        let base_stack = base.filter(|s| smithing_nonempty(s))?;
+        match self
+            .smithing_matches(context, template, base, addition)
+            .next()?
+        {
+            Smithing::Transform { id, result, .. } => {
+                // `applyComponents` keeps no value equal to the prototype.
+                let mut output = result.over(base_stack, 0);
+                if let Some(prototype) = self.prototypes.get(&*output.item) {
+                    item_data::drop_prototype_values(&mut output, prototype);
+                }
+                let (mut max_stack, mut max_damage) = self
+                    .item_limits
+                    .get(&output.item)
+                    .copied()
+                    .unwrap_or((64, 0));
+                if let Some(data) = output.data() {
+                    for (key, value) in &data.other {
+                        match (key.as_str(), value) {
+                            ("minecraft:max_stack_size", horizon_core::nbt::Tag::Int(n)) => {
+                                max_stack = *n as u32
                             }
+                            ("!minecraft:max_stack_size", _) => max_stack = 1,
+                            ("minecraft:max_damage", horizon_core::nbt::Tag::Int(n)) => {
+                                max_damage = *n as u32
+                            }
+                            ("!minecraft:max_damage", _) => max_damage = 0,
+                            _ => {}
                         }
-                        return (output.count > 0
-                            && output.count <= max_stack
-                            && !(max_damage > 0 && max_stack > 1))
-                            .then_some((id.as_str(), output));
                     }
                 }
-                Smithing::Trim {
-                    id,
-                    template: t,
-                    base: b,
-                    addition: a,
-                    pattern,
-                    ..
-                } => {
-                    if template.is_some_and(|s| t.test_in(context, s))
-                        && b.test_in(context, base)
-                        && addition.is_some_and(|s| a.test_in(context, s))
-                    {
-                        return apply_trim(e, base, addition?, pattern).map(|r| (id.as_str(), r));
-                    }
-                }
+                (output.count > 0
+                    && output.count <= max_stack
+                    && !(max_damage > 0 && max_stack > 1))
+                    .then_some((id.as_str(), output))
+            }
+            Smithing::Trim { id, pattern, .. } => {
+                apply_trim(e, base_stack, addition?, pattern).map(|r| (id.as_str(), r))
             }
         }
-        None
+    }
+    /// Every smithing recipe whose `matches` accepts the inputs, in table order
+    /// (`RecipeManager.getAllMatches`); the first is the one `smithing_recipe` makes.
+    pub fn smithing_matches<'s, 'a>(
+        &'s self,
+        context: &'a LoopContext,
+        template: Option<&'a ItemStack>,
+        base: Option<&'a ItemStack>,
+        addition: Option<&'a ItemStack>,
+    ) -> impl Iterator<Item = &'s Smithing> + use<'s, 'a> {
+        let base = base.filter(|s| smithing_nonempty(s));
+        let optional_matches =
+            move |ingredient: &Option<Ingredient>, stack: Option<&ItemStack>| match (
+                ingredient,
+                stack.filter(|s| smithing_nonempty(s)),
+            ) {
+                (None, None) => true,
+                (Some(ingredient), Some(stack)) => ingredient.test_in(context, stack),
+                _ => false,
+            };
+        self.smithing.iter().filter(move |r| {
+            let Some(base) = base else {
+                return false;
+            };
+            match r {
+                Smithing::Transform {
+                    template: t,
+                    base: b,
+                    addition: a,
+                    ..
+                } => {
+                    optional_matches(t, template)
+                        && b.test_in(context, base)
+                        && optional_matches(a, addition)
+                }
+                Smithing::Trim {
+                    template: t,
+                    base: b,
+                    addition: a,
+                    ..
+                } => {
+                    template.is_some_and(|s| t.test_in(context, s))
+                        && b.test_in(context, base)
+                        && addition.is_some_and(|s| a.test_in(context, s))
+                }
+            }
+        })
     }
     /// `SmithingTrimDemoSlotDisplay.resolveForFirstStack` of a trim recipe:
     /// a random base trimmed with a random material (`pick(n)` draws below n).

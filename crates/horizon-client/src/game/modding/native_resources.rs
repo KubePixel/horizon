@@ -1,7 +1,7 @@
 //! Resource reads for native mods through the game's selected pack stacks.
 use super::Game;
 use horizon_assets::resource_source::read_winning_resource;
-use mod_api::{Identifier, PackType};
+use mod_api::{Identifier, PackSource, PackType};
 
 impl Game<'_> {
     /// The winning bytes of `identifier` in `pack_type`'s stack. Client
@@ -35,6 +35,41 @@ impl Game<'_> {
         };
         let name = format!("{top}/{}/{}", identifier.namespace(), identifier.path());
         read_winning_resource(&sources, &name, mod_api::MAX_RESOURCE_BYTES)
+    }
+
+    /// The pack the winning server data file of `identifier` comes from, in `resource`'s
+    /// order: world packs, then the mods' content, then the game's own data.
+    pub(in crate::game) fn resource_pack(
+        &self,
+        pack_type: PackType,
+        identifier: &Identifier,
+    ) -> Option<(String, PackSource)> {
+        use horizon_client::pack_screen::Source;
+        // shortcut: the client asset stack keeps no pack ids; ServerData only until it does.
+        if pack_type != PackType::ServerData {
+            return None;
+        }
+        let name = format!("data/{}/{}", identifier.namespace(), identifier.path());
+        if self.options.execution_role.is_logical_server()
+            && let Some(pack) = self
+                .fns
+                .enabled_world_packs()
+                .find(|pack| pack.source().contains(&name))
+        {
+            let source = match pack.selection.as_ref().map(|info| info.source) {
+                Some(Source::Feature) => PackSource::Feature,
+                Some(Source::BuiltIn) => PackSource::BuiltIn,
+                Some(Source::Default) => PackSource::Default,
+                Some(Source::Server) => PackSource::Server,
+                Some(Source::World) | None => PackSource::World,
+            };
+            return Some((pack.id.clone(), source));
+        }
+        if self.pack.data_changes.contains(&name) {
+            return Some(("mods".to_owned(), PackSource::BuiltIn));
+        }
+        (!self.cmds.vanilla_disabled && self.pack.data_source.contains(&name))
+            .then(|| ("vanilla".to_owned(), PackSource::BuiltIn))
     }
 }
 
@@ -81,6 +116,53 @@ mod tests {
                     .as_deref(),
                 Some(b"low".as_slice())
             );
+        });
+    }
+
+    #[test]
+    #[ignore = "daily"]
+    fn resource_pack_names_the_pack_the_winning_file_comes_from() {
+        use horizon_assets::resource_source::{Resource, ResourceSource};
+        use std::collections::BTreeMap;
+        super::super::native_entity_refs::tests::with_game(|game| {
+            let scratch = tempfile::tempdir().unwrap();
+            game.world_root = scratch.path().to_owned();
+            let pack = game.world_root.join("datapacks").join("mine");
+            std::fs::create_dir_all(pack.join("data/minecraft/enchantment")).unwrap();
+            std::fs::write(
+                pack.join("pack.mcmeta"),
+                r#"{"pack":{"description":"test","pack_format":121,"min_format":[121,0],"max_format":[121,0]}}"#,
+            )
+            .unwrap();
+            std::fs::write(pack.join("data/minecraft/enchantment/sharpness.json"), "{}").unwrap();
+            game.build_registries();
+            game.set_allow_commands(true);
+            assert!(game.run_command("reload"));
+            game.pack.data_changes = ResourceSource::indexed(BTreeMap::from([(
+                "data/demo/machines/furnace.json".to_owned(),
+                Resource::bytes(b"{}".to_vec()),
+            )]));
+            let pack_of = |game: &crate::game::Game<'_>, value| {
+                game.resource_pack(PackType::ServerData, &id(value))
+            };
+            assert_eq!(
+                pack_of(game, "minecraft:enchantment/smite.json"),
+                Some(("vanilla".to_owned(), PackSource::BuiltIn))
+            );
+            assert_eq!(
+                pack_of(game, "demo:machines/furnace.json"),
+                Some(("mods".to_owned(), PackSource::BuiltIn))
+            );
+            assert_eq!(
+                pack_of(game, "minecraft:enchantment/sharpness.json"),
+                Some(("file/mine".to_owned(), PackSource::World))
+            );
+            assert!(game.run_command("datapack disable \"file/mine\""));
+            assert_eq!(
+                pack_of(game, "minecraft:enchantment/sharpness.json"),
+                Some(("vanilla".to_owned(), PackSource::BuiltIn))
+            );
+            assert_eq!(pack_of(game, "minecraft:enchantment/not_real.json"), None);
         });
     }
 

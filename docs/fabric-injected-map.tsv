@@ -3,7 +3,7 @@ interface	status	route	note
 FabricAdvancementBuilder	covered	hook:advancement_load	criteria/rewards/parent edited as JSON; datagen save() is n/a because mods ship JSON
 FabricBlock	covered	hook:block_appearance, hook:enchant_power_bonus	getAppearance; getProvidedEnchantmentPower
 FabricBlock.FabricProperties	n/a	-	blockId() is vanilla Properties plumbing; Horizon block declarations name their id
-FabricBlockState	partial	host:level_block_appearance	appearance covered; no host query for a state's enchant power (the hook only answers)
+FabricBlockState	covered	host:level_block_appearance, host:level_enchant_power	getAppearance; getProvidedEnchantmentPower as the table counts it (provider tag default, parts' enchant_power_bonus answers)
 FabricBlockGetter	covered	BlockAndTintGetter::model_data, BlockAndTintGetter::biome	render data and the biome at a position (4x4x4 cells), while meshing
 RenderDataBlockEntity	covered	hook:block_model_data	ModelData per block entity, read while meshing through BlockAndTintGetter::model_data
 FabricEntitySelectorParser	covered	Registrar::register_entity_selector_option	custom [ns_path=value] options (EntitySelectorOptionRegistry.register/registerNonRepeatable): mod checks the raw value and filters candidates; custom flags only as the non-repeatable bit
@@ -34,7 +34,7 @@ FabricBlockEntityType	covered	hook:block_entity_type_add_blocks	addValidBlock
 FabricBlockParticleOption	partial	ParticleOptions::block	state and tint carried; no source BlockPos
 PermissionContextOwner	covered	host:player_permission	with server permission queries and permission nodes
 FabricIngredient	covered	Ingredient::custom	custom ingredient kinds and rules
-FabricRecipeManager	partial	host:recipes_of_type	getAllOfType covered; getAllMatches has only the single-result recipe_for; the sample calls getAllOfType only
+FabricRecipeManager	covered	host:recipes_of_type, host:level_recipes_matching	getAllOfType; getAllMatches as the ids of every matching recipe of the engine-matchable types, in table order
 FabricRecipeAccess	covered	hook:datapack_sync	the server sends recipe types; the client reads them by type
 FabricRegistry	covered	Registrar::add_registry_alias	addAlias
 FabricBlockStateModel	covered	hook:register_data_models, hook:bake_model_loader, Registrar::add_section_geometry, hook:block_particle_sprite	parts picked by model data, custom quads at bake, per-position quads emitted by code reading the level (section geometry on mesh workers), particle sprite by position
@@ -52,7 +52,7 @@ FabricRenderPipeline.Builder	gap	-	as FabricRenderPipeline
 FabricModel	covered	ModelPart::get_child	with ModelPart::copy_from; get_child is direct, not a deep search
 FabricRenderState	partial	hook:extract_entity_render_state	RenderData on entity and level states; none on block-entity render states; the sample sets data on PlayerRenderState and LevelRenderState only
 DataResourceStore	covered	hook:add_server_reload_listeners	reload results kept in the mod's memory
-FabricResource	gap	-	host:resource returns the winning bytes only; no pack source
+FabricResource	partial	host:resource_pack	getFabricPackSource for server data (vanilla, mods, world/feature/built-in packs with their ids); client resources answer None because the merged asset stack keeps no pack ids
 FabricValueInput	covered	data:nbt	save data is an NBT compound (byte and long arrays included)
 FabricValueOutput	covered	data:nbt	save data is an NBT compound (byte and long arrays included)
 FabricSoundInstance	partial	host:play_local_pcm	whole decoded PCM clips; no streamed or procedural audio

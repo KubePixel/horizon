@@ -224,43 +224,32 @@ impl Recipes {
         height: usize,
         map_scale: &dyn Fn(i32) -> Option<u8>,
     ) -> Option<(&str, ItemStack)> {
-        let vanilla = Input::of_rect(grid, size, width, height);
-        if vanilla.is_none() && !self.mod_crafting {
-            return None;
-        }
-        let vanilla_stacks = vanilla.as_ref().map(InputStacks::from_input);
-        let input = self
-            .mod_crafting
-            .then(|| snapshot_dimensions(grid, size, width, height))
-            .flatten();
-        let ctx = Context {
-            recipes: self,
-            context,
-            map_scale,
-        };
         // A mod that chooses among the matches (`crafting_recipe_choice`) sees them all;
         // otherwise the first match is made, as `RecipeManager.getRecipeFor` does.
         let choosing = crate::native_client_hooks::crafting_recipe_choice_listens();
         let mut matches: Vec<(&str, ItemStack)> = Vec::new();
-        for (id, recipe) in &self.crafting {
-            let result = match recipe {
-                Recipe::Mod(recipe) => input
-                    .as_ref()
-                    .and_then(|input| recipe.assemble_owned(input.clone())),
-                _ => vanilla
-                    .as_ref()
-                    .zip(vanilla_stacks.as_ref())
-                    .and_then(|(input, stacks)| {
-                        Self::assemble_if_matches(&ctx, input, stacks.as_slice(), recipe)
-                    }),
-            };
-            match result {
-                Some(Some(output)) if choosing => matches.push((id.as_str(), output)),
-                Some(output) if matches.is_empty() => {
-                    return output.map(|output| (id.as_str(), output));
+        let mut first = None;
+        self.scan_matches(
+            context,
+            grid,
+            size,
+            width,
+            height,
+            map_scale,
+            &mut |id, result| {
+                match result {
+                    Some(output) if choosing => matches.push((id, output)),
+                    output if matches.is_empty() => {
+                        first = Some(output.map(|output| (id, output)));
+                        return false;
+                    }
+                    _ => {}
                 }
-                _ => {}
-            }
+                true
+            },
+        );
+        if let Some(first) = first {
+            return first;
         }
         if matches.len() < 2 {
             return matches.pop();
@@ -286,6 +275,81 @@ impl Recipes {
             .filter(|&i| i < matches.len())
             .unwrap_or(0);
         Some(matches.swap_remove(chosen))
+    }
+}
+
+impl Recipes {
+    /// The ids of every crafting recipe whose `matches` accepts the grid, in table order
+    /// (`RecipeManager.getAllMatches`), those that would make nothing included.
+    pub fn matching_ids_with_dimensions(
+        &self,
+        context: &LoopContext,
+        grid: &[Option<ItemStack>],
+        size: usize,
+        width: usize,
+        height: usize,
+        map_scale: &dyn Fn(i32) -> Option<u8>,
+    ) -> Vec<&str> {
+        let mut ids = Vec::new();
+        self.scan_matches(
+            context,
+            grid,
+            size,
+            width,
+            height,
+            map_scale,
+            &mut |id, _| {
+                ids.push(id);
+                true
+            },
+        );
+        ids
+    }
+    /// Calls `visit` with each matching recipe and what it assembles (None: nothing), in table
+    /// order, until `visit` returns false.
+    #[allow(clippy::too_many_arguments)]
+    fn scan_matches<'s>(
+        &'s self,
+        context: &LoopContext,
+        grid: &[Option<ItemStack>],
+        size: usize,
+        width: usize,
+        height: usize,
+        map_scale: &dyn Fn(i32) -> Option<u8>,
+        visit: &mut dyn FnMut(&'s str, Option<ItemStack>) -> bool,
+    ) {
+        let vanilla = Input::of_rect(grid, size, width, height);
+        if vanilla.is_none() && !self.mod_crafting {
+            return;
+        }
+        let vanilla_stacks = vanilla.as_ref().map(InputStacks::from_input);
+        let input = self
+            .mod_crafting
+            .then(|| snapshot_dimensions(grid, size, width, height))
+            .flatten();
+        let ctx = Context {
+            recipes: self,
+            context,
+            map_scale,
+        };
+        for (id, recipe) in &self.crafting {
+            let result = match recipe {
+                Recipe::Mod(recipe) => input
+                    .as_ref()
+                    .and_then(|input| recipe.assemble_owned(input.clone())),
+                _ => vanilla
+                    .as_ref()
+                    .zip(vanilla_stacks.as_ref())
+                    .and_then(|(input, stacks)| {
+                        Self::assemble_if_matches(&ctx, input, stacks.as_slice(), recipe)
+                    }),
+            };
+            if let Some(output) = result
+                && !visit(id.as_str(), output)
+            {
+                return;
+            }
+        }
     }
 }
 

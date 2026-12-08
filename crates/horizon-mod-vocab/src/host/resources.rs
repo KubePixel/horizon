@@ -18,4 +18,19 @@ pub trait ResourcesHost {
     /// stack) also returns `None`. This read never reloads packs.
     #[access(PublishedResources)]
     fn resource(&self, pack_type: PackType, identifier: &Identifier) -> Option<Vec<u8>>;
+    /// Side: both.
+    /// The pack the winning [`resource`](Self::resource) of `identifier` comes from, as
+    /// Fabric's `Resource.getFabricPackSource` answers it: its id and source. Server data
+    /// answers `("vanilla", BuiltIn)` for the game's own data, `("mods", BuiltIn)` for the
+    /// mods' content and data contributions, and a world pack's `/datapack` id
+    /// (`file/<name>`, `mod/<location>`) with `World`, `Feature` or `BuiltIn` as its pack
+    /// screen labels it. `None` where no pack supplies the file and, for now, for client
+    /// resources: shortcut: the client asset stack is merged without pack ids; answer it
+    /// once the game keeps the selected resource packs beside their sources.
+    #[access(PublishedResources)]
+    fn resource_pack(
+        &self,
+        pack_type: PackType,
+        identifier: &Identifier,
+    ) -> Option<(String, PackSource)>;
 }

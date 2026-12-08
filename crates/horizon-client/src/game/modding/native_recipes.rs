@@ -142,33 +142,12 @@ impl Game<'_> {
                 processing_time,
             )))
         };
-        let read_stack = |stack: &mod_api::ItemStack| {
-            super::api_values::recipe_inputs::stack(stack, self.items()).map_err(|_| InvalidItem)
-        };
+        let read_stack = |stack: &mod_api::ItemStack| self.recipe_input_stack(stack);
         match kind {
             "crafting" => {
-                let RecipeInput::Crafting {
-                    width,
-                    height,
-                    slots,
-                } = inputs
-                else {
-                    return Err(InvalidInput);
-                };
-                let (w, h) = (*width as usize, *height as usize);
-                if !(1..=3).contains(&w) || !(1..=3).contains(&h) || slots.len() != w * h {
-                    return Err(InvalidInput);
-                }
+                let (grid, w, h) = self.recipe_grid(inputs)?;
                 let size = w.max(h);
                 let at = |i: usize| (i / w) * size + i % w;
-                let mut grid: [Option<ItemStack>; 9] = Default::default();
-                for (i, stack) in slots.iter().enumerate() {
-                    #[allow(clippy::needless_borrows_for_generic_args)]
-                    // TODO(arismoko/horizon#2273)
-                    {
-                        grid[at(i)] = stack.as_ref().map(&read_stack).transpose()?;
-                    }
-                }
                 let grid = &grid[..size * size];
                 let scale = |id: i32| self.maps.data.get(&id).map(|m| m.scale);
                 let recipes = self.recipes();
@@ -266,6 +245,119 @@ impl Game<'_> {
             }
             _ => Err(NotMatchable),
         }
+    }
+    /// `RecipeManager.getAllMatches`: the ids `level_recipe_for` would choose among, in order.
+    pub(super) fn level_recipes_matching(
+        &self,
+        level: LevelRef,
+        recipe_type: &mod_api::Identifier,
+        inputs: &RecipeInput,
+    ) -> Result<Vec<mod_api::Identifier>, RecipeLookupError> {
+        use RecipeLookupError::*;
+        self.native_level_world(level).ok_or(UnavailableLevel)?;
+        if recipe_type.namespace() != "minecraft" {
+            return Err(NotMatchable);
+        }
+        let single = || match inputs {
+            RecipeInput::Single(input) => self.recipe_input_stack(input),
+            _ => Err(InvalidInput),
+        };
+        let ctx = &self.loop_context;
+        let ids: Vec<String> = match recipe_type.path() {
+            "crafting" => {
+                let (grid, w, h) = self.recipe_grid(inputs)?;
+                let size = w.max(h);
+                let scale = |id: i32| self.maps.data.get(&id).map(|m| m.scale);
+                self.recipes()
+                    .matching_ids_with_dimensions(ctx, &grid[..size * size], size, w, h, &scale)
+                    .into_iter()
+                    .map(String::from)
+                    .collect()
+            }
+            kind @ ("smelting" | "blasting" | "smoking" | "campfire_cooking") => {
+                let input = single()?;
+                let full_kind = format!("minecraft:{kind}");
+                self.recipes()
+                    .cooking
+                    .iter()
+                    .filter(|r| r.kind == full_kind && r.ingredient.test_in(ctx, &input))
+                    .map(|r| r.id.clone())
+                    .collect()
+            }
+            "stonecutting" => {
+                let input = single()?;
+                self.stations()
+                    .recipes
+                    .stonecutting
+                    .iter()
+                    .filter(|r| r.input.test_in(ctx, &input))
+                    .map(|r| r.id.clone())
+                    .collect()
+            }
+            "smithing" => {
+                let RecipeInput::Smithing {
+                    template,
+                    base,
+                    addition,
+                } = inputs
+                else {
+                    return Err(InvalidInput);
+                };
+                let read = |stack: &Option<mod_api::ItemStack>| {
+                    stack
+                        .as_ref()
+                        .map(|s| self.recipe_input_stack(s))
+                        .transpose()
+                };
+                let (template, base, addition) = (read(template)?, read(base)?, read(addition)?);
+                self.stations()
+                    .recipes
+                    .smithing_matches(ctx, template.as_ref(), base.as_ref(), addition.as_ref())
+                    .map(|r| match r {
+                        Smithing::Transform { id, .. } | Smithing::Trim { id, .. } => id.clone(),
+                    })
+                    .collect()
+            }
+            _ => return Err(NotMatchable),
+        };
+        ids.iter()
+            .map(|id| mod_api::Identifier::parse(&qualified(id)).map_err(|_| InvalidRecipe))
+            .collect()
+    }
+    fn recipe_input_stack(
+        &self,
+        stack: &mod_api::ItemStack,
+    ) -> Result<ItemStack, RecipeLookupError> {
+        super::api_values::recipe_inputs::stack(stack, self.items())
+            .map_err(|_| RecipeLookupError::InvalidItem)
+    }
+    /// A crafting input as the engine's grid: the rows laid into a square as wide as the
+    /// larger side, and the input's width and height.
+    fn recipe_grid(
+        &self,
+        inputs: &RecipeInput,
+    ) -> Result<([Option<ItemStack>; 9], usize, usize), RecipeLookupError> {
+        let RecipeInput::Crafting {
+            width,
+            height,
+            slots,
+        } = inputs
+        else {
+            return Err(RecipeLookupError::InvalidInput);
+        };
+        let (w, h) = (*width as usize, *height as usize);
+        if !(1..=3).contains(&w) || !(1..=3).contains(&h) || slots.len() != w * h {
+            return Err(RecipeLookupError::InvalidInput);
+        }
+        let size = w.max(h);
+        let mut grid: [Option<ItemStack>; 9] = Default::default();
+        for (i, stack) in slots.iter().enumerate() {
+            grid[(i / w) * size + i % w] = stack
+                .as_ref()
+                .map(|s| self.recipe_input_stack(s))
+                .transpose()?;
+        }
+        Ok((grid, w, h))
     }
     pub(super) fn registered_recipe_book_category(
         &mut self,
@@ -1127,6 +1219,61 @@ mod tests {
                 let kind = mod_api::Identifier::parse("test:crusher").unwrap();
                 assert_eq!(
                     level.recipe_for(game, &kind, &RecipeInput::Single(stack("dirt").unwrap())),
+                    Err(RecipeLookupError::NotMatchable)
+                );
+            })
+        });
+    }
+
+    /// Every vanilla stonecutting recipe of mossy stone bricks (its three data files), where
+    /// `recipe_for` gives one; a crafting grid with one match, and none.
+    #[test]
+    #[ignore = "daily"]
+    fn recipes_matching_lists_every_match_in_order() {
+        mod_platform::testing::with_mods(Vec::new().into(), || {
+            with_game(|game| {
+                let level = game.level(game.dim.id()).unwrap();
+                let id = |name| mod_api::Identifier::parse(name).unwrap();
+                let mut cut = level
+                    .recipes_matching(
+                        game,
+                        &id("minecraft:stonecutting"),
+                        &RecipeInput::Single(stack("mossy_stone_bricks").unwrap()),
+                    )
+                    .unwrap();
+                cut.sort_by_key(|id| id.to_string());
+                assert_eq!(
+                    cut,
+                    [
+                        id("minecraft:mossy_stone_brick_slab_from_mossy_stone_bricks_stonecutting"),
+                        id(
+                            "minecraft:mossy_stone_brick_stairs_from_mossy_stone_bricks_stonecutting"
+                        ),
+                        id("minecraft:mossy_stone_brick_wall_from_mossy_stone_bricks_stonecutting"),
+                    ]
+                );
+                let crafting = |slots: Vec<Option<ItemStack>>| {
+                    level.recipes_matching(
+                        game,
+                        &id("minecraft:crafting"),
+                        &RecipeInput::Crafting {
+                            width: 1,
+                            height: slots.len() as u32,
+                            slots,
+                        },
+                    )
+                };
+                assert_eq!(
+                    crafting(vec![stack("oak_planks"), stack("oak_planks")]).unwrap(),
+                    [id("minecraft:stick")]
+                );
+                assert_eq!(crafting(vec![stack("dirt")]).unwrap(), []);
+                assert_eq!(
+                    level.recipes_matching(
+                        game,
+                        &id("test:crusher"),
+                        &RecipeInput::Single(stack("dirt").unwrap())
+                    ),
                     Err(RecipeLookupError::NotMatchable)
                 );
             })
