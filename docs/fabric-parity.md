@@ -10,7 +10,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| events | 191 | 1 | 0 | 8 | 200 |
+| events | 192 | 0 | 0 | 8 | 200 |
 | uses in the sample | 530 (99%) | 0 | 0 | 5 | 535 |
 
 ## By module
