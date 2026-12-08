@@ -52,6 +52,9 @@ struct Channel {
     started: Option<(String, std::time::Instant)>,
     /// Its sound event plays clearly through a mod's muffle (`Audio::muffle`).
     unmuffled: bool,
+    /// Fed by a client mod's stream (`Audio::play_mod_stream`) that isn't over: running out of
+    /// samples holds it, silent, rather than stopping it.
+    streaming: bool,
 }
 /// The cutoff of the muffle's low-pass at full strength: the world heard through ringing ears.
 const MUFFLED_CUTOFF: f32 = 300.0;
@@ -439,6 +442,11 @@ struct ModPcm {
     start: u64,
     /// Its engine instance, once added.
     instance: Option<InstanceId>,
+    /// A client mod's stream feeding it (`Audio::play_mod_stream`), until the stream is over or
+    /// its channel is; `samples` then holds only the stream's rate and channels.
+    stream: Option<Arc<dyn mod_api::PcmStream>>,
+    /// The channel the stream feeds, once started.
+    channel: Option<ChannelId>,
 }
 /// The namespace of client mods' sample locations (`Audio::play_mod_pcm`): no sound file has it.
 const MOD_PCM_LOCATION: &str = "horizon:mod_pcm/";
@@ -828,6 +836,7 @@ impl Backend for MixerBackend {
                 world: self.world,
                 started: None,
                 unmuffled: false,
+                streaming: false,
             },
         );
         Some(id)
@@ -933,6 +942,14 @@ impl Backend for MixerBackend {
         // A client mod's own samples: nothing to load, and no other player has a copy.
         if let Some(pcm) = self.mod_pcm.get_mut(sound.location.as_str()) {
             let start = std::mem::take(&mut pcm.start);
+            if pcm.stream.is_some() {
+                pcm.channel = Some(channel);
+                if let Ok(mut m) = self.mixer.lock()
+                    && let Some(c) = m.channels.get_mut(&channel)
+                {
+                    c.streaming = true;
+                }
+            }
             attach_at(&self.mixer, channel, pcm.samples.clone(), looping, start);
             return;
         }
@@ -1428,6 +1445,13 @@ fn mix(mixer: &mut Mixer, data: &mut [f32], channels: usize, rate: u32) {
             gain,
             step,
         );
+    }
+    // A mod's stream that ran out before its next chunk waits for it, silent; one the engine
+    // stopped has let go of its samples.
+    for c in mixer.channels.values_mut() {
+        if c.streaming && c.state == State::Stopped && c.samples.is_some() {
+            c.state = State::Playing;
+        }
     }
     if muffling {
         mixer.muffle.apply(&bus, data, channels, rate);
@@ -2262,6 +2286,9 @@ impl Audio {
         }
         self.sync_volumes();
         self.engine.tick(paused, ctx, &mut self.backend);
+        if !self.backend.mod_pcm.is_empty() {
+            self.feed_mod_streams();
+        }
         // A paused game holds a mod's muffle where it is, as it holds the sounds.
         if !paused && let Some(fade) = &mut self.muffle {
             fade.left = fade.left.saturating_sub(1);
@@ -2511,14 +2538,109 @@ impl Audio {
         start: u64,
         after: u32,
     ) -> InstanceId {
+        self.play_mod_samples(sound, (samples, rate, channels), start, after, None)
+    }
+    /// A client mod's streamed audio (`ClientHost::play_local_stream`): played as
+    /// `play_mod_pcm`'s samples, but `stream` feeds its channel chunk by chunk at each tick
+    /// (`feed_mod_streams`), `rate` and `channels` its format. It plays once, from its start.
+    pub fn play_mod_stream(
+        &mut self,
+        sound: &mod_api::SoundPlay,
+        stream: Arc<dyn mod_api::PcmStream>,
+        rate: u32,
+        channels: u16,
+        after: u32,
+    ) -> InstanceId {
+        let samples = (Arc::new(Vec::new()), rate, channels);
+        let id = self.play_mod_samples(sound, samples, 0, after, Some(stream));
+        self.feed_mod_streams();
+        id
+    }
+    /// Asks client mods' streams for what their channels need to stay about half a second
+    /// ahead of what is heard, dropping what was heard. A stream that answers nothing (or
+    /// panics) is over: its channel stops once it has played what it has. A stream whose
+    /// channel is over is let go.
+    fn feed_mod_streams(&mut self) {
+        let mixer = &self.backend.mixer;
+        for pcm in self.backend.mod_pcm.values_mut() {
+            let (Some(stream), Some(channel), Some((_, rate, channels))) =
+                (pcm.stream.clone(), pcm.channel, pcm.samples.as_ref())
+            else {
+                continue;
+            };
+            let (rate, width) = (*rate, usize::from(*channels));
+            let ahead = mixer.lock().ok().and_then(|m| {
+                let c = m.channels.get(&channel)?;
+                let (samples, ..) = c.samples.as_ref()?;
+                (c.state != State::Stopped).then(|| (samples.len() / width) as f64 - c.position)
+            });
+            let Some(ahead) = ahead else {
+                pcm.stream = None;
+                continue;
+            };
+            let mut wanted = (f64::from(rate / 2) - ahead).max(0.0) as usize;
+            let mut chunk = Vec::new();
+            let mut over = false;
+            // A few reads a tick: a stream may answer a packet at a time.
+            for _ in 0..16 {
+                if wanted == 0 {
+                    break;
+                }
+                let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    stream.read(wanted as u32)
+                }));
+                let Ok(read) = read else {
+                    log::warn!("Horizon: a client mod's sound stream panicked; it ends there");
+                    over = true;
+                    break;
+                };
+                if read.is_empty() {
+                    over = true;
+                    break;
+                }
+                let frames = (read.len() / width).min(wanted);
+                chunk.extend(
+                    read[..frames * width]
+                        .iter()
+                        .map(|&s| f32::from(s) / 32768.0),
+                );
+                wanted -= frames;
+            }
+            if let Ok(mut m) = mixer.lock()
+                && let Some(c) = m.channels.get_mut(&channel)
+                && let Some((samples, ..)) = c.samples.as_mut()
+            {
+                let heard = (c.position.max(0.0) as usize).min(samples.len() / width);
+                let mut next = Vec::with_capacity(samples.len() - heard * width + chunk.len());
+                next.extend_from_slice(&samples[heard * width..]);
+                next.append(&mut chunk);
+                *samples = Arc::new(next);
+                c.position -= heard as f64;
+                c.streaming = !over;
+            }
+            if over {
+                pcm.stream = None;
+            }
+        }
+    }
+    fn play_mod_samples(
+        &mut self,
+        sound: &mod_api::SoundPlay,
+        samples: (Arc<Vec<f32>>, u32, u16),
+        start: u64,
+        after: u32,
+        stream: Option<Arc<dyn mod_api::PcmStream>>,
+    ) -> InstanceId {
         self.backend.mod_pcm_next += 1;
         let location = format!("{MOD_PCM_LOCATION}{}", self.backend.mod_pcm_next);
         self.backend.mod_pcm.insert(
             location.clone(),
             ModPcm {
-                samples: Some((samples, rate, channels)),
+                samples: Some(samples),
                 start,
                 instance: None,
+                stream,
+                channel: None,
             },
         );
         let seed = self.random.next_long();

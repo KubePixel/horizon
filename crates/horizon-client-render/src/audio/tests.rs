@@ -385,6 +385,7 @@ fn channel(samples: Vec<f32>, linear: Option<f32>, at: [f32; 3], looping: bool) 
         world: 0,
         started: None,
         unmuffled: false,
+        streaming: false,
     }
 }
 
@@ -1274,6 +1275,55 @@ fn a_mod_pcm_play_starts_where_asked_follows_and_is_let_go() {
     assert_eq!(audio.mod_sound_state(song), Stopped);
     audio.tick(false, &ctx);
     assert!(audio.backend.mod_pcm.is_empty(), "let go");
+}
+
+/// A client mod's stream (`play_mod_stream`): the engine pulls a 440 Hz sine 50 ms at a time,
+/// several chunks ahead, the output carries every sample in order without a gap, and the sound
+/// ends, letting the stream go, once the stream has nothing more and its last chunk has played.
+#[test]
+fn a_mod_stream_is_pulled_chunk_by_chunk_heard_whole_and_ends_with_it() {
+    use mod_api::SoundState::*;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    const CHUNK: u32 = 2_400;
+    const CHUNKS: u32 = 20;
+    let wave = |i: u32| 0.3 * (std::f32::consts::TAU * 440.0 * i as f32 / 48_000.0).sin();
+    struct Sine(AtomicU32, fn(u32) -> f32);
+    impl mod_api::PcmStream for Sine {
+        fn read(&self, frames: u32) -> Vec<i16> {
+            let chunk = self.0.fetch_add(1, Ordering::Relaxed);
+            if chunk >= CHUNKS {
+                return Vec::new();
+            }
+            (0..frames.min(CHUNK))
+                .map(|i| (self.1(chunk * CHUNK + i) * 32768.0) as i16)
+                .collect()
+        }
+    }
+    let mut audio = live_audio();
+    let ctx = TickContext::default();
+    let sine = Arc::new(Sine(AtomicU32::new(0), wave));
+    let play = mod_api::SoundPlay::ui("mymod:drone");
+    let drone = audio.play_mod_stream(&play, sine.clone(), 48_000, 1, 0);
+    assert_eq!(audio.mod_sound_state(drone), Playing);
+    assert_eq!(sine.0.load(Ordering::Relaxed), 10, "half a second ahead");
+    let mut left = Vec::new();
+    for _ in 0..40 {
+        let out = listen(&mut audio.backend.mixer.lock().unwrap(), 0.05);
+        left.extend(out.chunks(2).map(|frame| frame[0]));
+        audio.tick(false, &ctx);
+    }
+    assert!(sine.0.load(Ordering::Relaxed) > CHUNKS, "read to its end");
+    // The last frame is the one interpolated towards; everything before it is heard as made.
+    let made = (CHUNK * CHUNKS - 1) as usize;
+    let gain = left[1] / (f32::from((wave(1) * 32768.0) as i16) / 32768.0);
+    assert!(gain > 0.1, "heard: {gain}");
+    for (i, heard) in left[..made].iter().enumerate() {
+        let sample = f32::from((wave(i as u32) * 32768.0) as i16) / 32768.0;
+        assert!((heard - sample * gain).abs() < 1e-4, "frame {i}: {heard}");
+    }
+    assert!(left[made + 1..].iter().all(|s| *s == 0.0), "silent after");
+    assert_eq!(audio.mod_sound_state(drone), Stopped);
+    assert_eq!(Arc::strong_count(&sine), 1, "the stream let go");
 }
 
 /// A mod sound at volume 0 starts silent and keeps its handle, so a fade raises it.

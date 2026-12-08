@@ -247,7 +247,7 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| interfaces | 45 | 2 | 0 | 10 | 57 |
+| interfaces | 46 | 1 | 0 | 10 | 57 |
 | calls in the sample | 90 | 0 | 0 | 2 | 92 |
 
 | interface | module | vanilla classes | calls | status | Horizon route | note |
@@ -307,5 +307,5 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 | `FabricResource` | `fabric-resource-loader-v1` | `Resource` | 0 | **partial** | host:resource_pack | getFabricPackSource for server data (vanilla, mods, world/feature/built-in packs with their ids); client resources answer None because the merged asset stack keeps no pack ids |
 | `FabricValueInput` | `fabric-serialization-api-v1` | `ValueInput` | 0 | **covered** | data:nbt | save data is an NBT compound (byte and long arrays included) |
 | `FabricValueOutput` | `fabric-serialization-api-v1` | `ValueOutput` | 0 | **covered** | data:nbt | save data is an NBT compound (byte and long arrays included) |
-| `FabricSoundInstance` | `fabric-sound-api-v1` | `SoundInstance` | 0 | **partial** | host:play_local_pcm | whole decoded PCM clips; no streamed or procedural audio |
+| `FabricSoundInstance` | `fabric-sound-api-v1` | `SoundInstance` | 0 | **covered** | host:play_local_stream, host:play_local_pcm | getAudioStream: a PcmStream the engine pulls chunk by chunk (endless or procedural, native and wasm); whole decoded clips through play_local_pcm |
 | `FabricTagFile` | `fabric-tag-api-v1` | `TagFile` | 1 | **covered** | data:tag | tag files may carry a "remove" list |

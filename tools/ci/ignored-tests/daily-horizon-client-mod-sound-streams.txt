@@ -1,0 +1,2 @@
+# Client mods' streamed sounds (play_local_stream) in a client game built from prepared vanilla resources.
+horizon-client game::native_local_sounds::tests::a_client_mod_stream_is_checked_and_a_stopped_one_is_let_go_unread lib daily resources

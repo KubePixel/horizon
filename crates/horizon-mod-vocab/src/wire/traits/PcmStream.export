@@ -1,0 +1,2 @@
+A client mod's streamed audio, handed to ClientHost::play_local_stream and held by id: the game
+calls it at each audio update for the next chunk of samples.

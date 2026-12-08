@@ -4545,6 +4545,31 @@ impl Game<'_> {
                 .queue_pcm(sound, samples, rate, channels, u64::from(start), after),
         )
     }
+    /// Plays a client mod's streamed audio for this player only, as `play_local_pcm` plays its
+    /// samples: `stream` gives them chunk by chunk at each audio update, `channels` (1 or 2) to a
+    /// frame at `rate` frames a second (8000 to 192000). None, with nothing played, on a server,
+    /// for a value out of range or a looping `sound`.
+    pub(in crate::game) fn play_local_stream(
+        &self,
+        sound: &SoundPlay,
+        stream: std::sync::Arc<dyn mod_api::PcmStream>,
+        rate: u32,
+        channels: u16,
+        after: u32,
+    ) -> Option<SoundRef> {
+        if !self.native_window()
+            || !local_sound_ok(sound, after)
+            || sound.looping
+            || !(1..=2).contains(&channels)
+            || !(8_000..=192_000).contains(&rate)
+        {
+            return None;
+        }
+        Some(
+            self.mod_sounds
+                .queue_stream(sound, stream, rate, channels, after),
+        )
+    }
     /// The particles alive in the client's level (`ParticleEngine.countParticles`): 0 once
     /// a clear is asked, and on a server.
     pub(in crate::game) fn particle_count(&self) -> u32 {
@@ -4921,7 +4946,10 @@ impl Game<'_> {
         // Converted once per table: a fresh copy on every call made each mod's cache miss, and
         // every machine re-read its recipes every tick.
         let recipes = self.recipes();
-        let mut cache = recipes.api_by_type.lock().unwrap_or_else(|e| e.into_inner());
+        let mut cache = recipes
+            .api_by_type
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         if let Some(done) = cache.get(kind) {
             return done.clone();
         }

@@ -52,6 +52,9 @@ pub(super) struct ModSounds {
     /// The samples of the queued plays that are a mod's own (`play_local_pcm`), by handle:
     /// interleaved, -1 to 1, their rate, channels and first frame.
     pcm: RefCell<HashMap<u64, (Arc<Vec<f32>>, u32, u16, u64)>>,
+    /// The streams of the queued plays that are a mod's streamed audio (`play_local_stream`),
+    /// by handle, with their rate and channels.
+    streams: RefCell<HashMap<u64, (Arc<dyn mod_api::PcmStream>, u32, u16)>>,
     /// Stops, fades and moves asked for since the last audio update, in order.
     changes: RefCell<Vec<(u64, Change)>>,
     /// Each started sound's engine instance, until the engine lets it go.
@@ -66,6 +69,7 @@ impl Default for ModSounds {
             last: Cell::new(0),
             queued: RefCell::default(),
             pcm: RefCell::default(),
+            streams: RefCell::default(),
             changes: RefCell::default(),
             started: HashMap::new(),
             sources: RefCell::default(),
@@ -97,12 +101,29 @@ impl ModSounds {
             .insert(id, (Arc::new(samples), rate, channels, start));
         handle
     }
+    /// Queues a mod's streamed audio to play as `sound` says at the next audio update, as `queue`.
+    pub(in crate::game) fn queue_stream(
+        &self,
+        sound: &SoundPlay,
+        stream: Arc<dyn mod_api::PcmStream>,
+        rate: u32,
+        channels: u16,
+        after: u32,
+    ) -> SoundRef {
+        let handle = self.queue(sound, after);
+        let id = handle.fields().id;
+        self.streams
+            .borrow_mut()
+            .insert(id, (stream, rate, channels));
+        handle
+    }
     /// Forgets every mod sound: the queued plays, the changes asked of them and the started
     /// ones' instances, as a level change stops every sound. Their handles read `Stopped`;
     /// handles are still never reused.
     pub(super) fn clear(&mut self) {
         self.queued.get_mut().clear();
         self.pcm.get_mut().clear();
+        self.streams.get_mut().clear();
         self.changes.get_mut().clear();
         self.started.clear();
     }
@@ -132,11 +153,15 @@ impl Game<'_> {
             .collect();
         for (id, sound, after) in sounds.queued.get_mut().drain(..) {
             let pcm = sounds.pcm.get_mut().remove(&id);
+            let stream = sounds.streams.get_mut().remove(&id);
             if stopped.contains(&id) {
                 continue;
             }
-            let instance = match pcm {
-                Some((samples, rate, channels, start)) => {
+            let instance = match (stream, pcm) {
+                (Some((stream, rate, channels)), _) => self
+                    .audio
+                    .play_mod_stream(&sound, stream, rate, channels, after),
+                (None, Some((samples, rate, channels, start))) => {
                     log::debug!(
                         "Horizon: a client mod plays {} samples at {rate} Hz ({}), from frame {start}",
                         samples.len(),
@@ -145,7 +170,7 @@ impl Game<'_> {
                     self.audio
                         .play_mod_pcm(&sound, samples, rate, channels, start, after)
                 }
-                None => self.audio.play_mod_sound(&sound, after),
+                (None, None) => self.audio.play_mod_sound(&sound, after),
             };
             sounds.started.insert(id, instance);
         }
@@ -443,6 +468,45 @@ mod tests {
 
             let next = game.play_local_sound(&SoundPlay::ui(harp), 0).unwrap();
             assert!(next != stopped && next != queued, "a new handle");
+        });
+    }
+
+    /// A client mod's stream (`play_local_stream`) is refused looping, out of range and on a
+    /// server; one stopped before the audio update never reaches the engine, and the game lets
+    /// the stream go unread.
+    #[test]
+    #[ignore = "daily"]
+    fn a_client_mod_stream_is_checked_and_a_stopped_one_is_let_go_unread() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        struct Count(AtomicU32);
+        impl mod_api::PcmStream for Count {
+            fn read(&self, frames: u32) -> Vec<i16> {
+                self.0.fetch_add(1, Ordering::Relaxed);
+                vec![0; frames as usize]
+            }
+        }
+        super::super::native_entity_refs::tests::with_client_game(|game| {
+            let stream = Arc::new(Count(AtomicU32::new(0)));
+            let drone = SoundPlay::ui("mymod:drone");
+            let play = |play: &SoundPlay, rate, channels| {
+                game.play_local_stream(play, stream.clone(), rate, channels, 0)
+            };
+            assert!(play(&drone.clone().looping(0), 48_000, 1).is_none());
+            assert!(play(&drone, 7_999, 1).is_none());
+            assert!(play(&drone, 48_000, 3).is_none());
+            let handle = play(&drone, 48_000, 2).unwrap();
+            assert_eq!(game.sound_state(handle), Some(SoundState::Waiting));
+            assert!(game.sound_stop(handle));
+            game.tick_sound_engine();
+            assert_eq!(game.sound_state(handle), Some(SoundState::Stopped));
+            assert_eq!(stream.0.load(Ordering::Relaxed), 0, "never read");
+            assert_eq!(Arc::strong_count(&stream), 1, "let go");
+            game.options.execution_role =
+                super::super::execution_role::ExecutionRole::DedicatedServer;
+            assert!(
+                game.play_local_stream(&drone, stream.clone(), 48_000, 1, 0)
+                    .is_none()
+            );
         });
     }
 

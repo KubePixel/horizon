@@ -157,6 +157,29 @@ fn client_tick_post(&self, host: &mut dyn mod_api::ClientHost, _: &mut mod_api::
 The call returns `None` and plays nothing for an empty clip, a `start` past its end, a rate or channel count
 out of range, or more than 28 800 000 samples (ten minutes of mono at 48 kHz). Server code cannot call it.
 
+## Streaming samples as they are made
+
+For audio that is endless or made on the fly (a synthesiser, a decoder of the mod's own format), implement
+`mod_api::PcmStream` and pass it to `ClientHost::play_local_stream(&sound, stream, rate, channels, after)`.
+The game calls `read(frames)` at each audio update and keeps about half a second ahead. `read` answers up to
+`frames` frames of interleaved 16-bit PCM, fewer if that is all it has. An empty answer ends the stream, and
+the sound stops once the samples it already gave have played. `sound` works as it does for `play_local_pcm`,
+but a looping `SoundPlay` is refused: a stream that should repeat replays its own audio. The game drops the
+stream once the sound is over or stopped. Wasm mods can stream too: the game holds the stream by id.
+
+```rust
+struct Tone(std::sync::atomic::AtomicU32);
+impl mod_api::PcmStream for Tone {
+    fn read(&self, frames: u32) -> Vec<i16> {
+        let start = self.0.fetch_add(frames, std::sync::atomic::Ordering::Relaxed);
+        (start..start + frames)
+            .map(|i| ((i as f32 * 440.0 * std::f32::consts::TAU / 48_000.0).sin() * 8_000.0) as i16)
+            .collect()
+    }
+}
+let tone = host.play_local_stream(&mod_api::SoundPlay::ui("mymod:tone"), std::sync::Arc::new(Tone(0.into())), 48_000, 1, 0);
+```
+
 ## Showing another time or weather
 
 `sky_environment` lets a client mod show the local player another time of day or weather, for example noon

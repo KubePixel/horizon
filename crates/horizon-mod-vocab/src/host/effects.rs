@@ -61,6 +61,26 @@ pub trait EffectsClientHost {
         after: u32,
     ) -> Option<SoundRef>;
     /// Side: client.
+    /// Plays audio the mod makes or decodes as it goes, for this player only (Fabric's
+    /// `FabricSoundInstance.getAudioStream`): as `play_local_pcm`, but the samples come from
+    /// `stream` chunk by chunk, so it can be endless or made on the fly. `rate` (8000 to 192000
+    /// frames a second) and `channels` (1 or 2) are the stream's format; `sound` says how it
+    /// plays, as for `play_local_pcm` (one channel is positioned and fades with distance, two play
+    /// direct). The game keeps `stream` and calls it at each audio update while the sound plays;
+    /// the sound ends once the stream returns no samples and what it gave has played, or when its
+    /// `SoundRef` is stopped, and the game then lets the stream go. A stream that falls behind is
+    /// heard as silence until it catches up. None, with nothing played, on a server, for a value
+    /// out of range or a looping `sound` (a stream that loops repeats its own audio).
+    #[access(ClientSetup)]
+    fn play_local_stream(
+        &self,
+        sound: &SoundPlay,
+        stream: Arc<dyn PcmStream>,
+        rate: u32,
+        channels: u16,
+        after: u32,
+    ) -> Option<SoundRef>;
+    /// Side: client.
     /// Pauses every sound of `source` (`paused` true) or carries them on (false), as the pause
     /// menu pauses the world's sounds (`SoundEngine.pauseAllExcept`) but for one source and until
     /// it is carried on: the game's own pause and resume, and a level change, leave a paused

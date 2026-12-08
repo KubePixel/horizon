@@ -52,6 +52,7 @@ pub mod music;
 pub(crate) mod narration;
 pub(crate) mod pack_finders;
 pub(crate) mod particle_keys;
+pub(crate) mod pcm_stream;
 pub(crate) mod particle_providers;
 mod particle_stacks;
 // hidden: a module of game-side types; mods use their re-exports

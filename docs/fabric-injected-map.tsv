@@ -55,5 +55,5 @@ DataResourceStore	covered	hook:add_server_reload_listeners	reload results kept i
 FabricResource	partial	host:resource_pack	getFabricPackSource for server data (vanilla, mods, world/feature/built-in packs with their ids); client resources answer None because the merged asset stack keeps no pack ids
 FabricValueInput	covered	data:nbt	save data is an NBT compound (byte and long arrays included)
 FabricValueOutput	covered	data:nbt	save data is an NBT compound (byte and long arrays included)
-FabricSoundInstance	partial	host:play_local_pcm	whole decoded PCM clips; no streamed or procedural audio
+FabricSoundInstance	covered	host:play_local_stream, host:play_local_pcm	getAudioStream: a PcmStream the engine pulls chunk by chunk (endless or procedural, native and wasm); whole decoded clips through play_local_pcm
 FabricTagFile	covered	data:tag	tag files may carry a "remove" list
