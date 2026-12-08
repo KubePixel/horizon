@@ -131,16 +131,16 @@ ClientReceiveMessageEvents.ALLOW_GAME	covered	hook:client_chat_received
 ClientReceiveMessageEvents.MODIFY_GAME	covered	hook:client_chat_received
 ClientReceiveMessageEvents.CHAT	covered	hook:client_chat_received
 ClientReceiveMessageEvents.GAME	covered	hook:client_chat_received
-ClientReceiveMessageEvents.CHAT_CANCELED	partial	hook:client_chat_received	a cancelled message is seen by the cancelling mod only
-ClientReceiveMessageEvents.GAME_CANCELED	partial	hook:client_chat_received	as CHAT_CANCELED
+ClientReceiveMessageEvents.CHAT_CANCELED	covered	hook:client_message_canceled	told to every mod, the cancelling one included
+ClientReceiveMessageEvents.GAME_CANCELED	covered	hook:client_message_canceled	told to every mod, the cancelling one included
 ClientReceiveMessageEvents.ALLOW_TITLE	covered	hook:client_title_received
 ClientReceiveMessageEvents.MODIFY_TITLE	covered	hook:client_title_received
 ClientReceiveMessageEvents.TITLE	covered	hook:client_title_received
-ClientReceiveMessageEvents.TITLE_CANCELED	partial	hook:client_title_received	a cancelled title is seen by the cancelling mod only
+ClientReceiveMessageEvents.TITLE_CANCELED	covered	hook:client_message_canceled	told to every mod, the cancelling one included
 ClientReceiveMessageEvents.ALLOW_SUBTITLE	covered	hook:client_title_received
 ClientReceiveMessageEvents.MODIFY_SUBTITLE	covered	hook:client_title_received
 ClientReceiveMessageEvents.SUBTITLE	covered	hook:client_title_received
-ClientReceiveMessageEvents.SUBTITLE_CANCELED	partial	hook:client_title_received	a cancelled title is seen by the cancelling mod only
+ClientReceiveMessageEvents.SUBTITLE_CANCELED	covered	hook:client_message_canceled	told to every mod, the cancelling one included
 ClientReceiveMessageEvents.CLEAR_TITLES	covered	hook:client_titles_cleared
 ClientSendMessageEvents.ALLOW_CHAT	covered	hook:client_chat
 ClientSendMessageEvents.ALLOW_COMMAND	covered	hook:command
@@ -148,8 +148,8 @@ ClientSendMessageEvents.MODIFY_CHAT	covered	hook:client_chat
 ClientSendMessageEvents.MODIFY_COMMAND	covered	hook:command
 ClientSendMessageEvents.CHAT	covered	hook:client_chat
 ClientSendMessageEvents.COMMAND	covered	hook:command
-ClientSendMessageEvents.CHAT_CANCELED	partial	hook:client_chat	a cancelled message is seen by the cancelling mod only
-ClientSendMessageEvents.COMMAND_CANCELED	partial	hook:command	as CHAT_CANCELED
+ClientSendMessageEvents.CHAT_CANCELED	covered	hook:client_message_canceled	told to every mod, the cancelling one included
+ClientSendMessageEvents.COMMAND_CANCELED	covered	hook:client_message_canceled	told to every mod, the cancelling one included
 # networking-api-v1
 ClientboundConfigurationChannelEvents.REGISTER	n/a	Registrar::add_payload	Horizon negotiates payload channels itself; a mod declares its payloads, the game refuses a peer missing a required one
 ClientboundConfigurationChannelEvents.UNREGISTER	n/a	Registrar::add_payload	as REGISTER

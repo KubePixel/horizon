@@ -3636,6 +3636,10 @@ impl Game<'_> {
         }
         let mut ran = false;
         self.native_command(command, &mut ran);
+        if ran {
+            let line = mod_api::Text::literal(command);
+            self.message_canceled(mod_api::ClientMessageCanceled::SentCommand, &line);
+        }
         ran
     }
     /// The zoom in effect while playing (a native mod's); the spyglass's own

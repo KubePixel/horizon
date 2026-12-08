@@ -10,7 +10,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| events | 168 | 23 | 1 | 8 | 200 |
+| events | 174 | 17 | 1 | 8 | 200 |
 | uses in the sample | 529 (98%) | 1 | 0 | 5 | 535 |
 
 ## By module
@@ -26,7 +26,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `fabric-item-api-v1` | 7 | 0 | 0 | 0 |
 | `fabric-lifecycle-events-v1` | 36 | 3 | 0 | 0 |
 | `fabric-loot-api-v3` | 4 | 0 | 0 | 0 |
-| `fabric-message-api-v1` | 23 | 8 | 0 | 0 |
+| `fabric-message-api-v1` | 29 | 2 | 0 | 0 |
 | `fabric-networking-api-v1` | 22 | 0 | 0 | 8 |
 | `fabric-object-builder-api-v1` | 1 | 0 | 0 | 0 |
 | `fabric-particles-v1` | 1 | 0 | 0 | 0 |
@@ -153,23 +153,23 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `ClientReceiveMessageEvents.ALLOW_SUBTITLE` | client | 0 | **covered** | `client_title_received` |  |
 | `ClientReceiveMessageEvents.ALLOW_TITLE` | client | 0 | **covered** | `client_title_received` |  |
 | `ClientReceiveMessageEvents.CHAT` | client | 0 | **covered** | `client_chat_received` |  |
-| `ClientReceiveMessageEvents.CHAT_CANCELED` | client | 0 | **partial** | `client_chat_received` | a cancelled message is seen by the cancelling mod only |
+| `ClientReceiveMessageEvents.CHAT_CANCELED` | client | 0 | **covered** | `client_message_canceled` | told to every mod, the cancelling one included |
 | `ClientReceiveMessageEvents.CLEAR_TITLES` | client | 0 | **covered** | `client_titles_cleared` |  |
 | `ClientReceiveMessageEvents.GAME` | client | 0 | **covered** | `client_chat_received` |  |
-| `ClientReceiveMessageEvents.GAME_CANCELED` | client | 0 | **partial** | `client_chat_received` | as CHAT_CANCELED |
+| `ClientReceiveMessageEvents.GAME_CANCELED` | client | 0 | **covered** | `client_message_canceled` | told to every mod, the cancelling one included |
 | `ClientReceiveMessageEvents.MODIFY_GAME` | client | 0 | **covered** | `client_chat_received` |  |
 | `ClientReceiveMessageEvents.MODIFY_SUBTITLE` | client | 0 | **covered** | `client_title_received` |  |
 | `ClientReceiveMessageEvents.MODIFY_TITLE` | client | 0 | **covered** | `client_title_received` |  |
 | `ClientReceiveMessageEvents.SUBTITLE` | client | 0 | **covered** | `client_title_received` |  |
-| `ClientReceiveMessageEvents.SUBTITLE_CANCELED` | client | 0 | **partial** | `client_title_received` | a cancelled title is seen by the cancelling mod only |
+| `ClientReceiveMessageEvents.SUBTITLE_CANCELED` | client | 0 | **covered** | `client_message_canceled` | told to every mod, the cancelling one included |
 | `ClientReceiveMessageEvents.TITLE` | client | 0 | **covered** | `client_title_received` |  |
-| `ClientReceiveMessageEvents.TITLE_CANCELED` | client | 0 | **partial** | `client_title_received` | a cancelled title is seen by the cancelling mod only |
+| `ClientReceiveMessageEvents.TITLE_CANCELED` | client | 0 | **covered** | `client_message_canceled` | told to every mod, the cancelling one included |
 | `ClientSendMessageEvents.ALLOW_CHAT` | client | 0 | **covered** | `client_chat` |  |
 | `ClientSendMessageEvents.ALLOW_COMMAND` | client | 0 | **covered** | `command` |  |
 | `ClientSendMessageEvents.CHAT` | client | 0 | **covered** | `client_chat` |  |
-| `ClientSendMessageEvents.CHAT_CANCELED` | client | 0 | **partial** | `client_chat` | a cancelled message is seen by the cancelling mod only |
+| `ClientSendMessageEvents.CHAT_CANCELED` | client | 0 | **covered** | `client_message_canceled` | told to every mod, the cancelling one included |
 | `ClientSendMessageEvents.COMMAND` | client | 0 | **covered** | `command` |  |
-| `ClientSendMessageEvents.COMMAND_CANCELED` | client | 0 | **partial** | `command` | as CHAT_CANCELED |
+| `ClientSendMessageEvents.COMMAND_CANCELED` | client | 0 | **covered** | `client_message_canceled` | told to every mod, the cancelling one included |
 | `ClientSendMessageEvents.MODIFY_CHAT` | client | 0 | **covered** | `client_chat` |  |
 | `ClientSendMessageEvents.MODIFY_COMMAND` | client | 0 | **covered** | `command` |  |
 | `ServerMessageDecoratorEvent.EVENT` | common | 1 | **covered** | `server_chat` | the message can be replaced |

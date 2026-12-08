@@ -352,11 +352,16 @@ impl Game<'_> {
             self.send_signed_chat_input(message);
         } else if let Some(uuid) = self.remote.as_ref().map(|r| r.profile) {
             let id = self.own_entity_id();
+            let mut canceled = None;
             let sent = chat_after_event(message, |outgoing, cancel| {
                 self.native_client_chat(id, uuid, message, outgoing, cancel);
+                canceled = cancel.then(|| outgoing.clone());
             });
             if let Some(outgoing) = sent {
                 self.send_signed_chat(&outgoing);
+            } else if let Some(line) = canceled {
+                let line = mod_api::Text::literal(line);
+                self.message_canceled(mod_api::ClientMessageCanceled::SentChat, &line);
             }
         }
     }

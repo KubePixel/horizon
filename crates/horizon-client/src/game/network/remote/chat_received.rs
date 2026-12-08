@@ -76,7 +76,11 @@ impl Game<'_> {
             message: &mut message,
             cancel: &mut cancel,
         });
-        if let Ok(text) = horizon_client_lib::api_text::to_engine(&message) {
+        if cancel {
+            use mod_api::ClientMessageCanceled as Kind;
+            let kind = if system { Kind::ReceivedGame } else { Kind::ReceivedChat };
+            self.message_canceled(kind, &message);
+        } else if let Ok(text) = horizon_client_lib::api_text::to_engine(&message) {
             *line = text;
         }
         !cancel

@@ -3,7 +3,7 @@
 //! `client_entity_join` once an `AddEntity` is set up, an ID added again leaving first,
 //! `client_entity_leave` for the IDs a `RemoveEntities` names that the client held and for every
 //! entity left when the client level goes; `client_title_received` replacing a title and
-//! cancelling a subtitle, and `client_titles_cleared` after a clear.
+//! cancelling a subtitle, which `client_message_canceled` tells, and `client_titles_cleared` after a clear.
 use crate::game::Game;
 use crate::game::execution_role::ExecutionRole;
 use crate::game::native_entity_refs::tests::{run_fresh_cases, with_game_role};
@@ -37,6 +37,15 @@ impl Hooks for Probe {
         }
         *e.message = mod_api::Text::literal("changed");
         mod_api::Flow::Continue
+    }
+    fn client_message_canceled(
+        &self,
+        _: &mut dyn ClientHost,
+        e: &mut mod_api::ClientMessageCanceledEvent<'_>,
+    ) {
+        let sub = u32::from(*e.message == mod_api::Text::literal("sub"));
+        let call = ("canceled", format!("{:?}", e.kind), sub, String::new());
+        CALLS.lock().unwrap().push(call);
     }
     fn client_titles_cleared(
         &self,
@@ -159,7 +168,8 @@ fn a_client_tells_entities_joining_and_leaving_its_level() {
     });
 }
 
-/// A listener replaces the title and cancels the subtitle; a clear is told with its reset flag.
+/// A listener replaces the title and cancels the subtitle, which every mod is told of; a clear is
+/// told with its reset flag.
 #[test]
 #[ignore = "daily"]
 fn a_client_tells_titles_and_their_clear() {
@@ -183,6 +193,8 @@ fn a_client_tells_titles_and_their_clear() {
         game.handle_packet(C::ClearTitles(play::Bool1 { value: true }))
             .unwrap();
         assert!(game.titles.title.is_none());
-        assert_eq!(take_calls(), [("cleared", String::new(), 1, String::new())]);
+        let canceled = ("canceled", "Subtitle".to_owned(), 1, String::new());
+        let cleared = ("cleared", String::new(), 1, String::new());
+        assert_eq!(take_calls(), [canceled, cleared], "only the cancelled subtitle is told");
     });
 }

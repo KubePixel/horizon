@@ -23,6 +23,9 @@ impl Game<'_> {
             cancel: &mut cancel,
         });
         if cancel {
+            use mod_api::ClientMessageCanceled as Kind;
+            let kind = if subtitle { Kind::Subtitle } else { Kind::Title };
+            self.message_canceled(kind, &message);
             return None;
         }
         Some(horizon_client_lib::api_text::to_engine(&message).unwrap_or(line))

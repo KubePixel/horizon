@@ -12,7 +12,7 @@ pub trait Hooks {
         contract = "cancel",
         out = "cancel",
         cancellable = true,
-        fabric = ["ClientReceiveMessageEvents.ALLOW_TITLE", "ClientReceiveMessageEvents.MODIFY_TITLE", "ClientReceiveMessageEvents.TITLE", "ClientReceiveMessageEvents.TITLE_CANCELED", "ClientReceiveMessageEvents.ALLOW_SUBTITLE", "ClientReceiveMessageEvents.MODIFY_SUBTITLE", "ClientReceiveMessageEvents.SUBTITLE", "ClientReceiveMessageEvents.SUBTITLE_CANCELED"],
+        fabric = ["ClientReceiveMessageEvents.ALLOW_TITLE", "ClientReceiveMessageEvents.MODIFY_TITLE", "ClientReceiveMessageEvents.TITLE", "ClientReceiveMessageEvents.ALLOW_SUBTITLE", "ClientReceiveMessageEvents.MODIFY_SUBTITLE", "ClientReceiveMessageEvents.SUBTITLE"],
     )]
     fn client_title_received(subtitle: bool, message: &mut Text, cancel: &mut bool);
 }

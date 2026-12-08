@@ -15,8 +15,7 @@ pub trait Hooks {
         contract = "listen",
         context = "registration",
         target = "horizon_client_lib::item_render::baked_quads::native_modify_baked_item_model",
-        neoforge = "ModelEvent.ModifyBakingResult (item model bake-time subset)",
-        fabric = "FabricLayerRenderState.emitter"
+        neoforge = "ModelEvent.ModifyBakingResult (item model bake-time subset)"
     )]
     fn modify_baked_item_model();
 }

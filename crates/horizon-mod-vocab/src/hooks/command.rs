@@ -43,7 +43,7 @@ pub trait Hooks {
         out = "ran",
         version = 2,
         neoforge = "none (ClientChatEvent is for chat messages; client commands are added by RegisterClientCommandsEvent)",
-        fabric = ["ClientSendMessageEvents.ALLOW_COMMAND", "ClientSendMessageEvents.MODIFY_COMMAND", "ClientSendMessageEvents.COMMAND", "ClientSendMessageEvents.COMMAND_CANCELED"],
+        fabric = ["ClientSendMessageEvents.ALLOW_COMMAND", "ClientSendMessageEvents.MODIFY_COMMAND", "ClientSendMessageEvents.COMMAND"],
     )]
     fn command();
 }

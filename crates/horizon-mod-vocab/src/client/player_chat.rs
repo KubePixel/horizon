@@ -38,3 +38,23 @@ pub enum ChatFilter {
     /// `i`th UTF-16 code unit of `body`.
     Partial(Vec<u64>),
 }
+
+/// Which message a mod cancelled, for `Hooks::client_message_canceled` (Fabric's
+/// `ClientReceiveMessageEvents` and `ClientSendMessageEvents` `*_CANCELED`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub enum ClientMessageCanceled {
+    /// A player's chat line from the server (`client_chat_received`, not `system`).
+    ReceivedChat,
+    /// A system message from the server (`client_chat_received` with `system`).
+    ReceivedGame,
+    /// The server's title (`client_title_received`).
+    Title,
+    /// The server's subtitle (`client_title_received` with `subtitle`).
+    Subtitle,
+    /// A chat line the player was sending (`client_chat`).
+    SentChat,
+    /// A command the player typed, which a client mod ran instead (`command`).
+    SentCommand,
+}
