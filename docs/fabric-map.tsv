@@ -219,4 +219,4 @@ LevelRenderEvents.END_EXTRACTION	covered	hook:extract_level_render_state	as Leve
 ScreenEvents.BEFORE_INIT	covered	hook:screen_init_pre
 ScreenEvents.AFTER_INIT	covered	hook:screen_init_post
 # transfer-api-v1
-FluidStorage.GENERAL_COMBINED_PROVIDER	partial	ITEM_FLUIDS capability	providers are asked in order, first answer wins; no combined provider
+FluidStorage.GENERAL_COMBINED_PROVIDER	covered	Registrar::item_capability_any(&ITEM_FLUIDS)	asked for every item where neither the item's own providers nor the game's bucket answered; every enabled mod's answer for the stack is joined into one handler, their tanks one after another

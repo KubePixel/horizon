@@ -1470,6 +1470,13 @@ fn wire_loopback_provider_queries_return_owned_options_and_atomic_cursor_writeba
                 true,
             ))
         }
+        fn any_item_provider(
+            &self,
+            _: &str,
+            _: &mut u32,
+        ) -> Option<(ItemProviderOf, &'static str, bool)> {
+            None
+        }
         fn place_provider(&self, _: &str) -> Option<(Arc<dyn PlaceProvider>, &'static str)> {
             None
         }

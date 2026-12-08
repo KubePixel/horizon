@@ -131,7 +131,29 @@ impl dyn Registrar + '_ {
     ) {
         self.provide_item_capability(key.name, item, true, ItemProviderOf::of(Arc::new(provider)));
     }
+    /// Answer item capability `key` for every item with `provider`, as Fabric's
+    /// `FluidStorage.GENERAL_COMBINED_PROVIDER`: asked only where neither the item's own
+    /// providers nor the game's answered, every enabled mod's in registration order, and their
+    /// answers for one stack joined into one handler holding each answer's indices one after
+    /// another ([`ITEM_FLUIDS`](crate::ITEM_FLUIDS), [`ITEM_ITEMS`](crate::ITEM_ITEMS); for
+    /// another key the first answer wins).
+    pub fn item_capability_any<T: ?Sized + 'static>(
+        &mut self,
+        key: &ItemCapabilityKey<T>,
+        provider: impl Fn(&mut dyn ServerHost, &ItemPlace) -> Option<Box<T>> + Send + Sync + 'static,
+    ) {
+        self.provide_item_capability(
+            key.name,
+            ANY_ITEM,
+            false,
+            ItemProviderOf::of(Arc::new(provider)),
+        );
+    }
 }
+
+/// The item id `item_capability_any` providers are kept under: no item has it, as it is no
+/// identifier.
+const ANY_ITEM: &str = "horizon:*";
 
 /// Whether this item's resolved Parts subscribe to `hook`, before stack conversion.
 pub fn item_listens(hook: HookId, id: &str) -> bool {
@@ -228,6 +250,14 @@ pub trait ItemsCapabilityProviders {
         index: &mut u32,
     ) -> Option<(ItemProviderOf, &'static str, bool)>;
 
+    /// The next enabled provider of item capability `name` for every item
+    /// (`item_capability_any`), advancing `index`.
+    fn any_item_provider(
+        &self,
+        name: &str,
+        index: &mut u32,
+    ) -> Option<(ItemProviderOf, &'static str, bool)>;
+
     /// The enabled provider of the item places named `name`, with its mod.
     fn place_provider(&self, name: &str) -> Option<(Arc<dyn PlaceProvider>, &'static str)>;
 }
@@ -241,6 +271,14 @@ impl ItemsCapabilityProviders for InstalledProviders {
     ) -> Option<(ItemProviderOf, &'static str, bool)> {
         let item = crate::content::registry_keys::item_id(item)?;
         next(&installed()?.keys.item_capabilities, name, item, index)
+    }
+
+    fn any_item_provider(
+        &self,
+        name: &str,
+        index: &mut u32,
+    ) -> Option<(ItemProviderOf, &'static str, bool)> {
+        next(&installed()?.keys.item_capabilities, name, ANY_ITEM, index)
     }
 
     fn place_provider(&self, name: &str) -> Option<(Arc<dyn PlaceProvider>, &'static str)> {

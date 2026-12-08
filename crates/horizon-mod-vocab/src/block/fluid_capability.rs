@@ -301,7 +301,9 @@ impl ResourceHandler<FluidResource> for GameFluids {
 /// one place, whose changes rewrite the item there with an [`exchange`](ItemPlace::exchange) of
 /// one, so from a stack of more than one the changed item splits off. The game answers it for
 /// vanilla's buckets (NeoForge's `BucketResourceHandler`): one tank of a bucket, filled and drained
-/// whole, an empty bucket taking plain water or lava.
+/// whole, an empty bucket taking plain water or lava. Where neither answers, the answers of every
+/// `item_capability_any` provider are joined into one handler (Fabric's
+/// `FluidStorage.GENERAL_COMBINED_PROVIDER`).
 pub const ITEM_FLUIDS: ItemCapabilityKey<dyn ResourceHandler<FluidResource>> = ItemCapabilityKey {
     name: "horizon:item_fluids",
     default: Some(|host, place, stack| {
@@ -320,6 +322,7 @@ pub const ITEM_FLUIDS: ItemCapabilityKey<dyn ResourceHandler<FluidResource>> = I
             buckets,
         }) as Box<dyn ResourceHandler<FluidResource>>)
     }),
+    combine: Some(crate::content::resource::combined),
     handler: PhantomData,
 };
 

@@ -584,6 +584,83 @@ pub trait ResourceHandler<R> {
     }
 }
 
+/// Several handlers as one, as NeoForge's `CombinedResourceHandler` and Fabric's
+/// `CombinedStorage`: their indices one after another, so `insert_any` fills the first before the
+/// next and `extract_any` drains them in the same order.
+pub(crate) struct CombinedHandler<R>(pub(crate) Vec<Box<dyn ResourceHandler<R>>>);
+
+impl<R> CombinedHandler<R> {
+    /// The handler holding combined index `index`, and that index in it.
+    fn at(
+        &self,
+        host: &mut dyn ServerHost,
+        mut index: usize,
+    ) -> Option<(&dyn ResourceHandler<R>, usize)> {
+        for handler in &self.0 {
+            let size = handler.size(host);
+            if index < size {
+                return Some((&**handler, index));
+            }
+            index -= size;
+        }
+        None
+    }
+}
+
+/// `handlers` joined into one [`CombinedHandler`]: what a resource key's `combine` is.
+pub(crate) fn combined<R: 'static>(
+    handlers: Vec<Box<dyn ResourceHandler<R>>>,
+) -> Box<dyn ResourceHandler<R>> {
+    Box::new(CombinedHandler(handlers))
+}
+
+impl<R> ResourceHandler<R> for CombinedHandler<R> {
+    fn size(&self, host: &mut dyn ServerHost) -> usize {
+        self.0.iter().map(|handler| handler.size(host)).sum()
+    }
+    fn resource(&self, host: &mut dyn ServerHost, index: usize) -> Option<R> {
+        let (handler, index) = self.at(host, index)?;
+        handler.resource(host, index)
+    }
+    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> u32 {
+        self.at(host, index)
+            .map_or(0, |(handler, index)| handler.amount(host, index))
+    }
+    fn capacity(&self, host: &mut dyn ServerHost, index: usize, resource: &R) -> u32 {
+        self.at(host, index).map_or(0, |(handler, index)| {
+            handler.capacity(host, index, resource)
+        })
+    }
+    fn is_valid(&self, host: &mut dyn ServerHost, index: usize, resource: &R) -> bool {
+        self.at(host, index)
+            .is_some_and(|(handler, index)| handler.is_valid(host, index, resource))
+    }
+    fn insert(
+        &self,
+        host: &mut dyn ServerHost,
+        tx: &Transaction,
+        index: usize,
+        resource: &R,
+        amount: u32,
+    ) -> u32 {
+        self.at(host, index).map_or(0, |(handler, index)| {
+            handler.insert(host, tx, index, resource, amount)
+        })
+    }
+    fn extract(
+        &self,
+        host: &mut dyn ServerHost,
+        tx: &Transaction,
+        index: usize,
+        resource: &R,
+        amount: u32,
+    ) -> u32 {
+        self.at(host, index).map_or(0, |(handler, index)| {
+            handler.extract(host, tx, index, resource, amount)
+        })
+    }
+}
+
 /// A handler answered more than it was asked (`move_resources`): a mod bug, warned once naming
 /// the mod. Returned from a `host.transaction` closure with `?`, it aborts the whole move, so
 /// neither end keeps any of it.
@@ -694,5 +771,74 @@ mod rarity_contract_tests {
             assert_eq!(rarity as usize, index);
             assert_eq!(rarity.as_str(), name);
         }
+    }
+}
+
+#[cfg(test)]
+mod combined_handler_tests {
+    use super::{CombinedHandler, ResourceHandler};
+    use crate::{Host, ServerHost, Transaction};
+    use std::cell::Cell;
+
+    struct NoGame;
+    impl Host for NoGame {}
+    mod_api::impl_host_areas!(NoGame);
+    impl ServerHost for NoGame {}
+    mod_api::impl_server_host_areas!(NoGame);
+
+    /// One tank of resource `1`, holding `.0` of at most 10.
+    struct Tank<'a>(&'a Cell<u32>);
+    impl ResourceHandler<u8> for Tank<'_> {
+        fn size(&self, _: &mut dyn ServerHost) -> usize {
+            1
+        }
+        fn resource(&self, _: &mut dyn ServerHost, _: usize) -> Option<u8> {
+            (self.0.get() > 0).then_some(1)
+        }
+        fn amount(&self, _: &mut dyn ServerHost, _: usize) -> u32 {
+            self.0.get()
+        }
+        fn capacity(&self, _: &mut dyn ServerHost, _: usize, _: &u8) -> u32 {
+            10
+        }
+        fn insert(&self, _: &mut dyn ServerHost, _: &Transaction, _: usize, _: &u8, n: u32) -> u32 {
+            let went = n.min(10 - self.0.get());
+            self.0.set(self.0.get() + went);
+            went
+        }
+        fn extract(
+            &self,
+            _: &mut dyn ServerHost,
+            _: &Transaction,
+            _: usize,
+            _: &u8,
+            n: u32,
+        ) -> u32 {
+            let came = n.min(self.0.get());
+            self.0.set(self.0.get() - came);
+            came
+        }
+    }
+
+    #[test]
+    fn a_combined_handler_fills_and_drains_its_handlers_in_order() {
+        let (first, second) = (
+            Box::leak(Box::new(Cell::new(0))),
+            Box::leak(Box::new(Cell::new(0))),
+        );
+        let both = CombinedHandler(vec![Box::new(Tank(first)), Box::new(Tank(second))]);
+        let (host, tx) = (&mut NoGame, &Transaction(0));
+        assert_eq!(both.size(host), 2);
+        assert_eq!(both.insert_any(host, tx, &1, 7), 7);
+        assert_eq!((first.get(), second.get()), (7, 0));
+        assert_eq!(both.insert_any(host, tx, &1, 8), 8);
+        assert_eq!((first.get(), second.get()), (10, 5));
+        assert_eq!(both.insert_any(host, tx, &1, 9), 5, "both full");
+        assert_eq!(both.amount(host, 1), 10);
+        assert_eq!(both.extract_any(host, tx, &1, 12), 12);
+        assert_eq!((first.get(), second.get()), (0, 8));
+        assert_eq!(both.resource(host, 0), None);
+        assert_eq!(both.resource(host, 1), Some(1));
+        assert_eq!(both.amount(host, 2), 0, "past the last index");
     }
 }

@@ -35,7 +35,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `fabric-registry-sync-v0` | 1 | 0 | 0 | 0 |
 | `fabric-rendering-v1` | 22 | 0 | 0 | 0 |
 | `fabric-screen-api-v1` | 2 | 0 | 0 | 0 |
-| `fabric-transfer-api-v1` | 0 | 1 | 0 | 0 |
+| `fabric-transfer-api-v1` | 1 | 0 | 0 | 0 |
 
 ## Events
 | event | side | mods | status | Horizon route | note |
@@ -239,7 +239,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `LivingEntityRenderLayerRegistrationCallback.EVENT` | client | 2 | **covered** | `register_entity_layers` |  |
 | `ScreenEvents.AFTER_INIT` | client | 12 | **covered** | `screen_init_post` |  |
 | `ScreenEvents.BEFORE_INIT` | client | 7 | **covered** | `screen_init_pre` |  |
-| `FluidStorage.GENERAL_COMBINED_PROVIDER` | common | 0 | **partial** | ITEM_FLUIDS capability | providers are asked in order, first answer wins; no combined provider |
+| `FluidStorage.GENERAL_COMBINED_PROVIDER` | common | 0 | **covered** | Registrar::item_capability_any(&ITEM_FLUIDS) | asked for every item where neither the item's own providers nor the game's bucket answered; every enabled mod's answer for the stack is joined into one handler, their tanks one after another |
 
 ## Injected interfaces
 Fabric API adds these interfaces to vanilla classes; mods call their methods on vanilla objects. The map is

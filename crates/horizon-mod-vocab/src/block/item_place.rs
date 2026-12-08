@@ -312,6 +312,9 @@ pub struct ItemCapabilityKey<T: ?Sized + 'static> {
     /// The capability's name.
     pub name: &'static str,
     pub(crate) default: Option<fn(&mut dyn ServerHost, &ItemPlace, &ItemStack) -> Option<Box<T>>>,
+    /// Joins several `item_capability_any` answers for one stack into one handler; without it
+    /// the first answer wins.
+    pub(crate) combine: Option<fn(Vec<Box<T>>) -> Box<T>>,
     pub(crate) handler: PhantomData<fn() -> Box<T>>,
 }
 
@@ -321,6 +324,7 @@ impl<T: ?Sized + 'static> ItemCapabilityKey<T> {
         Self {
             name,
             default: None,
+            combine: None,
             handler: PhantomData,
         }
     }
@@ -355,6 +359,7 @@ pub const ITEM_ITEMS: ItemCapabilityKey<dyn ResourceHandler<ItemResource>> = Ite
             Some(Box::new(BundleItems::new(place.clone())))
         }
     }),
+    combine: Some(crate::content::resource::combined),
     handler: PhantomData,
 };
 
@@ -904,8 +909,9 @@ fn one_of(
 impl ItemPlace {
     /// `key`'s handler for the item here (`ItemAccess.getCapability`): the first provider to
     /// answer, of those mods registered for its item `before_game`, the game's own, and the
-    /// mods' others, each in registration order. Disabled mods' providers are skipped until
-    /// their mod is re-enabled.
+    /// mods' others, each in registration order; where none answers, every
+    /// `item_capability_any` provider's answer, joined into one handler by the key's `combine`.
+    /// Disabled mods' providers are skipped until their mod is re-enabled.
     pub fn capability<T: ?Sized + 'static>(
         &self,
         host: &mut dyn ServerHost,
@@ -915,7 +921,7 @@ impl ItemPlace {
         let mut game = None;
         let table = host.capability_providers();
         let provided = table.provided(crate::ProvidedBy::Item, key.name);
-        crate::answered(
+        let found = crate::answered(
             crate::ask_providers(
                 host,
                 |index| {
@@ -931,7 +937,24 @@ impl ItemPlace {
                 },
             ),
             game,
-        )
+        );
+        if found.is_some() || !provided {
+            return found;
+        }
+        let (mut handlers, mut owner, mut index) = (Vec::new(), None, 0);
+        while let Some((provider, mod_id, _)) = table.any_item_provider(key.name, &mut index) {
+            let answer = crate::ItemProviderOf::get::<T>(&provider)
+                .and_then(|provider| provider.provide(host, self));
+            if let Some(handler) = answer {
+                owner.get_or_insert(mod_id);
+                handlers.push(handler);
+            }
+        }
+        let handler = match key.combine {
+            Some(combine) if handlers.len() > 1 => combine(handlers),
+            _ => handlers.into_iter().next()?,
+        };
+        Some(Capability { handler, owner })
     }
 }
 

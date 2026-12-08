@@ -674,6 +674,74 @@ pub mod tests {
         assert!(ITEM_ITEMS.covers(&host, pouch));
     }
 
+    /// Fabric's `FluidStorage.GENERAL_COMBINED_PROVIDER`: two mods answering fluids for every
+    /// item give a plain stick one handler holding both their tanks, in registration order.
+    #[test]
+    fn every_item_fluid_providers_join_into_one_handler() {
+        /// One tank holding `.0` millibuckets.
+        struct Tank(u32);
+        impl ResourceHandler<FluidResource> for Tank {
+            fn size(&self, _: &mut dyn ServerHost) -> usize {
+                1
+            }
+            fn resource(&self, _: &mut dyn ServerHost, _: usize) -> Option<FluidResource> {
+                None
+            }
+            fn amount(&self, _: &mut dyn ServerHost, _: usize) -> u32 {
+                self.0
+            }
+            fn capacity(&self, _: &mut dyn ServerHost, _: usize, _: &FluidResource) -> u32 {
+                1000
+            }
+            fn insert(
+                &self,
+                _: &mut dyn ServerHost,
+                _: &Transaction,
+                _: usize,
+                _: &FluidResource,
+                _: u32,
+            ) -> u32 {
+                0
+            }
+            fn extract(
+                &self,
+                _: &mut dyn ServerHost,
+                _: &Transaction,
+                _: usize,
+                _: &FluidResource,
+                _: u32,
+            ) -> u32 {
+                0
+            }
+        }
+        struct Answers(u32);
+        #[mod_api::__subscriptions]
+        impl Hooks for Answers {
+            fn register(&self, r: &mut dyn Registrar, _: &crate::RegistrationContext) {
+                let amount = self.0;
+                r.item_capability_any(&ITEM_FLUIDS, move |_, _| Some(Box::new(Tank(amount))));
+            }
+        }
+        let mods: crate::Mods = vec![
+            ModEntry::new("first", Box::new(Answers(100))),
+            ModEntry::new("second", Box::new(Answers(250))),
+        ]
+        .into();
+        crate::__private::install(mods.clone());
+        install_parts(&mods, &crate::parts::tests::rule_schema(), |_| false).unwrap();
+        mark_game_thread();
+        let host: &mut dyn ServerHost = &mut player_world(Some(stack("minecraft:stick", 1, 0)));
+        let found = HAND.capability(host, &ITEM_FLUIDS).unwrap();
+        assert_eq!(found.owner(), "first");
+        assert_eq!(found.size(host), 2);
+        assert_eq!((found.amount(host, 0), found.amount(host, 1)), (100, 250));
+        // A switched-off mod's tank leaves the other one alone.
+        assert!(crate::__private::set_mod_enabled("first", false));
+        let found = HAND.capability(host, &ITEM_FLUIDS).unwrap();
+        assert_eq!((found.size(host), found.amount(host, 0)), (1, 250));
+        assert!(crate::__private::set_mod_enabled("first", true));
+    }
+
     #[test]
     pub(crate) fn disabled_capability_providers_are_skipped_and_resume() {
         struct Later;
