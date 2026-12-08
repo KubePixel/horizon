@@ -40,7 +40,7 @@ FabricRegistry	covered	Registrar::add_registry_alias	addAlias
 FabricBlockStateModel	covered	hook:register_data_models, hook:bake_model_loader, Registrar::add_section_geometry, hook:block_particle_sprite	parts picked by model data, custom quads at bake, per-position quads emitted by code reading the level (section geometry on mesh workers), particle sprite by position
 FabricBlockStateModelPart	partial	BakedModelView::quads	quads editable in modify_baking_result only; no runtime part quad emission
 FabricBlockStateModelSet	covered	hook:block_particle_sprite, host:block_sprites	particle sprite per state and position
-FabricBlockModelRenderState	partial	BlockEntityDrawContext::terrain_model	draws baked/standalone models; no custom mesh setup in a block model render state
+FabricBlockModelRenderState	covered	BlockEntityDrawContext::terrain_model, BlockEntityDrawContext::model	the sample's use (travelersbackpack's badge: setupMesh, emitQuads, submit) draws a loaded standalone model in an entity layer, which model(ModelRef) does
 FabricLayerRenderState	partial	hook:item_model_update	item layers draw named models; no per-stack dynamic quad emitter
 FabricOrderedSubmitNodeCollector	partial	BlockEntityDrawContext::block	block, item, model and pipeline quads covered; no breaking-overlay submit; the sample calls submitBlockModel only
 FabricMaterialBaker	n/a	-	bake plumbing; Horizon quads carry sprite ids

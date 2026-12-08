@@ -247,8 +247,8 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| interfaces | 31 | 12 | 5 | 9 | 57 |
-| calls in the sample | 79 | 11 | 0 | 2 | 92 |
+| interfaces | 32 | 11 | 5 | 9 | 57 |
+| calls in the sample | 80 | 10 | 0 | 2 | 92 |
 
 | interface | module | vanilla classes | calls | status | Horizon route | note |
 | --- | --- | --- | ---: | --- | --- | --- |
@@ -289,7 +289,7 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 | `FabricRecipeAccess` | `fabric-recipe-api-v1` | `RecipeAccess` | 0 | **covered** | `datapack_sync` | the server sends recipe types; the client reads them by type |
 | `FabricRecipeManager` | `fabric-recipe-api-v1` | `RecipeManager` | 1 | **partial** | host:recipes_of_type | getAllOfType covered; getAllMatches has only the single-result recipe_for; the sample calls getAllOfType only |
 | `FabricRegistry` | `fabric-registry-sync-v0` | `Registry` | 1 | **covered** | Registrar::add_registry_alias | addAlias |
-| `FabricBlockModelRenderState` | `fabric-renderer-api-v1` | `BlockModelRenderState` | 1 | **partial** | BlockEntityDrawContext::terrain_model | draws baked/standalone models; no custom mesh setup in a block model render state |
+| `FabricBlockModelRenderState` | `fabric-renderer-api-v1` | `BlockModelRenderState` | 1 | **covered** | BlockEntityDrawContext::terrain_model, BlockEntityDrawContext::model | the sample's use (travelersbackpack's badge: setupMesh, emitQuads, submit) draws a loaded standalone model in an entity layer, which model(ModelRef) does |
 | `FabricBlockStateModel` | `fabric-renderer-api-v1` | `BlockStateModel` | 22 | **covered** | `register_data_models`, `bake_model_loader`, Registrar::add_section_geometry, `block_particle_sprite` | parts picked by model data, custom quads at bake, per-position quads emitted by code reading the level (section geometry on mesh workers), particle sprite by position |
 | `FabricBlockStateModelPart` | `fabric-renderer-api-v1` | `BlockStateModelPart` | 0 | **partial** | BakedModelView::quads | quads editable in modify_baking_result only; no runtime part quad emission |
 | `FabricBlockStateModelSet` | `fabric-renderer-api-v1` | `BlockStateModelSet` | 3 | **covered** | `block_particle_sprite`, host:block_sprites | particle sprite per state and position |
