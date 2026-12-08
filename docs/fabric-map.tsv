@@ -44,7 +44,7 @@ ServerMobEffectEvents.BEFORE_ADD	covered	hook:mob_effect_added_detail
 ServerMobEffectEvents.AFTER_ADD	covered	hook:mob_effect_added
 ServerMobEffectEvents.ALLOW_EARLY_REMOVE	covered	hook:mob_effect_remove
 ServerMobEffectEvents.BEFORE_REMOVE	covered	hook:mob_effect_remove
-ServerMobEffectEvents.AFTER_REMOVE	partial	hook:mob_effect_expired	fires for expiry; a removal by command or milk is seen by mob_effect_remove only
+ServerMobEffectEvents.AFTER_REMOVE	covered	hook:mob_effect_expired, hook:mob_effect_removed	expiry by mob_effect_expired, any other removal after it happened by mob_effect_removed
 # events-interaction-v0
 AttackBlockCallback.EVENT	covered	hook:left_click_block
 AttackEntityCallback.EVENT	covered	hook:attack_entity

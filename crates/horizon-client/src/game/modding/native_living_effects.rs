@@ -363,10 +363,15 @@ impl Game<'_> {
                 if cancel {
                     return false;
                 }
-                self.mobs
+                let removed = self
+                    .mobs
                     .iter_mut()
                     .find(|m| m.id == id && !m.removed)
-                    .is_some_and(|m| m.retain_effects(|e| e.registry_index != Some(def.index)))
+                    .is_some_and(|m| m.retain_effects(|e| e.registry_index != Some(def.index)));
+                if removed {
+                    self.mob_effect_removed(living, effect, amplifier);
+                }
+                removed
             }
             _ => false,
         }
@@ -408,14 +413,21 @@ impl Game<'_> {
                     .map(|(name, _)| *name)
                     .collect();
                 // The refused removals keep their effects; the rest go.
-                self.mobs
+                let removed = self
+                    .mobs
                     .iter_mut()
                     .find(|m| m.id == id && !m.removed)
                     .is_some_and(|m| {
                         m.retain_effects(|e| {
                             e.registry_index.is_some_and(|index| keep.contains(&index))
                         })
-                    })
+                    });
+                for (index, amplifier) in held.iter().filter(|(i, _)| removed && !keep.contains(i)) {
+                    if let Some(key) = mod_api::__private::effect_key_by_index(*index) {
+                        self.mob_effect_removed(living, key, *amplifier);
+                    }
+                }
+                removed
             }
             _ => false,
         }

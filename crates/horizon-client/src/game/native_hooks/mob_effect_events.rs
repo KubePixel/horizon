@@ -87,3 +87,29 @@ impl Game<'_> {
         self.fire_mob_effect_remove(entity, effect, amplifier, cancel);
     }
 }
+
+impl Game<'_> {
+    /// The effect `effect` left the living entity `entity` by a removal that
+    /// `mob_effect_remove` let through. Server-side.
+    pub(in crate::game) fn native_mob_effect_removed(
+        &mut self,
+        entity: LivingRef,
+        effect: EffectKey,
+        amplifier: i32,
+    ) {
+        self.fire_mob_effect_removed(entity, effect, amplifier);
+    }
+
+    /// `native_mob_effect_removed` when a mod listens.
+    pub(in crate::game) fn mob_effect_removed(
+        &mut self,
+        entity: LivingRef,
+        effect: EffectKey,
+        amplifier: i32,
+    ) {
+        if mod_api::__private::listened(mod_api::HookId::MobEffectRemoved) {
+            self.native_mob_effect_removed(entity, effect, amplifier);
+        }
+    }
+}
+

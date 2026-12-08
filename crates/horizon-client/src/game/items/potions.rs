@@ -1559,23 +1559,23 @@ impl Game<'_> {
             // `MobEffectEvent.Remove`: refusing the removal keeps it, and the
             // next one is asked with this one still in place, as in vanilla.
             let mut cancel = false;
-            if let Some(living) = self.effect_living_ref(None) {
-                self.native_mob_effect_remove(
-                    living,
-                    mod_api::__private::effect_key_by_index(
-                        current
-                            .registry_index
-                            .expect("active effect registry index"),
-                    )
-                    .expect("effects resolved at load"),
-                    amplifier,
-                    &mut cancel,
-                );
+            let key = mod_api::__private::effect_key_by_index(
+                current
+                    .registry_index
+                    .expect("active effect registry index"),
+            )
+            .expect("effects resolved at load");
+            let living = self.effect_living_ref(None);
+            if let Some(living) = living {
+                self.native_mob_effect_remove(living, key, amplifier, &mut cancel);
             }
             if cancel {
                 index += 1;
             } else {
                 self.potions.effects.list.remove(index);
+                if let Some(living) = living {
+                    self.mob_effect_removed(living, key, amplifier);
+                }
             }
         }
         let changed = self.potions.effects.list.len() != before;

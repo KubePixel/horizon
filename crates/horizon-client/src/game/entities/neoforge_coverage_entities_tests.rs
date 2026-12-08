@@ -199,6 +199,7 @@ fn a_cancelled_create_spawn_position_sets_the_world_spawn_to_the_mods_point() {
 struct RemoveProbe {
     cancel: bool,
     amplifiers: Arc<Mutex<Vec<i32>>>,
+    removed: Arc<Mutex<Vec<i32>>>,
 }
 #[mod_api::__subscriptions]
 impl Hooks for RemoveProbe {
@@ -214,10 +215,13 @@ impl Hooks for RemoveProbe {
             Flow::Continue
         }
     }
+    fn mob_effect_removed(&self, _: &mut dyn ServerHost, event: &mut mod_api::MobEffectRemovedEvent) {
+        self.removed.lock().unwrap().push(event.amplifier);
+    }
 }
 
 /// `MobEffectEvent.Remove`: a mod cancelling keeps the player's effect when the game clears it;
-/// without a cancel the effect goes.
+/// without a cancel the effect goes, and `mob_effect_removed` tells it after.
 #[test]
 #[ignore = "daily"]
 fn a_mod_can_keep_an_effect_the_game_removes() {
@@ -226,9 +230,11 @@ fn a_mod_can_keep_an_effect_the_game_removes() {
         || {
             for cancel in [true, false] {
                 let amplifiers = Arc::new(Mutex::new(Vec::new()));
+                let removed = Arc::new(Mutex::new(Vec::new()));
                 let probe = RemoveProbe {
                     cancel,
                     amplifiers: amplifiers.clone(),
+                    removed: removed.clone(),
                 };
                 let mut left = 0;
                 with_probe(probe, |game| {
@@ -242,6 +248,8 @@ fn a_mod_can_keep_an_effect_the_game_removes() {
                 });
                 assert_eq!(left, usize::from(cancel), "cancel {cancel}");
                 assert_eq!(*amplifiers.lock().unwrap(), [1]);
+                let told: &[i32] = if cancel { &[] } else { &[1] };
+                assert_eq!(*removed.lock().unwrap(), told, "cancel {cancel}");
             }
         },
     );

@@ -10,7 +10,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| events | 177 | 14 | 1 | 8 | 200 |
+| events | 178 | 13 | 1 | 8 | 200 |
 | uses in the sample | 529 (98%) | 1 | 0 | 5 | 535 |
 
 ## By module
@@ -21,7 +21,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `fabric-command-api-v2` | 2 | 0 | 0 | 0 |
 | `fabric-creative-tab-api-v1` | 1 | 0 | 0 | 0 |
 | `fabric-dimensions-v1` | 0 | 1 | 0 | 0 |
-| `fabric-entity-events-v1` | 24 | 6 | 1 | 0 |
+| `fabric-entity-events-v1` | 25 | 5 | 1 | 0 |
 | `fabric-events-interaction-v0` | 18 | 1 | 0 | 0 |
 | `fabric-item-api-v1` | 7 | 0 | 0 | 0 |
 | `fabric-lifecycle-events-v1` | 38 | 1 | 0 | 0 |
@@ -69,7 +69,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `ServerLivingEntityEvents.ALLOW_DEATH` | common | 3 | **covered** | `living_death` | cancelling keeps the entity alive |
 | `ServerLivingEntityEvents.MOB_CONVERSION` | common | 1 | **covered** | `living_conversion_post` |  |
 | `ServerMobEffectEvents.AFTER_ADD` | common | 1 | **covered** | `mob_effect_added` |  |
-| `ServerMobEffectEvents.AFTER_REMOVE` | common | 0 | **partial** | `mob_effect_expired` | fires for expiry; a removal by command or milk is seen by mob_effect_remove only |
+| `ServerMobEffectEvents.AFTER_REMOVE` | common | 0 | **covered** | `mob_effect_expired`, `mob_effect_removed` | expiry by mob_effect_expired, any other removal after it happened by mob_effect_removed |
 | `ServerMobEffectEvents.ALLOW_ADD` | common | 1 | **covered** | `mob_effect_applicable` |  |
 | `ServerMobEffectEvents.ALLOW_EARLY_REMOVE` | common | 2 | **covered** | `mob_effect_remove` |  |
 | `ServerMobEffectEvents.BEFORE_ADD` | common | 0 | **covered** | `mob_effect_added_detail` |  |
