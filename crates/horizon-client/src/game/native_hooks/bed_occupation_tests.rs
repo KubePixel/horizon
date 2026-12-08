@@ -60,8 +60,8 @@ fn a_mod_hears_bed_occupation_and_may_handle_it() {
             game.world.chunks.insert((0, 0), chunk);
             red_bed(game, [5, 64, 5]);
             red_bed(game, [7, 64, 7]);
-            game.set_bed_occupied([5, 64, 5], true);
-            game.set_bed_occupied([7, 64, 7], true);
+            game.set_bed_occupied([5, 64, 5], None, true);
+            game.set_bed_occupied([7, 64, 7], None, true);
             assert_eq!(occupied(game, [5, 64, 5]).as_deref(), Some("true"));
             assert_eq!(
                 occupied(game, [7, 64, 7]).as_deref(),

@@ -1616,7 +1616,7 @@ impl Game<'_> {
         if let Some(bed) = horizon_client::mobs::villager::sleeping_pos(m) {
             self.wake_villager(m.id);
             // The body may be gone already.
-            self.set_bed_occupied(bed, false);
+            self.set_bed_occupied(bed, self.effect_living_ref(Some(m.id as i32)), false);
         }
         self.last_hurt_by_player.remove(&m.id);
         // TamableAnimal.die, before the rest of LivingEntity.die.
@@ -3239,7 +3239,9 @@ impl Game<'_> {
                     }
                 }
                 MobEvent::CrackTurtleEgg { pos } => self.crack_turtle_egg(pos)?,
-                MobEvent::BedOccupied { pos, occupied } => self.set_bed_occupied(pos, occupied),
+                MobEvent::BedOccupied { pos, mob, occupied } => {
+                    self.set_bed_occupied(pos, self.effect_living_ref(Some(mob as i32)), occupied)
+                }
                 MobEvent::SetDoorOpen { pos, open } => {
                     let pos = BlockPos::new(pos[0], pos[1], pos[2]);
                     self.with_level(|b, level, ticks| b.set_door_open(level, ticks, pos, open));

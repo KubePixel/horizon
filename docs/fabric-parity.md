@@ -10,7 +10,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| events | 186 | 5 | 1 | 8 | 200 |
+| events | 189 | 3 | 0 | 8 | 200 |
 | uses in the sample | 530 (99%) | 0 | 0 | 5 | 535 |
 
 ## By module
@@ -21,7 +21,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `fabric-command-api-v2` | 2 | 0 | 0 | 0 |
 | `fabric-creative-tab-api-v1` | 1 | 0 | 0 | 0 |
 | `fabric-dimensions-v1` | 0 | 1 | 0 | 0 |
-| `fabric-entity-events-v1` | 28 | 2 | 1 | 0 |
+| `fabric-entity-events-v1` | 31 | 0 | 0 | 0 |
 | `fabric-events-interaction-v0` | 19 | 0 | 0 | 0 |
 | `fabric-item-api-v1` | 7 | 0 | 0 | 0 |
 | `fabric-lifecycle-events-v1` | 39 | 0 | 0 | 0 |
@@ -50,14 +50,14 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `DimensionEvents.MODIFY_ATTRIBUTES` | common | 0 | **partial** | Registrar::register_dimension, data: dimension_type files | attributes are set when a mod declares the dimension; no hook edits another's |
 | `EntityElytraEvents.ALLOW` | common | 0 | **covered** | `entity_can_glide` | players, at the start and every tick of a glide; mobs are not asked |
 | `EntityElytraEvents.CUSTOM` | common | 0 | **covered** | `entity_custom_glide` | players on the server; a remote client does not predict the glide |
-| `EntitySleepEvents.ALLOW_BED` | common | 0 | **partial** | `can_player_sleep` | a block decides whether it is a bed through the bed block tag |
+| `EntitySleepEvents.ALLOW_BED` | common | 0 | **covered** | `allow_bed` | players: lying down, every sleep tick and standing up; villagers keep the bed check |
 | `EntitySleepEvents.ALLOW_NEARBY_MONSTERS` | common | 0 | **covered** | `can_player_sleep` | the problem (monsters nearby) is in the event and can be cleared |
 | `EntitySleepEvents.ALLOW_RESETTING_TIME` | common | 0 | **covered** | `can_continue_sleeping`, `sleep_finished_time` |  |
 | `EntitySleepEvents.ALLOW_SETTING_SPAWN` | common | 1 | **covered** | `player_set_spawn` |  |
 | `EntitySleepEvents.ALLOW_SLEEPING` | common | 0 | **covered** | `can_player_sleep` |  |
-| `EntitySleepEvents.MODIFY_SLEEPING_DIRECTION` | common | 0 | **gap** | - | the bed's facing decides |
+| `EntitySleepEvents.MODIFY_SLEEPING_DIRECTION` | common | 0 | **covered** | `sleeping_direction` | the player in place: the foot when trying to sleep, the model and camera; not other clients' view |
 | `EntitySleepEvents.MODIFY_WAKE_UP_POSITION` | common | 0 | **covered** | `respawn_position` |  |
-| `EntitySleepEvents.SET_BED_OCCUPATION_STATE` | common | 0 | **partial** | `bed_occupation` | cancel when the mod marked its own bed; no sleeper is named |
+| `EntitySleepEvents.SET_BED_OCCUPATION_STATE` | common | 0 | **covered** | `bed_occupation` | cancel when the mod marked its own bed; the sleeper is named (a player's bed frees in the next level tick) |
 | `EntitySleepEvents.START_SLEEPING` | common | 0 | **covered** | `player_bed_enter` |  |
 | `EntitySleepEvents.STOP_SLEEPING` | common | 1 | **covered** | `player_bed_leave` |  |
 | `ServerEntityCombatEvents.AFTER_KILLED_OTHER_ENTITY` | common | 0 | **covered** | `living_death_post` | the killer is the damage source's entity |

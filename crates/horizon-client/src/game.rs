@@ -1494,8 +1494,8 @@ struct Game<'a> {
     sleeping: Option<[i32; 3]>,
     sleep_timer: u32,
     /// The beds players sleep in that this game marked `occupied`, by level
-    /// (game/blocks/beds.rs).
-    player_beds: Vec<(Dim, [i32; 3])>,
+    /// (game/blocks/beds.rs), with the entity id of the player who lay there.
+    player_beds: Vec<(Dim, [i32; 3], i32)>,
     /// The level in place's `SleepStatus`: its active and sleeping players at the
     /// last announcement. Each parked level keeps its own (`levels.rs`).
     sleep_seen: (i64, i64),
@@ -7808,11 +7808,15 @@ impl Game<'_> {
             .unwrap_or_default();
         // The head and the foot: the block faces from the foot to the head.
         let d = facing_offset(props.get("facing").map_or("north", String::as_str));
-        let (head, foot) = if props.get("part").map(String::as_str) == Some("foot") {
-            ([pos[0] + d[0], pos[1], pos[2] + d[2]], pos)
+        let head = if props.get("part").map(String::as_str) == Some("foot") {
+            [pos[0] + d[0], pos[1], pos[2] + d[2]]
         } else {
-            (pos, [pos[0] - d[0], pos[1], pos[2] - d[2]])
+            pos
         };
+        // ServerPlayer.startSleepInBed reads the head's direction, which a
+        // mod's `sleeping_direction` may change, for the foot.
+        let d = self.sleeping_direction(head).map_or(d, |d| d.normal());
+        let foot = [head[0] - d[0], head[1], head[2] - d[2]];
         // AbstractBedBlock.useWithoutItem: in an occupied bed a villager
         // asleep there is woken (kickVillagerOutOfBed), else someone else
         // sleeps in it; the player stays up either way.
@@ -7981,7 +7985,7 @@ impl Game<'_> {
         // A straw bed's head answers with its foot's shape, and with no foot
         // of its own there is none, so the player stays up as
         // `startSleeping` returning false leaves them.
-        let Some(at) = self.sleeping_position(head) else {
+        let Some(at) = self.sleeping_position(head, self.effect_living_ref(None)) else {
             return false;
         };
         // LivingEntity.startSleeping: stopRiding once the bed is valid.
@@ -8037,7 +8041,7 @@ impl Game<'_> {
             // wake_woken_guests pass over stored guest bodies.
             host.hub.guests.update(i, |guest| guest.woke_from = None);
         }
-        let stand = self.bed_wake_pose(head, self.yaw);
+        let stand = self.bed_wake_pose(head, self.yaw, self.effect_living_ref(None));
         if let Some(p) = self.player.as_mut() {
             if let Some((at, yaw)) = stand {
                 p.position = at;
@@ -8063,8 +8067,7 @@ impl Game<'_> {
         if let Some(head) = self.sleeping {
             // LivingEntity.tick's checkBedExists: a sleeper whose bed is
             // gone gets up.
-            let bed = self.world.block(head[0], head[1], head[2]);
-            let bed_gone = !self.res.facts().get(bed).name.ends_with("_bed");
+            let bed_gone = !self.bed_exists(head, self.effect_living_ref(None));
             // Vanilla has no Shift wake-up: the chat screen's capitals must
             // not get the sleeper up.
             let wake_immediately = bed_gone
@@ -8079,7 +8082,7 @@ impl Game<'_> {
             // setPosToBed: the bed's top (`getSleepHeight`) and 0.125 above
             // it. A sleeper whose bed no longer gives a shape to lie on stays
             // where it is: vanilla only ever places a sleeper when it starts.
-            let at = self.sleeping_position(head);
+            let at = self.sleeping_position(head, self.effect_living_ref(None));
             if let (Some(p), Some(at)) = (self.player.as_mut(), at) {
                 p.position = at;
                 p.velocity = Vec3::ZERO;

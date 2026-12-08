@@ -5844,7 +5844,8 @@ mod bed_wake_tests {
                 e,
                 MobEvent::BedOccupied {
                     pos: [0, 64, 0],
-                    occupied: true
+                    occupied: true,
+                    ..
                 }
             )));
             let mut fixture = crate::health::TestLevel::new(0);

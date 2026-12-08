@@ -19,12 +19,12 @@ EntityElytraEvents.CUSTOM	covered	hook:entity_custom_glide	players on the server
 EntitySleepEvents.ALLOW_SLEEPING	covered	hook:can_player_sleep
 EntitySleepEvents.START_SLEEPING	covered	hook:player_bed_enter
 EntitySleepEvents.STOP_SLEEPING	covered	hook:player_bed_leave
-EntitySleepEvents.ALLOW_BED	partial	hook:can_player_sleep	a block decides whether it is a bed through the bed block tag
+EntitySleepEvents.ALLOW_BED	covered	hook:allow_bed	players: lying down, every sleep tick and standing up; villagers keep the bed check
 EntitySleepEvents.ALLOW_NEARBY_MONSTERS	covered	hook:can_player_sleep	the problem (monsters nearby) is in the event and can be cleared
 EntitySleepEvents.ALLOW_RESETTING_TIME	covered	hook:can_continue_sleeping, hook:sleep_finished_time
-EntitySleepEvents.MODIFY_SLEEPING_DIRECTION	gap	-	the bed's facing decides
+EntitySleepEvents.MODIFY_SLEEPING_DIRECTION	covered	hook:sleeping_direction	the player in place: the foot when trying to sleep, the model and camera; not other clients' view
 EntitySleepEvents.ALLOW_SETTING_SPAWN	covered	hook:player_set_spawn
-EntitySleepEvents.SET_BED_OCCUPATION_STATE	partial	hook:bed_occupation	cancel when the mod marked its own bed; no sleeper is named
+EntitySleepEvents.SET_BED_OCCUPATION_STATE	covered	hook:bed_occupation	cancel when the mod marked its own bed; the sleeper is named (a player's bed frees in the next level tick)
 EntitySleepEvents.MODIFY_WAKE_UP_POSITION	covered	hook:respawn_position
 ServerEntityCombatEvents.AFTER_KILLED_OTHER_ENTITY	covered	hook:living_death_post	the killer is the damage source's entity
 ServerEntityLevelChangeEvents.AFTER_ENTITY_CHANGE_LEVEL	covered	hook:entity_changed_dimension

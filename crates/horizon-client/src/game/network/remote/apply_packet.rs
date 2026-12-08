@@ -685,7 +685,7 @@ impl Game<'_> {
                     for (index, _, value) in &p.values {
                         if let (14, Value::OptPos(bed)) = (index, value) {
                             let code = bed.map_or(0, |b| self.bed_facing(b));
-                            let at = bed.and_then(|head| self.sleeping_position(head));
+                            let at = bed.and_then(|head| self.sleeping_position(head, None));
                             if let Some(m) = self.mob_index.get_mut(&mut self.mobs, p.id as u32) {
                                 m.extra.ints[1] = code;
                                 if bed.is_some() {
@@ -728,7 +728,7 @@ impl Game<'_> {
                                 self.sleeping = *bed;
                                 if let Some(head) = *bed {
                                     // LivingEntity.onSyncedDataUpdated(SLEEPING_POS_ID): setPosToBed.
-                                    let at = self.sleeping_position(head);
+                                    let at = self.sleeping_position(head, None);
                                     if let Some(pl) = self.player.as_mut() {
                                         if let Some(at) = at {
                                             pl.position = at;

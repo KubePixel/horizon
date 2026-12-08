@@ -439,7 +439,7 @@ impl Game<'_> {
         )
     }
     /// The player as `Camera.alignWithEntity` sees it.
-    fn perspective_camera_entity(&mut self) -> Option<CameraEntity> {
+    pub(super) fn perspective_camera_entity(&mut self) -> Option<CameraEntity> {
         let (scale, distance) = {
             let p = self.player.as_mut()?;
             (
@@ -448,23 +448,16 @@ impl Game<'_> {
             )
         };
         let p = self.player.as_ref()?;
-        let sleeping = self.sleeping.map(|head| {
-            let state = self.world.block(head[0], head[1], head[2]);
-            let props = self
-                .pack
-                .assets
-                .registry
-                .state(state)
-                .map(|s| &s.properties);
-            // BedBlock.getBedOrientation as Direction.toYRot.
-            props.and_then(|props| match props.get("facing").map(String::as_str) {
-                Some("south") => Some(0.0),
-                Some("west") => Some(90.0),
-                Some("north") => Some(180.0),
-                Some("east") => Some(270.0),
+        // LivingEntity.getBedOrientation as Direction.toYRot.
+        let sleeping = self
+            .sleeping
+            .map(|head| match self.sleeping_direction(head) {
+                Some(mod_api::Direction::South) => Some(0.0),
+                Some(mod_api::Direction::West) => Some(90.0),
+                Some(mod_api::Direction::North) => Some(180.0),
+                Some(mod_api::Direction::East) => Some(270.0),
                 _ => None,
-            })
-        });
+            });
         // Camera.update: the living mount's scale and camera distance
         // attributes (the happy ghast's is 8, the default 4).
         let mount = self
@@ -599,8 +592,15 @@ impl Game<'_> {
         let avatar = self.avatar;
         let previous_position = self.previous_position;
         // LivingEntity.getBedOrientation: the model lies in the bed as
-        // another player's does (`villager::sleep_pose`).
-        let bed = self.sleeping.map_or(0, |head| self.bed_facing(head));
+        // another player's does (`villager::sleep_pose`, `bed_facing_code`).
+        let bed = self
+            .sleeping
+            .map_or(0, |head| match self.sleeping_direction(head) {
+                Some(mod_api::Direction::North) => 1,
+                Some(mod_api::Direction::South) => 2,
+                Some(mod_api::Direction::West) => 3,
+                _ => 4,
+            });
         let spectator = self.spectator();
         let ridden = self.ridden_body();
         let Some(m) = self.player_model.as_mut() else {

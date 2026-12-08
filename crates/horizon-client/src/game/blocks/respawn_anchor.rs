@@ -498,15 +498,20 @@ impl Game<'_> {
     pub(super) fn is_bed(&self, state: BlockStateId) -> bool {
         self.res.facts().get(state).name.ends_with("_bed")
     }
-    /// `LivingEntity.stopSleeping`: when the block at `head` is still a bed,
-    /// stand at `AbstractBedBlock.findStandUpPosition` (else 0.1 above the
-    /// block over the head), turned toward the bed's bottom centre with a
-    /// level pitch.
-    pub(super) fn bed_wake_pose(&self, head: [i32; 3], yaw: f32) -> Option<(Vec3, f32)> {
-        let state = self.world.block(head[0], head[1], head[2]);
-        if !self.is_bed(state) {
+    /// `LivingEntity.stopSleeping`: when the block at `head` is still a bed
+    /// for `sleeper` (`bed_exists`), stand at `AbstractBedBlock.findStandUpPosition`
+    /// (else 0.1 above the block over the head), turned toward the bed's
+    /// bottom centre with a level pitch.
+    pub(super) fn bed_wake_pose(
+        &self,
+        head: [i32; 3],
+        yaw: f32,
+        sleeper: Option<mod_api::LivingRef>,
+    ) -> Option<(Vec3, f32)> {
+        if !self.bed_exists(head, sleeper) {
             return None;
         }
+        let state = self.world.block(head[0], head[1], head[2]);
         let facing = self.bed_forward(state);
         let stand = self
             .bed_stand_up(head, facing, yaw)

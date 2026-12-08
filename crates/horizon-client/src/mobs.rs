@@ -2367,9 +2367,11 @@ pub enum MobEvent {
         pos: [i32; 3],
     },
     /// `LivingEntity.startSleeping` / `stopSleeping`: the bed head at `pos`
-    /// gets `occupied` (`setBlockAndUpdate`; the foot follows it).
+    /// gets `occupied` (`setBlockAndUpdate`; the foot follows it) for the
+    /// sleeper `mob`.
     BedOccupied {
         pos: [i32; 3],
+        mob: u32,
         occupied: bool,
     },
     /// `DoorBlock.setOpen` by a mob (`InteractWithDoor`): the door opens or

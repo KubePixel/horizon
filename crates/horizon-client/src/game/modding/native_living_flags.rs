@@ -177,7 +177,8 @@ impl Game<'_> {
                 }
                 // The internal brain helper assumes its target is a bed. Validate
                 // the public target and its sleep shape before any mutation.
-                let Some(at) = self.sleeping_position(pos) else {
+                let Some(at) = self.sleeping_position(pos, self.effect_living_ref(Some(id as i32)))
+                else {
                     return false;
                 };
                 let mut mobs = self.mobs.lift();
@@ -828,7 +829,7 @@ pub(in crate::game) mod tests {
                 );
                 assert!(!game.living_set_is_jumping(living, false));
                 bed(game, "minecraft:red_bed", [5, 64, 5]);
-                let at = game.sleeping_position([5, 64, 5]).unwrap();
+                let at = game.sleeping_position([5, 64, 5], None).unwrap();
                 assert!(game.living_start_sleeping(living, [5, 64, 5]));
                 let g = game.command_guest(12).unwrap();
                 assert_eq!(g.position, [at.x, at.y, at.z]);
@@ -964,7 +965,7 @@ pub(in crate::game) mod tests {
                     .unwrap();
                     // This world's bed is independent of the foreign sleeper;
                     // no player-bed cleanup is pending from the fixture setup.
-                    game.set_bed_occupied([5, 64, 5], sleeping);
+                    game.set_bed_occupied([5, 64, 5], None, sleeping);
                     game.lan
                         .as_mut()
                         .unwrap()

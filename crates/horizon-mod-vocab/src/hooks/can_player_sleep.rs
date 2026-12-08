@@ -15,7 +15,7 @@ pub trait Hooks {
         contract = "listen",
         neoforge = "CanPlayerSleepEvent",
         cancellable = false,
-        fabric = ["EntitySleepEvents.ALLOW_SLEEPING", "EntitySleepEvents.ALLOW_BED", "EntitySleepEvents.ALLOW_NEARBY_MONSTERS"],
+        fabric = ["EntitySleepEvents.ALLOW_SLEEPING","EntitySleepEvents.ALLOW_NEARBY_MONSTERS"],
     )]
     fn can_player_sleep();
 }

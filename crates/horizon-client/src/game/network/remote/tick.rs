@@ -304,7 +304,7 @@ impl Game<'_> {
             self.ui.death_time = self.ui.death_time.saturating_add(1);
         }
         let sleeping = self.sleeping;
-        let sleep_position = sleeping.and_then(|head| self.sleeping_position(head));
+        let sleep_position = sleeping.and_then(|head| self.sleeping_position(head, None));
         let Some(player) = self.player.as_mut() else {
             return Ok(());
         };

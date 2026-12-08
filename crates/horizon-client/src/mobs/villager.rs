@@ -161,6 +161,7 @@ pub fn start_sleeping(m: &mut Mob, p: [i32; 3], w: &MobWorld, events: &mut Vec<M
     e.sleeping_pos = Some(p);
     events.push(MobEvent::BedOccupied {
         pos: p,
+        mob: m.id,
         occupied: true,
     });
     m.velocity = horizon_core::geometry::Vec3::ZERO;
@@ -194,6 +195,7 @@ pub fn stop_sleeping(m: &mut Mob, w: &MobWorld, events: &mut Vec<MobEvent>) {
     }
     events.push(MobEvent::BedOccupied {
         pos: p,
+        mob: m.id,
         occupied: false,
     });
     let level = crate::stand_up::StandUpLevel {

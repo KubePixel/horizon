@@ -8,8 +8,9 @@ impl Game<'_> {
         let Some(host) = self.lan.as_ref() else {
             return;
         };
-        let yaw = host.hub.guests[gi].yaw;
-        let Some((stand, yaw)) = self.bed_wake_pose(head, yaw) else {
+        let (yaw, sleeper) = (host.hub.guests[gi].yaw, host.hub.guests[gi].entity_id);
+        let sleeper = self.effect_living_ref(Some(sleeper));
+        let Some((stand, yaw)) = self.bed_wake_pose(head, yaw, sleeper) else {
             return;
         };
         let at = [stand.x, stand.y, stand.z];
@@ -95,16 +96,21 @@ impl Game<'_> {
         let Some(host) = self.lan.as_mut() else {
             return;
         };
-        let (identity, bed, gone, uuid) = host.hub.guests.update(gi, |g| {
+        let (identity, bed, gone, uuid, entity) = host.hub.guests.update(gi, |g| {
             let was_deep = g.sleep_timer >= 100;
             g.sleep_timer = crate::game::tick_sleep_timer(g.sleep_timer, g.bed.is_some());
             let deep_sleep = !was_deep && g.sleep_timer >= 100 && g.bed.is_some();
             let identity = deep_sleep.then(|| (g.uuid, g.name.clone()));
-            (identity, g.bed, g.dead || g.health <= 0.0, g.uuid)
+            (
+                identity,
+                g.bed,
+                g.dead || g.health <= 0.0,
+                g.uuid,
+                g.entity_id,
+            )
         });
         if let Some(head) = bed {
-            let block = self.world.block(head[0], head[1], head[2]);
-            let bed_exists = self.res.facts().get(block).name.ends_with("_bed");
+            let bed_exists = self.bed_exists(head, self.effect_living_ref(Some(entity)));
             let modded = !mod_api::__private::mods().is_empty();
             let name = if modded && !gone {
                 self.lan

@@ -9,8 +9,9 @@ use super::native_hooks::SleepProblem;
 use super::{Dim, Game};
 use horizon_client::Result;
 use horizon_client::bed_geometry::{SleepOn, pos_to_bed, shape_top, slept_on};
-use horizon_core::geometry::{Aabb, Vec3};
+use horizon_core::geometry::{Aabb, Direction, Vec3};
 use horizon_world::registry::BlockStateId;
+use mod_api::LivingRef;
 
 impl Game<'_> {
     /// `BedRule.canSleep` of the current dimension's bed rule.
@@ -32,13 +33,60 @@ impl Game<'_> {
             None
         }
     }
+    /// `LivingEntity.checkBedExists` for `sleeper` at `head`: the block there
+    /// is a bed, unless a mod's `allow_bed` answers otherwise (a block of its
+    /// own taken for a bed, or a bed refused). `None` asks no mod.
+    pub(super) fn bed_exists(&self, head: [i32; 3], sleeper: Option<LivingRef>) -> bool {
+        let state = self.world.block(head[0], head[1], head[2]);
+        let mut is_bed = self.is_bed(state);
+        if let Some(sleeper) = sleeper
+            && self.native_authoritative()
+            && mod_api::__private::listened(mod_api::HookId::AllowBed)
+        {
+            self.native_allow_bed(sleeper, head, state, &mut is_bed);
+        }
+        is_bed
+    }
+    /// `LivingEntity.getBedOrientation` for the player in place lying at
+    /// `head`: a bed's `facing`, which a mod's `sleeping_direction` may
+    /// change.
+    pub(super) fn sleeping_direction(&self, head: [i32; 3]) -> Option<Direction> {
+        let state = self.world.block(head[0], head[1], head[2]);
+        let facing = self
+            .pack
+            .assets
+            .registry
+            .state(state)
+            .filter(|_| self.is_bed(state))
+            .and_then(|s| s.properties.get("facing"));
+        let mut direction = match facing.map(String::as_str) {
+            Some("north") => Some(Direction::North),
+            Some("south") => Some(Direction::South),
+            Some("west") => Some(Direction::West),
+            Some("east") => Some(Direction::East),
+            _ => None,
+        };
+        if self.native_authoritative()
+            && mod_api::__private::listened(mod_api::HookId::SleepingDirection)
+            && let Some(player) = self.effect_living_ref(None)
+        {
+            self.native_sleeping_direction(player, head, &mut direction);
+        }
+        direction
+    }
     /// `setBlockAndUpdate(head, state.setValue(OCCUPIED, occupied))`, when
-    /// the block at `head` is still a bed and not already so.
-    pub(super) fn set_bed_occupied(&mut self, head: [i32; 3], occupied: bool) {
+    /// the block at `head` is still a bed and not already so. `sleeper` lies
+    /// down or got up.
+    pub(super) fn set_bed_occupied(
+        &mut self,
+        head: [i32; 3],
+        sleeper: Option<LivingRef>,
+        occupied: bool,
+    ) {
         // `bed_occupation`: a mod's own bed block marks itself.
         if mod_api::__private::listened(mod_api::HookId::BedOccupation) {
             let (dimension, mut handled) = (self.dim.id().to_owned(), false);
-            self.native_bed_occupation(&dimension, head, occupied, &mut handled);
+            self.native_bed_occupation(&dimension, head, sleeper, occupied, &mut handled);
             if handled {
                 return;
             }
@@ -66,9 +114,14 @@ impl Game<'_> {
     /// `LivingEntity.startSleeping` for the player in place (the host, or
     /// a guest during its turn): the bed it lies in is occupied.
     pub(super) fn occupy_bed(&mut self, head: [i32; 3]) {
-        self.set_bed_occupied(head, true);
-        if !self.player_beds.contains(&(self.dim, head)) {
-            self.player_beds.push((self.dim, head));
+        let sleeper = self.own_entity_id();
+        self.set_bed_occupied(head, self.effect_living_ref(Some(sleeper)), true);
+        if !self
+            .player_beds
+            .iter()
+            .any(|b| (b.0, b.1) == (self.dim, head))
+        {
+            self.player_beds.push((self.dim, head, sleeper));
         }
     }
 
@@ -89,15 +142,15 @@ impl Game<'_> {
     /// a guest's turn.
     pub(super) fn free_left_beds(&mut self) {
         let dim = self.dim;
-        let left: Vec<[i32; 3]> = self
+        let left: Vec<([i32; 3], i32)> = self
             .player_beds
             .iter()
-            .filter(|(d, head)| *d == dim && !self.player_in_bed(*head))
-            .map(|(_, head)| *head)
+            .filter(|(d, head, _)| *d == dim && !self.player_in_bed(*head))
+            .map(|(_, head, sleeper)| (*head, *sleeper))
             .collect();
-        for head in left {
-            self.player_beds.retain(|b| *b != (dim, head));
-            self.set_bed_occupied(head, false);
+        for (head, sleeper) in left {
+            self.player_beds.retain(|b| (b.0, b.1) != (dim, head));
+            self.set_bed_occupied(head, self.effect_living_ref(Some(sleeper)), false);
             // AbstractBedBlock.onStopSleeping: the Overworld's straw_bed_rule
             // has destroy_on_leave, so a straw bed breaks when its sleeper gets up.
             let bed = self.world.block(head[0], head[1], head[2]);
@@ -114,7 +167,7 @@ impl Game<'_> {
     /// The levels with a bed a player marked occupied: they tick until the
     /// bed is freed.
     pub(super) fn player_bed_levels(&self) -> impl Iterator<Item = Dim> + '_ {
-        self.player_beds.iter().map(|(d, _)| *d)
+        self.player_beds.iter().map(|(d, _, _)| *d)
     }
 
     /// `PlayerList.removeAll` before the server's last save: every player
@@ -126,11 +179,11 @@ impl Game<'_> {
             return Ok(());
         }
         let back = self.dim;
-        for (dim, head) in std::mem::take(&mut self.player_beds) {
+        for (dim, head, sleeper) in std::mem::take(&mut self.player_beds) {
             self.enter_level(dim)?;
             // A client holds no other levels (`enter_level`).
             if self.dim == dim {
-                self.set_bed_occupied(head, false);
+                self.set_bed_occupied(head, self.effect_living_ref(Some(sleeper)), false);
             }
         }
         self.enter_level(back)
@@ -150,12 +203,13 @@ impl Game<'_> {
     /// `LivingEntity.startSleeping`'s height: the top of the shape the player
     /// lies on, measured from the head's own y - a straw bed's head from its
     /// foot's - or `None` when there is no such shape, in which case the
-    /// player does not lie down at all.
-    pub(super) fn sleep_height(&self, head: [i32; 3]) -> Option<f64> {
-        let state = self.world.block(head[0], head[1], head[2]);
-        if !self.is_bed(state) {
+    /// player does not lie down at all. The block must be a bed for `sleeper`
+    /// (`bed_exists`).
+    pub(super) fn sleep_height(&self, head: [i32; 3], sleeper: Option<LivingRef>) -> Option<f64> {
+        if !self.bed_exists(head, sleeper) {
             return None;
         }
+        let state = self.world.block(head[0], head[1], head[2]);
         let name = &self.res.facts().get(state).name;
         let part = self.bed_part(state);
         let step = self.bed_forward(state);
@@ -179,8 +233,12 @@ impl Game<'_> {
         )
     }
     /// Where the sleeper lies (`setPosToBed`), when the bed gives it a shape.
-    pub(super) fn sleeping_position(&self, head: [i32; 3]) -> Option<Vec3> {
-        self.sleep_height(head)
+    pub(super) fn sleeping_position(
+        &self,
+        head: [i32; 3],
+        sleeper: Option<LivingRef>,
+    ) -> Option<Vec3> {
+        self.sleep_height(head, sleeper)
             .map(|height| pos_to_bed(head, height))
     }
 }
