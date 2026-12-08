@@ -247,7 +247,7 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| interfaces | 38 | 7 | 3 | 9 | 57 |
+| interfaces | 39 | 6 | 3 | 9 | 57 |
 | calls in the sample | 86 | 4 | 0 | 2 | 92 |
 
 | interface | module | vanilla classes | calls | status | Horizon route | note |
@@ -282,7 +282,7 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 | `FabricServerConfigurationPacketListenerImpl` | `fabric-networking-api-v1` | `ServerConfigurationPacketListenerImpl` | 2 | **covered** | Registrar::register_configuration_task | IConfigurationTask::start and ConfigurationTaskContext::finish |
 | `PacketContextProvider` | `fabric-networking-api-v1` | `ClientCommonPacketListenerImpl`, `ClientHandshakePacketListenerImpl`, `Connection`, `LocalPlayer`, `ServerCommonPacketListenerImpl`, `ServerHandshakePacketListenerImpl`, `ServerLoginPacketListenerImpl`, `ServerPlayer` | 0 | **n/a** | - | networking internals; payload handlers get their context |
 | `FabricBlockEntityType` | `fabric-object-builder-api-v1` | `BlockEntityType` | 1 | **covered** | `block_entity_type_add_blocks` | addValidBlock |
-| `FabricEntityType.Builder` | `fabric-object-builder-api-v1` | `EntityType.Builder` | 0 | **partial** | Registrar::declare_general_entity | attributes and spawn placement covered; no alwaysUpdateVelocity/canPotentiallyExecuteCommands |
+| `FabricEntityType.Builder` | `fabric-object-builder-api-v1` | `EntityType.Builder` | 0 | **covered** | Registrar::declare_general_entity, Registrar::declare_entity_type_flags | attributes and spawn placement; alwaysUpdateVelocity overrides the tracker's trackDeltas; canPotentiallyExecuteCommands makes spawn egg entity data op-only (onlyOpCanSetNbt) |
 | `FabricBlockParticleOption` | `fabric-particles-v1` | `BlockParticleOption` | 0 | **partial** | ParticleOptions::block | state and tint carried; no source BlockPos |
 | `PermissionContextOwner` | `fabric-permission-api-v1` | `CommandSourceStack`, `Entity` | 2 | **covered** | host:player_permission | with server permission queries and permission nodes |
 | `FabricIngredient` | `fabric-recipe-api-v1` | `Ingredient` | 1 | **covered** | Ingredient::custom | custom ingredient kinds and rules |

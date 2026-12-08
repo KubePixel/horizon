@@ -204,11 +204,20 @@ fn template(kind: &str) -> Option<&'static str> {
 }
 
 /// the settings of one entity type: a content mod's type takes its
-/// template's, other unknown types the builder defaults.
+/// template's, other unknown types the builder defaults. A mod's type may
+/// override track deltas (`FabricEntityType.Builder.alwaysUpdateVelocity`).
 pub fn settings(kind: &str) -> (u8, u32, bool) {
     let row = |kind: &str| TRACKING.binary_search_by(|row| row.0.cmp(kind)).ok();
-    let row = row(kind).or_else(|| template(kind).and_then(row));
-    row.map_or((5, 3, true), |i| {
+    if let Some(i) = row(kind) {
+        return (TRACKING[i].1, TRACKING[i].2, TRACKING[i].3);
+    }
+    let (range, interval, deltas) = template(kind).and_then(row).map_or((5, 3, true), |i| {
         (TRACKING[i].1, TRACKING[i].2, TRACKING[i].3)
-    })
+    });
+    let flags = mod_api::__private::entity_type_flags(kind);
+    (
+        range,
+        interval,
+        flags.always_update_velocity.unwrap_or(deltas),
+    )
 }

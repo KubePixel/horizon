@@ -58,14 +58,15 @@ pub fn op_warning(stack: &crate::items::ItemStack) -> bool {
 }
 
 /// `EntityTypes.OP_ONLY_CUSTOM_DATA`: the entity types whose data only a player
-/// who can use game master blocks sets (`EntityType.onlyOpCanSetNbt`).
+/// who can use game master blocks sets (`EntityType.onlyOpCanSetNbt`), which a
+/// mod's own type sets with `FabricEntityType.Builder.canPotentiallyExecuteCommands`.
 fn egg_op_only(id: &str) -> bool {
     matches!(
         id,
         "minecraft:falling_block"
             | "minecraft:command_block_minecart"
             | "minecraft:spawner_minecart"
-    )
+    ) || mod_api::__private::entity_type_flags(id).can_potentially_execute_commands == Some(true)
 }
 
 /// `SpawnEggItem.shouldPrintOpWarning` for a player with game master
@@ -950,6 +951,39 @@ mod tests {
             None
         );
         assert!(spawn_egg_entity_data(&own, "minecraft:falling_block", true).is_some());
+    }
+
+    /// `FabricEntityType.Builder.canPotentiallyExecuteCommands`: a mod's type
+    /// declared with it takes a spawn egg's entity data only from an op, as a
+    /// command block minecart does; another mod type takes it from anyone.
+    #[test]
+    fn a_mod_type_that_can_execute_commands_takes_egg_data_only_from_an_op() {
+        struct Flags;
+        #[mod_api::__subscriptions]
+        impl mod_api::Hooks for Flags {
+            fn register(&self, r: &mut dyn mod_api::Registrar, _: &mod_api::RegistrationContext) {
+                let flags = mod_api::EntityTypeFlags {
+                    can_potentially_execute_commands: Some(true),
+                    ..Default::default()
+                };
+                r.declare_entity_type_flags("golem", flags).unwrap();
+            }
+        }
+        mod_platform::__private::part_tests::install_parts_fixture(&[mod_api::ModEntry::new(
+            "mymod",
+            Box::new(Flags),
+        )])
+        .unwrap();
+        let components = snbt("{\"minecraft:entity_data\":{NoAI:1b}}");
+        let (damage, extra) = crate::item_data::decode_components(Some(&components));
+        let egg = crate::items::ItemStack {
+            damage,
+            extra,
+            ..crate::items::ItemStack::new("mymod:golem_spawn_egg", 1)
+        };
+        assert_eq!(spawn_egg_entity_data(&egg, "mymod:golem", false), None);
+        assert!(spawn_egg_entity_data(&egg, "mymod:golem", true).is_some());
+        assert!(spawn_egg_entity_data(&egg, "mymod:other", false).is_some());
     }
 
     #[test]

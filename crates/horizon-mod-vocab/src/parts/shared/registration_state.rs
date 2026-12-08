@@ -21,6 +21,8 @@ pub(crate) struct Installed {
     pub(crate) attributes: Vec<super::attributes::AttributeDeclaration>,
     pub(crate) attribute_widenings: Vec<super::attributes::AttributeBoundsWidening>,
     pub(crate) general_entity_types: Vec<crate::parts::entity_types::GeneralEntityTypeDeclaration>,
+    /// The `FabricEntityType.Builder` flags mods declared, by entity type id.
+    pub(crate) entity_type_flags: Vec<(String, crate::parts::entity_types::EntityTypeFlags)>,
     pub(crate) spawn_placements: Vec<SpawnPlacementDeclaration>,
     pub(crate) entity_part_states: Vec<crate::entity::part_state::EntityPartStateDeclaration>,
     /// Entity types requesting per-entity `entity_tick_pre`/`entity_tick_post` delivery

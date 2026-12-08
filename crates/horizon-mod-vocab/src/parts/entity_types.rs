@@ -133,6 +133,32 @@ pub fn general_entity_type_declarations() -> &'static [GeneralEntityTypeDeclarat
     installed().map_or(&[], |installed| &installed.general_entity_types)
 }
 
+/// Fabric's `FabricEntityType.Builder` flags of an entity type
+/// ([`Registrar::declare_entity_type_flags`](GeneralTypesRegistrar::declare_entity_type_flags)):
+/// each flag left `None` keeps vanilla's answer for the type.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+// exhaustive: Fabric's builder carries exactly these two flags
+#[derive(horizon_mod_api_macros::Wire)]
+pub struct EntityTypeFlags {
+    /// `alwaysUpdateVelocity`: whether the server sends the entity's velocity
+    /// with its tracked updates (`EntityType.trackDeltas`, yes for a mod's type
+    /// in vanilla).
+    pub always_update_velocity: Option<bool>,
+    /// `canPotentiallyExecuteCommands`: whether only a player who can use game
+    /// master blocks may set the type's entity data from an item, a spawn egg's
+    /// `minecraft:entity_data` (`EntityType.onlyOpCanSetNbt`, no for a mod's
+    /// type in vanilla).
+    pub can_potentially_execute_commands: Option<bool>,
+}
+
+/// The flags mods declared for entity type `id`, the default (vanilla's
+/// answers) for a type no mod declared flags for.
+pub fn entity_type_flags(id: &str) -> EntityTypeFlags {
+    installed()
+        .and_then(|installed| installed.entity_type_flags.iter().find(|(t, _)| t == id))
+        .map_or_else(EntityTypeFlags::default, |(_, flags)| *flags)
+}
+
 /// Registration of general entity types: one frozen registry of
 /// namespaced types, filled before worlds or connections open.
 pub trait GeneralTypesRegistrar {
@@ -160,5 +186,21 @@ pub trait GeneralTypesRegistrar {
         update_interval: i32,
         payload_version: u16,
         required_features: &[&str],
+    ) -> Result<(), GeneralEntityRegistrationError>;
+
+    /// Set Fabric's `FabricEntityType.Builder` flags (`alwaysUpdateVelocity`,
+    /// `canPotentiallyExecuteCommands`) on the mod's entity type `path`, a
+    /// general one or one a content file defines (`robot` of `mymod` is
+    /// `mymod:robot`). The server's entity tracker then sends the type's
+    /// velocity with its updates or never, and a spawn egg's entity data for
+    /// the type then needs a player who can use game master blocks or not.
+    ///
+    /// An id outside the mod's manifest-owned namespaces or a malformed one
+    /// refuses with `InvalidId`, and a second declaration for the same type
+    /// with `Duplicate`, naming the mod.
+    fn declare_entity_type_flags(
+        &mut self,
+        path: &str,
+        flags: EntityTypeFlags,
     ) -> Result<(), GeneralEntityRegistrationError>;
 }

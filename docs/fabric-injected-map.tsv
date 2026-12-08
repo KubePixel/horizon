@@ -29,7 +29,7 @@ FabricMenuProvider	covered	host:player_open_mod_menu	MenuReplace picks close-and
 FabricModelManager	covered	hook:standalone_models	extra models registered, then resolved through RenderAssets::model
 FabricServerConfigurationPacketListenerImpl	covered	Registrar::register_configuration_task	IConfigurationTask::start and ConfigurationTaskContext::finish
 PacketContextProvider	n/a	-	networking internals; payload handlers get their context
-FabricEntityType.Builder	partial	Registrar::declare_general_entity	attributes and spawn placement covered; no alwaysUpdateVelocity/canPotentiallyExecuteCommands
+FabricEntityType.Builder	covered	Registrar::declare_general_entity, Registrar::declare_entity_type_flags	attributes and spawn placement; alwaysUpdateVelocity overrides the tracker's trackDeltas; canPotentiallyExecuteCommands makes spawn egg entity data op-only (onlyOpCanSetNbt)
 FabricBlockEntityType	covered	hook:block_entity_type_add_blocks	addValidBlock
 FabricBlockParticleOption	partial	ParticleOptions::block	state and tint carried; no source BlockPos
 PermissionContextOwner	covered	host:player_permission	with server permission queries and permission nodes

@@ -2042,6 +2042,51 @@ mod tests {
         assert!(matches!(jump[0], play::Clientbound::EntityPositionSync(_)));
     }
 
+    /// `FabricEntityType.Builder.alwaysUpdateVelocity` overrides
+    /// `EntityType.trackDeltas`: a mod's type declared with it sends its
+    /// motion on every update tick, one declared without it never does, and an
+    /// undeclared mod type keeps vanilla's yes.
+    #[test]
+    fn a_mod_types_always_update_velocity_decides_its_motion_updates() {
+        struct Flags;
+        #[mod_api::__subscriptions]
+        impl mod_api::Hooks for Flags {
+            fn register(&self, r: &mut dyn mod_api::Registrar, _: &mod_api::RegistrationContext) {
+                for (path, velocity) in [("always", true), ("never", false)] {
+                    let flags = mod_api::EntityTypeFlags {
+                        always_update_velocity: Some(velocity),
+                        ..Default::default()
+                    };
+                    r.declare_entity_type_flags(path, flags).unwrap();
+                }
+            }
+        }
+        mod_platform::__private::part_tests::install_parts_fixture(&[mod_api::ModEntry::new(
+            "mymod",
+            Box::new(Flags),
+        )])
+        .unwrap();
+        // The motion packets of six ticks, the velocity changing every tick.
+        let motions = |kind: &str| {
+            let mut e = state(0.0);
+            e.kind = kind.into();
+            let mut s = added(&e);
+            (1..=6)
+                .map(|tick| {
+                    e.velocity = [0.1 * f64::from(tick), 0.0, 0.0];
+                    let out = changes(&mut s, &e);
+                    (out.iter())
+                        .filter(|p| matches!(p, play::Clientbound::SetEntityMotion(_)))
+                        .count()
+                })
+                .collect::<Vec<_>>()
+        };
+        // Every third tick is an update (the builder's default interval).
+        assert_eq!(motions("mymod:always"), [1, 0, 0, 1, 0, 0]);
+        assert_eq!(motions("mymod:never"), [0; 6]);
+        assert_eq!(motions("mymod:plain"), [1, 0, 0, 1, 0, 0]);
+    }
+
     #[test]
     fn a_knocked_back_mob_is_sent_at_once() {
         let mut s = added(&state(0.0));

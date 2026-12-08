@@ -75,6 +75,7 @@ pub struct PartRegistrar {
     pub(crate) attributes: Vec<AttributeDeclaration>,
     pub(crate) attribute_widenings: Vec<AttributeBoundsWidening>,
     pub(crate) general_entity_types: Vec<GeneralEntityTypeDeclaration>,
+    pub(crate) entity_type_flags: Vec<(String, EntityTypeFlags)>,
     pub(crate) spawn_placements: Vec<SpawnPlacementDeclaration>,
     /// The entity Part state declarations, for the game to check their entity types.
     pub(crate) entity_part_states: Vec<mod_vocab::__private::EntityPartStateDeclaration>,
@@ -138,6 +139,7 @@ impl PartRegistrar {
             attributes: Vec::new(),
             attribute_widenings: Vec::new(),
             general_entity_types: Vec::new(),
+            entity_type_flags: Vec::new(),
             spawn_placements: Vec::new(),
             entity_part_states: Vec::new(),
             entity_tick_each: Vec::new(),
@@ -352,6 +354,7 @@ pub(crate) fn install_registrar(
         attributes: registrar.attributes,
         attribute_widenings: registrar.attribute_widenings,
         general_entity_types: registrar.general_entity_types,
+        entity_type_flags: registrar.entity_type_flags,
         entity_attribute_modifications: registrar.entity_attribute_modifications,
         spawn_placements: registrar.spawn_placements,
         entity_part_states: registrar.entity_part_states,

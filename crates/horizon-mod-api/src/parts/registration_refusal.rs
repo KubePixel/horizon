@@ -62,6 +62,7 @@ impl PartRegistrar {
             block_entity_types,
             entity_attributes,
             general_entity_types,
+            entity_type_flags,
             world_fluids,
             entity_attribute_modifications,
             attributes,

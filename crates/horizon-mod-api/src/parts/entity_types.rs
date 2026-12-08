@@ -82,6 +82,33 @@ impl GeneralTypesRegistrar for PartRegistrar {
         }
         result
     }
+
+    fn declare_entity_type_flags(
+        &mut self,
+        path: &str,
+        flags: EntityTypeFlags,
+    ) -> Result<(), GeneralEntityRegistrationError> {
+        let id = match self.owned_declaration_id(path) {
+            Ok(id) => id,
+            Err(reason) => {
+                self.refused.push(reason);
+                return Err(GeneralEntityRegistrationError::InvalidId);
+            }
+        };
+        if self
+            .entity_type_flags
+            .iter()
+            .any(|(declared, _)| *declared == id)
+        {
+            self.refused.push(format!(
+                "mod {} declares the flags of entity type {id:?} twice",
+                self.mod_id
+            ));
+            return Err(GeneralEntityRegistrationError::Duplicate);
+        }
+        self.entity_type_flags.push((id, flags));
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -292,6 +319,58 @@ mod tests {
             assert_eq!(registrar.general_entity_types[0].mod_id, "amod");
             assert_eq!(registrar.refused.len(), 1);
         });
+    }
+
+    /// The flags stand for an owned type; a foreign or malformed id and a
+    /// second declaration refuse, naming the mod.
+    #[test]
+    fn entity_type_flags_validate() {
+        let (_phase, mut registrar) = registrar();
+        let flags = EntityTypeFlags {
+            always_update_velocity: Some(false),
+            can_potentially_execute_commands: Some(true),
+        };
+        registrar.declare_entity_type_flags("robot", flags).unwrap();
+        assert_eq!(
+            registrar.declare_entity_type_flags("mymod:robot", EntityTypeFlags::default()),
+            Err(Error::Duplicate)
+        );
+        for foreign in ["minecraft:pig", "foreign:robot", "Not An Id"] {
+            assert_eq!(
+                registrar.declare_entity_type_flags(foreign, flags),
+                Err(Error::InvalidId)
+            );
+        }
+        assert_eq!(
+            registrar.entity_type_flags,
+            [("mymod:robot".to_owned(), flags)]
+        );
+        assert_eq!(registrar.refused.len(), 4);
+    }
+
+    /// A registration's flags reach the game; an undeclared type reads the defaults.
+    #[test]
+    fn declared_entity_type_flags_are_installed() {
+        struct Flags;
+        #[mod_api::__subscriptions]
+        impl Hooks for Flags {
+            fn register(&self, r: &mut dyn Registrar, _: &RegistrationContext) {
+                let flags = EntityTypeFlags {
+                    always_update_velocity: Some(true),
+                    ..EntityTypeFlags::default()
+                };
+                r.declare_entity_type_flags("robot", flags).unwrap();
+            }
+        }
+        crate::parts::tests::install_parts_fixture(&[ModEntry::new("mymod", Box::new(Flags))])
+            .unwrap();
+        let flags = crate::__private::entity_type_flags("mymod:robot");
+        assert_eq!(flags.always_update_velocity, Some(true));
+        assert_eq!(flags.can_potentially_execute_commands, None);
+        assert_eq!(
+            crate::__private::entity_type_flags("mymod:other"),
+            EntityTypeFlags::default()
+        );
     }
 
     #[test]
