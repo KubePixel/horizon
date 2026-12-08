@@ -8,7 +8,6 @@ pub trait Hooks {
         side = "server",
         contract = "listen",
         neoforge = "none (NeoForge has no such event)",
-        fabric = "EntityElytraEvents.CUSTOM",
     )]
     fn player_elytra_boost();
 }

@@ -291,6 +291,31 @@ fn a_mod_can_refuse_a_players_glide() {
     });
 }
 
+// ------------------------------------------------------------------ entity_custom_glide
+
+struct CustomGlideProbe;
+#[mod_api::__subscriptions]
+impl Hooks for CustomGlideProbe {
+    fn entity_custom_glide(&self, _: &dyn mod_api::Host, _: &mut mod_api::EntityCustomGlideEvent) -> Option<bool> {
+        Some(true)
+    }
+}
+
+/// `EntityElytraEvents.CUSTOM`: a mod lets a player with no glider glide.
+#[test]
+#[ignore = "daily"]
+fn a_mod_lets_a_player_glide_without_an_elytra() {
+    with_probe(CustomGlideProbe, |game| {
+        creative_player(game);
+        assert!(game.armor.iter().all(Option::is_none));
+        assert!(game.glider_worn(), "the mod's custom glide");
+    });
+    with_game(|game| {
+        creative_player(game);
+        assert!(!game.glider_worn(), "no glider and no mod");
+    });
+}
+
 // ------------------------------------------------------------------ on_equip
 
 struct EquipProbe(Arc<Mutex<Vec<(String, Option<String>)>>>);

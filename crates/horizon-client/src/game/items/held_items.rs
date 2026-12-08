@@ -16,9 +16,10 @@ impl Game<'_> {
     /// The slot of the hand that acts: the selected one, or `OFFHAND_SLOT`.
     /// `LivingEntity.canGlide`: some worn piece, or a stack in a hand, glides
     /// there (`canGlideUsing` walks every `EquipmentSlot`: `gliding_slots`).
-    /// A mod's `entity_can_glide` may refuse it on a server.
+    /// On a server a mod's `entity_custom_glide` may let a player glide without one, and its
+    /// `entity_can_glide` may refuse it.
     pub(super) fn glider_worn(&self) -> bool {
-        let worn = super::glide_wear::gliding_slots(
+        let mut worn = super::glide_wear::gliding_slots(
             self.res.items(),
             &self.armor,
             self.inventory[self.selected].as_ref(),
@@ -26,6 +27,15 @@ impl Game<'_> {
         )
         .next()
         .is_some();
+        if !worn
+            && self.native_authoritative()
+            && mod_api::__private::listened(mod_api::HookId::EntityCustomGlide)
+            && let Some(player) = self.effect_living_ref(None)
+        {
+            let mut glide = None;
+            self.native_entity_custom_glide(player, &mut glide);
+            worn = glide == Some(true);
+        }
         if worn
             && self.native_authoritative()
             && mod_api::__private::listened(mod_api::HookId::EntityCanGlide)
