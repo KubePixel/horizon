@@ -14,7 +14,7 @@ CreativeModeTabEvents.MODIFY_OUTPUT_ALL	covered	hook:build_creative_mode_tab_con
 # dimensions-v1
 DimensionEvents.MODIFY_ATTRIBUTES	partial	Registrar::register_dimension, data: dimension_type files	attributes are set when a mod declares the dimension; no hook edits another's
 # entity-events-v1
-EntityElytraEvents.ALLOW	partial	data: minecraft:glider item component	vanilla's glider component; no per-tick veto hook
+EntityElytraEvents.ALLOW	covered	hook:entity_can_glide	players, at the start and every tick of a glide; mobs are not asked
 EntityElytraEvents.CUSTOM	partial	hook:player_elytra_boost	gliding without an elytra item needs the glider component; no custom-flight hook
 EntitySleepEvents.ALLOW_SLEEPING	covered	hook:can_player_sleep
 EntitySleepEvents.START_SLEEPING	covered	hook:player_bed_enter

@@ -255,6 +255,42 @@ fn a_mod_can_keep_an_effect_the_game_removes() {
     );
 }
 
+// ------------------------------------------------------------------ entity_can_glide
+
+struct CanGlideProbe(Arc<Mutex<u32>>);
+#[mod_api::__subscriptions]
+impl Hooks for CanGlideProbe {
+    fn entity_can_glide(
+        &self,
+        _: &dyn mod_api::Host,
+        _: &mut mod_api::EntityCanGlideEvent,
+    ) -> Flow {
+        *self.0.lock().unwrap() += 1;
+        Flow::Cancel
+    }
+}
+
+/// `EntityElytraEvents.ALLOW`: a mod refusing the glide leaves a player in an elytra unable to
+/// glide; without an elytra it is not asked.
+#[test]
+#[ignore = "daily"]
+fn a_mod_can_refuse_a_players_glide() {
+    let asked = Arc::new(Mutex::new(0));
+    with_probe(CanGlideProbe(asked.clone()), |game| {
+        creative_player(game);
+        assert!(!game.glider_worn(), "no elytra");
+        assert_eq!(*asked.lock().unwrap(), 0, "not asked without a glider");
+        game.armor[1] = Some(ItemStack::new("minecraft:elytra", 1));
+        assert!(!game.glider_worn(), "the mod refused it");
+        assert_eq!(*asked.lock().unwrap(), 1);
+    });
+    with_game(|game| {
+        creative_player(game);
+        game.armor[1] = Some(ItemStack::new("minecraft:elytra", 1));
+        assert!(game.glider_worn(), "an elytra glides when no mod refuses");
+    });
+}
+
 // ------------------------------------------------------------------ on_equip
 
 struct EquipProbe(Arc<Mutex<Vec<(String, Option<String>)>>>);
