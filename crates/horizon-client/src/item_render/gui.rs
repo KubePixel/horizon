@@ -688,7 +688,7 @@ mod tests {
             normal: Vec3::Z,
             color,
             foil: Foil::None,
-            light_emission: 0,
+            light: [0; 2],
             cull_back: false,
             translucent: false,
             oit: false,

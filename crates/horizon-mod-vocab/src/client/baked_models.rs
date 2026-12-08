@@ -1,4 +1,5 @@
-//! The client-native model catalog borrowed by `modify_baking_result`.
+//! The client-native model catalog borrowed by `modify_baking_result`, and the item model
+//! quads borrowed by `modify_baked_item_model`.
 use crate::Direction;
 
 /// A model in the current block and standalone bake, addressed without renderer slots.
@@ -139,6 +140,56 @@ impl BakedModels<'_> {
     }
 }
 
+/// A quad a bake-time edit adds to an item model. Copy one from a baked quad with `From`.
+// no wire: native bake-time value handed to the item bake, not a Wasm operation.
+#[derive(Clone, Debug, PartialEq)]
+// exhaustive: mods build a whole quad, as Fabric's `QuadEmitter` emits one.
+pub struct NewBakedQuad {
+    /// Four positions in model-local block units, in draw order. Their winding determines the facing.
+    pub positions: [[f32; 3]; 4],
+    /// UVs in `[0, 1]` of the sprite, in the same order as `positions`.
+    pub uvs: [[f32; 2]; 4],
+    /// The sprite resource identifier, such as `minecraft:item/stick_e`. A sprite the atlases
+    /// lack draws as the missing sprite.
+    pub sprite: String,
+    /// Tint channel, or `None` for an untinted quad.
+    pub tint_index: Option<i32>,
+    /// The minimum `[block, sky]` light the quad is drawn with, each 0 to 15; `[15, 15]` is full-bright.
+    pub light: [u8; 2],
+}
+
+impl From<BakedModelQuad<'_>> for NewBakedQuad {
+    fn from(quad: BakedModelQuad<'_>) -> Self {
+        Self {
+            positions: *quad.positions,
+            uvs: *quad.uvs,
+            sprite: quad.sprite.to_owned(),
+            tint_index: quad.tint_index,
+            light: quad.light,
+        }
+    }
+}
+
+/// One item model's baked quads, only available during `modify_baked_item_model`.
+// no wire: exclusive borrow of the item renderer's in-progress bake.
+#[non_exhaustive]
+pub struct BakedItemQuads<'a> {
+    model: &'a mut dyn BakedItemQuadsAccess,
+}
+
+impl BakedItemQuads<'_> {
+    /// Visit the quads in baked order, including those added so far.
+    pub fn quads(&self) -> impl ExactSizeIterator<Item = BakedModelQuad<'_>> + '_ {
+        (0..self.model.quad_count()).map(move |index| self.model.quad(index))
+    }
+
+    /// Append a quad, drawn after the existing ones. Fails with `InvalidGeometry`, adding
+    /// nothing, for non-finite positions, UVs outside `[0, 1]`, light above 15 or no usable facing.
+    pub fn add(&mut self, quad: NewBakedQuad) -> Result<(), BakedModelEditError> {
+        self.model.add(quad)
+    }
+}
+
 #[allow(missing_docs)]
 pub mod built {
     use super::*;
@@ -162,6 +213,12 @@ pub mod built {
             key: BakedModelKey<'_>,
             edit: &mut dyn FnMut(BakedModelQuad<'_>) -> BakedQuadChange,
         ) -> Result<(), BakedModelEditError>;
+    }
+
+    pub trait BakedItemQuadsAccess {
+        fn quad_count(&self) -> usize;
+        fn quad(&self, index: usize) -> BakedModelQuad<'_>;
+        fn add(&mut self, quad: NewBakedQuad) -> Result<(), BakedModelEditError>;
     }
 
     #[inline]
@@ -199,6 +256,12 @@ pub mod built {
         }
     }
 
+    impl<'a> BakedItemQuads<'a> {
+        pub fn new(model: &'a mut dyn BakedItemQuadsAccess) -> Self {
+            Self { model }
+        }
+    }
+
     impl<'a> BakedModels<'a> {
         pub fn new(catalog: &'a mut dyn BakedModelsAccess) -> Self {
             Self { catalog }
@@ -206,4 +269,4 @@ pub mod built {
     }
 }
 
-use built::{BakedModelFaces, BakedModelsAccess};
+use built::{BakedItemQuadsAccess, BakedModelFaces, BakedModelsAccess};

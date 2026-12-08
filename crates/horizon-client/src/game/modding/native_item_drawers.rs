@@ -58,7 +58,7 @@ fn item_quads(vertices: &[Vertex]) -> impl Iterator<Item = ItemQuad> + '_ {
             normal,
             color: u32::from_be_bytes([a, r, g, b]),
             foil: Foil::None,
-            light_emission: ((quad[0].light >> 8 & 0xFF) / 16) as u8,
+            light: [((quad[0].light >> 8 & 0xFF) / 16) as u8, 0],
             cull_back: false,
             translucent: false,
             oit: false,

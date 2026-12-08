@@ -234,7 +234,7 @@ fn flatten_item(
 ) -> Option<StoredItem> {
     use horizon_assets::model::Direction as D;
     let other =
-        |q: &horizon_assets::bake::ModelQuad| q.light_emission != 0 || q.material.force_translucent;
+        |q: &horizon_assets::bake::ModelQuad| q.light != [0; 2] || q.material.force_translucent;
     if model.quads.is_empty() || model.quads.iter().any(other) {
         return None;
     }

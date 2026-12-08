@@ -150,7 +150,7 @@ fn draw(
             normal,
             color,
             foil,
-            light_emission: 0,
+            light: [0; 2],
             cull_back: false,
             translucent: false,
             oit: false,

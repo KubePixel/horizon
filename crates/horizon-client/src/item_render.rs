@@ -7,6 +7,9 @@
 //! them: [`gui`] into the HUD batch with the GUI item lighting, [`WorldSink`]
 //! into entity vertices with the level's lighting.
 use horizon_assets::resource_source::{ResourceRoot, ResourceSource};
+pub mod baked_quads;
+#[cfg(test)]
+mod baked_quads_tests;
 pub mod cit;
 mod glint_atlas;
 #[cfg(test)]
@@ -62,8 +65,9 @@ pub struct ItemQuad {
     pub normal: Vec3,
     pub color: u32,
     pub foil: Foil,
-    /// `MaterialInfo.lightEmission` (block light floor).
-    pub light_emission: u8,
+    /// The least `[block, sky]` light (`MaterialInfo.lightEmission` on both, raised by a
+    /// NeoForge face's or a bake-time edit's own minimums).
+    pub light: [u8; 2],
     /// The render type culls back faces (`entitySolid`): world drawing discards them.
     pub cull_back: bool,
     /// The quad's sprite has translucent pixels (`MaterialInfo.itemRenderType`
@@ -679,7 +683,7 @@ fn submit_quads(
             normal: normals.face(q.facing),
             color: argb(color),
             foil,
-            light_emission: q.light_emission,
+            light: q.light,
             cull_back: true,
             translucent,
             oit: false,
@@ -1352,7 +1356,9 @@ impl ItemRenderer {
     }
     fn bake_entry(&self, model: &str) -> BakedEntry {
         self.baked_entry_with(model, || {
-            bake_item_model(&self.library, &self.sprites, model)
+            let mut baked = bake_item_model(&self.library, &self.sprites, model)?;
+            baked_quads::modify(model, &mut baked);
+            Ok(baked)
         })
     }
     /// A layer baked from something other than a model id, such as an extruded sprite,
@@ -1786,13 +1792,11 @@ fn shaded(color: u32, normal: Vec3, lights: Option<(Vec3, Vec3)>) -> u32 {
 impl ItemSink for WorldSink<'_> {
     fn quad(&mut self, q: ItemQuad) {
         let color = shaded(q.color, q.normal, self.lights);
-        // `LightCoordsUtil.lightCoordsWithEmission`: block light at least the emission.
-        let emission = u32::from(q.light_emission) * 16;
-        let light = if (self.light >> 8 & 0xFF) < emission {
-            (self.light & 0xFF) | emission << 8
-        } else {
-            self.light
-        };
+        // `LightCoordsUtil.lightCoordsWithEmission`, with NeoForge's separate block and sky minimums.
+        let [block, sky] = q.light.map(|l| u32::from(l) * 16);
+        let light = self.light & !0xFFFF
+            | (self.light & 0xFF).max(sky)
+            | (self.light >> 8 & 0xFF).max(block) << 8;
         let glint = if q.foil == Foil::None {
             None
         } else {

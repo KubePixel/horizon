@@ -1,11 +1,11 @@
 pub use client::baked_models::{
-    BakedModelEditError, BakedModelKey, BakedModelQuad, BakedModelView, BakedModels,
-    BakedQuadChange,
+    BakedItemQuads, BakedModelEditError, BakedModelKey, BakedModelQuad, BakedModelView,
+    BakedModels, BakedQuadChange, NewBakedQuad,
 };
 mod __private {
     mod built {
         pub use crate::client::baked_models::built::{
-            BakedModelFaces, BakedModelsAccess, baked_model_quad,
+            BakedItemQuadsAccess, BakedModelFaces, BakedModelsAccess, baked_model_quad,
         };
     }
 }

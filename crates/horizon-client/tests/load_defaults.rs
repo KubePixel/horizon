@@ -165,7 +165,7 @@ fn default_components_reader_baseline() -> client::Result<()> {
                     client::item_render::Foil::Standard => "standard",
                     client::item_render::Foil::Special => "special",
                 },
-                "light_emission": q.light_emission,
+                "light_emission": q.light[0],
                 "cull_back": q.cull_back,
                 "translucent": q.translucent,
                 "oit": q.oit,
