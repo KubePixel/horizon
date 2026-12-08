@@ -247,7 +247,7 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| interfaces | 40 | 5 | 3 | 9 | 57 |
+| interfaces | 41 | 4 | 3 | 9 | 57 |
 | calls in the sample | 86 | 4 | 0 | 2 | 92 |
 
 | interface | module | vanilla classes | calls | status | Horizon route | note |
