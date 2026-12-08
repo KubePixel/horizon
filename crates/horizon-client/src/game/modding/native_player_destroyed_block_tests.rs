@@ -695,3 +695,56 @@ fn block_drops_holds_nothing_after_a_listener_panics() {
         });
     });
 }
+
+/// Fabric's `PlayerBlockBreakEvents.CANCELED`: a break one mod cancels is told to every mod,
+/// the canceling one too, with the kept block; a break that goes ahead tells no one.
+#[test]
+#[ignore = "daily"]
+fn a_canceled_break_is_told_to_every_mod() {
+    static TOLD: Mutex<Vec<(&'static str, [i32; 3], String)>> = Mutex::new(Vec::new());
+    struct Canceler;
+    struct Watcher;
+    fn told(who: &'static str, host: &mut dyn ServerHost, e: &mut mod_api::BreakBlockCanceledEvent) {
+        let name = host.block_state_string(e.state).unwrap_or_default();
+        TOLD.lock().unwrap().push((who, e.pos, name));
+    }
+    #[mod_api::__subscriptions]
+    impl Hooks for Canceler {
+        fn break_block(&self, _: &mut dyn ServerHost, e: &mut BreakBlockEvent<'_>) -> Flow {
+            if e.pos[0] == 6 { Flow::Cancel } else { Flow::Continue }
+        }
+        fn break_block_canceled(&self, host: &mut dyn ServerHost, e: &mut mod_api::BreakBlockCanceledEvent) {
+            told("canceler", host, e);
+        }
+    }
+    #[mod_api::__subscriptions]
+    impl Hooks for Watcher {
+        fn break_block_canceled(&self, host: &mut dyn ServerHost, e: &mut mod_api::BreakBlockCanceledEvent) {
+            told("watcher", host, e);
+        }
+    }
+    let mods: mod_api::Mods = vec![
+        mod_api::ModEntry::new("canceler", Box::new(Canceler)),
+        mod_api::ModEntry::new("watcher", Box::new(Watcher)),
+    ]
+    .into();
+    mod_platform::testing::with_mods(mods, || {
+        with_game(|game| {
+            let player = with_player(
+                game,
+                GameMode::Survival,
+                Some(ItemStack::new("minecraft:diamond_pickaxe", 1)),
+            );
+            let (kept, broken) = ([6, 64, 4], [7, 64, 4]);
+            place(game, kept, "minecraft:stone");
+            place(game, broken, "minecraft:stone");
+            assert!(!game.player_destroy_block(player, kept, false));
+            assert_eq!(block(game, kept), "minecraft:stone");
+            assert!(game.player_destroy_block(player, broken, false));
+            assert_eq!(block(game, broken), "minecraft:air");
+            let told = std::mem::take(&mut *TOLD.lock().unwrap());
+            let stone = || "minecraft:stone".to_owned();
+            assert_eq!(told, [("canceler", kept, stone()), ("watcher", kept, stone())]);
+        });
+    });
+}

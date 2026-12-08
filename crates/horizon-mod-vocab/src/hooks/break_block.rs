@@ -19,7 +19,7 @@ pub trait Hooks {
         contract = "cancel",
         out = "canceled",
         neoforge = "BreakBlockEvent",
-        fabric = ["PlayerBlockBreakEvents.BEFORE", "PlayerBlockBreakEvents.CANCELED"],
+        fabric = "PlayerBlockBreakEvents.BEFORE",
     )]
     fn break_block();
 }

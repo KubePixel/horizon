@@ -4287,6 +4287,9 @@ impl Game<'_> {
         let mut exp_to_drop = None;
         self.native_break_block(pos, state, &mut canceled, &mut exp_to_drop);
         if canceled {
+            if mod_api::__private::listened(mod_api::HookId::BreakBlockCanceled) {
+                self.native_break_block_canceled(pos, state);
+            }
             return Ok(false);
         }
         let broken = state;

@@ -11,7 +11,8 @@ pub trait Hooks {
         side = "client",
         contract = "listen",
         version = 2,
-        neoforge = "RenderFrameEvent.Pre"
+        neoforge = "RenderFrameEvent.Pre",
+        fabric = "LevelRenderEvents.START_MAIN",
     )]
     fn render_frame_pre();
 }

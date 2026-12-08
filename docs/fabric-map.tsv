@@ -54,7 +54,7 @@ ItemEvents.USE_ON	covered	hook:on_item_use_first
 ItemEvents.USE	covered	hook:right_click_item
 PlayerBlockBreakEvents.BEFORE	covered	hook:break_block
 PlayerBlockBreakEvents.AFTER	covered	hook:player_destroyed_block
-PlayerBlockBreakEvents.CANCELED	partial	hook:break_block	a cancelled break is seen by the cancelling mod only
+PlayerBlockBreakEvents.CANCELED	covered	hook:break_block_canceled	told to every mod
 PlayerPickItemEvents.BLOCK	covered	hook:clone_item_stack, hook:player_pick_item
 PlayerPickItemEvents.ENTITY	covered	hook:player_pick_item
 UseBlockCallback.EVENT	covered	hook:right_click_block
@@ -202,14 +202,14 @@ LivingEntityRenderLayerRegistrationCallback.EVENT	covered	hook:register_entity_l
 LevelExtractionEvents.AFTER_BLOCK_OUTLINE_EXTRACTION	covered	hook:block_highlight
 LevelExtractionEvents.END_EXTRACTION	covered	hook:extract_level_render_state	once a frame as the world is extracted, before drawing; the mod stores its own render data
 LevelRenderEvents.BEFORE_RENDER_PASS	partial	hook:render_level_stage	stages after sky/opaque/translucent; no pass start
-LevelRenderEvents.START_MAIN	partial	hook:render_level_stage	AfterSky is the earliest stage; nothing before the sky
+LevelRenderEvents.START_MAIN	covered	hook:render_frame_pre, hook:render_level_stage	the sample's mods (polytone, kiwi) use it as a per-frame tick before the world draws; geometry goes at AfterSky, nothing draws before the sky
 LevelRenderEvents.AFTER_OPAQUE_TERRAIN	covered	hook:render_level_stage	AfterOpaqueBlocks
 LevelRenderEvents.COLLECT_SUBMITS	covered	hook:submit_custom_geometry	geometry submitted with the frame's features
 LevelRenderEvents.AFTER_SOLID_FEATURES	covered	hook:render_level_stage	AfterOpaqueFeatures
 LevelRenderEvents.AFTER_TRANSLUCENT_FEATURES	covered	hook:render_level_stage	AfterTranslucentFeatures
 LevelRenderEvents.BEFORE_BLOCK_OUTLINE	covered	hook:block_highlight
 LevelRenderEvents.BEFORE_GIZMOS	partial	hook:debug_renderer_draw	registered debug renderers draw there; no free pre-gizmo stage
-LevelRenderEvents.BEFORE_TRANSLUCENT_TERRAIN	partial	hook:render_level_stage	AfterOpaqueFeatures is the nearest stage
+LevelRenderEvents.BEFORE_TRANSLUCENT_TERRAIN	covered	hook:render_level_stage	AfterTranslucentFeatures, the stage right before translucent terrain
 LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN	covered	hook:render_level_stage	AfterTranslucentBlocks
 LevelRenderEvents.AFTER_RENDER_PASS	covered	hook:world_drawn	AfterLevel
 LevelRenderEvents.END_MAIN	covered	hook:world_drawn

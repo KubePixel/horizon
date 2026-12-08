@@ -10,8 +10,8 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| events | 159 | 32 | 1 | 8 | 200 |
-| uses in the sample | 521 (97%) | 9 | 0 | 5 | 535 |
+| events | 162 | 29 | 1 | 8 | 200 |
+| uses in the sample | 524 (97%) | 6 | 0 | 5 | 535 |
 
 ## By module
 | module | covered | partial | gap | n/a |
@@ -22,7 +22,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `fabric-creative-tab-api-v1` | 1 | 0 | 0 | 0 |
 | `fabric-dimensions-v1` | 0 | 1 | 0 | 0 |
 | `fabric-entity-events-v1` | 24 | 6 | 1 | 0 |
-| `fabric-events-interaction-v0` | 16 | 3 | 0 | 0 |
+| `fabric-events-interaction-v0` | 17 | 2 | 0 | 0 |
 | `fabric-item-api-v1` | 5 | 2 | 0 | 0 |
 | `fabric-lifecycle-events-v1` | 36 | 3 | 0 | 0 |
 | `fabric-loot-api-v3` | 4 | 0 | 0 | 0 |
@@ -33,7 +33,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `fabric-permission-api-v1` | 2 | 0 | 0 | 0 |
 | `fabric-recipe-api-v1` | 1 | 0 | 0 | 0 |
 | `fabric-registry-sync-v0` | 1 | 0 | 0 | 0 |
-| `fabric-rendering-v1` | 16 | 6 | 0 | 0 |
+| `fabric-rendering-v1` | 18 | 4 | 0 | 0 |
 | `fabric-screen-api-v1` | 2 | 0 | 0 | 0 |
 | `fabric-transfer-api-v1` | 0 | 1 | 0 | 0 |
 
@@ -92,7 +92,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `ItemEvents.USE_ON` | common | 1 | **covered** | `on_item_use_first` |  |
 | `PlayerBlockBreakEvents.AFTER` | common | 3 | **covered** | `player_destroyed_block` |  |
 | `PlayerBlockBreakEvents.BEFORE` | common | 7 | **covered** | `break_block` |  |
-| `PlayerBlockBreakEvents.CANCELED` | common | 1 | **partial** | `break_block` | a cancelled break is seen by the cancelling mod only |
+| `PlayerBlockBreakEvents.CANCELED` | common | 1 | **covered** | `break_block_canceled` | told to every mod |
 | `PlayerPickItemEvents.BLOCK` | common | 2 | **covered** | `clone_item_stack`, `player_pick_item` |  |
 | `PlayerPickItemEvents.ENTITY` | common | 1 | **covered** | `player_pick_item` |  |
 | `UseBlockCallback.EVENT` | common | 11 | **covered** | `right_click_block` |  |
@@ -230,11 +230,11 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `LevelRenderEvents.BEFORE_BLOCK_OUTLINE` | client | 1 | **covered** | `block_highlight` |  |
 | `LevelRenderEvents.BEFORE_GIZMOS` | client | 1 | **partial** | `debug_renderer_draw` | registered debug renderers draw there; no free pre-gizmo stage |
 | `LevelRenderEvents.BEFORE_RENDER_PASS` | client | 0 | **partial** | `render_level_stage` | stages after sky/opaque/translucent; no pass start |
-| `LevelRenderEvents.BEFORE_TRANSLUCENT_TERRAIN` | client | 0 | **partial** | `render_level_stage` | AfterOpaqueFeatures is the nearest stage |
+| `LevelRenderEvents.BEFORE_TRANSLUCENT_TERRAIN` | client | 0 | **covered** | `render_level_stage` | AfterTranslucentFeatures, the stage right before translucent terrain |
 | `LevelRenderEvents.COLLECT_SUBMITS` | client | 1 | **covered** | `submit_custom_geometry` | geometry submitted with the frame's features |
 | `LevelRenderEvents.END_EXTRACTION` | client | 1 | **covered** | `extract_level_render_state` | as LevelExtractionEvents.END_EXTRACTION |
 | `LevelRenderEvents.END_MAIN` | client | 2 | **covered** | `world_drawn` |  |
-| `LevelRenderEvents.START_MAIN` | client | 2 | **partial** | `render_level_stage` | AfterSky is the earliest stage; nothing before the sky |
+| `LevelRenderEvents.START_MAIN` | client | 2 | **covered** | `render_frame_pre`, `render_level_stage` | the sample's mods (polytone, kiwi) use it as a per-frame tick before the world draws; geometry goes at AfterSky, nothing draws before the sky |
 | `LivingEntityFeatureRenderEvents.ALLOW_CAPE_RENDER` | client | 0 | **partial** | `render_player_pre` | the whole player render; no cape-only veto |
 | `LivingEntityRenderLayerRegistrationCallback.EVENT` | client | 2 | **covered** | `register_entity_layers` |  |
 | `ScreenEvents.AFTER_INIT` | client | 12 | **covered** | `screen_init_post` |  |
