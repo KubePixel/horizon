@@ -46,9 +46,9 @@ FabricOrderedSubmitNodeCollector	covered	BlockEntityDrawContext::block, BlockEnt
 FabricMaterialBaker	n/a	-	bake plumbing; Horizon quads carry sprite ids
 FabricPreparations	n/a	-	bake plumbing; Horizon quads carry sprite ids
 FabricTextureAtlas	covered	host:texture_sprites	quads name their sprite, so no UV-to-sprite finder is needed
-FabricRenderPipeline	gap	-	mod pipelines draw world quads only; no GUI pipeline draw or draw-mode control
-FabricRenderPipeline.Snippet	gap	-	as FabricRenderPipeline
-FabricRenderPipeline.Builder	gap	-	as FabricRenderPipeline
+FabricRenderPipeline	covered	RenderPipeline::use_pipeline_draw_mode_for_gui, RenderPipeline::gui_draw_mode, DrawContext::pipeline_vertices	usePipelineDrawModeForGui read off the registered pipeline; DrawContext::pipeline_vertices draws a mod pipeline's GUI vertices as its draw_mode's shapes (quads, triangles, 1-pixel lines) when set, as quads otherwise
+FabricRenderPipeline.Snippet	n/a	-	KubeRizon pipelines have no snippets: a RenderPipeline is one value whose use_pipeline_draw_mode_for_gui field the mod sets itself, so there is no Optional to inherit (usePipelineDrawModeForGui, with/withoutPipelineDrawModeForGui)
+FabricRenderPipeline.Builder	covered	RenderPipeline::with_use_pipeline_draw_mode_for_gui	withUsePipelineDrawModeForGui(b) is with_use_pipeline_draw_mode_for_gui(b); withoutUsePipelineDrawModeForGui is (false), the default with no snippet; the mode itself is RenderPipeline::with_draw_mode
 FabricModel	covered	ModelPart::get_child	with ModelPart::copy_from; get_child is direct, not a deep search
 FabricRenderState	covered	hook:extract_entity_render_state, hook:extract_level_render_state, hook:extract_block_entity_render_state	RenderData on entity, level and mod block-entity states, read back by the same frame's draws through BlockEntityDrawContext::render_data and level_render_data; the sample sets data on PlayerRenderState and LevelRenderState only
 DataResourceStore	covered	hook:add_server_reload_listeners	reload results kept in the mod's memory

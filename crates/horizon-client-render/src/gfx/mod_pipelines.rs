@@ -67,8 +67,13 @@ pub struct TextureSources<'a> {
     pub sprite: &'a dyn Fn(&str) -> Option<[f32; 4]>,
 }
 
-/// A built pipeline, with its texture's bind group (group 1) when it is textured.
-type Compiled = (wgpu::RenderPipeline, Option<wgpu::BindGroup>);
+/// A built pipeline, with its texture's bind group (group 1) when it is textured, and for the
+/// GUI its variant that also writes HUD coverage when the HUD has it.
+type Compiled = (
+    wgpu::RenderPipeline,
+    Option<wgpu::BindGroup>,
+    Option<wgpu::RenderPipeline>,
+);
 
 /// The pipelines and the buffer that draw a [`Batch`].
 pub struct ModPipelines {
@@ -90,6 +95,10 @@ pub struct ModPipelines {
     /// By slot: the stencil reference a pipeline that declared stencil state draws with.
     stencil_refs: Vec<Option<u32>>,
     runs: Vec<Run>,
+    /// For the GUI ([`Self::gui`]): whether the HUD writes coverage. `None` draws world quads.
+    gui: Option<bool>,
+    /// By slot: the shapes a GUI pipeline was built to draw.
+    gui_modes: Vec<Option<mod_api::PipelineDrawMode>>,
 }
 
 /// The depth-stencil state of a mod pipeline over a main depth of `format`: depth is never
@@ -248,6 +257,18 @@ impl ModPipelines {
             pipelines: Vec::new(),
             stencil_refs: Vec::new(),
             runs: Vec::new(),
+            gui: None,
+            gui_modes: Vec::new(),
+        }
+    }
+
+    /// Storage for pipelines drawing GUI vertices (`DrawContext::pipeline_vertices`) from the
+    /// HUD's vertex buffer into its target of `format`, with no depth, each with the topology of
+    /// its GUI draw mode; `coverage` also builds the variants that write HUD coverage.
+    pub fn gui(device: &wgpu::Device, format: wgpu::TextureFormat, coverage: bool) -> Self {
+        Self {
+            gui: Some(coverage),
+            ..Self::new(device, format)
         }
     }
 
@@ -275,6 +296,29 @@ impl ModPipelines {
             source: wgpu::ShaderSource::Wgsl(built.shader.as_str().into()),
         });
         let attributes = wgpu::vertex_attr_array![0=>Float32x3,1=>Float32x2,2=>Unorm8x4];
+        // A GUI vertex is the HUD's: position (z filled with 0), uv and colour come first.
+        let gui_attributes = wgpu::vertex_attr_array![0=>Float32x2,1=>Float32x2,2=>Unorm8x4];
+        let vertex_buffer = match self.gui {
+            None => wgpu::VertexBufferLayout {
+                array_stride: std::mem::size_of::<PipelineVertex>() as u64,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &attributes,
+            },
+            Some(_) => wgpu::VertexBufferLayout {
+                array_stride: std::mem::size_of::<crate::hud::HudVertex>() as u64,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &gui_attributes,
+            },
+        };
+        let topology = match (self.gui, built.gui_mode) {
+            (Some(_), mod_api::PipelineDrawMode::Lines) => wgpu::PrimitiveTopology::LineList,
+            _ => wgpu::PrimitiveTopology::TriangleList,
+        };
+        // No depth is written. Reversed depth: nearer is greater. The GUI has none.
+        let depth_stencil = self
+            .gui
+            .is_none()
+            .then(|| depth_stencil_state(crate::main_target::format(), built.depth, built.stencil));
         // Blending happens in the frame's storage, as every vanilla draw's does. Neither mode
         // writes the frame's alpha past what covering it means.
         let blend = match built.blend {
@@ -292,7 +336,13 @@ impl ModPipelines {
             },
             _ => wgpu::BlendState::ALPHA_BLENDING,
         };
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        let buffers = [Some(vertex_buffer)];
+        let targets = [Some(wgpu::ColorTargetState {
+            format: self.color_format,
+            blend: Some(blend),
+            write_mask: wgpu::ColorWrites::ALL,
+        })];
+        let desc = wgpu::RenderPipelineDescriptor {
             label: Some("Mod pipeline"),
             layout: Some(if texture.is_some() {
                 &self.textured_layout
@@ -303,42 +353,40 @@ impl ModPipelines {
                 module: &shader,
                 entry_point: Some(VERTEX_ENTRY),
                 compilation_options: Default::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: std::mem::size_of::<PipelineVertex>() as u64,
-                    step_mode: wgpu::VertexStepMode::Vertex,
-                    attributes: &attributes,
-                })],
+                buffers: &buffers,
             },
             primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleList,
+                topology,
                 // Two-sided, as world quads are.
                 cull_mode: None,
                 ..Default::default()
             },
-            // No depth is written. Reversed depth: nearer is greater.
-            depth_stencil: Some(depth_stencil_state(
-                crate::main_target::format(),
-                built.depth,
-                built.stencil,
-            )),
+            depth_stencil,
             multisample: Default::default(),
             fragment: Some(wgpu::FragmentState {
                 module: &shader,
                 entry_point: Some(FRAGMENT_ENTRY),
                 compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: self.color_format,
-                    blend: Some(blend),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
+                targets: &targets,
             }),
             multiview_mask: None,
             cache: None,
-        });
+        };
+        let pipeline = device.create_render_pipeline(&desc);
+        let coverage = match self.gui {
+            Some(true) => super::hud_coverage::pipeline(
+                device,
+                &desc,
+                wgpu::ShaderSource::Wgsl(built.shader.as_str().into()),
+            )
+            .map(Some)
+            .ok_or("no HUD coverage output"),
+            _ => Ok(None),
+        };
         let internal = pollster::block_on(internal.pop());
         let validation = pollster::block_on(validation.pop());
         match internal.or(validation) {
-            None => Ok((pipeline, texture)),
+            None => Ok((pipeline, texture, coverage?)),
             Some(error) => Err(error.to_string()),
         }
     }
@@ -448,8 +496,71 @@ impl ModPipelines {
             .iter()
             .map(|built| built.as_ref()?.stencil.map(|s| u32::from(s.reference)))
             .collect();
+        self.gui_modes = set
+            .built()
+            .iter()
+            .map(|built| Some(built.as_ref()?.gui_mode))
+            .collect();
         self.pipelines = pipelines;
         Ok(())
+    }
+
+    /// Stages a GUI instance's uniforms for a HUD frame: GUI pixels to clip space for a target
+    /// `size` pixels big at `scale` target pixels a GUI pixel, and `PipelineFrame` of `time`.
+    pub fn prepare_gui(
+        &self,
+        mut upload: impl FnMut(&wgpu::Buffer, &[u8]),
+        size: [u32; 2],
+        scale: f32,
+        time: f32,
+    ) {
+        let [w, h] = size.map(|v| v as f32);
+        let view = Mat4::from_translation(glam::Vec3::new(-1.0, 1.0, 0.0))
+            * Mat4::from_scale(glam::Vec3::new(2.0 * scale / w, -2.0 * scale / h, 1.0));
+        upload(&self.view, bytemuck::cast_slice(&view.to_cols_array()));
+        upload(
+            &self.frame,
+            bytemuck::bytes_of(&FrameUniform {
+                viewport: [w, h],
+                time,
+                _pad: 0.0,
+            }),
+        );
+    }
+
+    /// Draws HUD vertices `range` (the bound vertex buffer's) with the GUI pipeline in `slot`
+    /// of the load of `generation`, which must make `mode`'s shapes; false, drawing nothing,
+    /// for a pipeline this instance has not built so. Leaves the pass with its own pipeline and
+    /// bind group 0, and bind group 1 after a textured pipeline.
+    pub fn draw_gui(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        (slot, generation, mode): (u32, u64, mod_api::PipelineDrawMode),
+        range: std::ops::Range<u32>,
+        coverage: bool,
+    ) -> bool {
+        let slot = slot as usize;
+        let Some(Some((plain, texture, with_coverage))) = self.pipelines.get(slot) else {
+            return false;
+        };
+        let pipeline = if coverage {
+            with_coverage.as_ref()
+        } else {
+            Some(plain)
+        };
+        let Some(pipeline) = pipeline else {
+            return false;
+        };
+        if generation != self.generation || self.gui_modes.get(slot) != Some(&Some(mode)) {
+            return false;
+        }
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, &self.group, &[]);
+        if let Some(texture) = texture {
+            pass.set_bind_group(1, texture, &[]);
+        }
+        pass.draw(range, 0..1);
+        true
     }
 
     /// Uploads the frame's quads, drawn with `view_proj` into a frame `viewport` pixels big. The
@@ -528,7 +639,7 @@ impl ModPipelines {
             if run.stage < first || run.stage > last {
                 continue;
             }
-            let Some(Some((pipeline, texture))) = self.pipelines.get(run.slot) else {
+            let Some(Some((pipeline, texture, _))) = self.pipelines.get(run.slot) else {
                 continue;
             };
             if !bound {
@@ -571,6 +682,11 @@ impl super::Renderer {
             atlas: &self.entity_atlas,
             sprite,
         };
+        // The GUI's first, so the world's verdict on a slot is the one that stands.
+        let hud = &mut self.hud;
+        hud.mod_pipelines
+            .get_or_insert_with(|| ModPipelines::gui(&self.device, hud.format, hud.coverage))
+            .build(&self.device, set, Some(textures))?;
         self.world_primitives
             .pipelines
             .build(&self.device, set, Some(textures))
@@ -1298,5 +1414,155 @@ mod tests {
         assert_near(pixel(8, 24), green, 1.0, "the sprite, not the atlas's red");
         assert_near(pixel(40, 24), green, 1.0, "the sprite repeated");
         assert_near(pixel(8, 40), [255.0; 4], 1.0, "the untextured pipeline");
+    }
+
+    /// A pipeline that uses its line draw mode for the GUI draws its GUI vertices as one-pixel
+    /// lines; the same pipeline without the flag takes them as quads, as vanilla's GUI does.
+    #[test]
+    fn gui_draws_take_the_pipeline_draw_mode_only_when_it_asks() {
+        use crate::hud::{Blend, HudBatch};
+        use mod_api::PipelineDrawMode::{Lines, Quads, Triangles};
+        use wgpu::util::DeviceExt;
+        let _gpu = crate::gfx::test_gpu::lock();
+        let Some((device, queue)) = device() else {
+            return;
+        };
+        let lines = |id: &str| {
+            let id = Identifier::parse(id).unwrap();
+            RenderPipeline::new(
+                id.clone(),
+                id,
+                PipelineBlend::Translucent,
+                WorldDepth::Tested,
+            )
+            .with_draw_mode(Lines)
+        };
+        let registered = [
+            lines("test:p0").with_use_pipeline_draw_mode_for_gui(true),
+            lines("test:p1"),
+        ];
+        let set = Pipelines::build(&registered, 7, |_| Ok(PASS.to_owned())).unwrap();
+        let modes: Vec<_> = set
+            .built()
+            .iter()
+            .map(|b| b.as_ref().unwrap().gui_mode)
+            .collect();
+        assert_eq!(modes, [Lines, Quads]);
+
+        let mut gui = ModPipelines::gui(&device, wgpu::TextureFormat::Rgba8Unorm, false);
+        gui.build(&device, &set, None).unwrap();
+        // The HDR lane's HUD also builds each one's variant writing HUD coverage.
+        let mut covered = ModPipelines::gui(&device, wgpu::TextureFormat::Rgba8Unorm, true);
+        covered.build(&device, &set, None).unwrap();
+        assert!(
+            covered
+                .pipelines
+                .iter()
+                .all(|p| p.as_ref().unwrap().2.is_some())
+        );
+        gui.prepare_gui(
+            |b, bytes| queue.write_buffer(b, 0, bytes),
+            [SIZE; 2],
+            1.0,
+            0.0,
+        );
+        let white = crate::hud::rgba(255, 255, 255, 255);
+        let mut batch = HudBatch::scratch([SIZE; 2]);
+        batch.pipeline_vertices(
+            0,
+            7,
+            Lines,
+            &[
+                ([8.0, 20.5], [0.0; 2], white),
+                ([56.0, 20.5], [0.0; 2], white),
+            ],
+        );
+        let corners = [[8.0, 40.0], [8.0, 56.0], [56.0, 56.0], [56.0, 40.0]];
+        batch.pipeline_vertices(1, 7, Quads, &corners.map(|p| (p, [0.0; 2], white)));
+        let vertices = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: None,
+            contents: bytemuck::cast_slice(&batch.vertices),
+            usage: wgpu::BufferUsages::VERTEX,
+        });
+        let color = device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d {
+                width: SIZE,
+                height: SIZE,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let mut encoder = device.create_command_encoder(&Default::default());
+        {
+            let view = color.create_view(&Default::default());
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: None,
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+            pass.set_vertex_buffer(0, vertices.slice(..));
+            for (range, blend) in batch.runs() {
+                let Blend::ModPipeline {
+                    slot,
+                    generation,
+                    mode,
+                    ..
+                } = blend
+                else {
+                    panic!("only pipeline draws: {blend:?}");
+                };
+                assert!(!gui.draw_gui(
+                    &mut pass,
+                    (slot, generation, Triangles),
+                    range.clone(),
+                    false
+                ));
+                assert!(gui.draw_gui(&mut pass, (slot, generation, mode), range, false));
+            }
+        }
+        let readback = device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: u64::from(SIZE * SIZE * 4),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        encoder.copy_texture_to_buffer(
+            color.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &readback,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(SIZE * 4),
+                    rows_per_image: None,
+                },
+            },
+            color.size(),
+        );
+        queue.submit([encoder.finish()]);
+        readback.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        let bytes = readback.slice(..).get_mapped_range().unwrap().to_vec();
+        let red = |x: u32, y: u32| bytes[((y * SIZE + x) * 4) as usize];
+        assert_eq!(red(32, 20), 255, "the line");
+        assert_eq!(
+            (red(32, 19), red(32, 21), red(32, 30)),
+            (0, 0, 0),
+            "one pixel wide"
+        );
+        assert_eq!((red(32, 48), red(10, 42)), (255, 255), "the quad is filled");
     }
 }

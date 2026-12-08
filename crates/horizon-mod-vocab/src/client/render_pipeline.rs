@@ -3,8 +3,8 @@ use crate::{Identifier, WorldDepth};
 
 /// A pipeline registered by `Hooks::register_render_pipelines`: a fragment shader from the
 /// mod's assets and the fixed state it draws with. This is a restricted form: the mod supplies
-/// the fragment stage and the host fixes the rest. Vanilla requires a vertex shader and a
-/// primitive type; this API fixes both. The engine builds every GPU object.
+/// the fragment stage and the host fixes the rest. Vanilla requires a vertex shader; this API
+/// fixes it. The engine builds every GPU object.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 #[derive(horizon_mod_api_macros::Wire)]
@@ -34,6 +34,16 @@ pub struct RenderPipeline {
     /// ([`Self::with_stencil`]). `None`, the default, leaves the stencil alone. A pipeline that
     /// has it is refused unless a mod asked for stencil ([`crate::MainTargetRequest::Stencil`]).
     pub stencil: Option<PipelineStencil>,
+    /// What the pipeline's vertices make (the mode of vanilla's `withVertexFormat`), where a
+    /// draw takes the pipeline's own mode: GUI draws with
+    /// [`use_pipeline_draw_mode_for_gui`](Self::use_pipeline_draw_mode_for_gui) set. World
+    /// draws ([`crate::WorldDrawContext::pipeline_quads`]) are quads whatever it says.
+    pub draw_mode: PipelineDrawMode,
+    /// Whether GUI draws ([`crate::DrawContext::pipeline_vertices`]) take
+    /// [`draw_mode`](Self::draw_mode) (Fabric's `FabricRenderPipeline.usePipelineDrawModeForGui`).
+    /// False, the default, groups their vertices as quads, as vanilla's `GuiRenderer` draws
+    /// every GUI element.
+    pub use_pipeline_draw_mode_for_gui: bool,
 }
 impl RenderPipeline {
     /// Describe a required pipeline that draws [`PipelineVertexFormat::PositionTexColor`]
@@ -54,6 +64,8 @@ impl RenderPipeline {
             optional: false,
             texture: None,
             stencil: None,
+            draw_mode: PipelineDrawMode::Quads,
+            use_pipeline_draw_mode_for_gui: false,
         }
     }
     /// The owning mod, assigned by the host after registration.
@@ -84,6 +96,74 @@ impl RenderPipeline {
     pub fn textured(mut self, texture: PipelineTexture) -> Self {
         self.texture = Some(texture);
         self
+    }
+
+    /// Make the pipeline's vertices `mode` ([`draw_mode`](Self::draw_mode)).
+    pub fn with_draw_mode(mut self, mode: PipelineDrawMode) -> Self {
+        self.draw_mode = mode;
+        self
+    }
+
+    /// Fabric's `FabricRenderPipeline.Builder.withUsePipelineDrawModeForGui`: whether GUI draws
+    /// take the pipeline's [`draw_mode`](Self::draw_mode). `false` is
+    /// `withoutUsePipelineDrawModeForGui`, which with no snippet to inherit from is the default.
+    pub fn with_use_pipeline_draw_mode_for_gui(mut self, use_it: bool) -> Self {
+        self.use_pipeline_draw_mode_for_gui = use_it;
+        self
+    }
+
+    /// What a GUI draw with this pipeline groups its vertices into: its
+    /// [`draw_mode`](Self::draw_mode) when it
+    /// [uses it for the GUI](Self::use_pipeline_draw_mode_for_gui), otherwise quads.
+    pub fn gui_draw_mode(&self) -> PipelineDrawMode {
+        if self.use_pipeline_draw_mode_for_gui {
+            self.draw_mode
+        } else {
+            PipelineDrawMode::Quads
+        }
+    }
+}
+
+/// What a pipeline's vertices make ([`RenderPipeline::draw_mode`]), from vanilla's
+/// `VertexFormat.Mode`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub enum PipelineDrawMode {
+    /// Four vertices a quad, corners in order round it (`QUADS`).
+    Quads,
+    /// Three vertices a triangle (`TRIANGLES`).
+    Triangles,
+    /// Two vertices a line one pixel wide (`DEBUG_LINES`).
+    Lines,
+}
+impl PipelineDrawMode {
+    /// How many vertices make one of its shapes.
+    pub fn vertices(self) -> usize {
+        match self {
+            Self::Quads => 4,
+            Self::Triangles => 3,
+            Self::Lines => 2,
+        }
+    }
+}
+
+/// A vertex of a GUI draw with a mod pipeline ([`crate::DrawContext::pipeline_vertices`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+#[derive(horizon_mod_api_macros::Wire)]
+pub struct GuiPipelineVertex {
+    /// Where it is in GUI pixels; the shader's `input.position` is `(x, y, 0)`.
+    pub pos: [f32; 2],
+    /// Its texture coordinate, handed to the shader as given.
+    pub uv: [f32; 2],
+    /// Packed 0xAARRGGBB colour in vanilla's space; the shader reads it as linear light.
+    pub color: u32,
+}
+impl GuiPipelineVertex {
+    /// Describe a vertex; the draw context validates it when drawing.
+    pub fn new(pos: [f32; 2], uv: [f32; 2], color: u32) -> Self {
+        Self { pos, uv, color }
     }
 }
 
@@ -334,6 +414,9 @@ pub enum PipelineDrawError {
     /// The batch would exceed this view's quad capacity, which pipeline quads share with
     /// [`crate::WorldDrawContext::quads`].
     CapacityExceeded,
+    /// A GUI draw's vertex count is not a whole number of the pipeline's GUI shapes
+    /// ([`RenderPipeline::gui_draw_mode`]).
+    IncompleteShape,
 }
 
 /// What `owner` added to `pipelines` in `register_render_pipelines`, checked as it returns: a
@@ -409,6 +492,18 @@ mod tests {
         });
         assert_eq!(ids(&pipelines), ["other:glow", "mine:glow", "mine:beam"]);
         assert_eq!(pipelines[1].owner(), "owning_mod");
+    }
+
+    #[test]
+    fn gui_draws_are_quads_unless_the_pipeline_uses_its_draw_mode_for_the_gui() {
+        let lines = pipeline("mine:lines").with_draw_mode(PipelineDrawMode::Lines);
+        assert_eq!(pipeline("mine:plain").draw_mode, PipelineDrawMode::Quads);
+        assert_eq!(lines.gui_draw_mode(), PipelineDrawMode::Quads);
+        let lines = lines.with_use_pipeline_draw_mode_for_gui(true);
+        assert_eq!(lines.gui_draw_mode(), PipelineDrawMode::Lines);
+        assert_eq!(lines.gui_draw_mode().vertices(), 2);
+        let lines = lines.with_use_pipeline_draw_mode_for_gui(false);
+        assert_eq!(lines.gui_draw_mode(), PipelineDrawMode::Quads);
     }
 
     #[test]

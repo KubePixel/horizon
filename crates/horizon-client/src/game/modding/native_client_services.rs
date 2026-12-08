@@ -21,6 +21,23 @@ impl Game<'_> {
     ) {
         horizon_client::hud_layout::paint_translated(batch, &self.gui.atlas, draws, translation);
     }
+    /// [`mod_api::DrawContext::pipeline_vertices`] on `batch`, moved by `translation`.
+    pub(super) fn native_gui_pipeline_vertices(
+        &self,
+        batch: &mut HudBatch,
+        pipeline: mod_api::RenderPipelineRef,
+        vertices: &[mod_api::GuiPipelineVertex],
+        translation: [f32; 2],
+    ) -> Result<(), mod_api::PipelineDrawError> {
+        // Seconds of game time, wrapping every hour, as the world pipelines' frame has it.
+        let time = (self.world.game_time.rem_euclid(72_000) as f64 + self.clock.fraction()) / 20.0;
+        self.pack
+            .render
+            .mod_pipelines
+            .draw_gui(batch, pipeline, vertices, translation)?;
+        batch.pipeline_time = time as f32;
+        Ok(())
+    }
     /// `GuiGraphics.fillGradient` for [`mod_api::DrawContext::fill_gradient`]: `rect` is
     /// `[x, y, w, h]` and `top` / `bottom` are ARGB at `y` / `y + h`. Zero area,
     /// one-axis inversion or non-finite input draws nothing; both axes inverted flips the colours.

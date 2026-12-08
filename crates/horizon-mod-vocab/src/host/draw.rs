@@ -385,6 +385,20 @@ pub trait DrawContext {
     ) {
         unimplemented!("DrawContext::gui_draw_item_decorations_with")
     }
+    /// Draw `vertices` with the mod pipeline `pipeline`, atomically, as a GUI element of its
+    /// own (vanilla's `GuiGraphics` with a `RenderPipeline`): its shader gets each vertex's
+    /// texture coordinate and colour, and its blend applies; depth and stencil do not. The
+    /// vertices make the pipeline's GUI shapes ([`RenderPipeline::gui_draw_mode`]): four a quad,
+    /// corners in order round it, unless the pipeline uses its own draw mode for the GUI. They
+    /// follow the current translation and clip, and draw in order with what else this call
+    /// draws. On `Err`, nothing from this call is drawn.
+    fn pipeline_vertices(
+        &mut self,
+        pipeline: RenderPipelineRef,
+        vertices: &[GuiPipelineVertex],
+    ) -> Result<(), PipelineDrawError> {
+        unimplemented!("DrawContext::pipeline_vertices")
+    }
 }
 /// What a block entity, mob or player submit hook draws with, in blocks under a pose stack (`PoseStack`): one per hook call.
 pub trait BlockEntityDrawContext {

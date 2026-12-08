@@ -11,8 +11,9 @@
 //! from the quad's vanilla-space colour and to the frame, which stores vanilla's 2.2 encoding
 //! in every format the renderer draws today.
 use mod_api::{
-    Identifier, PipelineBlend, PipelineStencil, PipelineTexture, PipelineTextureError,
-    RenderPipeline, RenderPipelineError, RenderPipelineRef, WorldDepth,
+    GuiPipelineVertex, Identifier, PipelineBlend, PipelineDrawError, PipelineDrawMode,
+    PipelineStencil, PipelineTexture, PipelineTextureError, RenderPipeline, RenderPipelineError,
+    RenderPipelineRef, WorldDepth,
 };
 use naga::valid::{Capabilities, ValidationFlags, Validator};
 use std::sync::OnceLock;
@@ -148,6 +149,8 @@ pub struct Built {
     pub optional: bool,
     /// What its shader samples, if anything.
     pub texture: Option<BuiltTexture>,
+    /// What its GUI draws make ([`RenderPipeline::gui_draw_mode`]).
+    pub gui_mode: PipelineDrawMode,
 }
 
 /// A textured pipeline's texture as a load found it ([`PipelineTexture`]).
@@ -229,6 +232,7 @@ impl Pipelines {
                         stencil: pipeline.stencil,
                         optional: pipeline.optional,
                         texture,
+                        gui_mode: pipeline.gui_draw_mode(),
                     }),
                     Err(reason) => {
                         let refusal = format!(
@@ -305,6 +309,43 @@ impl Pipelines {
             self.generation,
             slot as u32,
         ))
+    }
+
+    /// `DrawContext::pipeline_vertices` on `batch`, moved by `[dx, dy]`: the handle resolves,
+    /// the count is whole shapes of the pipeline's GUI draw mode and every value is finite, or
+    /// nothing is drawn.
+    pub fn draw_gui(
+        &self,
+        batch: &mut crate::hud::HudBatch,
+        pipeline: RenderPipelineRef,
+        vertices: &[GuiPipelineVertex],
+        [dx, dy]: [f32; 2],
+    ) -> Result<(), PipelineDrawError> {
+        let slot = self.slot(pipeline).map_err(PipelineDrawError::Pipeline)?;
+        let mode = self.built[slot as usize]
+            .as_ref()
+            .ok_or(PipelineDrawError::Pipeline(RenderPipelineError::Invalid))?
+            .gui_mode;
+        if vertices.len() % mode.vertices() != 0 {
+            return Err(PipelineDrawError::IncompleteShape);
+        }
+        let vertices: Vec<_> = vertices
+            .iter()
+            .map(|v| {
+                let [a, r, g, b] = v.color.to_be_bytes();
+                let pos = [v.pos[0] + dx, v.pos[1] + dy];
+                (pos, v.uv, crate::hud::rgba(r, g, b, a))
+            })
+            .collect();
+        if !vertices
+            .iter()
+            .flat_map(|(pos, uv, _)| pos.iter().chain(uv))
+            .all(|c| c.is_finite())
+        {
+            return Err(PipelineDrawError::NonFinite);
+        }
+        batch.pipeline_vertices(slot, self.generation, mode, &vertices);
+        Ok(())
     }
 
     /// The slot a handle draws with, checked once when a batch is submitted.
@@ -703,11 +744,13 @@ fn pipeline_fragment(input: PipelineInput) -> vec4<f32> {
         let masked = pipeline("example:mask", "example:glow")
             .with_stencil(mod_api::PipelineStencil::test_equal(1));
         let read = |_: &str| Ok(GLOW.to_owned());
-        let set = Pipelines::build_for(std::slice::from_ref(&masked), 1, STENCIL_DEPTH, read).unwrap();
+        let set =
+            Pipelines::build_for(std::slice::from_ref(&masked), 1, STENCIL_DEPTH, read).unwrap();
         let built = set.built()[0].as_ref().unwrap();
         assert_eq!(built.stencil, masked.stencil);
 
-        let error = Pipelines::build_for(std::slice::from_ref(&masked), 1, PLAIN_DEPTH, read).unwrap_err();
+        let error =
+            Pipelines::build_for(std::slice::from_ref(&masked), 1, PLAIN_DEPTH, read).unwrap_err();
         assert!(
             error.contains("example:mask") && error.contains("no mod asked"),
             "{error}"
@@ -725,6 +768,68 @@ fn pipeline_fragment(input: PipelineInput) -> vec4<f32> {
             Err(RenderPipelineError::Invalid)
         );
         assert!(set.resolve(&id("example:glow")).is_ok());
+    }
+
+    /// A GUI draw with a mod pipeline reaches the GUI draw list as that pipeline's run, its
+    /// vertices grouped by the pipeline's GUI draw mode, or is refused whole.
+    #[test]
+    fn a_gui_draw_with_a_mod_pipeline_reaches_the_gui_draw_list_in_its_draw_mode() {
+        use crate::hud::{Blend, HudBatch};
+        use mod_api::{GuiPipelineVertex as V, PipelineDrawError as E};
+        let registered = [
+            pipeline("example:glow", "example:glow"),
+            pipeline("example:tris", "example:glow")
+                .with_draw_mode(PipelineDrawMode::Triangles)
+                .with_use_pipeline_draw_mode_for_gui(true),
+        ];
+        let set = Pipelines::build(&registered, 7, |_| Ok(GLOW.to_owned())).unwrap();
+        let (quads, tris) = (
+            set.resolve(&id("example:glow")).unwrap(),
+            set.resolve(&id("example:tris")).unwrap(),
+        );
+        let mut batch = HudBatch::scratch([320, 240]);
+        let vertex = |x: f32, y: f32| V::new([x, y], [0.5, 1.0], 0x80FF0000);
+        let triangle = [vertex(0.0, 0.0), vertex(0.0, 8.0), vertex(8.0, 8.0)];
+        set.draw_gui(&mut batch, tris, &triangle, [10.0, 20.0])
+            .unwrap();
+        // The triangle as given, moved, in vanilla's RGBA order, padded to a whole six.
+        let first = &batch.vertices[0];
+        assert_eq!((first.pos, first.uv), ([10.0, 20.0], [0.5, 1.0]));
+        assert_eq!(first.color, crate::hud::rgba(255, 0, 0, 0x80));
+        assert_eq!(batch.vertices[2].pos, [18.0, 28.0]);
+        let run = |slot, mode| Blend::ModPipeline {
+            slot,
+            generation: 7,
+            mode,
+            clip: None,
+        };
+        assert_eq!(batch.blends, [(0..6, run(1, PipelineDrawMode::Triangles))]);
+
+        // Without the flag the same three vertices are not whole quads; nothing is drawn.
+        assert_eq!(
+            set.draw_gui(&mut batch, quads, &triangle, [0.0; 2]),
+            Err(E::IncompleteShape)
+        );
+        let bad = [vertex(f32::NAN, 0.0), vertex(0.0, 8.0), vertex(8.0, 8.0)];
+        assert_eq!(
+            set.draw_gui(&mut batch, tris, &bad, [0.0; 2]),
+            Err(E::NonFinite)
+        );
+        assert_eq!(batch.vertices.len(), 6);
+        set.draw_gui(
+            &mut batch,
+            quads,
+            &[triangle[0], triangle[1], triangle[2], vertex(8.0, 0.0)],
+            [0.0; 2],
+        )
+        .unwrap();
+        assert_eq!(batch.blends[1], (6..12, run(0, PipelineDrawMode::Quads)));
+
+        let reloaded = Pipelines::build(&registered, 8, |_| Ok(GLOW.to_owned())).unwrap();
+        assert_eq!(
+            reloaded.draw_gui(&mut batch, tris, &triangle, [0.0; 2]),
+            Err(E::Pipeline(RenderPipelineError::Stale))
+        );
     }
 
     #[test]

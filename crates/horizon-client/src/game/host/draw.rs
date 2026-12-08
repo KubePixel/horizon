@@ -112,6 +112,15 @@ impl DrawContext for GameDrawContext<'_, '_> {
         self.game
             .native_item_stack(&mut *self.surface, &stack, at, size)
     }
+    fn pipeline_vertices(
+        &mut self,
+        pipeline: RenderPipelineRef,
+        vertices: &[GuiPipelineVertex],
+    ) -> Result<(), PipelineDrawError> {
+        let translation = self.translation();
+        self.game
+            .native_gui_pipeline_vertices(&mut *self.surface, pipeline, vertices, translation)
+    }
     fn gui_paint(&mut self, draws: &[GuiDraw]) -> Result<(), mod_api::text::TextFormError> {
         let draws = draws.try_into_engine(&())?;
         let translation = self.translation();

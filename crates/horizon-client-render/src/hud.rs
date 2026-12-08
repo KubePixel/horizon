@@ -2037,6 +2037,8 @@ pub struct HudBatch {
     pub inline_profiles: Vec<std::sync::Arc<serde_json::Value>>,
     /// The stock HUD's hotbar origin while that layer is drawing and in its post hooks.
     pub stock_hotbar_origin: Option<[f32; 2]>,
+    /// `PipelineFrame.time` of the mod pipelines' GUI draws (`Blend::ModPipeline`).
+    pub pipeline_time: f32,
 }
 
 /// How a GUI scene overlay compares against the scene's opaque depth.
@@ -2097,6 +2099,14 @@ pub enum Blend {
     /// A baked GUI item material, with `Lighting.Entry.ITEMS_3D` when true
     /// and `ITEMS_FLAT` when false.
     ItemModel(bool),
+    /// A mod pipeline's GUI draw ([`HudBatch::pipeline_vertices`]): the pipeline in `slot` of
+    /// the load of `generation`, its vertices making `mode`'s shapes, with a GUI-space scissor.
+    ModPipeline {
+        slot: u32,
+        generation: u64,
+        mode: mod_api::PipelineDrawMode,
+        clip: Option<[u32; 4]>,
+    },
 }
 
 /// The blend selected by `GuiGraphicsExtractor.fill` and `textHighlight`.
@@ -2110,7 +2120,7 @@ pub enum GuiFill {
 impl Blend {
     fn core_scissor(self) -> Option<[u32; 4]> {
         match self {
-            Self::GuiFill(_, clip) => clip,
+            Self::GuiFill(_, clip) | Self::ModPipeline { clip, .. } => clip,
             Self::PackBlitClipped(_, clip) => Some(clip),
             _ => None,
         }
@@ -2155,6 +2165,17 @@ impl Blend {
         *self = match *self {
             Self::GuiFill(mode, _) => Self::GuiFill(mode, Some(clip)),
             Self::PackBlit(id) | Self::PackBlitClipped(id, _) => Self::PackBlitClipped(id, clip),
+            Self::ModPipeline {
+                slot,
+                generation,
+                mode,
+                ..
+            } => Self::ModPipeline {
+                slot,
+                generation,
+                mode,
+                clip: Some(clip),
+            },
             _ => return,
         };
     }
@@ -2171,13 +2192,19 @@ pub struct EndPortalFill {
 fn intersects_scissor(q: &[HudVertex; 6], [x0, y0, x1, y1]: [f32; 4]) -> bool {
     let mut lo = q[0].pos;
     let mut hi = lo;
-    for v in [&q[1], &q[2], &q[5]] {
+    // Every vertex: a mod pipeline's six may be triangles or lines rather than one quad.
+    for v in &q[1..] {
         for axis in 0..2 {
             lo[axis] = lo[axis].min(v.pos[axis]);
             hi[axis] = hi[axis].max(v.pos[axis]);
         }
     }
-    lo[0].max(x0) < hi[0].min(x1) && lo[1].max(y0) < hi[1].min(y1)
+    // A shape flat on an axis (a straight line) meets the scissor where it lies inside it.
+    let meets = |axis: usize, low: f32, high: f32| {
+        let (from, to) = (lo[axis].max(low), hi[axis].min(high));
+        from < to || (lo[axis] == hi[axis] && low <= lo[axis] && lo[axis] < high)
+    };
+    meets(0, x0, x1) && meets(1, y0, y1)
 }
 pub const fn rgba(r: u8, g: u8, b: u8, a: u8) -> u32 {
     (a as u32) << 24 | (b as u32) << 16 | (g as u32) << 8 | r as u32
@@ -2288,6 +2315,7 @@ impl HudBatch {
             blur_at: 0,
             inline_profiles: Vec::new(),
             stock_hotbar_origin: None,
+            pipeline_time: 0.0,
         }
     }
     /// Clear all geometry and per-frame state for reuse with `window` and `inputs`,
@@ -2315,6 +2343,50 @@ impl HudBatch {
         self.blur_at = 0;
         self.inline_profiles.clear();
         self.stock_hotbar_origin = None;
+        self.pipeline_time = 0.0;
+    }
+    /// A mod pipeline's GUI draw: `vertices` (GUI pixels, uv, packed RGBA as [`rgba`] makes it)
+    /// making `mode`'s shapes with the pipeline in `slot` of the load of `generation`. Quads
+    /// become two triangles; every draw is padded with degenerate shapes to whole sixes, so
+    /// [`clip_since`](Self::clip_since) keeps the batch's six-vertex steps. The caller checked
+    /// the count is whole shapes.
+    pub fn pipeline_vertices(
+        &mut self,
+        slot: u32,
+        generation: u64,
+        mode: mod_api::PipelineDrawMode,
+        vertices: &[([f32; 2], [f32; 2], u32)],
+    ) {
+        let start = self.vertices.len();
+        let vertex = |&(pos, uv, color): &([f32; 2], [f32; 2], u32)| HudVertex {
+            pos,
+            uv,
+            color,
+            depth: 0.0,
+            glint_uv: [0.0, 0.0],
+            text: 0,
+        };
+        if mode == mod_api::PipelineDrawMode::Quads {
+            for quad in vertices.chunks_exact(4) {
+                self.vertices
+                    .extend([0, 1, 2, 0, 2, 3].map(|i| vertex(&quad[i])));
+            }
+        } else {
+            self.vertices.extend(vertices.iter().map(vertex));
+        }
+        let Some(&last) = self.vertices[start..].last() else {
+            return;
+        };
+        while (self.vertices.len() - start) % 6 != 0 {
+            self.vertices.push(last);
+        }
+        let blend = Blend::ModPipeline {
+            slot,
+            generation,
+            mode,
+            clip: None,
+        };
+        self.blend_since(start, blend);
     }
     /// Draw the vertices added since `start` with the inverting blend.
     pub fn invert_since(&mut self, start: usize) {
@@ -3696,8 +3768,8 @@ pub struct HudRenderer {
     uniform: wgpu::Buffer,
     buffer: wgpu::Buffer,
     capacity: u64,
-    format: wgpu::TextureFormat,
-    coverage: bool,
+    pub(crate) format: wgpu::TextureFormat,
+    pub(crate) coverage: bool,
     atlas_view: wgpu::TextureView,
     /// The resource pack's text shader, when it has one that works.
     pack_text: Option<pack_text::PackText>,
@@ -3712,6 +3784,9 @@ pub struct HudRenderer {
     pack_blit: Option<pack_text::PackText>,
     pack_blit_groups: HashMap<u64, wgpu::BindGroup>,
     pub(crate) pack_item: Option<crate::gfx::core_models::Gui>,
+    /// Mods' pipelines for their GUI draws (`Blend::ModPipeline`), once a load has built them
+    /// (`Renderer::build_mod_pipelines`).
+    pub(crate) mod_pipelines: Option<crate::gfx::mod_pipelines::ModPipelines>,
     /// Target pixels per window pixel: above 1 for a screenshot drawn larger than the
     /// window (`Renderer::screenshot_quality`).
     pub zoom: f32,
@@ -4021,6 +4096,7 @@ impl HudRenderer {
             pack_blit: None,
             pack_blit_groups: HashMap::new(),
             pack_item: None,
+            mod_pipelines: None,
             zoom: 1.0,
         })
     }
@@ -4229,6 +4305,19 @@ impl HudRenderer {
         if let Some(item) = &self.pack_item {
             item.prepare(uploads, encoder, batch, size, batch.scale * self.zoom);
         }
+        if let Some(mods) = &self.mod_pipelines
+            && batch
+                .blends
+                .iter()
+                .any(|(_, blend)| matches!(blend, Blend::ModPipeline { .. }))
+        {
+            mods.prepare_gui(
+                |buffer, bytes| uploads.buffer(encoder, buffer, 0, bytes),
+                size,
+                batch.scale * self.zoom,
+                batch.pipeline_time,
+            );
+        }
     }
     /// Draw the batch `prepare` staged.
     pub fn draw(
@@ -4396,6 +4485,24 @@ impl HudRenderer {
                         continue;
                     }
                     Blend::PackBlitNative(_) => &self.pipeline,
+                    Blend::ModPipeline {
+                        slot,
+                        generation,
+                        mode,
+                        ..
+                    } => {
+                        if let Some(mods) = &self.mod_pipelines
+                            && mods.draw_gui(
+                                &mut pass,
+                                (*slot, *generation, *mode),
+                                range.clone(),
+                                coverage.is_some(),
+                            )
+                        {
+                            pass.set_bind_group(0, &self.group, &[]);
+                        }
+                        continue;
+                    }
                 };
                 let pipeline = pipeline.get(coverage.is_some());
                 if *blend == Blend::Alpha
@@ -5018,6 +5125,62 @@ mod tests {
             batch.blends,
             [(0..batch.vertices.len() as u32, Blend::Additive)]
         );
+    }
+
+    #[test]
+    fn mod_pipeline_gui_draws_keep_their_shapes_in_sixes_and_take_the_clip_as_a_scissor() {
+        use mod_api::PipelineDrawMode::{Lines, Quads, Triangles};
+        let mut batch = HudBatch::scratch([320, 240]);
+        let at = |x: f32, y: f32| ([x, y], [x, y], u32::MAX);
+        let corners = [at(0.0, 0.0), at(0.0, 8.0), at(8.0, 8.0), at(8.0, 0.0)];
+        batch.pipeline_vertices(2, 9, Quads, &corners);
+        let pos = |batch: &HudBatch| batch.vertices.iter().map(|v| v.pos).collect::<Vec<_>>();
+        // A quad is two triangles, as vanilla's quad index buffer makes it.
+        let quad = [
+            [0.0, 0.0],
+            [0.0, 8.0],
+            [8.0, 8.0],
+            [0.0, 0.0],
+            [8.0, 8.0],
+            [8.0, 0.0],
+        ];
+        assert_eq!(pos(&batch), quad);
+        // A line is its two vertices; degenerate ones pad the draw to a whole six.
+        batch.pipeline_vertices(3, 9, Lines, &corners[..2]);
+        assert_eq!(
+            pos(&batch)[6..],
+            [
+                [0.0, 0.0],
+                [0.0, 8.0],
+                [0.0, 8.0],
+                [0.0, 8.0],
+                [0.0, 8.0],
+                [0.0, 8.0]
+            ]
+        );
+        batch.pipeline_vertices(3, 9, Triangles, &corners[..3]);
+        let run = |slot, mode| Blend::ModPipeline {
+            slot,
+            generation: 9,
+            mode,
+            clip: None,
+        };
+        assert_eq!(
+            batch.blends,
+            [
+                (0..6, run(2, Quads)),
+                (6..12, run(3, Lines)),
+                (12..18, run(3, Triangles)),
+            ]
+        );
+        // A clip keeps every shape that reaches into it whole and scissors the run.
+        batch.clip_since(6, 0.0, 4.0, 16.0, 16.0);
+        assert_eq!(batch.vertices.len(), 18);
+        let clip = Some([0.0f32, 4.0, 16.0, 16.0].map(f32::to_bits));
+        assert!(
+            matches!(batch.blends[1].1, Blend::ModPipeline { mode: Lines, clip: c, .. } if c == clip)
+        );
+        assert_eq!(batch.blends[0].1, run(2, Quads));
     }
 
     #[test]
@@ -7348,6 +7511,7 @@ texture=wide",
                 blur_at: 0,
                 inline_profiles: Vec::new(),
                 stock_hotbar_origin: None,
+                pipeline_time: 0.0,
             };
             for (image_width, image_height) in [(195, 136), (176, 166), (176, 222)] {
                 assert_eq!(
@@ -7394,6 +7558,7 @@ texture=wide",
             blur_at: 0,
             inline_profiles: Vec::new(),
             stock_hotbar_origin: None,
+            pipeline_time: 0.0,
         };
         assert_eq!(literal.width, 320.0);
 

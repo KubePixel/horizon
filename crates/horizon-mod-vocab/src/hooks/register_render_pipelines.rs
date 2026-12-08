@@ -62,7 +62,11 @@ because its file is missing, refused or turned down by the GPU, the whole load f
 the game does not start, and a reload keeps the previous resources and handles, then drops the
 selected resource packs and tries again, as vanilla does with any failed reload. An optional
 pipeline that cannot be built is logged once with its id and resolves to `Invalid`, and the other
-pipelines draw. Pipeline quads share the view's 4,096 quads with `WorldDrawContext::quads`, and in each
+pipelines draw. A HUD, screen or tooltip hook draws GUI vertices with a pipeline through
+`DrawContext::pipeline_vertices`: four a quad, or the pipeline's own `draw_mode` (triangles,
+one-pixel lines) when it sets `use_pipeline_draw_mode_for_gui` (Fabric's
+`usePipelineDrawModeForGui`); `input.position` is then `(x, y, 0)` in GUI pixels, and depth and
+stencil do not apply. Pipeline quads share the view's 4,096 quads with `WorldDrawContext::quads`, and in each
 stage they draw after that stage's plain quads and lines, in the order submitted. Under a shader
 pack they follow the plain quads: a stage the pack draws itself is drawn with the next stage the
 game reaches."#]
