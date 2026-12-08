@@ -247,7 +247,7 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| interfaces | 34 | 9 | 5 | 9 | 57 |
+| interfaces | 35 | 8 | 5 | 9 | 57 |
 | calls in the sample | 82 | 8 | 0 | 2 | 92 |
 
 | interface | module | vanilla classes | calls | status | Horizon route | note |
@@ -256,7 +256,7 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 | `FabricBlock` | `fabric-block-api-v1` | `Block` | 1 | **covered** | `block_appearance`, `enchant_power_bonus` | getAppearance; getProvidedEnchantmentPower |
 | `FabricBlock.FabricProperties` | `fabric-block-api-v1` | `BlockBehaviour.Properties` | 0 | **n/a** | - | blockId() is vanilla Properties plumbing; Horizon block declarations name their id |
 | `FabricBlockState` | `fabric-block-api-v1` | `BlockState` | 3 | **partial** | host:level_block_appearance | appearance covered; no host query for a state's enchant power (the hook only answers) |
-| `FabricBlockGetter` | `fabric-block-getter-api-v2` | `BlockGetter` | 0 | **partial** | BlockAndTintGetter::model_data | render data covered; no biome lookup (hasBiomes/getBiomeFabric), only block_tint colour |
+| `FabricBlockGetter` | `fabric-block-getter-api-v2` | `BlockGetter` | 0 | **covered** | BlockAndTintGetter::model_data, BlockAndTintGetter::biome | render data and the biome at a position (4x4x4 cells), while meshing |
 | `RenderDataBlockEntity` | `fabric-block-getter-api-v2` | `BlockEntity` | 1 | **covered** | `block_model_data` | ModelData per block entity, read while meshing through BlockAndTintGetter::model_data |
 | `FabricEntitySelectorParser` | `fabric-command-api-v2` | `EntitySelectorParser` | 0 | **gap** | - | only custom @tokens (EntitySelectorsRegistrar::add_entity_selector); no custom [option] parsing |
 | `FabricTagKey` | `fabric-convention-tags-v2` | `TagKey` | 4 | **covered** | host:native_translate | tag.<registry>.<ns>.<path> translated, falling back to the id |

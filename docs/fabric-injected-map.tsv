@@ -4,7 +4,7 @@ FabricAdvancementBuilder	covered	hook:advancement_load	criteria/rewards/parent e
 FabricBlock	covered	hook:block_appearance, hook:enchant_power_bonus	getAppearance; getProvidedEnchantmentPower
 FabricBlock.FabricProperties	n/a	-	blockId() is vanilla Properties plumbing; Horizon block declarations name their id
 FabricBlockState	partial	host:level_block_appearance	appearance covered; no host query for a state's enchant power (the hook only answers)
-FabricBlockGetter	partial	BlockAndTintGetter::model_data	render data covered; no biome lookup (hasBiomes/getBiomeFabric), only block_tint colour
+FabricBlockGetter	covered	BlockAndTintGetter::model_data, BlockAndTintGetter::biome	render data and the biome at a position (4x4x4 cells), while meshing
 RenderDataBlockEntity	covered	hook:block_model_data	ModelData per block entity, read while meshing through BlockAndTintGetter::model_data
 FabricEntitySelectorParser	gap	-	only custom @tokens (EntitySelectorsRegistrar::add_entity_selector); no custom [option] parsing
 FabricTagKey	covered	host:native_translate	tag.<registry>.<ns>.<path> translated, falling back to the id

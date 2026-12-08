@@ -431,6 +431,10 @@ impl BlockAndTintGetter for Region<'_, '_, '_> {
         .get(resolver, x & 15, y & 15, z & 15);
         0xFF00_0000 | rgb
     }
+    fn biome(&self, pos @ [x, y, z]: [i32; 3]) -> Option<String> {
+        let biome = self.chunk(pos)?.biome(x, y, z);
+        Some(self.tints.borrow().biomes.saved_name(biome).into_owned())
+    }
     fn min_y(&self) -> i32 {
         self.tints.borrow().region[1][1].map_or(crate::chunk::MIN_Y, |c| c.min_y())
     }

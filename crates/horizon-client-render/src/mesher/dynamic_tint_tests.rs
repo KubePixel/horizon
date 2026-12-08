@@ -268,3 +268,80 @@ fn client_thread_tint_values_colour_the_face_like_the_worker_callback() {
     let cleared = colours(source, store.capture((0, 0, 0), MIN_Y));
     assert!(!has(&cleared, 0x20_4321) && has(&cleared, 0x01_0101));
 }
+
+/// `FabricBlockGetter.getBiomeFabric`: a tint source reads the biome at its block, and none
+/// outside the meshed region.
+#[test]
+fn a_tint_source_reads_the_biome_at_its_block() {
+    struct ByBiome;
+    impl BlockTintSource for ByBiome {
+        fn color(&self, _: &ModState, _: &dyn BlockMetadata) -> u32 {
+            0xFF_FFFF
+        }
+        fn color_in_world(
+            &self,
+            _: &ModState,
+            _: &dyn BlockMetadata,
+            level: &dyn BlockAndTintGetter,
+            pos: [i32; 3],
+        ) -> u32 {
+            let far = level.biome([pos[0] + 1000, pos[1], pos[2]]);
+            match (level.biome(pos).as_deref(), far) {
+                (Some("minecraft:desert"), None) => 0x0A_0B0C,
+                _ => 0x01_0101,
+            }
+        }
+    }
+    let Some(root) = resources() else {
+        return;
+    };
+    let assets = Assets::load(&root).unwrap();
+    let facts = BlockFacts::load(&root, assets.registry).unwrap();
+    let biomes = Biomes::load(&ResourceRoot::directory(root.clone())).unwrap();
+    let render = assets
+        .reload(&ResourceRoot::directory(root.clone()))
+        .unwrap();
+    let visibility = crate::models::load_visibility(&root, assets.registry).unwrap();
+    let mut chunk = Chunk::empty(0, 0);
+    let oak = assets.registry.default_state("minecraft:oak_leaves").unwrap();
+    chunk.set(2, MIN_Y + 5, 2, oak.0);
+    chunk.set(9, MIN_Y + 5, 9, oak.0);
+    // Only the first leaf's 4x4x4 cell is desert.
+    chunk.set_biome_cell(0, 1, 0, biomes.index["minecraft:desert"]);
+    let mut region = [[None; 3]; 3];
+    region[1][1] = Some(&chunk);
+    let mut tables = MeshTables::new(&assets, &render, &facts, visibility.clone(), None).unwrap();
+    let layers = BTreeMap::from([(
+        "minecraft:oak_leaves".to_string(),
+        Arc::from([TintLayer::Source(Arc::new(ByBiome) as Arc<dyn BlockTintSource>)]),
+    )]);
+    tables
+        .apply_tint_layers(assets.registry, &layers, Some(tint_values(assets.registry)))
+        .unwrap();
+    let mut mesher = Mesher {
+        nether_shading: false,
+        shader_pack_lighting: false,
+        separate_ao: false,
+        shader_pack: false,
+        looks: false,
+        assets: &assets,
+        render: &render,
+        tables: &tables,
+        biomes: &biomes,
+        visibility,
+        zoom: BiomeZoom::new(0),
+        blend_radius: 0,
+        smooth_lighting: false,
+        cutout_leaves: true,
+        opaque_ice: false,
+        translucent_layers: &[],
+        leaf_culling: LeafCullingMode::Off,
+        hidden_states: &[],
+        part_tables: Default::default(),
+    };
+    let mesh = mesher.mesh_reusing(&region, 0, SectionMesh::default(), &mut MeshScratch::default());
+    let colours: Vec<u32> = mesh.solid.iter().chain(&mesh.translucent).map(|v| v.color).collect();
+    let has = |tint: u32| colours.contains(&pack_rgb([tint >> 16 & 255, tint >> 8 & 255, tint & 255]));
+    assert!(has(0x0A_0B0C), "the desert leaf reads its biome");
+    assert!(has(0x01_0101), "the other leaf reads another biome");
+}

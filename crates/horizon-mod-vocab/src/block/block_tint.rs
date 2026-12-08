@@ -131,6 +131,12 @@ pub trait BlockAndTintGetter {
     /// `getBlockTint(pos, resolver)`: the resolver's colour at `pos` blended over the biome blend
     /// radius, as opaque ARGB. A mod's resolver blends as vanilla's do.
     fn block_tint(&self, pos: [i32; 3], resolver: ColorResolver) -> u32;
+    /// `FabricBlockGetter.getBiomeFabric` (`hasBiomes` is `Some`): the biome at `pos`
+    /// (`minecraft:plains`), at the game's 4x4x4 biome resolution. None outside the region.
+    fn biome(&self, pos: [i32; 3]) -> Option<String> {
+        let _ = pos;
+        None
+    }
     /// `LevelHeightAccessor.getMinY`: the lowest block Y.
     fn min_y(&self) -> i32;
     /// `LevelHeightAccessor.getHeight`: the build height.
