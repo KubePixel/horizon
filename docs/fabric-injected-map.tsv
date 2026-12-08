@@ -8,7 +8,7 @@ FabricBlockGetter	partial	BlockAndTintGetter::model_data	render data covered; no
 RenderDataBlockEntity	covered	hook:block_model_data	ModelData per block entity, read while meshing through BlockAndTintGetter::model_data
 FabricEntitySelectorParser	gap	-	only custom @tokens (EntitySelectorsRegistrar::add_entity_selector); no custom [option] parsing
 FabricTagKey	covered	host:native_translate	tag.<registry>.<ns>.<path> translated, falling back to the id
-FabricCreativeModeInventoryScreen	partial	host:creative_selected_tab	get/set tab covered; no page API (current/count/switch)
+FabricCreativeModeInventoryScreen	covered	host:creative_selected_tab, host:creative_page, host:creative_page_count, host:creative_set_page	selected tab, current page, page count and switching pages
 AttachmentTarget	covered	AttachmentType::get	get/has/set/remove on entities, players, block entities, chunks and levels
 GlobalAttachmentsProvider	partial	AttachmentType::get	per-level holders only; no server-wide holder
 FabricBlockLootSubProvider	n/a	data:loot_table	datagen; Horizon mods ship loot table files
@@ -34,7 +34,7 @@ FabricBlockEntityType	covered	hook:block_entity_type_add_blocks	addValidBlock
 FabricBlockParticleOption	partial	ParticleOptions::block	state and tint carried; no source BlockPos
 PermissionContextOwner	covered	host:player_permission	with server permission queries and permission nodes
 FabricIngredient	covered	Ingredient::custom	custom ingredient kinds and rules
-FabricRecipeManager	partial	host:recipes_of_type	getAllOfType covered; getAllMatches has only the single-result recipe_for
+FabricRecipeManager	partial	host:recipes_of_type	getAllOfType covered; getAllMatches has only the single-result recipe_for; the sample calls getAllOfType only
 FabricRecipeAccess	covered	hook:datapack_sync	the server sends recipe types; the client reads them by type
 FabricRegistry	covered	Registrar::add_registry_alias	addAlias
 FabricBlockStateModel	covered	hook:register_data_models, hook:bake_model_loader, Registrar::add_section_geometry, hook:block_particle_sprite	parts picked by model data, custom quads at bake, per-position quads emitted by code reading the level (section geometry on mesh workers), particle sprite by position
@@ -42,7 +42,7 @@ FabricBlockStateModelPart	partial	BakedModelView::quads	quads editable in modify
 FabricBlockStateModelSet	covered	hook:block_particle_sprite, host:block_sprites	particle sprite per state and position
 FabricBlockModelRenderState	partial	BlockEntityDrawContext::terrain_model	draws baked/standalone models; no custom mesh setup in a block model render state
 FabricLayerRenderState	partial	hook:item_model_update	item layers draw named models; no per-stack dynamic quad emitter
-FabricOrderedSubmitNodeCollector	partial	BlockEntityDrawContext::block	block, item, model and pipeline quads covered; no breaking-overlay submit
+FabricOrderedSubmitNodeCollector	partial	BlockEntityDrawContext::block	block, item, model and pipeline quads covered; no breaking-overlay submit; the sample calls submitBlockModel only
 FabricMaterialBaker	n/a	-	bake plumbing; Horizon quads carry sprite ids
 FabricPreparations	n/a	-	bake plumbing; Horizon quads carry sprite ids
 FabricTextureAtlas	covered	host:texture_sprites	quads name their sprite, so no UV-to-sprite finder is needed

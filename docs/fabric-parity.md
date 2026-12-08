@@ -247,8 +247,8 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| interfaces | 30 | 13 | 5 | 9 | 57 |
-| calls in the sample | 78 | 12 | 0 | 2 | 92 |
+| interfaces | 31 | 12 | 5 | 9 | 57 |
+| calls in the sample | 79 | 11 | 0 | 2 | 92 |
 
 | interface | module | vanilla classes | calls | status | Horizon route | note |
 | --- | --- | --- | ---: | --- | --- | --- |
@@ -260,7 +260,7 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 | `RenderDataBlockEntity` | `fabric-block-getter-api-v2` | `BlockEntity` | 1 | **covered** | `block_model_data` | ModelData per block entity, read while meshing through BlockAndTintGetter::model_data |
 | `FabricEntitySelectorParser` | `fabric-command-api-v2` | `EntitySelectorParser` | 0 | **gap** | - | only custom @tokens (EntitySelectorsRegistrar::add_entity_selector); no custom [option] parsing |
 | `FabricTagKey` | `fabric-convention-tags-v2` | `TagKey` | 4 | **covered** | host:native_translate | tag.<registry>.<ns>.<path> translated, falling back to the id |
-| `FabricCreativeModeInventoryScreen` | `fabric-creative-tab-api-v1` | `CreativeModeInventoryScreen` | 1 | **partial** | host:creative_selected_tab | get/set tab covered; no page API (current/count/switch) |
+| `FabricCreativeModeInventoryScreen` | `fabric-creative-tab-api-v1` | `CreativeModeInventoryScreen` | 1 | **covered** | host:creative_selected_tab, host:creative_page, host:creative_page_count, host:creative_set_page | selected tab, current page, page count and switching pages |
 | `AttachmentTarget` | `fabric-data-attachment-api-v1` | `BlockEntity`, `ChunkAccess`, `Entity`, `Level` | 9 | **covered** | AttachmentType::get | get/has/set/remove on entities, players, block entities, chunks and levels |
 | `GlobalAttachmentsProvider` | `fabric-data-attachment-api-v1` | `Level`, `MinecraftServer` | 0 | **partial** | AttachmentType::get | per-level holders only; no server-wide holder |
 | `FabricBlockLootSubProvider` | `fabric-data-generation-api-v1` | `BlockLootSubProvider` | 0 | **n/a** | data:loot_table | datagen; Horizon mods ship loot table files |
@@ -287,7 +287,7 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 | `PermissionContextOwner` | `fabric-permission-api-v1` | `CommandSourceStack`, `Entity` | 2 | **covered** | host:player_permission | with server permission queries and permission nodes |
 | `FabricIngredient` | `fabric-recipe-api-v1` | `Ingredient` | 1 | **covered** | Ingredient::custom | custom ingredient kinds and rules |
 | `FabricRecipeAccess` | `fabric-recipe-api-v1` | `RecipeAccess` | 0 | **covered** | `datapack_sync` | the server sends recipe types; the client reads them by type |
-| `FabricRecipeManager` | `fabric-recipe-api-v1` | `RecipeManager` | 1 | **partial** | host:recipes_of_type | getAllOfType covered; getAllMatches has only the single-result recipe_for |
+| `FabricRecipeManager` | `fabric-recipe-api-v1` | `RecipeManager` | 1 | **partial** | host:recipes_of_type | getAllOfType covered; getAllMatches has only the single-result recipe_for; the sample calls getAllOfType only |
 | `FabricRegistry` | `fabric-registry-sync-v0` | `Registry` | 1 | **covered** | Registrar::add_registry_alias | addAlias |
 | `FabricBlockModelRenderState` | `fabric-renderer-api-v1` | `BlockModelRenderState` | 1 | **partial** | BlockEntityDrawContext::terrain_model | draws baked/standalone models; no custom mesh setup in a block model render state |
 | `FabricBlockStateModel` | `fabric-renderer-api-v1` | `BlockStateModel` | 22 | **covered** | `register_data_models`, `bake_model_loader`, Registrar::add_section_geometry, `block_particle_sprite` | parts picked by model data, custom quads at bake, per-position quads emitted by code reading the level (section geometry on mesh workers), particle sprite by position |
@@ -295,7 +295,7 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 | `FabricBlockStateModelSet` | `fabric-renderer-api-v1` | `BlockStateModelSet` | 3 | **covered** | `block_particle_sprite`, host:block_sprites | particle sprite per state and position |
 | `FabricLayerRenderState` | `fabric-renderer-api-v1` | `ItemStackRenderState.LayerRenderState` | 1 | **partial** | `item_model_update` | item layers draw named models; no per-stack dynamic quad emitter |
 | `FabricMaterialBaker` | `fabric-renderer-api-v1` | `MaterialBaker` | 0 | **n/a** | - | bake plumbing; Horizon quads carry sprite ids |
-| `FabricOrderedSubmitNodeCollector` | `fabric-renderer-api-v1` | `OrderedSubmitNodeCollector` | 1 | **partial** | BlockEntityDrawContext::block | block, item, model and pipeline quads covered; no breaking-overlay submit |
+| `FabricOrderedSubmitNodeCollector` | `fabric-renderer-api-v1` | `OrderedSubmitNodeCollector` | 1 | **partial** | BlockEntityDrawContext::block | block, item, model and pipeline quads covered; no breaking-overlay submit; the sample calls submitBlockModel only |
 | `FabricPreparations` | `fabric-renderer-api-v1` | `SpriteLoader.Preparations` | 0 | **n/a** | - | bake plumbing; Horizon quads carry sprite ids |
 | `FabricTextureAtlas` | `fabric-renderer-api-v1` | `TextureAtlas` | 2 | **covered** | host:texture_sprites | quads name their sprite, so no UV-to-sprite finder is needed |
 | `FabricModel` | `fabric-rendering-v1` | `Model` | 0 | **covered** | ModelPart::get_child | with ModelPart::copy_from; get_child is direct, not a deep search |

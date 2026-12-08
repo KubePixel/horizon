@@ -247,6 +247,23 @@ pub trait ClientViewClientHost {
     #[access(WorldOnly)]
     fn creative_select_tab(&mut self, tab: &Identifier) -> bool;
     /// Side: client.
+    /// The page of tabs the open creative screen shows, from 0 (Fabric's
+    /// `FabricCreativeModeInventoryScreen.getCurrentPage`). None when the creative screen is not
+    /// open.
+    #[access(WorldOnly)]
+    fn creative_page(&self) -> Option<u32>;
+    /// Side: client.
+    /// How many pages of tabs the open creative screen has (`getPageCount`): 1 unless mods' tabs
+    /// fill more. None when the creative screen is not open.
+    #[access(WorldOnly)]
+    fn creative_page_count(&self) -> Option<u32>;
+    /// Side: client.
+    /// Shows page `page` of the open creative screen (`switchToPage`), as its page buttons do: the
+    /// page's first tab is selected unless the selected tab shows on every page. False, with
+    /// nothing changed, when the creative screen is not open or has no such page.
+    #[access(WorldOnly)]
+    fn creative_set_page(&mut self, page: u32) -> bool;
+    /// Side: client.
     /// Whether the pointer is over the creative screen's destroy item slot
     /// (`CreativeModeInventoryScreen.destroyItemSlot`, the bin at the survival inventory
     /// tab's lower right). False on every other tab and screen. A click there with the

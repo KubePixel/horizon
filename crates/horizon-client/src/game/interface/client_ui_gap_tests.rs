@@ -438,3 +438,36 @@ fn a_mod_hears_a_server_status_with_its_extra_fields() {
         );
     });
 }
+
+/// Fabric's `FabricCreativeModeInventoryScreen` pages: the page shown, how many there are, and a
+/// switch that shows the page and selects its first tab; refused with the screen closed or past
+/// the last page.
+#[test]
+#[ignore = "daily"]
+fn a_mod_reads_and_switches_the_creative_page() {
+    with_probe(Probe::default(), |game| {
+        assert_eq!(ClientViewClientHost::creative_page(game), None);
+        assert_eq!(ClientViewClientHost::creative_page_count(game), None);
+        assert!(!ClientViewClientHost::creative_set_page(game, 0));
+        game.creative_screen = horizon_client::creative::Creative::from_json(&serde_json::json!({
+            "tabs": [
+                {"id": "minecraft:building_blocks", "type": "CATEGORY",
+                 "items": ["{count:1,id:\"minecraft:stone\"}"]},
+                {"id": "demo:gadgets", "type": "CATEGORY", "page": 1,
+                 "items": ["{count:1,id:\"minecraft:dirt\"}"]}
+            ]
+        }))
+        .unwrap();
+        game.screen = Screen::Creative;
+        assert_eq!(ClientViewClientHost::creative_page(game), Some(0));
+        assert_eq!(ClientViewClientHost::creative_page_count(game), Some(2));
+        assert!(ClientViewClientHost::creative_set_page(game, 1));
+        assert_eq!(ClientViewClientHost::creative_page(game), Some(1));
+        assert_eq!(
+            ClientViewClientHost::creative_selected_tab(game),
+            Some(id("demo:gadgets"))
+        );
+        assert!(!ClientViewClientHost::creative_set_page(game, 2));
+        assert_eq!(ClientViewClientHost::creative_page(game), Some(1));
+    });
+}

@@ -44,6 +44,23 @@ impl Game<'_> {
         }
         mod_api::Identifier::parse(&self.creative_screen.tab().id).ok()
     }
+    /// `ClientHost::creative_page`.
+    pub(in crate::game) fn creative_page(&self) -> Option<u32> {
+        (self.screen == Screen::Creative).then_some(self.creative_screen.page)
+    }
+    /// `ClientHost::creative_page_count`.
+    pub(in crate::game) fn creative_page_count(&self) -> Option<u32> {
+        (self.screen == Screen::Creative).then(|| self.creative_screen.pages())
+    }
+    /// `ClientHost::creative_set_page`: what a page button's click does.
+    pub(in crate::game) fn creative_set_page(&mut self, page: u32) -> bool {
+        if self.screen != Screen::Creative || page >= self.creative_screen.pages() {
+            return false;
+        }
+        self.creative_screen.set_page(page);
+        self.refresh_saved_hotbars();
+        true
+    }
     /// `ClientHost::creative_select_tab`: false unless the creative screen has the tab.
     pub(in crate::game) fn creative_select_tab(&mut self, tab: &mod_api::Identifier) -> bool {
         if self.screen != Screen::Creative {

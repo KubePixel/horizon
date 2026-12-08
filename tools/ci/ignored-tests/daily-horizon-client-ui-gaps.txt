@@ -11,3 +11,4 @@ horizon-client game::client_ui_gap_tests::no_box_is_in_the_frustum_before_a_worl
 horizon-client game::client_ui_gap_tests::the_action_bar_text_and_the_held_name_ticks_are_readable lib daily resources
 horizon-client game::maps::client_view_tests::a_mod_reads_map_colours_and_rewrites_the_texture_pixels lib daily resources
 horizon-client game::native_client_services::tests::widget_alpha_hint_spans_and_scrolling_text_reach_the_geometry lib daily resources
+horizon-client game::client_ui_gap_tests::a_mod_reads_and_switches_the_creative_page lib daily resources
