@@ -381,6 +381,12 @@ pub struct Hub {
     /// A native mod listens to `player_move_packet`: every validated movement packet is told to
     /// the game.
     pub move_packets_listened: bool,
+    /// A native mod listens to `broadcast_message`: the join and leave lines wait in
+    /// `held_announcements` for the game to ask the mods, instead of going out at once.
+    pub broadcasts_listened: bool,
+    /// Join and leave lines held for `broadcast_message`: the player each announces, the line,
+    /// and the connections it goes to.
+    pub held_announcements: Vec<(u128, Tag, Vec<u32>)>,
     /// `[transfer]` on (a dedicated server's `--transfers`): the players a proxy
     /// said would arrive (`player-expect`). None while it is off.
     pub transfers: Option<super::arrivals::Transfers>,
@@ -917,6 +923,8 @@ impl Hub {
             failed_logout_saves: Default::default(),
             moves_listened: false,
             move_packets_listened: false,
+            broadcasts_listened: false,
+            held_announcements: Vec::new(),
             transfers: None,
             native_tracking: Vec::new(),
             attachment_snapshots: Vec::new(),
@@ -1701,20 +1709,15 @@ impl Hub {
         // a native mod hides it from). A held player is not announced, and
         // not placed.
         if !held {
-            let joined = C::SystemChat(play::SystemChat {
-                content: self.joined_line(uuid, &name),
-                overlay: false,
-            })
-            .encode();
-            for g in self
+            let content = self.joined_line(uuid, &name);
+            let to = self
                 .guests
                 .iter()
                 .filter(|g| g.placed && g.conn != conn && g.participates_online())
-            {
-                if self.sees(g.permission, uuid) {
-                    g.sender.send(joined.clone());
-                }
-            }
+                .filter(|g| self.sees(g.permission, uuid))
+                .map(|g| g.conn)
+                .collect();
+            self.announce(uuid, content, to);
             {
                 let value = true;
                 self.guests.update(i, |guest| guest.placed = value);
@@ -1885,20 +1888,15 @@ impl Hub {
             (g.name.clone(), g.uuid, g.game_mode, g.conn)
         };
         if announce {
-            let joined = C::SystemChat(play::SystemChat {
-                content: self.joined_line(uuid, &name),
-                overlay: false,
-            })
-            .encode();
-            for g in self
+            let content = self.joined_line(uuid, &name);
+            let to = self
                 .guests
                 .iter()
                 .filter(|g| g.placed && g.participates_online() && g.conn != conn)
-            {
-                if self.sees(g.permission, uuid) {
-                    g.sender.send(joined.clone());
-                }
-            }
+                .filter(|g| self.sees(g.permission, uuid))
+                .map(|g| g.conn)
+                .collect();
+            self.announce(uuid, content, to);
         }
         self.guests.update(i, |g| {
             g.held = false;
@@ -2792,20 +2790,35 @@ impl Hub {
         self.broadcast_watching(&C::RemoveEntities(play::RemoveEntities {
             ids: vec![g.entity_id],
         }));
-        let left = C::SystemChat(play::SystemChat {
-            content: yellow_names(
-                "multiplayer.player.left",
-                vec![self.player_display_name(g.uuid, &g.name)],
-            ),
+        let content = yellow_names(
+            "multiplayer.player.left",
+            vec![self.player_display_name(g.uuid, &g.name)],
+        );
+        let mut to = Vec::new();
+        self.guests.update_all(|o| {
+            if o.placed && !o.tab_hidden.remove(&g.uuid) && !g.quiet_leave {
+                to.push(o.conn);
+            }
+        });
+        self.announce(g.uuid, content, to);
+        g
+    }
+
+    /// `PlayerList.broadcastSystemMessage` of player `uuid`'s join or leave line to the
+    /// connections `to`, or held in `held_announcements` while a mod hears `broadcast_message`.
+    fn announce(&mut self, uuid: u128, content: Tag, to: Vec<u32>) {
+        if self.broadcasts_listened {
+            self.held_announcements.push((uuid, content, to));
+            return;
+        }
+        let body = C::SystemChat(play::SystemChat {
+            content,
             overlay: false,
         })
         .encode();
-        self.guests.update_all(|o| {
-            if o.placed && !o.tab_hidden.remove(&g.uuid) && !g.quiet_leave {
-                o.sender.send(left.clone());
-            }
-        });
-        g
+        for g in self.guests.iter().filter(|g| to.contains(&g.conn)) {
+            g.sender.send(body.clone());
+        }
     }
 
     /// Takes the frozen player `uuid` out of the world because a proxy moved it to another

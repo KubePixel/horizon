@@ -6,6 +6,8 @@ use horizon_client::{lan::guest::Guest, text::Text};
 impl Game<'_> {
     /// Report a normal leave after the hub removed the guest and broadcast its leave line.
     pub(in crate::game) fn native_guest_left(&mut self, guest: &Guest) {
+        // The leave line as the mods' `broadcast_message` left it, if they hear it.
+        let announced = self.release_announcement(guest.uuid);
         // A fake silently displaced by a real login was never announced as online.
         if guest.is_fake() && !guest.disconnect_pending {
             return;
@@ -34,18 +36,26 @@ impl Game<'_> {
             // announced as leaving, so the line is not logged either; a held
             // player was never announced at all.
             if guest.placed && !guest.quiet_leave {
-                crate::game::dedicated::log(
-                    "INFO",
-                    &format!("System chat: {} left the game", guest.name),
-                );
+                let line = match announced {
+                    Some(line) => line.map(|line| line.plain()),
+                    None => Some(format!("{} left the game", guest.name)),
+                };
+                if let Some(line) = line {
+                    crate::game::dedicated::log("INFO", &format!("System chat: {line}"));
+                }
             }
         } else if self.player.is_some() && guest.placed && !guest.quiet_leave {
             // ServerGamePacketListenerImpl.removePlayerFromWorld.
-            let who = self.player_text(&guest.name, guest.uuid);
-            self.system_message(
-                Text::translate("multiplayer.player.left", &[who])
-                    .with_color(horizon_client::text::YELLOW),
-            );
+            let line = announced.unwrap_or_else(|| {
+                let who = self.player_text(&guest.name, guest.uuid);
+                Some(
+                    Text::translate("multiplayer.player.left", &[who])
+                        .with_color(horizon_client::text::YELLOW),
+                )
+            });
+            if let Some(line) = line {
+                self.system_message(line);
+            }
         }
         if guest.placed
             && self

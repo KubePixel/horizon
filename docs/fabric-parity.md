@@ -10,7 +10,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| events | 182 | 9 | 1 | 8 | 200 |
+| events | 184 | 7 | 1 | 8 | 200 |
 | uses in the sample | 529 (98%) | 1 | 0 | 5 | 535 |
 
 ## By module
@@ -26,7 +26,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `fabric-item-api-v1` | 7 | 0 | 0 | 0 |
 | `fabric-lifecycle-events-v1` | 38 | 1 | 0 | 0 |
 | `fabric-loot-api-v3` | 4 | 0 | 0 | 0 |
-| `fabric-message-api-v1` | 29 | 2 | 0 | 0 |
+| `fabric-message-api-v1` | 31 | 0 | 0 | 0 |
 | `fabric-networking-api-v1` | 22 | 0 | 0 | 8 |
 | `fabric-object-builder-api-v1` | 1 | 0 | 0 | 0 |
 | `fabric-particles-v1` | 1 | 0 | 0 | 0 |
@@ -175,10 +175,10 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `ServerMessageDecoratorEvent.EVENT` | common | 1 | **covered** | `server_chat` | the message can be replaced |
 | `ServerMessageEvents.ALLOW_CHAT_MESSAGE` | common | 1 | **covered** | `server_chat` |  |
 | `ServerMessageEvents.ALLOW_COMMAND_MESSAGE` | common | 0 | **covered** | `player_command` |  |
-| `ServerMessageEvents.ALLOW_GAME_MESSAGE` | common | 0 | **partial** | `broadcast_message` | server broadcasts; not every system message to one player |
+| `ServerMessageEvents.ALLOW_GAME_MESSAGE` | common | 0 | **covered** | `broadcast_message` | broadcastSystemMessage lines (joins, leaves, deaths, advancements, /random roll, mod broadcasts); cancel vetoes |
 | `ServerMessageEvents.CHAT_MESSAGE` | common | 0 | **covered** | `server_chat` |  |
 | `ServerMessageEvents.COMMAND_MESSAGE` | common | 0 | **covered** | `player_command` |  |
-| `ServerMessageEvents.GAME_MESSAGE` | common | 0 | **partial** | `broadcast_message` | as ALLOW_GAME_MESSAGE |
+| `ServerMessageEvents.GAME_MESSAGE` | common | 0 | **covered** | `broadcast_message` | same lines; the hook runs just before the send, with the final text |
 | `ClientConfigurationConnectionEvents.COMPLETE` | client | 1 | **covered** | `client_connection_phase` | ConfigurationComplete |
 | `ClientConfigurationConnectionEvents.DISCONNECT` | client | 0 | **covered** | `client_connection_phase` | ConfigurationDisconnect |
 | `ClientConfigurationConnectionEvents.INIT` | client | 1 | **covered** | `client_connection_phase` | ConfigurationStart |

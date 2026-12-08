@@ -121,10 +121,10 @@ LootTableEvents.MODIFY_DROPS	covered	hook:loot_drops, hook:block_drops, hook:liv
 # message-api-v1
 ServerMessageDecoratorEvent.EVENT	covered	hook:server_chat	the message can be replaced
 ServerMessageEvents.ALLOW_CHAT_MESSAGE	covered	hook:server_chat
-ServerMessageEvents.ALLOW_GAME_MESSAGE	partial	hook:broadcast_message	server broadcasts; not every system message to one player
+ServerMessageEvents.ALLOW_GAME_MESSAGE	covered	hook:broadcast_message	broadcastSystemMessage lines (joins, leaves, deaths, advancements, /random roll, mod broadcasts); cancel vetoes
 ServerMessageEvents.ALLOW_COMMAND_MESSAGE	covered	hook:player_command
 ServerMessageEvents.CHAT_MESSAGE	covered	hook:server_chat
-ServerMessageEvents.GAME_MESSAGE	partial	hook:broadcast_message	as ALLOW_GAME_MESSAGE
+ServerMessageEvents.GAME_MESSAGE	covered	hook:broadcast_message	same lines; the hook runs just before the send, with the final text
 ServerMessageEvents.COMMAND_MESSAGE	covered	hook:player_command
 ClientReceiveMessageEvents.ALLOW_CHAT	covered	hook:client_chat_received
 ClientReceiveMessageEvents.ALLOW_GAME	covered	hook:client_chat_received

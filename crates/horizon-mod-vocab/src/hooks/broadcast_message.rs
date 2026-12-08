@@ -2,8 +2,11 @@
 // catalog-order: 0185
 
 pub trait Hooks {
-    /// A server broadcast line is about to be logged and sent. Change `line`
-    /// or set `cancel` to drop it.
+    /// A system line for every player (`PlayerList.broadcastSystemMessage`) is
+    /// about to be logged and sent: a mod's `Messages::broadcast`, a player's
+    /// join and leave lines, a death message every team may see, an
+    /// advancement announcement and `/random roll`. Change `line` or set
+    /// `cancel` to drop it (a death screen keeps the original message).
     #[hook(
         side = "server",
         contract = "cancel",

@@ -326,6 +326,9 @@ impl Game<'_> {
             return;
         }
         for text in std::mem::take(&mut self.adv.announced) {
+            let Some(text) = self.broadcast_line(text) else {
+                continue;
+            };
             if let Some(host) = self.lan.as_mut() {
                 host.hub
                     .system_message(horizon_client::lan::data::component_nbt(&text.component()));

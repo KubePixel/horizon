@@ -1452,14 +1452,16 @@ impl Game<'_> {
                     }
                     None => {
                         let text = Text::translate(key, &[self.player_display_text(), name]);
-                        // The guests hear of the host's advancement too.
-                        if let Some(host) = &self.lan {
-                            host.hub
-                                .system_message(horizon_client::lan::data::component_nbt(
-                                    &text.component(),
-                                ));
+                        if let Some(text) = self.broadcast_line(text) {
+                            // The guests hear of the host's advancement too.
+                            if let Some(host) = &self.lan {
+                                host.hub
+                                    .system_message(horizon_client::lan::data::component_nbt(
+                                        &text.component(),
+                                    ));
+                            }
+                            self.system_message(text);
                         }
-                        self.system_message(text);
                     }
                 }
             }

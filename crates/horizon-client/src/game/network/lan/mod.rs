@@ -2273,6 +2273,13 @@ impl Game<'_> {
                         host.hub.former_names.insert(uuid, old.name);
                     }
                     self.lan_guest_joined(conn, entities, spawn);
+                    // The join line as the mods' `broadcast_message` left it, if they hear it.
+                    let announced = self
+                        .lan
+                        .as_ref()
+                        .and_then(|host| host.hub.guest(conn))
+                        .map(|g| g.uuid)
+                        .and_then(|uuid| self.release_announcement(uuid));
                     let host = self.lan.as_ref()?;
                     if self.is_dedicated_server()
                         && let Some(g) = host.hub.guest(conn)
@@ -2304,6 +2311,13 @@ impl Game<'_> {
                                 "INFO",
                                 &horizon_client::lan::arrivals::held_line(&g.name),
                             );
+                        } else if let Some(line) = announced {
+                            if let Some(line) = line {
+                                super::dedicated::log(
+                                    "INFO",
+                                    &format!("System chat: {}", line.plain()),
+                                );
+                            }
                         } else if let Some(old) = renamed {
                             let line = Text::translate(
                                 "multiplayer.player.joined.renamed",
@@ -2325,11 +2339,16 @@ impl Game<'_> {
                     {
                         // The host's chat hears of the newcomer as the guests do.
                         let (uuid, name) = (g.uuid, g.name.clone());
-                        let who = self.player_text(&name, uuid);
-                        self.system_message(
-                            Text::translate("multiplayer.player.joined", &[who])
-                                .with_color(horizon_client::text::YELLOW),
-                        );
+                        let line = announced.unwrap_or_else(|| {
+                            let who = self.player_text(&name, uuid);
+                            Some(
+                                Text::translate("multiplayer.player.joined", &[who])
+                                    .with_color(horizon_client::text::YELLOW),
+                            )
+                        });
+                        if let Some(line) = line {
+                            self.system_message(line);
+                        }
                     }
                     if let Some((uuid, name)) = self
                         .lan
@@ -2592,6 +2611,14 @@ impl Game<'_> {
                 .lan
                 .take()
                 .expect("the hub is back after the quiet commands");
+        }
+        if !host.hub.held_announcements.is_empty() {
+            self.lan = Some(host);
+            self.release_held_announcements();
+            host = self
+                .lan
+                .take()
+                .expect("the hub is back after the held announcements");
         }
         if !host.hub.native_advancement_grants.is_empty() {
             self.lan = Some(host);

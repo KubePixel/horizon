@@ -122,6 +122,9 @@ impl Game<'_> {
                     Text::literal(max.to_string()),
                 ],
             );
+            let Some(line) = self.broadcast_line(line) else {
+                return Ok(value);
+            };
             // PlayerList.broadcastSystemMessage: every player hears the roll,
             // the source's own copy with the captured output it has (`/say`'s).
             let captured = self.chat_capture.as_ref().and(self.lan_acting);

@@ -334,8 +334,12 @@ impl Game<'_> {
     /// is heard of as any login and its leaving later is not the mods' first word of it.
     fn arrival_placed(&mut self, uuid: u128, name: &str, announced: bool) {
         super::log("INFO", &arrivals::placed_line(name));
-        if announced {
-            super::log("INFO", &format!("System chat: {name} joined the game"));
+        let line = match self.release_announcement(uuid) {
+            Some(line) => line.map(|line| line.plain()),
+            None => announced.then(|| format!("{name} joined the game")),
+        };
+        if let Some(line) = line {
+            super::log("INFO", &format!("System chat: {line}"));
         }
         self.announce_login(uuid, name);
     }

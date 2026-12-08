@@ -9,6 +9,7 @@ impl Game<'_> {
         hub.pong_listened = mod_api::__private::listened(mod_api::HookId::PlayerPong);
         hub.moves_listened = mod_api::__private::listened(mod_api::HookId::PlayerMove);
         hub.move_packets_listened = mod_api::__private::listened(mod_api::HookId::PlayerMovePacket);
+        hub.broadcasts_listened = mod_api::__private::listened(mod_api::HookId::BroadcastMessage);
         hub.lan
             .shared
             .handshake

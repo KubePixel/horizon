@@ -2943,8 +2943,9 @@ impl Game<'_> {
         self.fire_tab_complete(player, name, command, range, suggestions);
     }
 
-    /// A server broadcast line is about to be logged and sent. Change `line`
-    /// or set `cancel` to drop it.
+    /// A system line for every player (`broadcast_line`: mod broadcasts, joins
+    /// and leaves, deaths, advancements, `/random roll`) is about to be logged
+    /// and sent. Change `line` or set `cancel` to drop it.
     pub(in crate::game) fn native_broadcast_message(&self, line: &mut Text, cancel: &mut bool) {
         self.fire_broadcast_message(line, cancel);
     }

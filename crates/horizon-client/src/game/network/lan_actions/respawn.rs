@@ -420,12 +420,25 @@ impl Game<'_> {
                 };
                 let message = horizon_client::lan::data::component_nbt(&text.component());
                 let board = &self.score.board;
+                // A message for everyone is `broadcastSystemMessage`'s, which the mods'
+                // `broadcast_message` may change or drop; the death screen keeps the original.
+                let everyone = board.players_team(&name).is_none_or(|t| {
+                    t.death_message_visibility == horizon_client::scoreboard::Visibility::Always
+                });
+                let shown = if everyone {
+                    self.broadcast_line(text.clone())
+                } else {
+                    Some(text.clone())
+                };
                 let Some(host) = self.lan.as_ref() else {
                     return;
                 };
-                host.hub.system_message_to(message.clone(), |other| {
-                    horizon_client::scoreboard::death_message_reaches(board, &name, other)
-                });
+                if let Some(shown) = &shown {
+                    let content = horizon_client::lan::data::component_nbt(&shown.component());
+                    host.hub.system_message_to(content, |other| {
+                        horizon_client::scoreboard::death_message_reaches(board, &name, other)
+                    });
+                }
                 if self.is_dedicated_server() {
                     crate::game::dedicated::events::record(
                         "death",
@@ -434,22 +447,21 @@ impl Game<'_> {
                         serde_json::json!({ "message": text.plain() }),
                     );
                     // Only a message for everyone is logged (`broadcastSystemMessage`).
-                    if board.players_team(&name).is_none_or(|t| {
-                        t.death_message_visibility == horizon_client::scoreboard::Visibility::Always
-                    }) {
+                    if let Some(shown) = shown.filter(|_| everyone) {
                         crate::game::dedicated::log(
                             "INFO",
-                            &format!("System chat: {}", text.plain()),
+                            &format!("System chat: {}", shown.plain()),
                         );
                     }
-                } else if self.player.is_some()
+                } else if let Some(shown) = shown
+                    && self.player.is_some()
                     && horizon_client::scoreboard::death_message_reaches(
                         board,
                         &name,
                         crate::game::chat::PLAYER_NAME,
                     )
                 {
-                    self.system_message(text);
+                    self.system_message(shown);
                 }
                 message
             } else {

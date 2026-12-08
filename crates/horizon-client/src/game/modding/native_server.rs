@@ -1853,13 +1853,64 @@ impl Game<'_> {
                 .is_none_or(|g| !g.matches(text)),
         )
     }
-    /// A system line in every player's chat and the server's log.
-    pub(super) fn native_broadcast(&self, mut line: Text) {
-        let mut cancel = false;
-        self.native_broadcast_message(&mut line, &mut cancel);
-        if cancel {
-            return;
+    /// A server-wide system line (`PlayerList.broadcastSystemMessage`) past the mods'
+    /// `broadcast_message`: the line to log and send, None when a mod dropped it.
+    pub(in crate::game) fn broadcast_line(&self, mut line: Text) -> Option<Text> {
+        if mod_api::__private::listened(mod_api::HookId::BroadcastMessage) {
+            let mut cancel = false;
+            self.native_broadcast_message(&mut line, &mut cancel);
+            if cancel {
+                return None;
+            }
         }
+        Some(line)
+    }
+    /// The join or leave line the hub held for player `uuid` (`Hub::held_announcements`), past
+    /// `broadcast_line` and sent: None when none was held, Some(None) when a mod dropped it,
+    /// else the line sent, for the log and the host.
+    pub(in crate::game) fn release_announcement(&mut self, uuid: u128) -> Option<Option<Text>> {
+        let held = &mut self.lan.as_mut()?.hub.held_announcements;
+        let (_, content, to) = held.remove(held.iter().position(|(u, ..)| *u == uuid)?);
+        // Read as a client reads the line it is sent.
+        let original = horizon_client::scoreboard::comp_text(&horizon_client::scoreboard::tag_to_json(
+            &content,
+        ));
+        let line = self.broadcast_line(original.clone());
+        if let Some(line) = &line {
+            // Unchanged, the hub's own line goes: no round trip through `Text`.
+            let changed = line.component() != original.component();
+            let content = if changed { component_nbt(&line.component()) } else { content };
+            self.send_announcement(content, &to);
+        }
+        Some(line)
+    }
+    /// The held join and leave lines no game step asked for, released as they came.
+    pub(in crate::game) fn release_held_announcements(&mut self) {
+        while let Some(&(uuid, ..)) = self
+            .lan
+            .as_ref()
+            .and_then(|host| host.hub.held_announcements.first())
+        {
+            self.release_announcement(uuid);
+        }
+    }
+    fn send_announcement(&self, content: horizon_core::nbt::Tag, to: &[u32]) {
+        let Some(host) = &self.lan else {
+            return;
+        };
+        let packet = C::SystemChat(play::SystemChat {
+            content,
+            overlay: false,
+        });
+        for &conn in to {
+            host.hub.send_to(conn, &packet);
+        }
+    }
+    /// A system line in every player's chat and the server's log.
+    pub(super) fn native_broadcast(&self, line: Text) {
+        let Some(line) = self.broadcast_line(line) else {
+            return;
+        };
         let plain = line.plain();
         if self.is_dedicated_server() {
             super::dedicated::log("INFO", &plain);
