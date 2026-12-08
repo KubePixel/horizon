@@ -127,6 +127,7 @@ pub struct Report {
     /// JSON that does not parse, a carver of a type written in Java.
     pub unreadable: BTreeMap<String, String>,
     pub recipes_upgraded: usize,
+    /// Loot tables and item modifiers in 26.3's shape ([`upgrade_loot`], [`upgrade_item_modifier`]).
     pub loot_tables_upgraded: usize,
     /// Advancements whose criteria were rewritten ([`upgrade_advancement`]).
     pub advancements_upgraded: usize,
@@ -673,22 +674,35 @@ pub fn upgrade_loot(v: &mut Value) {
                 };
                 o.insert("condition".to_owned(), one);
             }
+            // 26.3's `minecraft:sequence` modifier keeps its `functions` list.
+            let sequence = o.get("type").and_then(Value::as_str) == Some("minecraft:sequence");
             if let Some(Value::Array(mut list)) = o.remove("functions") {
                 for f in &mut list {
                     rename_kind(f, "function");
                     type_function_numbers(f);
                     upgrade_loot(f);
                 }
-                o.insert("modifier".to_owned(), Value::Array(list));
+                o.insert(if sequence { "functions" } else { "modifier" }.to_owned(), Value::Array(list));
             }
             for (k, x) in o.iter_mut() {
-                if k != "condition" && k != "modifier" {
+                if k != "condition" && k != "modifier" && k != "functions" {
                     upgrade_loot(x);
                 }
             }
         }
         _ => {}
     }
+}
+
+/// A 1.21.1 item modifier file (`data/<ns>/item_modifier/`) in 26.3's shape, in place: one
+/// function naming its kind in `type`, a list of them as one `minecraft:sequence`.
+pub fn upgrade_item_modifier(v: &mut Value) {
+    if let Value::Array(list) = v {
+        *v = json!({"function": "minecraft:sequence", "functions": std::mem::take(list)});
+    }
+    rename_kind(v, "function");
+    type_function_numbers(v);
+    upgrade_loot(v);
 }
 
 /// A number provider in 26.3's shape, in place. 1.21.1 read a `{min, max}`
@@ -1627,6 +1641,16 @@ pub fn carry(
                     if table != before {
                         report.loot_tables_upgraded += 1;
                         bytes = serde_json::to_vec_pretty(&table).unwrap_or(bytes);
+                    }
+                }
+            } else if rel.starts_with("item_modifier/") && name.starts_with("data/") && name.ends_with(".json") {
+                if let Ok(mut modifier) = serde_json::from_slice::<Value>(&bytes) {
+                    let before = modifier.clone();
+                    upgrade_item_modifier(&mut modifier);
+                    renamed_ids(&mut modifier);
+                    if modifier != before {
+                        report.loot_tables_upgraded += 1;
+                        bytes = serde_json::to_vec_pretty(&modifier).unwrap_or(bytes);
                     }
                 }
             } else if rel.starts_with("predicate/")
@@ -3267,6 +3291,31 @@ versionRange = "[1.20.1,1.21)"
         assert_eq!(torch, before);
         // A tag still can't be in a list.
         assert_eq!(ingredient(&json!(["#c:coal", "minecraft:charcoal"])), None);
+    }
+
+    /// Item modifier files: one function or a list, in 26.3's shape; a sequence keeps `functions`.
+    #[test]
+    fn item_modifiers_take_the_type_key_and_a_sequence_keeps_its_functions() {
+        let mut seq = json!({"function": "minecraft:sequence", "functions": [
+            {"function": "minecraft:set_custom_data", "tag": {"a": true}},
+            {"function": "minecraft:set_count", "count": {"min": 1, "max": 2}, "conditions": [{"condition": "minecraft:random_chance", "chance": 0.5}]}]});
+        upgrade_item_modifier(&mut seq);
+        assert_eq!(seq["type"], "minecraft:sequence");
+        assert!(seq.get("function").is_none() && seq.get("modifier").is_none());
+        assert_eq!(seq["functions"][0]["type"], "minecraft:set_custom_data");
+        assert_eq!(seq["functions"][1]["count"]["type"], "minecraft:uniform");
+        assert_eq!(seq["functions"][1]["condition"]["type"], "minecraft:random_chance");
+        let mut list = json!([{"function": "minecraft:set_enchantments", "enchantments": {"minecraft:sharpness": 1}}]);
+        upgrade_item_modifier(&mut list);
+        assert_eq!(list["type"], "minecraft:sequence");
+        assert_eq!(list["functions"][0]["type"], "minecraft:set_enchantments");
+        // In a loot table, an entry's sequence modifier keeps its list too.
+        let mut table = json!({"pools": [{"rolls": 1, "entries": [{"type": "minecraft:item", "name": "minecraft:stone",
+            "functions": [{"function": "minecraft:sequence", "functions": [{"function": "minecraft:explosion_decay"}]}]}]}]});
+        upgrade_loot(&mut table);
+        let m = &table["pools"][0]["entries"][0]["modifier"][0];
+        assert_eq!(m["type"], "minecraft:sequence");
+        assert_eq!(m["functions"][0]["type"], "minecraft:explosion_decay");
     }
 
     /// A nested reference to 1.21.1's built-in empty table becomes an empty
