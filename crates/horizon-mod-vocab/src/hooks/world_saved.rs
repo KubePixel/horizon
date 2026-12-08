@@ -7,7 +7,8 @@ pub trait Hooks {
     #[hook(
         side = "server",
         contract = "listen",
-        neoforge = "none (NeoForge has no such event)"
+        neoforge = "none (NeoForge has no such event)",
+        fabric = "ServerLifecycleEvents.AFTER_SAVE",
     )]
     fn world_saved();
 }

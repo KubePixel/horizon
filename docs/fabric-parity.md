@@ -10,7 +10,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| events | 174 | 17 | 1 | 8 | 200 |
+| events | 176 | 15 | 1 | 8 | 200 |
 | uses in the sample | 529 (98%) | 1 | 0 | 5 | 535 |
 
 ## By module
@@ -24,7 +24,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `fabric-entity-events-v1` | 24 | 6 | 1 | 0 |
 | `fabric-events-interaction-v0` | 17 | 2 | 0 | 0 |
 | `fabric-item-api-v1` | 7 | 0 | 0 | 0 |
-| `fabric-lifecycle-events-v1` | 36 | 3 | 0 | 0 |
+| `fabric-lifecycle-events-v1` | 38 | 1 | 0 | 0 |
 | `fabric-loot-api-v3` | 4 | 0 | 0 | 0 |
 | `fabric-message-api-v1` | 29 | 2 | 0 | 0 |
 | `fabric-networking-api-v1` | 22 | 0 | 0 | 8 |
@@ -131,8 +131,8 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `ServerEntityEvents.EQUIPMENT_CHANGE` | common | 2 | **covered** | `living_equipment_change` |  |
 | `ServerLevelEvents.LOAD` | common | 6 | **covered** | `level_load` |  |
 | `ServerLevelEvents.UNLOAD` | common | 6 | **covered** | `level_unload` |  |
-| `ServerLifecycleEvents.AFTER_SAVE` | common | 0 | **partial** | `level_save` | as BEFORE_SAVE |
-| `ServerLifecycleEvents.BEFORE_SAVE` | common | 0 | **partial** | `level_save` | per level; no whole-server before/after pair |
+| `ServerLifecycleEvents.AFTER_SAVE` | common | 0 | **covered** | `world_saved` | after every level and the world metadata |
+| `ServerLifecycleEvents.BEFORE_SAVE` | common | 0 | **covered** | `world_saving` | before any level is written; level_save follows per level |
 | `ServerLifecycleEvents.END_DATA_PACK_RELOAD` | common | 1 | **covered** | `tags_updated` | ServerDataLoad phase; a failed reload keeps the old data and fires nothing |
 | `ServerLifecycleEvents.SERVER_STARTED` | common | 19 | **covered** | `server_started` |  |
 | `ServerLifecycleEvents.SERVER_STARTING` | common | 22 | **covered** | `server_starting` |  |

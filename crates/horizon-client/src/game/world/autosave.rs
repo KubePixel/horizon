@@ -142,6 +142,9 @@ impl Game<'_> {
         if dedicated {
             dedicated::events::record_server("saving", serde_json::json!({}));
         }
+        if mod_api::__private::listened(mod_api::HookId::WorldSaving) {
+            self.native_world_saving(wait);
+        }
         self.save_level(wait)?;
         self.save_parked_levels(wait)?;
         self.save_game_metadata()?;

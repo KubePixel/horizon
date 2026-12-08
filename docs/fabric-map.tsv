@@ -94,8 +94,8 @@ ServerLifecycleEvents.SERVER_STOPPED	covered	hook:server_stopped
 ServerLifecycleEvents.SYNC_DATA_PACK_CONTENTS	covered	hook:datapack_sync
 ServerLifecycleEvents.START_DATA_PACK_RELOAD	covered	hook:add_server_reload_listeners
 ServerLifecycleEvents.END_DATA_PACK_RELOAD	covered	hook:tags_updated	ServerDataLoad phase; a failed reload keeps the old data and fires nothing
-ServerLifecycleEvents.BEFORE_SAVE	partial	hook:level_save	per level; no whole-server before/after pair
-ServerLifecycleEvents.AFTER_SAVE	partial	hook:level_save	as BEFORE_SAVE
+ServerLifecycleEvents.BEFORE_SAVE	covered	hook:world_saving	before any level is written; level_save follows per level
+ServerLifecycleEvents.AFTER_SAVE	covered	hook:world_saved	after every level and the world metadata
 ServerTickEvents.START_SERVER_TICK	covered	hook:server_tick
 ServerTickEvents.END_SERVER_TICK	covered	hook:server_tick
 ServerTickEvents.START_LEVEL_TICK	covered	hook:level_tick_pre

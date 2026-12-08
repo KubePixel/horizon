@@ -365,6 +365,12 @@ impl Hooks for Lifecycle {
             .unwrap()
             .push(format!("save {}", event.dimension));
     }
+    fn world_saving(&self, _: &mut dyn mod_api::ServerHost, _: &mut mod_api::WorldSavingEvent) {
+        LIFECYCLE.lock().unwrap().push("saving".into());
+    }
+    fn world_saved(&self, _: &mut dyn mod_api::ServerHost, _: &mut mod_api::WorldSavedEvent) {
+        LIFECYCLE.lock().unwrap().push("saved".into());
+    }
 }
 
 fn lifecycle() -> Vec<String> {
@@ -434,15 +440,16 @@ fn a_mod_hears_a_chunk_load_unload_and_a_level_save_in_a_real_world() {
         game.update_world();
         assert_eq!(lifecycle(), ["load minecraft:overworld new=true"]);
 
-        // A save of the level is told once for the level, after its chunks were written.
+        // A save of the level is told once for the level, after its chunks were written, between
+        // the whole world's `world_saving` and `world_saved`.
         command(game, "setblock 1601 100 1601 minecraft:stone");
         game.tick_world(true).unwrap();
         game.save_all_reply();
         let saved = lifecycle();
-        assert!(
-            saved.iter().any(|line| line == "save minecraft:overworld"),
-            "{saved:?}"
-        );
+        let at = |what: &str| saved.iter().position(|line| line == what);
+        let level = at("save minecraft:overworld").expect("the level save");
+        assert_eq!(at("saving"), Some(0), "{saved:?}");
+        assert!(at("saved").is_some_and(|s| s > level), "{saved:?}");
 
         // Letting it go tells the unload, and it saved the edit first.
         command(game, "forceload remove 1600 1600");
