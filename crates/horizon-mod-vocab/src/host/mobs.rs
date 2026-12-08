@@ -146,6 +146,14 @@ pub trait MobsBackend {
     #[access(WorldOnly)]
     fn mob_no_ai(&self, mob: MobRef) -> Option<bool>;
     /// Side: server.
+    /// Fabric's `EntityLoadData.spawnReason`: why the mob spawned. The reason vanilla finalizes it
+    /// for (natural spawning, chunk generation, spawners, `/summon`, spawn eggs, conversions,
+    /// raids...), `SpawnReason::Load` for one that came back from saved data. None for a mob made
+    /// without a reason (a breeding, an infested block's silverfish) and for anything but a mob.
+    /// Not saved: a mob loaded again answers `Load`.
+    #[access(WorldOnly)]
+    fn mob_spawn_reason(&self, mob: MobRef) -> Option<SpawnReason>;
+    /// Side: server.
     /// Whether a mod paused the mob's AI step with `set_ai_paused`. False
     /// for a mob no mod paused, whether or not it has `NoAI`. None for a
     /// stale or held-out handle, anything but a mob, the dragon, or on a

@@ -2363,7 +2363,14 @@ impl Game<'_> {
         if let Some(Arg::Str(nbt)) = ctx.get("nbt").cloned() {
             // With an NBT argument the entity is built from it, unfinalized.
             let before = self.spawned_mark();
-            let name = match self.summon_with_nbt(&kind, pos, &nbt)? {
+            let summoned = self.summon_with_nbt(&kind, pos, &nbt)?;
+            // `loadEntityRecursive(tag, level, EntitySpawnReason.COMMAND)`, not a load from disk.
+            if let Some(Target::Mob(id)) = summoned
+                && let Some(m) = self.mobs.iter_mut().find(|m| m.id == id)
+            {
+                m.spawn_reason = Some(horizon_client::mobs::spawn_rules::Reason::Command);
+            }
+            let name = match summoned {
                 Some(target) => self.target_name(target),
                 // Spawned as a kind no command target stands for (evoker
                 // fangs, area effect clouds, experience orbs):

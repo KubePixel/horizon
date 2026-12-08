@@ -2742,3 +2742,4 @@ horizon-client game::native_hooks::client_entity_hooks_tests::a_client_tells_tit
 horizon-client game::native_hooks::bed_occupation_tests::a_mod_hears_bed_occupation_and_may_handle_it lib daily resources
 horizon-client game::native_hooks::client_extension_tests::a_block_part_picks_its_particle_sprite_by_position lib daily resources
 horizon-client game::native_components::enchantment_conflict_tests::item_can_be_enchanted_with_follows_primary_and_supported_items lib daily resources
+horizon-client game::native_mob_spawn_reason_tests::a_mob_tells_why_it_spawned lib daily resources

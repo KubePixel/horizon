@@ -492,6 +492,13 @@ impl Game<'_> {
         };
         Some(self.mobs.iter().find(|m| m.id == id && !m.removed)?.no_ai)
     }
+    /// Fabric's `EntityLoadData.spawnReason`.
+    pub(super) fn mob_spawn_reason(&self, mob: MobRef) -> Option<mod_api::SpawnReason> {
+        let Target::Mob(id) = self.native_entity_target(mob.entity())? else {
+            return None;
+        };
+        self.mobs.iter().find(|m| m.id == id && !m.removed)?.spawn_reason
+    }
 
     /// `Mob.setNoAi`: whether the mob's own AI runs. With no AI the mob
     /// stands (what NoAI keeps in vanilla still runs), and the flag is

@@ -1543,6 +1543,10 @@ pub struct Mob {
     pub join: crate::join_seq::JoinSeq,
     pub id: u32,
     pub kind: Arc<MobType>,
+    /// Why it spawned (Fabric's `EntityLoadData.spawnReason`): the reason it was finalized for,
+    /// `Load` when it came back from saved data, None for a mob made without one (a breeding, a
+    /// block's or an item's mob). Not saved.
+    pub spawn_reason: Option<crate::mobs::spawn_rules::Reason>,
     pub position: Vec3,
     pub previous: Vec3,
     pub velocity: Vec3,
@@ -3859,6 +3863,7 @@ impl Mob {
             previous_head_yaw: yaw,
             head_pitch: 0.0,
             previous_head_pitch: 0.0,
+            spawn_reason: None,
             on_ground: false,
             horizontal_collision: false,
             vertical_collision_below: false,

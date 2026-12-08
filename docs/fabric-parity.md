@@ -247,8 +247,8 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| interfaces | 29 | 14 | 5 | 9 | 57 |
-| calls in the sample | 76 | 14 | 0 | 2 | 92 |
+| interfaces | 30 | 13 | 5 | 9 | 57 |
+| calls in the sample | 78 | 12 | 0 | 2 | 92 |
 
 | interface | module | vanilla classes | calls | status | Horizon route | note |
 | --- | --- | --- | ---: | --- | --- | --- |
@@ -274,7 +274,7 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 | `FabricItem.Properties` | `fabric-item-api-v1` | `Item.Properties` | 0 | **covered** | `modify_default_components`, `damage_item` | equipment slot through minecraft:equippable; custom damage |
 | `FabricItemStack` | `fabric-item-api-v1` | `ItemStack` | 7 | **covered** | host:item_crafting_remainder, host:item_can_be_enchanted_with | remainder, creator mod id, and canBeEnchantedWith on both sides (primary or acceptable, with the item parts' stored answers) |
 | `FabricTooltipFlag` | `fabric-item-api-v1` | `TooltipFlag` | 1 | **covered** | `item_tooltip` | advanced and creative flags passed in |
-| `EntityLoadData` | `fabric-lifecycle-events-v1` | `Entity` | 2 | **partial** | `entity_join_level` | loaded_from_disk covered; spawn reason only on finalize_spawn (mobs) |
+| `EntityLoadData` | `fabric-lifecycle-events-v1` | `Entity` | 2 | **covered** | `entity_join_level`, host:mob_spawn_reason | loaded_from_disk on the join; spawnReason per mob (finalize reason, Load from saved data, Command for /summon); None for non-mobs, as Fabric's null |
 | `FabricLootPoolBuilder` | `fabric-loot-api-v3` | `LootPool.Builder` | 6 | **covered** | `loot_table_load` | entries, conditions and functions edited in the pool JSON |
 | `FabricLootTableBuilder` | `fabric-loot-api-v3` | `LootTable.Builder` | 2 | **covered** | `loot_table_load` | pools and functions edited in the table JSON |
 | `FabricMenuProvider` | `fabric-menu-api-v1` | `MenuProvider` | 1 | **covered** | host:player_open_mod_menu | MenuReplace picks close-and-reopen or in place |
@@ -302,7 +302,7 @@ Fabric API adds these interfaces to vanilla classes; mods call their methods on 
 | `FabricRenderPipeline` | `fabric-rendering-v1` | `RenderPipeline` | 0 | **gap** | - | mod pipelines draw world quads only; no GUI pipeline draw or draw-mode control |
 | `FabricRenderPipeline.Builder` | `fabric-rendering-v1` | `RenderPipeline.Builder` | 0 | **gap** | - | as FabricRenderPipeline |
 | `FabricRenderPipeline.Snippet` | `fabric-rendering-v1` | `RenderPipeline.Snippet` | 0 | **gap** | - | as FabricRenderPipeline |
-| `FabricRenderState` | `fabric-rendering-v1` | `BlockBreakingRenderState`, `BlockEntityRenderState`, `BlockModelRenderState`, `BlockOutlineRenderState`, `CameraEntityRenderState`, `CameraRenderState`, `EntityRenderState`, `EntityRenderState.LeashState`, `FirstPersonHandsAndItemsRenderState`, `FogData`, `GameRenderState`, `GuiRenderState`, `ItemStackRenderState`, `ItemStackRenderState.LayerRenderState`, `LevelRenderState`, `LightmapRenderState`, `MapRenderState`, `MapRenderState.MapDecorationRenderState`, `MovingBlockRenderState`, `OptionsRenderState`, `PanoramaRenderState`, `ParticlesRenderState`, `PlayerRenderState`, `PlayerRenderState.ItemActivationRenderState`, `SkyRenderState`, `WeatherRenderState`, `WindowRenderState`, `WorldBorderRenderState` | 4 | **partial** | `extract_entity_render_state` | RenderData on entity and level states; none on block-entity render states |
+| `FabricRenderState` | `fabric-rendering-v1` | `BlockBreakingRenderState`, `BlockEntityRenderState`, `BlockModelRenderState`, `BlockOutlineRenderState`, `CameraEntityRenderState`, `CameraRenderState`, `EntityRenderState`, `EntityRenderState.LeashState`, `FirstPersonHandsAndItemsRenderState`, `FogData`, `GameRenderState`, `GuiRenderState`, `ItemStackRenderState`, `ItemStackRenderState.LayerRenderState`, `LevelRenderState`, `LightmapRenderState`, `MapRenderState`, `MapRenderState.MapDecorationRenderState`, `MovingBlockRenderState`, `OptionsRenderState`, `PanoramaRenderState`, `ParticlesRenderState`, `PlayerRenderState`, `PlayerRenderState.ItemActivationRenderState`, `SkyRenderState`, `WeatherRenderState`, `WindowRenderState`, `WorldBorderRenderState` | 4 | **partial** | `extract_entity_render_state` | RenderData on entity and level states; none on block-entity render states; the sample sets data on PlayerRenderState and LevelRenderState only |
 | `DataResourceStore` | `fabric-resource-loader-v1` | `MinecraftServer` | 0 | **covered** | `add_server_reload_listeners` | reload results kept in the mod's memory |
 | `FabricResource` | `fabric-resource-loader-v1` | `Resource` | 0 | **gap** | - | host:resource returns the winning bytes only; no pack source |
 | `FabricValueInput` | `fabric-serialization-api-v1` | `ValueInput` | 0 | **covered** | data:nbt | save data is an NBT compound (byte and long arrays included) |

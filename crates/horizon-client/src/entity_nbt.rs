@@ -1833,6 +1833,8 @@ fn mob_from_nbt_at(
     } else {
         Mob::remote_with_random(id, kind, position, yaw, random)
     };
+    // `EntityType.create(tag, level, EntitySpawnReason.LOAD)`.
+    m.spawn_reason = Some(crate::mobs::spawn_rules::Reason::Load);
     // `Entity.load` runs after the constructor, so the saved yaw wins over
     // what a type's register does to it (a shulker's register zeroes it).
     m.yaw = yaw;
