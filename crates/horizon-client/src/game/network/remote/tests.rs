@@ -5380,3 +5380,93 @@ fn a_servers_mannequin_is_drawn_in_its_pose() {
         assert_eq!(mannequin(game).extra.swim.amount(1.0), 1.0, "swum forward");
     });
 }
+
+/// `client_connection_phase` (Fabric's `ClientLoginConnectionEvents` and
+/// `ClientConfigurationConnectionEvents`), through a real piped connection: a full login and
+/// configuration, a server that hangs up during the login, and one that hangs up during the
+/// configuration. The play phase is `client_player_logging_in`'s, so a joined client hears no end.
+#[test]
+#[ignore = "daily"]
+fn a_mod_hears_the_login_and_configuration_phases_and_where_the_connection_ended() {
+    use crate::game::native_entity_refs::tests::with_client_game;
+    use horizon_protocol::{
+        connection::{Connection, Pipe},
+        packets::login,
+    };
+    use mod_api::ClientConnectionPhase as P;
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Clone, Default)]
+    struct Phases(Arc<Mutex<Vec<P>>>);
+    #[mod_api::__subscriptions]
+    impl mod_api::Hooks for Phases {
+        fn client_connection_phase(
+            &self,
+            _: &mut dyn mod_api::ClientHost,
+            event: &mut mod_api::ClientConnectionPhaseEvent,
+        ) {
+            self.0.lock().unwrap().push(event.phase);
+        }
+    }
+    /// Polls the connection's events until `heard` holds `n` phases (or 5 s pass).
+    fn pump(game: &mut super::Game<'_>, heard: &Phases, n: usize) -> Vec<P> {
+        for _ in 0..500 {
+            let _ = game.poll_remote_events();
+            if heard.0.lock().unwrap().len() >= n {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        std::mem::take(&mut *heard.0.lock().unwrap())
+    }
+    /// A connection the test's server end drops after `steps` login steps: 0 hangs up
+    /// before the login finishes, 1 after the client acknowledged it (in configuration).
+    fn hang_up(game: &mut super::Game<'_>, steps: u32) {
+        game.options.execution_role = super::super::execution_role::ExecutionRole::Client;
+        let (client, server) = Pipe::pair();
+        game.connect_local(client, "PhaseTest").unwrap();
+        let (mut reader, mut writer) = Connection::local(server).split();
+        reader.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+        reader.recv().unwrap();
+        reader.recv().unwrap();
+        if steps > 0 {
+            let finished = login::Clientbound::LoginFinished(login::LoginFinished {
+                profile: login::GameProfile {
+                    uuid: 42,
+                    name: "PhaseTest".into(),
+                    properties: vec![],
+                },
+                session: 1,
+            });
+            writer.send(&finished.encode()).unwrap();
+            reader.recv().unwrap(); // LoginAcknowledged
+        }
+        drop((reader, writer));
+    }
+
+    let heard = Phases::default();
+    let mods: mod_api::Mods =
+        vec![mod_api::ModEntry::new("phases", Box::new(heard.clone()))].into();
+    mod_platform::testing::with_mods(mods, || {
+        with_client_game(|game| {
+            let ends = connect_menu_test(game);
+            assert_eq!(
+                pump(game, &heard, 3),
+                [P::LoginStart, P::ConfigurationStart, P::ConfigurationComplete]
+            );
+            drop(ends);
+            assert_eq!(pump(game, &heard, 1), [], "a joined client's end is the play phase's");
+        });
+        with_client_game(|game| {
+            hang_up(game, 0);
+            assert_eq!(pump(game, &heard, 2), [P::LoginStart, P::LoginDisconnect]);
+        });
+        with_client_game(|game| {
+            hang_up(game, 1);
+            assert_eq!(
+                pump(game, &heard, 3),
+                [P::LoginStart, P::ConfigurationStart, P::ConfigurationDisconnect]
+            );
+        });
+    });
+}

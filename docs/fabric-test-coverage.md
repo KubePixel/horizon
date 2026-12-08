@@ -7,20 +7,12 @@ reached, **none** has no test naming it, **data** is the vanilla data format its
 
 | | rows | behaviour | dispatch | none | data |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Events | 192 | 185 | 7 | 0 | 0 |
+| Events | 192 | 192 | 0 | 0 | 0 |
 | Injected interfaces | 47 | 44 | 0 | 0 | 3 |
 
-## Events: without a behaviour test (7)
+## Events: without a behaviour test (0)
 
-| row | route | strength | best test |
-| --- | --- | --- | --- |
-| `ClientConfigurationConnectionEvents.INIT` | `hook:client_connection_phase` | dispatch | `direct_login_preserves_hostname_and_negotiates_brand` |
-| `ClientConfigurationConnectionEvents.START` | `hook:client_connection_phase` | dispatch | `direct_login_preserves_hostname_and_negotiates_brand` |
-| `ClientConfigurationConnectionEvents.COMPLETE` | `hook:client_connection_phase` | dispatch | `direct_login_preserves_hostname_and_negotiates_brand` |
-| `ClientConfigurationConnectionEvents.DISCONNECT` | `hook:client_connection_phase` | dispatch | `direct_login_preserves_hostname_and_negotiates_brand` |
-| `ClientConfigurationConnectionEvents.READY` | `hook:client_connection_phase` | dispatch | `direct_login_preserves_hostname_and_negotiates_brand` |
-| `ClientLoginConnectionEvents.INIT` | `hook:client_connection_phase` | dispatch | `direct_login_preserves_hostname_and_negotiates_brand` |
-| `ClientLoginConnectionEvents.DISCONNECT` | `hook:client_connection_phase` | dispatch | `direct_login_preserves_hostname_and_negotiates_brand` |
+None.
 
 ## Injected interfaces: without a behaviour test (0)
 
@@ -180,14 +172,14 @@ None.
 | `ServerPlayConnectionEvents.INIT` | behaviour | `crates/horizon-client/src/game/native_hooks/client_information_updated.rs::the_joined_client_information_is_heard_before_the_login` |
 | `ServerPlayConnectionEvents.JOIN` | behaviour | `crates/horizon-client/src/game/native_hooks/client_information_updated.rs::the_joined_client_information_is_heard_before_the_login` |
 | `ServerPlayConnectionEvents.DISCONNECT` | behaviour | `crates/horizon-client/src/game/modding/native_entity_refs.rs::connectionless_guest_has_no_transport` |
-| `ClientConfigurationConnectionEvents.INIT` | dispatch | `crates/horizon-client/src/net.rs::direct_login_preserves_hostname_and_negotiates_brand` |
-| `ClientConfigurationConnectionEvents.START` | dispatch | `crates/horizon-client/src/net.rs::direct_login_preserves_hostname_and_negotiates_brand` |
-| `ClientConfigurationConnectionEvents.COMPLETE` | dispatch | `crates/horizon-client/src/net.rs::direct_login_preserves_hostname_and_negotiates_brand` |
-| `ClientConfigurationConnectionEvents.DISCONNECT` | dispatch | `crates/horizon-client/src/net.rs::direct_login_preserves_hostname_and_negotiates_brand` |
-| `ClientConfigurationConnectionEvents.READY` | dispatch | `crates/horizon-client/src/net.rs::direct_login_preserves_hostname_and_negotiates_brand` |
-| `ClientLoginConnectionEvents.INIT` | dispatch | `crates/horizon-client/src/net.rs::direct_login_preserves_hostname_and_negotiates_brand` |
-| `ClientLoginConnectionEvents.QUERY_START` | behaviour | `crates/horizon-client/src/game/modding/payload_transport/config_tests.rs::a_configuration_task_holds_the_client_until_it_answers` |
-| `ClientLoginConnectionEvents.DISCONNECT` | dispatch | `crates/horizon-client/src/net.rs::direct_login_preserves_hostname_and_negotiates_brand` |
+| `ClientConfigurationConnectionEvents.INIT` | behaviour | `crates/horizon-client/src/game/network/remote/tests.rs::a_mod_hears_the_login_and_configuration_phases_and_where_the_connection_ended` |
+| `ClientConfigurationConnectionEvents.START` | behaviour | `crates/horizon-client/src/game/network/remote/tests.rs::a_mod_hears_the_login_and_configuration_phases_and_where_the_connection_ended` |
+| `ClientConfigurationConnectionEvents.COMPLETE` | behaviour | `crates/horizon-client/src/game/network/remote/tests.rs::a_mod_hears_the_login_and_configuration_phases_and_where_the_connection_ended` |
+| `ClientConfigurationConnectionEvents.DISCONNECT` | behaviour | `crates/horizon-client/src/game/network/remote/tests.rs::a_mod_hears_the_login_and_configuration_phases_and_where_the_connection_ended` |
+| `ClientConfigurationConnectionEvents.READY` | behaviour | `crates/horizon-client/src/game/network/remote/tests.rs::a_mod_hears_the_login_and_configuration_phases_and_where_the_connection_ended` |
+| `ClientLoginConnectionEvents.INIT` | behaviour | `crates/horizon-client/src/game/network/remote/tests.rs::a_mod_hears_the_login_and_configuration_phases_and_where_the_connection_ended` |
+| `ClientLoginConnectionEvents.QUERY_START` | behaviour | `crates/horizon-client/src/game/network/remote/tests.rs::a_mod_hears_the_login_and_configuration_phases_and_where_the_connection_ended` |
+| `ClientLoginConnectionEvents.DISCONNECT` | behaviour | `crates/horizon-client/src/game/network/remote/tests.rs::a_mod_hears_the_login_and_configuration_phases_and_where_the_connection_ended` |
 | `ClientPlayConnectionEvents.INIT` | behaviour | `crates/horizon-client/src/game/interface/neoforge_coverage_client_tests.rs::a_mod_hears_the_client_log_in_with_its_entity_and_profile_once` |
 | `ClientPlayConnectionEvents.JOIN` | behaviour | `crates/horizon-client/src/game/interface/neoforge_coverage_client_tests.rs::a_mod_hears_the_client_log_in_with_its_entity_and_profile_once` |
 | `ClientPlayConnectionEvents.DISCONNECT` | behaviour | `crates/horizon-client/src/game/interface/neoforge_coverage_client_tests.rs::leaving_the_server_tells_mods_the_player_is_logging_out_then_disconnecting` |

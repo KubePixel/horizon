@@ -19,13 +19,13 @@ A test is then evidence for a hook when that union names `fire_<hook>`, `native_
 - All 896 hooks also have a generated dispatch fixture (`crates/horizon-mod-api-gen/dispatch-tests`, stubs compile and dispatch); it is a baseline and not counted.
 - Remaining limits: reach is by name, not by type checking, so it over-approximates (a common helper name or a fixture type name shared by two files of a tree attributes both) and under-approximates when a helper lives outside the module tree, is named by a macro or constant, or a route is exercised only by a hook that the listener never names; a helper's assertion is credited to every test calling it even if that assertion is about another route; data fields and systems are matched by name patterns and are coarse; client vs server comes from the test body (`with_client_game`, `LoopSide::Client`, client-only crates), not from the hook. `python tools/neoforge_test_coverage.py --self-test` checks each resolution rule on synthetic snippets.
 
-Tests scanned: 23812 `#[test]` fns in 4028 files (3177 wasm, 20635 native, 5587 client-side).
+Tests scanned: 23813 `#[test]` fns in 4028 files (3177 wasm, 20636 native, 5588 client-side).
 
 ## Totals
 
 | Units | Count | behaviour | dispatch | none | behaviour % |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| hooks (all declared) | 984 | 981 | 2 | 1 | 100% |
+| hooks (all declared) | 984 | 982 | 1 | 1 | 100% |
 | NeoForge events | 379 | 379 | 0 | 0 | 100% |
 | extension rows (Covered) | 394 | 394 | 0 | 0 | 100% |
 | parity systems | 47 | 47 | 0 | 0 | 100% |
@@ -40,7 +40,7 @@ Events: 389 total, 10 "not needed" are excluded above. Extension rows: Covered r
 | menus | - | - | - | - |
 | block entities | - | - | - | - |
 | fluids | - | - | - | - |
-| networking | - | - | - | - |
+| networking | 1 | - | - | - |
 | registries | - | - | - | - |
 | lifecycle | - | - | - | - |
 | client rendering | - | - | - | - |
@@ -48,11 +48,11 @@ Events: 389 total, 10 "not needed" are excluded above. Extension rows: Covered r
 | living | - | - | - | - |
 | entities | - | - | - | - |
 | items | - | - | - | - |
-| blocks | - | - | - | 1 |
+| blocks | - | - | - | - |
 | data | - | - | - | - |
 | world | - | - | - | - |
 | other | - | - | - | - |
-| total | 0 | 0 | 0 | 1 |
+| total | 1 | 0 | 0 | 0 |
 
 ### Regression list
 
@@ -62,7 +62,7 @@ Routes earlier versions of the tool wrongly reported as `none` / `dispatch`; eac
 
 | Units with behaviour evidence | native | wasm | client | server | native-only (no wasm at all) | wasm-only |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| hooks (all declared) | 841 | 508 | 740 | 523 | 351 | 113 |
+| hooks (all declared) | 842 | 508 | 741 | 523 | 351 | 112 |
 | NeoForge events | 323 | 233 | 283 | 243 | 108 | 38 |
 | extension rows (Covered) | 362 | 180 | 376 | 193 | 179 | 32 |
 | parity systems | 47 | 34 | 42 | 43 | 10 | 0 |
@@ -79,7 +79,7 @@ Counts are behaviour / dispatch / none. Hook areas come from the hook's scope an
 | menus | 43/0/0 | 8/0/0 | 4/0/0 | 2/0/0 |
 | block entities | 32/0/0 | 2/0/0 | 9/0/0 | - |
 | fluids | 33/0/0 | 6/0/0 | 18/0/0 | 3/0/0 |
-| networking | 11/1/0 | 7/0/0 | 8/0/0 | 3/0/0 |
+| networking | 12/0/0 | 7/0/0 | 8/0/0 | 3/0/0 |
 | registries | 41/0/1 | 31/0/0 | 22/0/0 | 2/0/0 |
 | lifecycle | 17/0/0 | 11/0/0 | - | 1/0/0 |
 | client rendering | 160/0/0 | 92/0/0 | 52/0/0 | 12/0/0 |
@@ -1049,15 +1049,14 @@ Systems marked `none` with 0 tests and "see events / extension units" are aggreg
 
 ## Ranked: untested or dispatch-only hooks
 
-3 of 984 hooks have no behaviour evidence (1 none, 2 dispatch-only). Ranked by strength, then by the number of NeoForge events/rows that name the hook. Top 150 here; every hook is in the TSV (`kind=hook`).
+2 of 984 hooks have no behaviour evidence (1 none, 1 dispatch-only). Ranked by strength, then by the number of NeoForge events/rows that name the hook. Top 150 here; every hook is in the TSV (`kind=hook`).
 
 | # | Hook | Now | Area | NeoForge rows naming it | Side |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 1 | `register_block_model_emitters` | none | registries | 0 | client |
-| 2 | `client_connection_phase` | dispatch | networking | 0 | client |
-| 3 | `emissive` | dispatch | other | 0 | client |
+| 2 | `emissive` | dispatch | other | 0 | client |
 
-Weak hooks by area: networking 0 none + 1 dispatch, registries 1 none + 0 dispatch, other 0 none + 1 dispatch.
+Weak hooks by area: registries 1 none + 0 dispatch, other 0 none + 1 dispatch.
 
 ## Work packages
 
@@ -1279,14 +1278,13 @@ Split of the untested and weak routes (hooks, host and Registrar methods that Ne
 | `launcher/tests/startup.rs` | `cli_settings_work_with_one_mib_process_stack` | the Windows launcher-processes job runs it by name |
 | `launcher/tests/startup.rs` | `hardware_probes_run_hidden_after_the_first_frame` | requires an interactive Windows desktop and graphics adapter |
 
-### Hooks whose doc claims behaviour no test checks (3)
+### Hooks whose doc claims behaviour no test checks (2)
 
 Hooks without behaviour evidence whose doc comment is longer than 160 characters (it describes engine behaviour: what is read where, what is dropped, what cancel does), longest doc first; top 60 shown with the first claim sentence.
 
 | Hook | Now | Doc length | First claim |
 | --- | ---: | ---: | ---: |
 | `register_block_model_emitters` | none | 665 | Native quads made while a block meshes (Fabric's `FabricBlockStateModelPart. |
-| `client_connection_phase` | dispatch | 379 | This client's connection to a server reached `phase` (`ClientConnectionPhase`): the login starting or ending early, a configuration starting (after the login, o |
 | `emissive` | dispatch | 202 | Per-pixel alpha in the overlay marks full-bright material, without illuminating the surrounding block or changing gameplay light. |
 
 ### Named APIs that do not exist in the code

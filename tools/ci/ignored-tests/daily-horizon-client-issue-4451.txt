@@ -2746,3 +2746,4 @@ horizon-client game::native_components::enchantment_conflict_tests::item_can_be_
 horizon-client game::native_mob_spawn_reason_tests::a_mob_tells_why_it_spawned lib daily resources
 horizon-client game::native_player_destroyed_block_tests::a_canceled_break_is_told_to_every_mod lib daily resources
 horizon-client-lib native_client_hooks::test_hooks::a_mod_changes_an_enchantment_as_it_loads lib daily resources
+horizon-client game::remote::tests::a_mod_hears_the_login_and_configuration_phases_and_where_the_connection_ended lib daily resources
