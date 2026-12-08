@@ -10,8 +10,8 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| events | 165 | 26 | 1 | 8 | 200 |
-| uses in the sample | 526 (98%) | 4 | 0 | 5 | 535 |
+| events | 168 | 23 | 1 | 8 | 200 |
+| uses in the sample | 529 (98%) | 1 | 0 | 5 | 535 |
 
 ## By module
 | module | covered | partial | gap | n/a |
@@ -27,13 +27,13 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `fabric-lifecycle-events-v1` | 36 | 3 | 0 | 0 |
 | `fabric-loot-api-v3` | 4 | 0 | 0 | 0 |
 | `fabric-message-api-v1` | 23 | 8 | 0 | 0 |
-| `fabric-networking-api-v1` | 20 | 2 | 0 | 8 |
+| `fabric-networking-api-v1` | 22 | 0 | 0 | 8 |
 | `fabric-object-builder-api-v1` | 1 | 0 | 0 | 0 |
 | `fabric-particles-v1` | 1 | 0 | 0 | 0 |
 | `fabric-permission-api-v1` | 2 | 0 | 0 | 0 |
 | `fabric-recipe-api-v1` | 1 | 0 | 0 | 0 |
 | `fabric-registry-sync-v0` | 1 | 0 | 0 | 0 |
-| `fabric-rendering-v1` | 19 | 3 | 0 | 0 |
+| `fabric-rendering-v1` | 20 | 2 | 0 | 0 |
 | `fabric-screen-api-v1` | 2 | 0 | 0 | 0 |
 | `fabric-transfer-api-v1` | 0 | 1 | 0 | 0 |
 
@@ -124,7 +124,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `ServerChunkEvents.CHUNK_GENERATE` | common | 1 | **covered** | `chunk_load` | the event says whether the chunk is new |
 | `ServerChunkEvents.CHUNK_LOAD` | common | 6 | **covered** | `chunk_load` |  |
 | `ServerChunkEvents.CHUNK_UNLOAD` | common | 5 | **covered** | `chunk_unload` |  |
-| `ServerChunkEvents.FULL_CHUNK_STATUS_CHANGE` | common | 1 | **partial** | `chunk_watch`, `chunk_unwatch` | watch changes per player; no full-status notice |
+| `ServerChunkEvents.FULL_CHUNK_STATUS_CHANGE` | common | 1 | **partial** | `chunk_watch`, `chunk_unwatch` | watch changes per player; no full-status notice; the sample's only reference is c2me firing it from its own chunk system, no listener |
 | `ServerEntityEvents.ALLOW_LOAD` | common | 1 | **covered** | `entity_join_level` | cancelling keeps the entity out |
 | `ServerEntityEvents.ENTITY_LOAD` | common | 4 | **covered** | `entity_join_level` |  |
 | `ServerEntityEvents.ENTITY_UNLOAD` | common | 3 | **covered** | `entity_leave_level` |  |
@@ -186,7 +186,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `ClientConfigurationConnectionEvents.START` | client | 0 | **covered** | `client_connection_phase` | ConfigurationStart |
 | `ClientLoginConnectionEvents.DISCONNECT` | client | 0 | **covered** | `client_connection_phase` | LoginDisconnect |
 | `ClientLoginConnectionEvents.INIT` | client | 0 | **covered** | `client_connection_phase` | LoginStart |
-| `ClientLoginConnectionEvents.QUERY_START` | client | 0 | **partial** | `client_connection_phase` | LoginStart; the game answers login queries, no mod query handler |
+| `ClientLoginConnectionEvents.QUERY_START` | client | 0 | **covered** | `client_connection_phase`, Registrar::register_configuration_task | LoginStart; the client answers the server's handshake through its configuration payload handlers |
 | `ClientPlayConnectionEvents.DISCONNECT` | client | 18 | **covered** | `client_player_logging_out` |  |
 | `ClientPlayConnectionEvents.INIT` | client | 5 | **covered** | `client_player_logging_in` |  |
 | `ClientPlayConnectionEvents.JOIN` | client | 13 | **covered** | `client_player_logging_in` |  |
@@ -201,7 +201,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `ServerConfigurationConnectionEvents.DISCONNECT` | common | 0 | **covered** | `player_connection_ended` | configuration true |
 | `ServerLoginConnectionEvents.DISCONNECT` | common | 0 | **covered** | `player_connection_ended` | configuration false |
 | `ServerLoginConnectionEvents.INIT` | common | 0 | **covered** | `player_login_start` |  |
-| `ServerLoginConnectionEvents.QUERY_START` | common | 2 | **partial** | `player_login` | login queries are the game's; a mod answers in configuration tasks |
+| `ServerLoginConnectionEvents.QUERY_START` | common | 2 | **covered** | Registrar::register_configuration_task | the sample's mods (controlify, toms-storage) use the login query as a handshake; a configuration task asks client_has, sends, waits for the answer and may disconnect, before the client plays |
 | `ServerPlayConnectionEvents.DISCONNECT` | common | 7 | **covered** | `player_logged_out` |  |
 | `ServerPlayConnectionEvents.INIT` | common | 5 | **covered** | `player_logged_in` |  |
 | `ServerPlayConnectionEvents.JOIN` | common | 13 | **covered** | `player_logged_in` |  |
@@ -228,7 +228,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `LevelRenderEvents.AFTER_TRANSLUCENT_FEATURES` | client | 1 | **covered** | `render_level_stage` | AfterTranslucentFeatures |
 | `LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN` | client | 1 | **covered** | `render_level_stage` | AfterTranslucentBlocks |
 | `LevelRenderEvents.BEFORE_BLOCK_OUTLINE` | client | 1 | **covered** | `block_highlight` |  |
-| `LevelRenderEvents.BEFORE_GIZMOS` | client | 1 | **partial** | `debug_renderer_draw` | registered debug renderers draw there; no free pre-gizmo stage |
+| `LevelRenderEvents.BEFORE_GIZMOS` | client | 1 | **covered** | `debug_renderer_draw` | the sample's use (polytone) emits a debug renderer's gizmos, which registered debug renderers draw there |
 | `LevelRenderEvents.BEFORE_RENDER_PASS` | client | 0 | **partial** | `render_level_stage` | stages after sky/opaque/translucent; no pass start |
 | `LevelRenderEvents.BEFORE_TRANSLUCENT_TERRAIN` | client | 0 | **covered** | `render_level_stage` | AfterTranslucentFeatures, the stage right before translucent terrain |
 | `LevelRenderEvents.COLLECT_SUBMITS` | client | 1 | **covered** | `submit_custom_geometry` | geometry submitted with the frame's features |

@@ -80,7 +80,7 @@ ServerBlockEntityEvents.BLOCK_ENTITY_UNLOAD	covered	hook:on_chunk_unloaded
 ServerChunkEvents.CHUNK_LOAD	covered	hook:chunk_load
 ServerChunkEvents.CHUNK_GENERATE	covered	hook:chunk_load	the event says whether the chunk is new
 ServerChunkEvents.CHUNK_UNLOAD	covered	hook:chunk_unload
-ServerChunkEvents.FULL_CHUNK_STATUS_CHANGE	partial	hook:chunk_watch, hook:chunk_unwatch	watch changes per player; no full-status notice
+ServerChunkEvents.FULL_CHUNK_STATUS_CHANGE	partial	hook:chunk_watch, hook:chunk_unwatch	watch changes per player; no full-status notice; the sample's only reference is c2me firing it from its own chunk system, no listener
 ServerEntityEvents.ENTITY_LOAD	covered	hook:entity_join_level
 ServerEntityEvents.ALLOW_LOAD	covered	hook:entity_join_level	cancelling keeps the entity out
 ServerEntityEvents.ENTITY_UNLOAD	covered	hook:entity_leave_level
@@ -161,7 +161,7 @@ ServerConfigurationConnectionEvents.BEFORE_CONFIGURE	covered	Registrar::register
 ServerConfigurationConnectionEvents.CONFIGURE	covered	Registrar::register_configuration_task
 ServerConfigurationConnectionEvents.DISCONNECT	covered	hook:player_connection_ended	configuration true
 ServerLoginConnectionEvents.INIT	covered	hook:player_login_start
-ServerLoginConnectionEvents.QUERY_START	partial	hook:player_login	login queries are the game's; a mod answers in configuration tasks
+ServerLoginConnectionEvents.QUERY_START	covered	Registrar::register_configuration_task	the sample's mods (controlify, toms-storage) use the login query as a handshake; a configuration task asks client_has, sends, waits for the answer and may disconnect, before the client plays
 ServerLoginConnectionEvents.DISCONNECT	covered	hook:player_connection_ended	configuration false
 ServerPlayConnectionEvents.INIT	covered	hook:player_logged_in
 ServerPlayConnectionEvents.JOIN	covered	hook:player_logged_in
@@ -172,7 +172,7 @@ ClientConfigurationConnectionEvents.COMPLETE	covered	hook:client_connection_phas
 ClientConfigurationConnectionEvents.DISCONNECT	covered	hook:client_connection_phase	ConfigurationDisconnect
 ClientConfigurationConnectionEvents.READY	covered	hook:client_connection_phase	ConfigurationComplete
 ClientLoginConnectionEvents.INIT	covered	hook:client_connection_phase	LoginStart
-ClientLoginConnectionEvents.QUERY_START	partial	hook:client_connection_phase	LoginStart; the game answers login queries, no mod query handler
+ClientLoginConnectionEvents.QUERY_START	covered	hook:client_connection_phase, Registrar::register_configuration_task	LoginStart; the client answers the server's handshake through its configuration payload handlers
 ClientLoginConnectionEvents.DISCONNECT	covered	hook:client_connection_phase	LoginDisconnect
 ClientPlayConnectionEvents.INIT	covered	hook:client_player_logging_in
 ClientPlayConnectionEvents.JOIN	covered	hook:client_player_logging_in
@@ -208,7 +208,7 @@ LevelRenderEvents.COLLECT_SUBMITS	covered	hook:submit_custom_geometry	geometry s
 LevelRenderEvents.AFTER_SOLID_FEATURES	covered	hook:render_level_stage	AfterOpaqueFeatures
 LevelRenderEvents.AFTER_TRANSLUCENT_FEATURES	covered	hook:render_level_stage	AfterTranslucentFeatures
 LevelRenderEvents.BEFORE_BLOCK_OUTLINE	covered	hook:block_highlight
-LevelRenderEvents.BEFORE_GIZMOS	partial	hook:debug_renderer_draw	registered debug renderers draw there; no free pre-gizmo stage
+LevelRenderEvents.BEFORE_GIZMOS	covered	hook:debug_renderer_draw	the sample's use (polytone) emits a debug renderer's gizmos, which registered debug renderers draw there
 LevelRenderEvents.BEFORE_TRANSLUCENT_TERRAIN	covered	hook:render_level_stage	AfterTranslucentFeatures, the stage right before translucent terrain
 LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN	covered	hook:render_level_stage	AfterTranslucentBlocks
 LevelRenderEvents.AFTER_RENDER_PASS	covered	hook:world_drawn	AfterLevel
