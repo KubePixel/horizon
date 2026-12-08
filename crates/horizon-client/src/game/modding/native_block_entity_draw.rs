@@ -1220,27 +1220,74 @@ impl Game<'_> {
         block: &str,
         properties: &[(&str, &str)],
     ) -> bool {
-        let registry = &self.pack.assets.registry;
-        let Some(mut state) = registry
-            .default_state(block)
-            .and_then(|id| registry.state(id))
-            .cloned()
-        else {
-            return false;
-        };
-        for (key, value) in properties {
-            match state.properties.get_mut(*key) {
-                Some(v) => *v = (*value).to_owned(),
-                None => return false,
-            }
-        }
-        let Some(id) = registry.id(&state) else {
+        let Some(id) = self.block_with(block, properties) else {
             return false;
         };
         let pose = draw.pose();
         let start = draw.vertices.len();
         self.block_model_vertices(id, 42, pose, draw.light, true, &mut draw.vertices);
         draw.glint_from(start);
+        true
+    }
+
+    /// `block`'s state with `properties`, the rest default.
+    fn block_with(&self, block: &str, properties: &[(&str, &str)]) -> Option<BlockStateId> {
+        let registry = &self.pack.assets.registry;
+        let mut state = registry
+            .default_state(block)
+            .and_then(|id| registry.state(id))
+            .cloned()?;
+        for (key, value) in properties {
+            *state.properties.get_mut(*key)? = (*value).to_owned();
+        }
+        registry.id(&state)
+    }
+
+    /// `native_draw_block`, then the crack of `stage` over the model's faces, as vanilla's
+    /// `SubmitNodeCollector.submitBreakingBlockModel` draws it: the world's crumbling overlay
+    /// (`breaking::geometry`), projected in the pose's frame (`SheetedDecalTextureGenerator`
+    /// with the pose's inverse). False, drawing nothing, for a stage above 9.
+    pub(super) fn native_draw_breaking_block(
+        &self,
+        draw: &mut BlockEntityDraw,
+        block: &str,
+        properties: &[(&str, &str)],
+        stage: u8,
+    ) -> bool {
+        let transparent = self
+            .renderer
+            .as_ref()
+            .is_some_and(|r| r.translucent_cracks_transparent());
+        let Some(sprite) = super::frame_geometry::crack_sprite(
+            &self.gui.atlas.sprites,
+            u32::from(stage),
+            transparent,
+        ) else {
+            return false;
+        };
+        let Some(id) = self.block_with(block, properties) else {
+            return false;
+        };
+        let Ok(models) = self.pack.render.model_catalog.collect_seeded(id, 42) else {
+            return false;
+        };
+        self.native_draw_block(draw, block, properties);
+        let translucent = models
+            .iter()
+            .any(|(_, model)| model.faces.iter().any(|f| f.translucent));
+        let (pose, start) = (draw.pose(), draw.vertices.len());
+        for (_, model) in models {
+            horizon_client::breaking::geometry(
+                model,
+                Vec3::ZERO,
+                translucent,
+                sprite,
+                &mut draw.vertices,
+            );
+        }
+        for v in &mut draw.vertices[start..] {
+            v.pos = pose.transform_point3(Vec3::from_array(v.pos)).to_array();
+        }
         true
     }
 
@@ -2787,6 +2834,51 @@ mod tests {
             faces[0] = Some(mod_api::CubeFace::new("mymod:block/missing"));
             assert!(!drawn.cube([0.0; 3], [16.0; 3], faces, 0xFFFFFF));
             assert_eq!(surface.vertices.len(), 4, "the casing face alone");
+        });
+    }
+
+    /// `BlockEntityDrawContext::breaking_block` (`submitBreakingBlockModel`) draws the block as
+    /// `block` does, then one crack quad over each of its faces on the destroy-stage pass in
+    /// the stage's sprite, under the same pose; a stage above 9 draws nothing.
+    #[test]
+    #[ignore = "daily"]
+    fn a_breaking_block_draws_its_model_and_the_stage_crack() {
+        use super::super::host::draw::GameBlockEntityDrawContext;
+        use mod_api::BlockEntityDrawContext;
+
+        super::super::native_entity_refs::tests::with_client_game(|game| {
+            let stone = mod_api::__private::block_key("minecraft:stone").unwrap();
+            let mut plain = draw();
+            assert!(GameBlockEntityDrawContext::new(game, &mut plain).block(stone, &[]));
+            let block = plain.vertices.len();
+            assert!(block > 0);
+
+            let mut surface = draw();
+            let mut drawn = GameBlockEntityDrawContext::new(game, &mut surface);
+            assert!(drawn.breaking_block(stone, &[], 3));
+            let (model, crack) = surface.vertices.split_at(block);
+            let pos = |vs: &[Vertex]| vs.iter().map(|v| (v.pos, v.uv, v.color)).collect::<Vec<_>>();
+            assert_eq!(pos(model), pos(&plain.vertices), "the block as `block` draws it");
+            assert_eq!(crack.len(), block, "a crack quad over each face");
+            let r = game.gui.atlas.sprites["block/destroy_stage_3"];
+            for v in crack {
+                assert_eq!(v.layer, 11, "the solid destroy-stage pass");
+                assert_eq!(
+                    v.light,
+                    horizon_client::breaking::stage_light([r.u0, r.v0])
+                );
+                assert_eq!(v.glint_uv, [r.u1 - r.u0, r.v1 - r.v0]);
+                assert!(
+                    model.iter().any(|m| m.pos == v.pos),
+                    "on the posed model: {:?}",
+                    v.pos
+                );
+            }
+
+            let mut refused = draw();
+            let mut drawn = GameBlockEntityDrawContext::new(game, &mut refused);
+            assert!(!drawn.breaking_block(stone, &[], 10));
+            assert!(refused.vertices.is_empty());
         });
     }
 

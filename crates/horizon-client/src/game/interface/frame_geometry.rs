@@ -656,7 +656,7 @@ fn stage_sprite(sprites: &Sprites, name: &str) -> Option<[f32; 4]> {
 /// Stage `stage`'s sprites. A solid block's crack is always classic; a translucent block's takes
 /// the transparency set only when the renderer draws it `transparent` (`OIT_CRUMBLING`), as the
 /// classic multiply would darken that set's black lines and double its white ones.
-fn crack_sprite(sprites: &Sprites, stage: u32, transparent: bool) -> Option<CrackSprite> {
+pub(in crate::game) fn crack_sprite(sprites: &Sprites, stage: u32, transparent: bool) -> Option<CrackSprite> {
     let solid = stage_sprite(sprites, DESTROY_STAGES.get(stage as usize)?)?;
     let translucent = DESTROY_STAGES_OIT
         .get(stage as usize)

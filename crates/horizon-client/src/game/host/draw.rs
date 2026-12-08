@@ -483,6 +483,13 @@ impl BlockEntityDrawContext for GameBlockEntityDrawContext<'_, '_> {
         self.game
             .native_draw_block(&mut *self.surface, block, properties)
     }
+    fn breaking_block(&mut self, block: BlockKey, properties: &[(&str, &str)], stage: u8) -> bool {
+        let Some(block) = mod_api::__private::block_key_id(block) else {
+            return false;
+        };
+        self.game
+            .native_draw_breaking_block(&mut *self.surface, block, properties, stage)
+    }
     fn item(
         &mut self,
         stack: &ItemStack,

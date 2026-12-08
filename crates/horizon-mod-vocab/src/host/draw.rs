@@ -498,6 +498,15 @@ pub trait BlockEntityDrawContext {
     fn block(&mut self, block: BlockKey, properties: &[(&str, &str)]) -> bool {
         unimplemented!("BlockEntityDrawContext::draw_block")
     }
+    /// Draws block `block`'s model as [`Self::block`] does, then the block-breaking crack
+    /// over it at `stage` (0 to 9, `block/destroy_stage_<stage>`), as vanilla's
+    /// `SubmitNodeCollector.submitBreakingBlockModel` (Fabric's) does: the crack lies on the
+    /// model's own faces with the look of a block being mined in the world, projected in the
+    /// pose's frame so it turns and scales with the block. False, drawing nothing, for an
+    /// unknown block or property or a stage above 9.
+    fn breaking_block(&mut self, block: BlockKey, properties: &[(&str, &str)], stage: u8) -> bool {
+        unimplemented!("BlockEntityDrawContext::draw_breaking_block")
+    }
     /// Draws `stack` under `draw`'s pose as an item is drawn in the world
     /// (`ItemModelResolver.updateForTopItem` and `ItemStackRenderState.submit`), centred on the
     /// pose's origin, in its model's `display` transform: `Fixed` as a
