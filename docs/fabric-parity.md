@@ -10,7 +10,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 
 | | covered | partial | gap | n/a | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| events | 189 | 3 | 0 | 8 | 200 |
+| events | 190 | 2 | 0 | 8 | 200 |
 | uses in the sample | 530 (99%) | 0 | 0 | 5 | 535 |
 
 ## By module
@@ -33,7 +33,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `fabric-permission-api-v1` | 2 | 0 | 0 | 0 |
 | `fabric-recipe-api-v1` | 1 | 0 | 0 | 0 |
 | `fabric-registry-sync-v0` | 1 | 0 | 0 | 0 |
-| `fabric-rendering-v1` | 21 | 1 | 0 | 0 |
+| `fabric-rendering-v1` | 22 | 0 | 0 | 0 |
 | `fabric-screen-api-v1` | 2 | 0 | 0 | 0 |
 | `fabric-transfer-api-v1` | 0 | 1 | 0 | 0 |
 
@@ -229,7 +229,7 @@ what is missing. **Gap** has no route yet. **n/a** is Fabric machinery a Horizon
 | `LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN` | client | 1 | **covered** | `render_level_stage` | AfterTranslucentBlocks |
 | `LevelRenderEvents.BEFORE_BLOCK_OUTLINE` | client | 1 | **covered** | `block_highlight` |  |
 | `LevelRenderEvents.BEFORE_GIZMOS` | client | 1 | **covered** | `debug_renderer_draw` | the sample's use (polytone) emits a debug renderer's gizmos, which registered debug renderers draw there |
-| `LevelRenderEvents.BEFORE_RENDER_PASS` | client | 0 | **partial** | `render_level_stage` | stages after sky/opaque/translucent; no pass start |
+| `LevelRenderEvents.BEFORE_RENDER_PASS` | client | 0 | **covered** | `render_level_stage`, host:visible_sections | the AfterSky stage, before any terrain; visible_sections gives the sections (the last drawn frame's camera) |
 | `LevelRenderEvents.BEFORE_TRANSLUCENT_TERRAIN` | client | 0 | **covered** | `render_level_stage` | AfterTranslucentFeatures, the stage right before translucent terrain |
 | `LevelRenderEvents.COLLECT_SUBMITS` | client | 1 | **covered** | `submit_custom_geometry` | geometry submitted with the frame's features |
 | `LevelRenderEvents.END_EXTRACTION` | client | 1 | **covered** | `extract_level_render_state` | as LevelExtractionEvents.END_EXTRACTION |

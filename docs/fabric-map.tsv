@@ -201,7 +201,7 @@ LivingEntityFeatureRenderEvents.ALLOW_CAPE_RENDER	covered	hook:render_player_pre
 LivingEntityRenderLayerRegistrationCallback.EVENT	covered	hook:register_entity_layers
 LevelExtractionEvents.AFTER_BLOCK_OUTLINE_EXTRACTION	covered	hook:block_highlight
 LevelExtractionEvents.END_EXTRACTION	covered	hook:extract_level_render_state	once a frame as the world is extracted, before drawing; the mod stores its own render data
-LevelRenderEvents.BEFORE_RENDER_PASS	partial	hook:render_level_stage	stages after sky/opaque/translucent; no pass start
+LevelRenderEvents.BEFORE_RENDER_PASS	covered	hook:render_level_stage, host:visible_sections	the AfterSky stage, before any terrain; visible_sections gives the sections (the last drawn frame's camera)
 LevelRenderEvents.START_MAIN	covered	hook:render_frame_pre, hook:render_level_stage	the sample's mods (polytone, kiwi) use it as a per-frame tick before the world draws; geometry goes at AfterSky, nothing draws before the sky
 LevelRenderEvents.AFTER_OPAQUE_TERRAIN	covered	hook:render_level_stage	AfterOpaqueBlocks
 LevelRenderEvents.COLLECT_SUBMITS	covered	hook:submit_custom_geometry	geometry submitted with the frame's features
