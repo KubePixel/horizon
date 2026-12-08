@@ -197,7 +197,7 @@ BuiltInBlockModelsCallback.EVENT	covered	hook:register_special_model_renderer
 ClientTooltipComponentCallback.EVENT	covered	hook:tooltip_component
 ExtractItemDecorationsCallback.EVENT	covered	hook:item_decorations	per item, as NeoForge: a part attached to each item it decorates (all of them through item_keys)
 InvalidateRenderStateCallback.EVENT	covered	hook:add_client_reload_listeners
-LivingEntityFeatureRenderEvents.ALLOW_CAPE_RENDER	partial	hook:render_player_pre	the whole player render; no cape-only veto
+LivingEntityFeatureRenderEvents.ALLOW_CAPE_RENDER	covered	hook:render_player_pre	hidden.hide_named("cape") leaves only the cape out this frame
 LivingEntityRenderLayerRegistrationCallback.EVENT	covered	hook:register_entity_layers
 LevelExtractionEvents.AFTER_BLOCK_OUTLINE_EXTRACTION	covered	hook:block_highlight
 LevelExtractionEvents.END_EXTRACTION	covered	hook:extract_level_render_state	once a frame as the world is extracted, before drawing; the mod stores its own render data
