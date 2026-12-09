@@ -138,6 +138,17 @@ impl Game<'_> {
     pub(super) fn block_sprites_version(&self) -> u64 {
         self.pack.context.render.generation
     }
+    /// For a client mod: the torch light flicker the lightmap adds to block light
+    /// (`LightTexture.blockLightRedFlicker`).
+    pub(super) fn block_light_flicker(&self) -> f32 {
+        self.fog.block_light_flicker
+    }
+    /// For a client mod: replace the torch light flicker; the next ticks go on from it.
+    pub(super) fn set_block_light_flicker(&mut self, flicker: f32) {
+        if flicker.is_finite() {
+            self.fog.block_light_flicker = flicker;
+        }
+    }
     /// For a client mod: where GUI sprite `sprite` lies in the GUI atlas and its size, none for one the atlas lacks
     /// (a server's metrics-only atlas lacks them all). The atlas names vanilla's sprites by path alone
     /// (`gui/sprites/container/slot`) and a mod's with its namespace (`mymod:gui/panel`).

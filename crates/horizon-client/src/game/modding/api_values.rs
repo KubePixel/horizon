@@ -47,6 +47,26 @@ pub(crate) fn block_jump_factor(
         factor,
     );
 }
+/// `leaf_particle_chance` for every mod listening: a global hook, so no part lookup.
+pub(crate) fn leaf_particle_chance(
+    context: &horizon_world::native_load_context::LoopContext,
+    state: horizon_world::registry::BlockStateId,
+    pos: horizon_core::position::BlockPos,
+    chance: &mut f32,
+) {
+    if !mod_api::__private::listened(mod_api::HookId::LeafParticleChance) {
+        return;
+    }
+    let Ok(state) = state.try_into_api() else {
+        return;
+    };
+    mod_api::dispatch_leaf_particle_chance(
+        &horizon_client_render::api_context::LoopReader(context).context(),
+        state,
+        pos,
+        chance,
+    );
+}
 pub(crate) fn block_speed_factor(
     context: &horizon_world::native_load_context::LoopContext,
     state: horizon_world::registry::BlockStateId,

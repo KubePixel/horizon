@@ -207,6 +207,19 @@ pub trait ClientRenderClientHost {
     #[access(PublishedResources)]
     fn block_sprites_version(&self) -> u64;
     /// Side: client.
+    /// The torch light flicker the lightmap adds to block light (vanilla's
+    /// `LightTexture.blockLightRedFlicker`, `LightmapRenderStateExtractor.blockLightFlicker` in 26.3,
+    /// which Fabric mods such as Polytone and Wakes shadow): a value near 0 that every client tick
+    /// moves by a small random step and then keeps 90% of. 0 before any world ticks.
+    #[access(ClientSetup)]
+    fn block_light_flicker(&self) -> f32;
+    /// Side: client.
+    /// Set the torch light flicker [`Self::block_light_flicker`] reads. The next frames light blocks
+    /// with it and the next client ticks go on from it (a random step, then 90% kept), so a value a
+    /// mod wants to hold is set again every tick. A value that is not finite changes nothing.
+    #[access(ClientSetup)]
+    fn set_block_light_flicker(&mut self, flicker: f32);
+    /// Side: client.
     /// Submit a feature of `feature_type` (see `Hooks::register_feature_renderers`) from an
     /// entity renderer, layer, block entity drawing part or `submit_custom_geometry`. It is
     /// drawn this frame by the type's renderer; `FeatureError::UnknownType` when no mod

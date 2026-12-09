@@ -777,6 +777,7 @@ impl Game<'_> {
             gateway_particles: &gateway_particles,
             thundering,
             ultrawarm: self.dimension_type().water_evaporates,
+            loop_context: Some(&self.loop_context),
         };
         let mut animated_picks: Option<(Vec<[i32; 3]>, [i32; 3])> = None;
         if let Some(e) = eye {

@@ -84,7 +84,7 @@ use window_handler::ClientQuit;
 use self::api_values::TryIntoApi;
 pub(crate) use api_values::{
     block_jump_factor, block_speed_factor, collision_extends_vertically, is_burning, is_ladder,
-    is_scaffolding,
+    is_scaffolding, leaf_particle_chance,
 };
 pub(crate) use graphics_tuning::exit_if_supervisor_is_gone;
 use horizon_client::actions::Action as Mapping;

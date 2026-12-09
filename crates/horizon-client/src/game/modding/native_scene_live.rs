@@ -553,6 +553,7 @@ impl Game<'_> {
             gateway_particles: &|_, _| 0,
             thundering: false,
             ultrawarm: false,
+            loop_context: Some(&self.loop_context),
         };
         for tick in first..=last {
             let seed = tick_seed(clock.id, tick);

@@ -480,6 +480,8 @@ pub struct AnimateContext<'a> {
     pub thundering: bool,
     /// The dimension has `water_evaporates` and drips lava from dripstone (the Nether).
     pub ultrawarm: bool,
+    /// The client's loop context, for the mods' `leaf_particle_chance`; none asks no mod.
+    pub loop_context: Option<&'a horizon_world::native_load_context::LoopContext>,
 }
 
 /// `ClientLevel.getMarkerParticleTarget`: only the selected main-hand item counts.
@@ -602,6 +604,18 @@ pub fn native_block_animate_tick(
     cancel: &mut bool,
 ) {
     crate::native_client_hooks::block_animate_tick(state, pos, cancel);
+}
+
+/// Hook point for native mods (`leaf_particle_chance`): the chance `chance` that the leaves
+/// `state` at `pos` drop a falling-leaf particle on this pick, before the random is drawn.
+#[inline(never)]
+pub fn native_leaf_particle_chance(
+    context: &horizon_world::native_load_context::LoopContext,
+    state: BlockStateId,
+    pos: horizon_core::position::BlockPos,
+    chance: &mut f32,
+) {
+    crate::native_client_hooks::leaf_particle_chance(context, state, pos, chance);
 }
 
 /// `ClientLevel.animateTick` around the player's block position.
@@ -1085,8 +1099,14 @@ fn block_animate_tick(
                 leaves_ambient_sound(tables, engine, ctx, state, pos);
             }
             // FallingParticlesLeavesBlock.makeFallingLeavesParticles.
-            if let Some((ty, chance)) = falling
-                && engine.random().next_float() < chance
+            if let Some((ty, mut chance)) = falling
+                && {
+                    if let Some(context) = ctx.loop_context {
+                        let at = horizon_core::position::BlockPos::new(pos[0], pos[1], pos[2]);
+                        native_leaf_particle_chance(context, state, at, &mut chance);
+                    }
+                    engine.random().next_float() < chance
+                }
                 && !ctx.sturdy(below)
             {
                 let r = engine.random();
@@ -2316,6 +2336,7 @@ mod tests {
                 gateway_particles: &no_gateway,
                 thundering: false,
                 ultrawarm: false,
+                loop_context: None,
                 enchant_power: &EnchantPower::default(),
             };
             let mut engine = ParticleEngine::new(

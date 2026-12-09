@@ -91,6 +91,8 @@ pub struct NativeClientHooks {
         &[ItemStack],
         &mut u32,
     ),
+    /// `leaf_particle_chance`: the leaves' state and position, `chance` arriving with the block's own.
+    pub leaf_particle_chance: fn(&LoopContext, BlockStateId, BlockPos, &mut f32),
 }
 
 static HOOKS: OnceLock<NativeClientHooks> = OnceLock::new();
@@ -400,6 +402,17 @@ pub(crate) fn living_fluid_travel() -> Option<LivingFluidTravel> {
 pub(crate) fn block_jump_factor(context: &LoopContext, state: BlockStateId, factor: &mut f32) {
     if let Some(hooks) = HOOKS.get() {
         (hooks.block_jump_factor)(context, state, factor);
+    }
+}
+
+pub(crate) fn leaf_particle_chance(
+    context: &LoopContext,
+    state: BlockStateId,
+    pos: BlockPos,
+    chance: &mut f32,
+) {
+    if let Some(hooks) = HOOKS.get() {
+        (hooks.leaf_particle_chance)(context, state, pos, chance);
     }
 }
 

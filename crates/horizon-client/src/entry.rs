@@ -497,6 +497,9 @@ pub(crate) fn install_client_hooks() {
         block_speed_factor: |context, state, factor| {
             crate::game::block_speed_factor(context, state, factor);
         },
+        leaf_particle_chance: |context, state, pos, chance| {
+            crate::game::leaf_particle_chance(context, state, pos, chance);
+        },
         collision_extends_vertically: |context, pos, state, extends| {
             crate::game::collision_extends_vertically(context, pos, state, extends);
         },

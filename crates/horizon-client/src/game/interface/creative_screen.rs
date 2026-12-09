@@ -28,6 +28,19 @@ impl Game<'_> {
     }
     /// `CreativeModeInventoryScreen.selectTab` for a user's or a mod's pick: selects `tab` and
     /// tells `creative_tab_selected` when it is another tab than the one shown.
+    /// `CreativeModeInventoryScreen.refreshSearchResults` for the mods: a search list worked out
+    /// since they were last told is handed to `creative_search_refreshed`, and their answer is
+    /// what the grid shows. Asked before the grid is drawn or clicked.
+    pub(in crate::game) fn creative_search_refreshed(&self) {
+        if !mod_api::__private::listened(mod_api::HookId::CreativeSearchRefreshed) {
+            return;
+        }
+        let Some((query, mut items)) = self.creative_screen.untold_search(&self.pack.names) else {
+            return;
+        };
+        self.native_creative_search_refreshed(&query, &mut items);
+        self.creative_screen.set_search_items(items);
+    }
     pub(in crate::game) fn creative_select(&mut self, tab: usize) {
         let previous = self.creative_screen.tab().id.clone();
         select_creative_tab(&mut self.creative_screen, &mut self.inv_clicks, tab);
@@ -306,6 +319,7 @@ impl Game<'_> {
             }
             self.draw_hovered_slot_highlight(batch, true, ox, oy);
         } else {
+            self.creative_search_refreshed();
             let items = self.creative_screen.items(&self.pack.names);
             let first = self.creative_screen.first_row(&self.pack.names);
             for r in 0..5 {

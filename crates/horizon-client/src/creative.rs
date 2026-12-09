@@ -189,6 +189,8 @@ struct Shown {
     search: String,
     language_generation: u64,
     items: Arc<[ItemStack]>,
+    /// The game told the mods about this search list (`creative_search_refreshed`).
+    told: bool,
 }
 /// Display names from the pinned en_us language file.
 #[derive(Default)]
@@ -900,8 +902,33 @@ impl Creative {
             search: search.to_owned(),
             language_generation,
             items: items.clone(),
+            told: !self.tab().search,
         });
         items
+    }
+    /// The search tab's list the game has not told the mods about yet, with its query
+    /// (`refreshSearchResults` just ran): none on another tab or once told. Marks it told.
+    pub fn untold_search(&self, names: &Names) -> Option<(String, Vec<ItemStack>)> {
+        let items = self.items(names);
+        let mut shown = self.shown.lock().unwrap_or_else(|e| e.into_inner());
+        let shown = shown.as_mut().filter(|s| !s.told)?;
+        shown.told = true;
+        Some((shown.search.clone(), items.to_vec()))
+    }
+    /// Replace the search list shown for the current query with `items` (the mods' answer to
+    /// `untold_search`), empty stacks left out.
+    pub fn set_search_items(&self, items: Vec<ItemStack>) {
+        if let Some(shown) = self
+            .shown
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_mut()
+        {
+            shown.items = items
+                .into_iter()
+                .filter(|s| s.count > 0 && s.item.as_ref() != "minecraft:air")
+                .collect();
+        }
     }
     /// The stack in grid cell `index` (row-major from the tab's top), None
     /// for an empty cell: a saved toolbar's empty slot, or past the end.

@@ -99,6 +99,7 @@ impl Game<'_> {
             search.move_cursor_to_end(false);
             search.highlight = 0;
         }
+        self.creative_search_refreshed();
         let first = self.creative_screen.first_row(&self.pack.names);
         let shown = self
             .creative_screen

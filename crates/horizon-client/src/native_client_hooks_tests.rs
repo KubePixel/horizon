@@ -210,6 +210,7 @@ pub(crate) fn install() {
                 *factor += context.setting("rules_mod", "stack").map_or(0.0, |_| 5.0);
             },
             collision_extends_vertically: |_, _, _, _| {},
+            leaf_particle_chance: |_, _, _, _| {},
             is_ladder: |context, _, _, _, ladder| {
                 *ladder |= context.setting("rules_mod", "stack").is_some();
             },
@@ -303,7 +304,8 @@ fn a_mod_changes_an_enchantment_as_it_loads() {
         std::env::var_os("HORIZON_TEST_RESOURCES").expect("HORIZON_TEST_RESOURCES"),
     );
     let defaults = horizon_world::item_defaults::read(&root).unwrap();
-    let mods: mod_platform::Mods = vec![mod_api::ModEntry::new("sharper", Box::new(Sharper))].into();
+    let mods: mod_platform::Mods =
+        vec![mod_api::ModEntry::new("sharper", Box::new(Sharper))].into();
     let loaded = mod_platform::testing::with_mods(mods, || {
         crate::enchant::Enchantments::load(&root, &defaults).unwrap()
     });

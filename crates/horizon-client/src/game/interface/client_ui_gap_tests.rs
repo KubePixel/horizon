@@ -26,6 +26,14 @@ impl Probe {
 }
 #[mod_api::__subscriptions]
 impl Hooks for Probe {
+    fn creative_search_refreshed(
+        &self,
+        _: &dyn mod_api::ClientHost,
+        event: &mut mod_api::CreativeSearchRefreshedEvent<'_>,
+    ) {
+        self.say(format!("search {:?} {}", event.query, event.items.len()));
+        event.items.reverse();
+    }
     fn creative_tab_selected(
         &self,
         _: &dyn mod_api::ClientHost,
@@ -203,6 +211,74 @@ fn a_mod_reads_selects_and_hears_the_creative_tab_and_the_destroy_slot() {
         assert!(ClientViewClientHost::creative_destroy_slot_hovered(game));
         game.cursor = (ox + bx - 1.0, oy + by + 8.0);
         assert!(!ClientViewClientHost::creative_destroy_slot_hovered(game));
+    });
+}
+
+/// `CreativeModeInventoryScreen.refreshSearchResults`: a new search list is told once, with its
+/// query, before the grid shows it, and the grid shows the mod's answer.
+#[test]
+#[ignore = "daily"]
+fn a_mod_hears_and_reorders_the_creative_search_results() {
+    let probe = Probe::default();
+    let heard = probe.clone();
+    with_probe(probe, |game| {
+        let stack = |id: &str| format!("{{count:1,id:\"minecraft:{id}\"}}");
+        game.creative_screen = horizon_client::creative::Creative::from_json(&serde_json::json!({
+            "tabs": [
+                {"id": "minecraft:building_blocks", "type": "CATEGORY", "items": [stack("stone")]},
+                {"id": "minecraft:search", "type": "SEARCH",
+                 "items": [stack("stone"), stack("sandstone"), stack("stone_bricks")],
+                 "lines": [["Stone"], ["Sandstone"], ["Stone Bricks"]], "tags": [[], [], []]}
+            ]
+        }))
+        .unwrap();
+        game.screen = Screen::Creative;
+        game.creative_screen.select(1);
+        let mut batch = HudBatch::new([854, 480], game.settings.gui_scale_inputs());
+        let shown = |game: &Game<'_>| -> Vec<String> {
+            let items = game.creative_screen.items(&game.pack.names);
+            items.iter().map(|s| s.item.to_string()).collect()
+        };
+        game.creative_screen.search.set_value("stone");
+        game.draw_creative(&mut batch);
+        assert_eq!(heard.heard(), ["search \"stone\" 3"]);
+        assert_eq!(
+            shown(game),
+            [
+                "minecraft:stone_bricks",
+                "minecraft:sandstone",
+                "minecraft:stone"
+            ]
+        );
+        // The same list is not told twice; a new query is.
+        game.draw_creative(&mut batch);
+        assert!(heard.heard().is_empty());
+        game.creative_screen.search.set_value("bricks");
+        game.draw_creative(&mut batch);
+        assert_eq!(heard.heard(), ["search \"bricks\" 1"]);
+        assert_eq!(shown(game), ["minecraft:stone_bricks"]);
+    });
+}
+
+/// `LightTexture.blockLightRedFlicker`: a mod reads the torch flicker the lightmap uses and sets
+/// it, and the next client tick goes on from the value it set.
+#[test]
+#[ignore = "daily"]
+fn a_mod_reads_and_sets_the_block_light_flicker() {
+    with_probe(Probe::default(), |game| {
+        assert_eq!(
+            ClientRenderClientHost::block_light_flicker(game),
+            game.fog.block_light_flicker
+        );
+        ClientRenderClientHost::set_block_light_flicker(game, 0.5);
+        assert_eq!(ClientRenderClientHost::block_light_flicker(game), 0.5);
+        assert_eq!(game.fog.block_light_flicker, 0.5, "what the lightmap reads");
+        ClientRenderClientHost::set_block_light_flicker(game, f32::NAN);
+        assert_eq!(ClientRenderClientHost::block_light_flicker(game), 0.5);
+        // A tick adds a step under 0.1 either way, then keeps 90%.
+        game.fog.tick_flicker();
+        let next = ClientRenderClientHost::block_light_flicker(game);
+        assert!((next - 0.45).abs() < 0.09 + 1e-6, "{next}");
     });
 }
 

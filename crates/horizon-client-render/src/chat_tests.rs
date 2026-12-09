@@ -1616,3 +1616,54 @@ fn a_long_message_keeps_the_newest_hundred_lines_newest_first() {
     assert!(over_100, "one message must wrap into more than 100 lines");
     assert!((2..100).contains(&few_lines), "got {few_lines}");
 }
+
+/// `chat_line_added` (vanilla's `GuiMessage.Line`): every line a message wraps to is told with the
+/// message's id and its place, first when the message comes and again, with the same ids, when the
+/// chat lays its messages out again.
+#[test]
+fn each_wrapped_line_is_told_with_its_message_id_and_place() {
+    type Told = std::sync::Arc<std::sync::Mutex<Vec<(u64, u32, String, bool)>>>;
+    struct Lines(Told);
+    #[mod_api::__subscriptions]
+    impl mod_api::Hooks for Lines {
+        fn chat_line_added(&self, event: &mut mod_api::ChatLineAddedEvent<'_>) {
+            let line = (
+                event.message,
+                event.line,
+                event.text.to_owned(),
+                event.again,
+            );
+            self.0.lock().unwrap().push(line);
+        }
+    }
+    let told = Told::default();
+    let mods: mod_api::Mods = vec![mod_api::ModEntry::new(
+        "lines",
+        Box::new(Lines(told.clone())),
+    )]
+    .into();
+    mod_platform::testing::with_mods(mods, || {
+        let font = font();
+        let mut chat = Chat::default();
+        let few = "abc ".repeat(chat.max_width() as usize / 2);
+        for text in ["hello", few.as_str()] {
+            let content = Text::literal(text);
+            chat.add_message(&font, content, None, ChatSource::Server, 0, false);
+        }
+        // The stored lines are newest first: the long message's top line is the second newest.
+        let wrapped = chat.messages[0].wrapped;
+        assert!(wrapped > 1, "the long message wraps");
+        let mut expected = vec![(1, 0, "hello".to_owned(), false)];
+        for line in 0..wrapped {
+            let text = chat.lines[wrapped - 1 - line].content.plain();
+            expected.push((2, line as u32, text, false));
+        }
+        assert_eq!(std::mem::take(&mut *told.lock().unwrap()), expected);
+        chat.rewrap(&font);
+        let again: Vec<_> = expected
+            .into_iter()
+            .map(|(m, l, t, _)| (m, l, t, true))
+            .collect();
+        assert_eq!(*told.lock().unwrap(), again);
+    });
+}

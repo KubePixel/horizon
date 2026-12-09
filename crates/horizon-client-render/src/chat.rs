@@ -235,6 +235,15 @@ struct Message {
     source: ChatSource,
     /// `GuiMessage.signature`: a signed player message's, for deletion.
     signature: Option<Box<Signature>>,
+    /// Its number in the order messages came (`received` when it came), which its lines keep
+    /// through every layout: `chat_line_added`'s message id.
+    id: u64,
+}
+/// Hook point for native mods (`chat_line_added`): a line of message `message` (`line` from 0
+/// at its top) was laid out with the text `text`; `again` for a message laid out before.
+#[inline(never)]
+pub fn native_chat_line_added(message: u64, line: u32, text: &str, again: bool) {
+    mod_api::dispatch_chat_line_added(message, line, text, again);
 }
 /// A wrapped line (`GuiMessage.Line`).
 #[derive(Clone, Debug)]
@@ -361,6 +370,8 @@ pub struct Chat {
     pub search_prompt: bool,
     /// PvP & HUD's chat search: only messages holding this (lower case) show.
     search: Option<String>,
+    /// The newest message id laid out so far: a message at or under it is laid out again.
+    laid_out: u64,
     /// The tests' clock in place of the local time.
     #[cfg(test)]
     clock: Option<(u8, u8)>,
@@ -468,6 +479,7 @@ impl Chat {
                 tag: tag.map(std::sync::Arc::new),
                 source: ChatSource::Player,
                 signature: signature.map(Box::new),
+                id: 0,
             },
             focused,
         );
@@ -492,6 +504,7 @@ impl Chat {
                 tag,
                 source,
                 signature: None,
+                id: 0,
             },
             focused,
         );
@@ -509,6 +522,7 @@ impl Chat {
         }
         message.time = self.now();
         self.received += 1;
+        message.id = self.received;
         if self.qol.compact
             && let Some(last) = self.messages.front()
             && repeats(last, &message)
@@ -566,7 +580,13 @@ impl Chat {
         let content = self.message_text(message);
         let capacity = self.history_capacity();
         let previous_lines = self.lines.len();
+        let again = message.id <= self.laid_out;
+        self.laid_out = self.laid_out.max(message.id);
+        let tell = mod_api::__private::listened(mod_api::HookId::ChatLineAdded);
         font.for_each_wrapped_component(&content, width, |line| {
+            if tell {
+                native_chat_line_added(message.id, count as u32, &line.plain(), again);
+            }
             if focused && self.scroll > 0 {
                 self.new_since_scroll = true;
                 // Vanilla scrolls against the pre-trim size, including earlier lines
@@ -752,6 +772,7 @@ impl Chat {
             ))),
             source: ChatSource::Server,
             signature: None,
+            id: message.id,
         };
         // refreshTrimmedMessages.
         self.rewrap(font);

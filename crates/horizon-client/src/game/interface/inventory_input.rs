@@ -31,6 +31,7 @@ impl Game<'_> {
         let hover = match self.slot_at(&batch, self.cursor.0, self.cursor.1) {
             None => Hover::Nothing,
             Some(slot) if slot >= Creative::DISPLAY => {
+                self.creative_search_refreshed();
                 let first = self.creative_screen.first_row(&self.pack.names);
                 Hover::Display {
                     filled: self
