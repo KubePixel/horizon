@@ -1,0 +1,2 @@
+# vehicle_can_add_passenger and passenger_position: a second player rides a horse behind the first.
+horizon-client game::horse_two_riders_tests::a_mod_seats_a_second_player_behind_the_first_on_a_horse lib daily resources

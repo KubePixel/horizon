@@ -600,7 +600,18 @@ impl Game<'_> {
                     .count()
                     .max(usize::from(mob.rider.is_some()));
                 let passengers = players + seats.iter().filter(|(_, _, player)| !*player).count();
-                if !force && !horizon_client::mobs::riders::can_add_passenger(mob, passengers) {
+                let passenger = match rider {
+                    Target::Mob(rider) => rider,
+                    _ => self.riding_player_entity(),
+                };
+                if !force
+                    && !self.native_can_add_passenger(
+                        id,
+                        passenger,
+                        passengers,
+                        horizon_client::mobs::riders::can_add_passenger(mob, passengers),
+                    )
+                {
                     return None;
                 }
             }

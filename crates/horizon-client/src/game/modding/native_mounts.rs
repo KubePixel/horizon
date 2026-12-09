@@ -131,4 +131,56 @@ impl Game<'_> {
     pub(super) fn native_mob_may_ride(&mut self, rider: u32, vehicle: u32, mounting: bool) -> bool {
         self.native_mount_allowed(Some(rider), vehicle, mounting)
     }
+
+    /// The acting player's entity id: a guest's during their turn, else this game's own player.
+    pub(in crate::game) fn riding_player_entity(&self) -> u32 {
+        match self.native_acting_entity() {
+            0 => self.own_entity_id() as u32,
+            id => id,
+        }
+    }
+
+    /// `vehicle.canAddPassenger(passenger)` on the mob `vehicle` with `aboard` riding it:
+    /// `allowed` is vanilla's answer, which `vehicle_can_add_passenger` listeners may change.
+    /// Other vehicles keep `allowed`.
+    pub(in crate::game) fn native_can_add_passenger(
+        &self,
+        vehicle: u32,
+        passenger: u32,
+        aboard: usize,
+        allowed: bool,
+    ) -> bool {
+        if !mod_api::__private::listened(mod_api::HookId::VehicleCanAddPassenger) {
+            return allowed;
+        }
+        let (Some(v), Some(p), Some(m)) = (
+            self.entity(vehicle),
+            self.entity(passenger),
+            self.mob_object(vehicle),
+        ) else {
+            return allowed;
+        };
+        let mut allowed = allowed;
+        self.native_vehicle_can_add_passenger(v, &mob_kind(m), p, aboard, &mut allowed);
+        allowed
+    }
+
+    /// Where `passenger_position` listeners seat `passenger`, the rider at `index` on the mob
+    /// `vehicle`: `feet` is where vanilla's `positionRider` puts its feet, `attachment` its own
+    /// vehicle attachment height (the seat is that far above its feet).
+    pub(in crate::game) fn native_seat(
+        &self,
+        vehicle: &horizon_client::mobs::Mob,
+        passenger: u32,
+        index: usize,
+        feet: horizon_core::geometry::Vec3,
+        attachment: f64,
+    ) -> horizon_core::geometry::Vec3 {
+        let (Some(v), Some(p)) = (self.entity(vehicle.id), self.entity(passenger)) else {
+            return feet;
+        };
+        let mut seat = [feet.x, feet.y + attachment, feet.z];
+        self.native_passenger_position(v, &mob_kind(vehicle), p, index, vehicle.yaw, &mut seat);
+        horizon_core::geometry::Vec3::new(seat[0], seat[1] - attachment, seat[2])
+    }
 }

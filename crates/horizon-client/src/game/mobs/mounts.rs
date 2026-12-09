@@ -286,7 +286,7 @@ impl Game<'_> {
         }
         let id = m.id;
         let species = m.species();
-        if self.mount_passenger_count(id) >= Self::mount_capacity(species) {
+        if self.mount_full(id, species) {
             return false;
         }
         if !self.native_may_board(id) {
@@ -337,6 +337,13 @@ impl Game<'_> {
         } else {
             1
         }
+    }
+    /// `doPlayerRide`'s `canAddPassenger`: whether mount `id` has no seat for the acting player,
+    /// as its species says or as a `vehicle_can_add_passenger` listener answers.
+    pub(super) fn mount_full(&self, id: u32, species: Species) -> bool {
+        let aboard = self.mount_passenger_count(id);
+        let vanilla = aboard < Self::mount_capacity(species);
+        !self.native_can_add_passenger(id, self.riding_player_entity(), aboard, vanilla)
     }
     /// Total passengers (mobs, guests, and host) aboard `vehicle`, excluding the currently acting player.
     pub(super) fn mount_passenger_count(&self, vehicle: u32) -> usize {
@@ -525,7 +532,7 @@ impl Game<'_> {
         // doPlayerRide: `AbstractHorse.doPlayerRide` turns the rider to the
         // horse's yaw before it seats them.
         let id = self.mobs[index].id;
-        if self.mount_passenger_count(id) >= Self::mount_capacity(species) {
+        if self.mount_full(id, species) {
             return false;
         }
         if !self.native_may_board(id) {
@@ -805,6 +812,18 @@ impl Game<'_> {
         // up while the horse rears.
         let rear = turned(equine::rear_offset(m), m.yaw);
         at = Vec3::new(at.x + rear.x, at.y + rear.y, at.z + rear.z);
+        if mod_api::__private::listened(mod_api::HookId::PassengerPosition) {
+            let me = self.riding_player_entity();
+            let index = self.remote.as_ref().map_or_else(
+                || {
+                    let seats = self.seated_passengers(m.id);
+                    seats.iter().position(|s| s.1 == me).unwrap_or(0)
+                },
+                |r| r.passenger_index,
+            );
+            // Avatar.DEFAULT_VEHICLE_ATTACHMENT, as `seat_of` takes it off.
+            at = self.native_seat(m, me, index, at, 0.6);
+        }
         // The tick a rider takes its seat is a teleport (`Entity.moveTo`), which
         // sets the old position too: the camera must not sweep from where the
         // player stood to the seat. The ticks after it move with the mount and

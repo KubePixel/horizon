@@ -396,7 +396,12 @@ impl Game<'_> {
             .iter()
             .filter(|m| m.extra.mount == Some(vehicle) && !m.removed && m.alive())
             .count();
-        if host_riders + guest_riders + mob_riders > capacity {
+        let aboard = host_riders + guest_riders + mob_riders;
+        let entity = self
+            .lan
+            .as_ref()
+            .map_or(0, |host| host.hub.guests[gi].entity_id as u32);
+        if aboard > capacity && !self.native_can_add_passenger(vehicle, entity, aboard - 1, false) {
             if let Some(host) = self.lan.as_mut() {
                 let value = before;
                 host.hub.guests.update(gi, |guest| guest.vehicle = value);

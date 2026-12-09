@@ -147,6 +147,19 @@ impl Game<'_> {
         m.extra.passenger = true;
         // A rider never walks off on its own.
         m.ai.nav.stop();
+        if mod_api::__private::listened(mod_api::HookId::PassengerPosition) {
+            let (rider, feet) = (self.mobs[i].id, self.mobs[i].position);
+            let index = self.seated_passengers(v).iter().position(|s| s.1 == rider);
+            let at = self.native_seat(&self.mobs[j], rider, index.unwrap_or(0), feet, offset);
+            // shortcut: the last position moves by the same amount, not from the vehicle's last yaw.
+            let m = &mut self.mobs[i];
+            m.previous = Vec3::new(
+                m.previous.x + at.x - feet.x,
+                m.previous.y + at.y - feet.y,
+                m.previous.z + at.z - feet.z,
+            );
+            m.position = at;
+        }
     }
 
     /// A specialized vehicle may itself have moved earlier in the saved

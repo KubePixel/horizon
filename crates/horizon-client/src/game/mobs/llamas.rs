@@ -159,7 +159,7 @@ impl Game<'_> {
         // doPlayerRide; mounting drops a lead.
         let id = self.mobs[index].id;
         let species = self.mobs[index].species();
-        if self.mount_passenger_count(id) >= Self::mount_capacity(species) {
+        if self.mount_full(id, species) {
             return false;
         }
         if !self.native_may_board(id) {
