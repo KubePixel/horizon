@@ -140,6 +140,7 @@ fn animated(game: &crate::game::Game<'_>, pos: [i32; 3], picks: u32) -> Vec<Part
         gateway_particles: &|_, _| 0,
         thundering: false,
         ultrawarm: false,
+        loop_context: None,
     };
     // The test game runs as a server, which loads no display tick tables of its own.
     let tables = AnimateTables::load(&game.options.resources, game.pack.assets.registry).unwrap();
