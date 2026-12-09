@@ -278,6 +278,41 @@ impl Game<'_> {
         self.native_render_worn_equipment(&entity, &mut equipment);
         (!equipment.is_empty()).then(|| render::EquipmentScope::enter(equipment))
     }
+    /// What the mods' `render_entity_models` changed of `mob`'s model draws (`local` marks this
+    /// window's own player; `worn` is what it wears): a scope that draws them that way until it is
+    /// dropped, or None when no mod listens or none changed anything.
+    pub(in crate::game) fn mod_render_models(
+        &self,
+        mob: &Mob,
+        local: bool,
+        partial: f32,
+        worn: &render::WornArmor,
+    ) -> Option<render::ModelScope> {
+        // Every mob in view each frame: only when a mod listens.
+        if !mod_api::__private::listened(HookId::RenderEntityModels) {
+            return None;
+        }
+        let id = render_id(mob.id, local, self.own_entity_id());
+        let submits = render::model_submits(mob, partial, worn);
+        let answers = self.model_answers(id, &mob.kind.id, submits)?;
+        Some(render::ModelScope::enter(mob.id, answers))
+    }
+    /// What the mods' `render_entity_models` changed of `before`, the model draws of entity
+    /// `entity` of type `kind`: one answer per draw, or None when no mod listens or none changed
+    /// anything.
+    pub(in crate::game) fn model_answers(
+        &self,
+        entity: u32,
+        kind: &str,
+        before: Vec<mod_api::ModelSubmit>,
+    ) -> Option<Vec<Option<render::ModelAnswer>>> {
+        if !mod_api::__private::listened(HookId::RenderEntityModels) {
+            return None;
+        }
+        let mut after = before.clone();
+        self.native_render_entity_models(entity, kind, &mut after);
+        render::model_answers(&before, &after)
+    }
     /// The renderer a mod registered for `mob`'s type (`register_entity_renderers`), drawn in place
     /// of its model and its vanilla layers, from a draw at its feet, not turned: true when it
     /// drew. False when none is registered for the type, and when it fails this frame (then it is

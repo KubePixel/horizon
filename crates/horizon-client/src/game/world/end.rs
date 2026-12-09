@@ -1412,8 +1412,22 @@ impl Game<'_> {
             let base = glam::Mat4::from_translation(rel.as_vec3())
                 * glam::Mat4::from_scale(glam::Vec3::splat(2.0))
                 * glam::Mat4::from_translation(glam::Vec3::new(0.0, -0.5, 0.0));
+            // The mods' `render_entity_models` may retexture, restyle or cancel its model.
+            let submit = mod_api::ModelSubmit::new(
+                "minecraft:end_crystal#main",
+                "entity/end_crystal/end_crystal",
+                0xFFFF_FFFF,
+                mod_api::ModelRenderType::Cutout,
+            );
+            let answers = self.model_answers(crystal.id, "minecraft:end_crystal", vec![submit]);
+            let lookup = |name: &str| {
+                let r = self.gui.atlas.sprites.get(name)?;
+                Some([r.u0, r.v0, r.u1, r.v1])
+            };
             let start = out.len();
-            horizon_client::mobs::render::draw(
+            horizon_client::mobs::render::draw_answered(
+                answers.as_ref().and_then(|a| a[0].as_ref()),
+                &lookup,
                 model,
                 base,
                 &poses,

@@ -5264,9 +5264,10 @@ pub struct EntityModelDocument(Arc<Value>);
 
 impl EntityModelDocument {
     pub fn load(root: &Path) -> crate::Result<Self> {
-        Ok(Self(Arc::new(serde_json::from_slice(&fs::read(
-            root.join("entity-models.json"),
-        )?)?)))
+        let mut document = serde_json::from_slice(&fs::read(root.join("entity-models.json"))?)?;
+        // EntityModelSet.vanilla: the layers mods build anew take vanilla's place.
+        model_layers::replace_in(&mut document);
+        Ok(Self(Arc::new(document)))
     }
 
     pub fn model(&self, key: &str) -> Option<Part> {

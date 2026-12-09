@@ -816,31 +816,7 @@ impl Game<'_> {
         partial: f32,
         out: &mut Vec<Vertex>,
     ) {
-        let mut draw = BlockEntityDraw {
-            partial,
-            game_time: self.world.game_time,
-            animation: self.animation_time(),
-            light: 0,
-            block: [0; 3],
-            poses: Vec::new(),
-            lights: diffuse_lights(self.nether_lighting()),
-            vertices: std::mem::take(out),
-            kept: false,
-            spins: Vec::new(),
-            prepared: prepared_route(
-                self.pack_ids.is_some(),
-                !self.native_shaders.picked.is_empty(),
-                self.renderer
-                    .as_ref()
-                    .and_then(|renderer| renderer.prepared_generation()),
-                self.standalone_geometry.generation(),
-            ),
-            records: Vec::new(),
-            glint: false,
-            subject: None,
-            data: mod_api::RenderData::default(),
-            flat: false,
-        };
+        let mut draw = self.block_entity_draw(partial, std::mem::take(out));
         let now = self.world.game_time;
         let mut kept = self.kept_block_entities.borrow_mut();
         kept.sweep(now);
@@ -937,6 +913,76 @@ impl Game<'_> {
             }
         }
         *out = draw.vertices;
+    }
+
+    /// A block-entity draw for this frame at partial tick `partial`, adding to `vertices`; its
+    /// block, pose and light are set per block entity.
+    fn block_entity_draw(&self, partial: f32, vertices: Vec<Vertex>) -> BlockEntityDraw {
+        BlockEntityDraw {
+            partial,
+            game_time: self.world.game_time,
+            animation: self.animation_time(),
+            light: 0,
+            block: [0; 3],
+            poses: Vec::new(),
+            lights: diffuse_lights(self.nether_lighting()),
+            vertices,
+            kept: false,
+            spins: Vec::new(),
+            prepared: prepared_route(
+                self.pack_ids.is_some(),
+                !self.native_shaders.picked.is_empty(),
+                self.renderer
+                    .as_ref()
+                    .and_then(|renderer| renderer.prepared_generation()),
+                self.standalone_geometry.generation(),
+            ),
+            records: Vec::new(),
+            glint: false,
+            subject: None,
+            data: mod_api::RenderData::default(),
+            flat: false,
+        }
+    }
+
+    /// The mods' `vanilla_block_entity_submit` for the vanilla block entity at `pos` in `state`,
+    /// whose renderer drew `out[start..]` this frame (camera-relative): what they draw is added
+    /// after it, and a cancel takes the vanilla geometry out. Nothing for one that drew nothing.
+    pub(in crate::game) fn mod_vanilla_block_entity(
+        &self,
+        pos: [i32; 3],
+        state: u32,
+        start: usize,
+        camera: DVec3,
+        partial: f32,
+        out: &mut Vec<Vertex>,
+    ) {
+        if out.len() <= start {
+            return;
+        }
+        let id = BlockStateId(state);
+        let block = &*self.res.facts().get(id).name;
+        let corner = DVec3::new(f64::from(pos[0]), f64::from(pos[1]), f64::from(pos[2]));
+        let mut draw = self.block_entity_draw(partial, std::mem::take(out));
+        draw.block = pos;
+        draw.poses.push(Mat4::IDENTITY);
+        draw.light = vertex_light(self.world.light(pos[0], pos[1], pos[2]));
+        let added = draw.vertices.len();
+        let mut canceled = false;
+        self.native_vanilla_block_entity_submit(pos, block, id, &mut draw, &mut canceled);
+        // shortcut: prepared models are baked and `spin` parts drawn still; instance them as
+        // `mod_block_entity_geometry` does when a mod needs either over vanilla block entities.
+        if !draw.records.is_empty() {
+            draw.bake_recorded(&self.standalone_geometry.slots);
+        }
+        let origin = (corner - camera).as_vec3();
+        for v in &mut draw.vertices[added..] {
+            v.pos = (Vec3::from_array(v.pos) + origin).to_array();
+        }
+        *out = draw.vertices;
+        if canceled {
+            out.drain(start..added);
+        }
     }
 
     pub(super) fn prepared_copy_room(&self, already: u64, incoming: usize) -> Option<usize> {

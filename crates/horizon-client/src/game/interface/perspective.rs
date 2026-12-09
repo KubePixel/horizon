@@ -926,6 +926,8 @@ impl Game<'_> {
         // visibility (set by player_model_visibility) hides body parts, and
         // translucent_body marks the body OIT for the ghostly look. Only first
         // person without opt-in and dead players skip the world draw.
+        // Its model draws as the mods' `render_entity_models` changed them.
+        let _models = self.mod_render_models(m, true, alpha as f32, &Default::default());
         if body || self.spectator() {
             horizon_client::mobs::render::render_with_hidden(
                 m,

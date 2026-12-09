@@ -58,6 +58,71 @@ pub fn registered(id: &str) -> Option<&'static LayerDefinition> {
     REGISTERED.get()?.get(id)
 }
 
+static REPLACED: OnceLock<HashMap<String, serde_json::Value>> = OnceLock::new();
+
+/// Keeps the vanilla layers native mods build anew (`native_replace_layer_definitions`), once at
+/// start, baked into `entity-models.json`'s form; [`replace_in`] puts them in each model set read
+/// after. The first definition of an id is kept; one not `minecraft:<model>#<layer>` is logged
+/// and left out (an id vanilla lacks is logged when a model set is read).
+pub fn replace(layers: Vec<(String, LayerDefinition)>) {
+    let mut kept = HashMap::new();
+    for (id, layer) in layers {
+        let vanilla = id
+            .strip_prefix("minecraft:")
+            .and_then(|rest| rest.split_once('#'))
+            .is_some_and(|(model, layer)| !model.is_empty() && !layer.is_empty());
+        if !vanilla {
+            log::warn!("replaced model layer {id:?} is not minecraft:<model>#<layer>");
+            continue;
+        }
+        if kept.contains_key(&id) {
+            log::warn!("model layer {id} is replaced twice; the first is kept");
+            continue;
+        }
+        kept.insert(id, part_json(&layer.bake_root()));
+    }
+    if REPLACED.set(kept).is_err() {
+        log::warn!("model layers were replaced already; these are left out");
+    }
+}
+
+/// Puts the mods' replaced layers ([`replace`]) in `document`, a parsed `entity-models.json`.
+pub fn replace_in(document: &mut serde_json::Value) {
+    let (Some(replaced), Some(all)) = (REPLACED.get(), document.as_object_mut()) else {
+        return;
+    };
+    for (id, part) in replaced {
+        match all.get_mut(id) {
+            Some(slot) => *slot = part.clone(),
+            None => log::warn!("replaced model layer {id} is not a vanilla layer"),
+        }
+    }
+}
+
+/// A baked part tree in `entity-models.json`'s form, as `Part::parse` reads it.
+fn part_json(part: &ModelPart) -> serde_json::Value {
+    let p = part.initial_pose();
+    let polygons: Vec<_> = part
+        .polygons
+        .iter()
+        .map(|poly| {
+            poly.vertices
+                .map(|v| [v.pos[0], v.pos[1], v.pos[2], v.u, v.v])
+        })
+        .collect();
+    let normals: Vec<_> = part.polygons.iter().map(|poly| poly.normal).collect();
+    let children: serde_json::Map<_, _> = part
+        .children()
+        .map(|(name, child)| (name.to_owned(), part_json(child)))
+        .collect();
+    serde_json::json!({
+        "pose": [p.x, p.y, p.z, p.x_rot, p.y_rot, p.z_rot, p.x_scale, p.y_scale, p.z_scale],
+        "polygons": polygons,
+        "normals": normals,
+        "children": children,
+    })
+}
+
 fn is_mod_layer_id(id: &str) -> bool {
     let Some((location, layer)) = id.split_once('#') else {
         return false;

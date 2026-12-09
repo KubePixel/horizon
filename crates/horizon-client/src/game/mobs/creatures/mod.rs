@@ -8525,6 +8525,8 @@ impl Game<'_> {
             // `HumanoidArmorLayer` for the mob's own equipment: each worn
             // stack's `equippable` asset in the equipment table.
             let worn = self.mob_armor_layers(mob);
+            // Its model draws as the mods' `render_entity_models` changed them, until the next.
+            let _models = self.mod_render_models(mob, false, alpha as f32, &worn);
             let body = out.len();
             // The GPU path: an ordinary mob (or unarmored player when improved transparency is
             // off and `SkinModels::tagged` permits `OIT_ENTITY`), no layers the CPU path changes

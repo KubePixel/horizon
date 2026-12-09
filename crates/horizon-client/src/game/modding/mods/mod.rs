@@ -429,7 +429,8 @@ pub(super) fn collect_key_mappings<'declared>(
 }
 
 /// The native mods' entity model layers (`native_register_layer_definitions`), kept
-/// once at start for `bake_layer`, then their skull types (`native_create_skull_models`), baked
+/// once at start for `bake_layer`, and the vanilla layers they build anew
+/// (`native_replace_layer_definitions`), which every model set read after takes, then their skull types (`native_create_skull_models`), baked
 /// once from those layers (or vanilla's under `vanilla_root`), so `minecraft:head` item models may
 /// name their kinds.
 pub(super) fn register_layer_definitions(role: ExecutionRole, vanilla_root: &std::path::Path) {
@@ -439,6 +440,9 @@ pub(super) fn register_layer_definitions(role: ExecutionRole, vanilla_root: &std
     let mut layers = Vec::new();
     Game::native_register_layer_definitions(&RegistrationContext::new(), &mut layers);
     horizon_client::mobs::model_layers::register(layers);
+    let mut replaced = Vec::new();
+    Game::native_replace_layer_definitions(&RegistrationContext::new(), &mut replaced);
+    horizon_client::mobs::model_layers::replace(replaced);
     let mut models = Vec::new();
     Game::native_create_skull_models(&RegistrationContext::new(), &mut models);
     horizon_client::skull_models::register(models, vanilla_root);

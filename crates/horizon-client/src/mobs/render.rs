@@ -16,6 +16,12 @@ use std::f32::consts::PI;
 #[path = "invisible_body.rs"]
 mod invisible_body;
 pub use invisible_body::render_seen_invisible;
+// The model draws a mod's `render_entity_models` changes, beside this file.
+#[path = "model_submits.rs"]
+mod model_submits;
+pub use model_submits::{
+    ModelAnswer, ModelScope, draw_answered, layer_id, model_answers, model_submits,
+};
 
 /// A texture lookup into the shared atlas (name without namespace -> uv rect).
 pub type Atlas<'a> = &'a dyn Fn(&str) -> Option<[f32; 4]>;
@@ -53,7 +59,7 @@ const EYES_TIER: u8 = crate::mesher::BRIGHT;
 
 /// Tags quads as drawn by a render type vanilla gives an `OitPipelineSet`
 /// (`gfx::OIT_ENTITY`): improved transparency draws them in its stages.
-fn mark_oit(quads: &mut [Vertex]) {
+pub fn mark_oit(quads: &mut [Vertex]) {
     for vertex in quads {
         vertex.layer |= crate::gfx::OIT_ENTITY;
     }
@@ -2521,29 +2527,22 @@ fn render_visible(
     if let Some(animation) = body_animation {
         animation.run(m, &s, &mut poses);
     }
-    let mut all_layers = layers(m, s.age, worn);
-    // WardenRenderer: the translucent emissive layers fade with the animations. They are
-    // `LivingEntityEmissiveLayer`s that aren't `alwaysVisible`: none on an invisible body.
-    if m.species() == Species::Warden && !m.is_invisible() {
-        for (model, texture, a) in super::warden::emissive_layers(m, alpha) {
-            if a > 0.0 {
-                all_layers.push(Layer {
-                    model: model.into(),
-                    texture: texture.into(),
-                    color: ((a.clamp(0.0, 1.0) * 255.0) as u32) << 24 | 0x00FF_FFFF,
-                    full_bright: true,
-                    scroll: 0.0,
-                    worn: None,
-                });
-            }
-        }
-    }
+    let all_layers = model_submits::drawn_layers(m, alpha, s.age, worn);
+    // What the mods' `render_entity_models` changed of these draws: the body's, then each layer's.
+    let answers = model_submits::answers_for(m, 1 + all_layers.len());
+    let answer = |i: usize| answers.as_ref().and_then(|a| a[i].as_ref());
+    // A mod's answer looks the sprite up itself, past the packs' variants.
+    let swapped = |i: usize| {
+        let name = answer(i)?.texture.as_deref()?;
+        Some((name, atlas(name)?))
+    };
     // The GPU path takes the whole mob or none of it, so its draws keep their
     // order: only plain draws of models it can pose (no custom models,
     // translucent body or energy swirl, which the CPU path changes after
     // drawing), and with improved transparency off the tagged layers too.
     let mut skin = skin;
-    let posable = match skin.as_deref_mut() {
+    // A draw a mod changed is made on the CPU.
+    let posable = match skin.as_deref_mut().filter(|_| answers.is_none()) {
         Some(skin) => {
             custom_body.is_none()
                 && extra.is_empty()
@@ -2592,9 +2591,14 @@ fn render_visible(
         *parts = posed_parts(body_poses);
     }
     let draw_body = |out: &mut Vec<Vertex>, skin: &mut Option<&mut super::skin::Skin>| {
+        if answer(0).is_some_and(|a| a.canceled) {
+            return;
+        }
         // A player or mannequin whose skin has no atlas sprite (an evicted or
         // never stored download) draws with its default skin, not invisibly.
-        let drawn = sprite(texture).or_else(|| Some((texture, atlas(texture)?)));
+        let drawn = swapped(0)
+            .or_else(|| sprite(texture))
+            .or_else(|| Some((texture, atlas(texture)?)));
         let uv = drawn.map(|(_, uv)| uv).or_else(|| {
             if avatar(m) {
                 atlas(&m.kind.texture)
@@ -2603,6 +2607,13 @@ fn render_visible(
             }
         });
         if let (Some(tint), Some(uv)) = (paint, uv) {
+            let tint = answer(0).and_then(|a| a.color).unwrap_or(tint);
+            // A body below full alpha (`forceTransparent`'s 654311423) blends too.
+            let (translucent, bright) = ModelAnswer::blend(
+                answer(0),
+                (translucent_body(m) || tint >> 24 != 0xFF, false),
+            );
+            let light = if bright { FULL_BRIGHT } else { light };
             let start = out.len();
             let first_job = skin.as_deref().map(|skin| skin.frame.jobs.len());
             put(
@@ -2631,8 +2642,26 @@ fn render_visible(
                     out,
                 );
             }
-            // A body below full alpha (`forceTransparent`'s 654311423) blends too.
-            if translucent_body(m) || tint >> 24 != 0xFF {
+            if let Some(glow) = answer(0).and_then(|a| atlas(a.emissive.as_deref()?)) {
+                put(
+                    skin,
+                    &model,
+                    base,
+                    body_poses,
+                    glow,
+                    0.0,
+                    tint,
+                    FULL_BRIGHT,
+                    0,
+                    out,
+                );
+            }
+            if bright {
+                for vertex in &mut out[start..] {
+                    vertex.normal = [0; 4];
+                }
+            }
+            if translucent {
                 mark_oit(&mut out[start..]);
                 if let (Some(skin), Some(first)) = (skin.as_deref_mut(), first_job) {
                     for job in &mut skin.frame.jobs[first..] {
@@ -2675,9 +2704,20 @@ fn render_visible(
                 None => continue,
             },
         };
-        let Some((drawn, uv)) = sprite(texture).or_else(|| Some((texture, atlas(texture)?))) else {
+        if answer(i + 1).is_some_and(|a| a.canceled) {
+            continue;
+        }
+        let Some((drawn, uv)) = swapped(i + 1)
+            .or_else(|| sprite(texture))
+            .or_else(|| Some((texture, atlas(texture)?)))
+        else {
             continue;
         };
+        let (translucent, full_bright) = ModelAnswer::blend(
+            answer(i + 1),
+            (translucent_layer(m, layer), layer.full_bright),
+        );
+        let layer_color = answer(i + 1).and_then(|a| a.color).unwrap_or(layer.color);
         // VillagerProfessionLayer: the type layer under a profession's full hat draws on
         // `noHatModel`, a model of its own, the others on the parent model.
         let type_hat_shown = if matches!(m.species(), Species::Villager | Species::ZombieVillager)
@@ -2716,11 +2756,7 @@ fn render_visible(
             }
             &*lp
         };
-        let light = if layer.full_bright {
-            FULL_BRIGHT
-        } else {
-            light
-        };
+        let light = if full_bright { FULL_BRIGHT } else { light };
         // EquipmentLayerRenderer draws armour with OverlayTexture.NO_OVERLAY: never
         // the hurt tint, the armour glint (`ARMOR_GLINT`) when enchanted.
         let overlay = match armor_slot(&layer.model) {
@@ -2737,12 +2773,12 @@ fn render_visible(
                 if trim && shown.hides(slot, mod_api::EquipmentRenderPart::Trim) {
                     continue;
                 }
-                match shown_draw(&shown, slot, base_part, layer.color, overlay) {
+                match shown_draw(&shown, slot, base_part, layer_color, overlay) {
                     Some(color_and_overlay) => color_and_overlay,
                     None => continue,
                 }
             }
-            None => (layer.color, overlay),
+            None => (layer_color, overlay),
         };
         let start = out.len();
         let first_job = skin.as_deref().map(|skin| skin.frame.jobs.len());
@@ -2758,7 +2794,10 @@ fn render_visible(
             overlay,
             out,
         );
-        if let Some(glow) = emissive_uv(drawn) {
+        let glows = emissive_uv(drawn)
+            .into_iter()
+            .chain(answer(i + 1).and_then(|a| atlas(a.emissive.as_deref()?)));
+        for glow in glows {
             put(
                 &mut skin,
                 &part,
@@ -2772,15 +2811,15 @@ fn render_visible(
                 out,
             );
         }
-        if translucent_layer(m, layer) {
+        if translucent {
             mark_oit(&mut out[start..]);
         }
         // The same marks on what the GPU path posed of the layer (only eyes
         // layers get there among the marked ones): the tags in the overlay word,
         // no normal.
         if let (Some(skin), Some(first)) = (skin.as_deref_mut(), first_job) {
-            let tagged = translucent_layer(m, layer);
-            let eyes = layer.full_bright && m.species() != Species::Warden;
+            let tagged = translucent;
+            let eyes = full_bright && m.species() != Species::Warden;
             for job in &mut skin.frame.jobs[first..] {
                 if tagged {
                     job.overlay |= crate::gfx::OIT_ENTITY;
@@ -2793,14 +2832,14 @@ fn render_visible(
         }
         // The eyes render type's glowing eyes also shine in HDR output, at
         // `EYES_TIER` in the overlay's high bits (entity.wgsl hdr_entity_mark).
-        if layer.full_bright && m.species() != Species::Warden {
+        if full_bright && m.species() != Species::Warden {
             for vertex in &mut out[start..] {
                 vertex.normal = [0; 4];
                 vertex.layer |= u32::from(EYES_TIER) << 16;
             }
         }
         // The warden's heart and spots shine too, by how far their layers have faded in.
-        if layer.full_bright && m.species() == Species::Warden {
+        if full_bright && m.species() == Species::Warden {
             for vertex in &mut out[start..] {
                 vertex.layer |= u32::from(EYES_TIER) << 16;
             }

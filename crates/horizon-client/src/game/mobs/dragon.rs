@@ -3910,8 +3910,36 @@ impl Game<'_> {
         } else {
             (0xFFFF_FFFF, u32::from(d.hurt_time > 0))
         };
+        // The mods' `render_entity_models`: its body, then its eyes.
+        let submits = vec![
+            mod_api::ModelSubmit::new(
+                "minecraft:ender_dragon#main",
+                "entity/enderdragon/dragon",
+                color,
+                mod_api::ModelRenderType::Cutout,
+            ),
+            mod_api::ModelSubmit::new(
+                "minecraft:ender_dragon#main",
+                "entity/enderdragon/dragon_eyes",
+                0xFFFF_FFFF,
+                mod_api::ModelRenderType::Eyes,
+            ),
+        ];
+        let answers = self.model_answers(d.id, "minecraft:ender_dragon", submits);
+        let answer = |i: usize| answers.as_ref().and_then(|a| a[i].as_ref());
         let first = out.len();
-        horizon_client::mobs::render::draw(model, base, &poses, skin, color, light, overlay, out);
+        horizon_client::mobs::render::draw_answered(
+            answer(0),
+            &sprite,
+            model,
+            base,
+            &poses,
+            skin,
+            color,
+            light,
+            overlay,
+            out,
+        );
         if let Some(mask) = mask {
             dissolve_mask(&mut out[first..], skin, mask);
         }
@@ -3930,7 +3958,9 @@ impl Game<'_> {
         }
         // RenderTypes.eyes: the glowing eyes, added on top.
         let mut eye_quads = Vec::new();
-        horizon_client::mobs::render::draw(
+        horizon_client::mobs::render::draw_answered(
+            answer(1),
+            &sprite,
             model,
             base,
             &poses,

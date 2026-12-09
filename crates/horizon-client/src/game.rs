@@ -6066,7 +6066,22 @@ impl Game<'_> {
             // and disables their per-section GPU cache. Shader packs still need
             // per-entity span marks, so they keep the callback path.
             let block_entities = out.len();
-            if has_pack {
+            // A mod drawing over vanilla block entities (`vanilla_block_entity_submit`) needs each
+            // one's own geometry, drawn afresh: the callback path, with no geometry cache.
+            let vanilla_hook =
+                mod_api::__private::listened(mod_api::HookId::VanillaBlockEntitySubmit);
+            let block_entity_cache = if vanilla_hook {
+                CacheOptions::default()
+            } else {
+                block_entity_cache
+            };
+            let vanilla_submit =
+                |pos: [i32; 3], state: u32, start: usize, out: &mut Vec<Vertex>| {
+                    if vanilla_hook {
+                        self.mod_vanilla_block_entity(pos, state, start, camera, alpha as f32, out);
+                    }
+                };
+            if has_pack || vanilla_hook {
                 let section_revision = |pos| r.block_entity_section_revision(pos);
                 static_block_entity_stats = if let Some(shadow_only_at) = &shadow_only_at {
                     let visible = camera_list.into_iter().chain(shadow_only.iter().copied());
@@ -6083,7 +6098,8 @@ impl Game<'_> {
                                 self.mark_block_entity(start, state);
                                 self.mark_motion(start, motion_block_entity(pos));
                             },
-                            |pos, _, start, out| {
+                            |pos, state, start, out| {
+                                vanilla_submit(pos, state, start, out);
                                 if shadow_only_at.contains(&pos) {
                                     self.hide_spans_from(start, out.len());
                                 }
@@ -6103,7 +6119,7 @@ impl Game<'_> {
                                 self.mark_block_entity(start, state);
                                 self.mark_motion(start, motion_block_entity(pos));
                             },
-                            |_, _, _, _| {},
+                            vanilla_submit,
                         )
                 };
             } else {
