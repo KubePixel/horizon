@@ -1246,6 +1246,23 @@ pub trait LevelsBackendMut {
         collect: bool,
     ) -> Result<Option<Vec<ItemStack>>, StackWriteError>;
     /// Side: server.
+    /// [`LevelRef::destroy_block`] with `breaker` as the entity that breaks it
+    /// (`Level.destroyBlock(pos, drop, entity)`): the `minecraft:block_destroy` game event
+    /// names it as its source (sculk sensors, shriekers and wardens attribute the break, and
+    /// `vanilla_game_event` reports it as `cause`), and the block's loot rolls with it as
+    /// `THIS_ENTITY`. None, with nothing broken, also for a stale breaker or one in another
+    /// level.
+    #[access(WorldOnly)]
+    fn level_destroy_block_by(
+        &mut self,
+        level: LevelRef,
+        pos: [i32; 3],
+        drop: bool,
+        tool: Option<&ItemStack>,
+        collect: bool,
+        breaker: EntityRef,
+    ) -> Result<Option<Vec<ItemStack>>, StackWriteError>;
+    /// Side: server.
     /// `LevelData.setRespawnData(RespawnData.of(..))`, as `/setworldspawn` does: the world spawn
     /// moves to `pos`, facing `yaw` (wrapped to -180..180) and `pitch` (clamped to -90..90), a
     /// player whose own respawn point was the old world spawn follows it, and `spawn_change`

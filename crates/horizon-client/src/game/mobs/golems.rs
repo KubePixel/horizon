@@ -5,8 +5,8 @@
 use super::Game;
 use horizon_client::Result;
 use horizon_client::block_pattern::{
-    COPPER_GOLEM_BASE, COPPER_GOLEM_FULL, IRON_GOLEM_BASE, IRON_GOLEM_FULL, PatternMatch,
-    SNOW_GOLEM_BASE, SNOW_GOLEM_FULL,
+    BlockPattern, COPPER_GOLEM_BASE, COPPER_GOLEM_FULL, IRON_GOLEM_BASE, IRON_GOLEM_FULL,
+    PatternMatch, SNOW_GOLEM_BASE, SNOW_GOLEM_FULL,
 };
 
 #[cfg(test)]
@@ -69,10 +69,11 @@ impl Game<'_> {
         } else {
             (SNOW_GOLEM_FULL, IRON_GOLEM_FULL)
         };
-        if let Some(m) = snow_pattern.find(head, snow) {
-            return Some(("minecraft:snow_golem", m.front_cells(), m.block(0, 2, 0)));
+        let snow_golem = "minecraft:snow_golem";
+        if let Some(m) = self.find_pattern(snow_golem, base, snow_pattern, head, snow) {
+            return Some((snow_golem, m.front_cells(), m.block(0, 2, 0)));
         }
-        let m = iron_pattern.find(head, iron)?;
+        let m = self.find_pattern("minecraft:iron_golem", base, iron_pattern, head, iron)?;
         Some(("minecraft:iron_golem", m.front_cells(), m.block(1, 2, 0)))
     }
     /// `CarvedPumpkinBlock.canSpawnGolem`: a snow or iron golem base, or the
@@ -98,9 +99,38 @@ impl Game<'_> {
         } else {
             COPPER_GOLEM_FULL
         };
-        pattern.find(head, |c, p| match c {
-            '^' => self.is_golem_head(p),
-            _ => self.is_copper_block(p),
+        self.find_pattern(
+            "minecraft:copper_golem",
+            base,
+            pattern,
+            head,
+            |c, p| match c {
+                '^' => self.is_golem_head(p),
+                _ => self.is_copper_block(p),
+            },
+        )
+    }
+    /// `pattern.find(level, at)` of the build `name` (`base` for its base pattern), `test`
+    /// answering each cell as vanilla's predicates do; `block_pattern_cell` listeners may
+    /// change each answer. Without a listener this is the plain search.
+    pub(super) fn find_pattern(
+        &self,
+        name: &str,
+        base: bool,
+        pattern: BlockPattern,
+        at: [i32; 3],
+        mut test: impl FnMut(char, [i32; 3]) -> bool,
+    ) -> Option<PatternMatch> {
+        if !mod_api::__private::listened(mod_api::HookId::BlockPatternCell)
+            || !self.native_authoritative()
+        {
+            return pattern.find(at, test);
+        }
+        pattern.find(at, |key, p| {
+            let mut matches = test(key, p);
+            let state = self.world.block(p[0], p[1], p[2]);
+            self.native_block_pattern_cell(name, base, key, p, state, &mut matches);
+            matches
         })
     }
     /// `CarvedPumpkinBlock.trySpawnGolem`, after a pumpkin was placed.

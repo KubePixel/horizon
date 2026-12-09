@@ -1846,11 +1846,8 @@ impl Game<'_> {
     /// `WitherSkullBlock.getOrCreateWitherBase().find(level, pos)`: a soul
     /// sand T for the skull row, in any orientation.
     fn can_build_wither(&self, head: Pos) -> bool {
-        self.find_wither_pattern(
-            horizon_client::block_pattern::WITHER_BASE,
-            [head.0, head.1, head.2],
-        )
-        .is_some()
+        self.find_wither_pattern(true, [head.0, head.1, head.2])
+            .is_some()
     }
     fn dispense_carved_pumpkin(
         &mut self,

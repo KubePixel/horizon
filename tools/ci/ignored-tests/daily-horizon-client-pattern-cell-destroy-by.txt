@@ -1,0 +1,3 @@
+# block_pattern_cell through the golem build, and LevelRef::destroy_block_by naming the breaker in the block_destroy game event.
+horizon-client game::golem_pattern_cell_tests::a_mod_accepts_grass_beside_the_iron_golems_legs lib daily resources
+horizon-client game::destroy_block_by_tests::the_block_destroy_event_names_the_breaker lib daily resources

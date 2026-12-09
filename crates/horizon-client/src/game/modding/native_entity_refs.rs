@@ -665,6 +665,34 @@ impl Game<'_> {
         tool: Option<&ItemStack>,
         collect: bool,
     ) -> Option<Vec<ItemStack>> {
+        self.destroy_block_breaking(level, pos, drop, tool, collect, None)
+    }
+    /// [`Self::level_destroy_block`] with `breaker` breaking it
+    /// (`Level.destroyBlock(pos, drop, entity)`): the `block_destroy` game event's source and
+    /// the loot's `THIS_ENTITY`. None for a stale breaker or one in another level.
+    pub(super) fn level_destroy_block_by(
+        &mut self,
+        level: LevelRef,
+        pos: [i32; 3],
+        drop: bool,
+        tool: Option<&ItemStack>,
+        collect: bool,
+        breaker: EntityRef,
+    ) -> Option<Vec<ItemStack>> {
+        if self.native_entity_target(breaker).is_none() || !self.native_entity_here(breaker) {
+            return None;
+        }
+        self.destroy_block_breaking(level, pos, drop, tool, collect, Some(breaker))
+    }
+    fn destroy_block_breaking(
+        &mut self,
+        level: LevelRef,
+        pos: [i32; 3],
+        drop: bool,
+        tool: Option<&ItemStack>,
+        collect: bool,
+        breaker: Option<EntityRef>,
+    ) -> Option<Vec<ItemStack>> {
         if !self.native_level_write_allowed(level, pos) || self.dim.key() != level.dimension() {
             return None;
         }
@@ -672,10 +700,14 @@ impl Game<'_> {
         let (changed, drops) = self.with_level(|b, level, ticks| {
             level.drop_tool = Some(((pos[0], pos[1], pos[2]), tool.cloned()));
             level.drop_into = collect.then(Vec::new);
+            level.drop_entity = breaker;
+            level.drop_breaker_at = breaker.map(|_| at);
             let changed = b.destroy_block(level, ticks, at, drop);
             (changed, level.drop_into.take().unwrap_or_default())
         });
+        self.sculk.destroyer = breaker.map(|breaker| (at, breaker));
         let _ = self.process_level_events();
+        self.sculk.destroyer = None;
         changed.then_some(drops)
     }
 

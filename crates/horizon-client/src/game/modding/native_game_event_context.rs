@@ -21,6 +21,17 @@ impl Game<'_> {
             self.post_game_event(event, at, context);
             return true;
         };
+        self.post_entity_game_event(event, at, entity, state)
+    }
+    /// `Level.gameEvent(event, at, Context.of(entity, state))` with a mod's handle as the
+    /// source. False, posting nothing, for a stale handle or one in another level.
+    pub(in crate::game) fn post_entity_game_event(
+        &mut self,
+        event: &'static str,
+        at: [f64; 3],
+        entity: mod_api::EntityRef,
+        state: Option<horizon_world::registry::BlockStateId>,
+    ) -> bool {
         let Some(target) = self.native_entity_target(entity) else {
             return false;
         };

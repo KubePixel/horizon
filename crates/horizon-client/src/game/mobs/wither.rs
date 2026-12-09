@@ -1,7 +1,7 @@
 //! The wither on the game side: building it (`WitherSkullBlock.checkSpawn`),
 //! its boss bar, and its skulls hitting and exploding.
 use super::Game;
-use horizon_client::block_pattern::{BlockPattern, PatternMatch, WITHER_FULL};
+use horizon_client::block_pattern::{PatternMatch, WITHER_BASE, WITHER_FULL};
 use horizon_client::{
     items::ItemStack,
     mobs::{Damage, DamageKind, Species, Who},
@@ -92,14 +92,12 @@ impl Game<'_> {
             .get("minecraft:wither_summon_base_blocks")
             .is_some_and(|t| t.contains(name))
     }
-    /// `pattern.find(level, pos)` for the wither patterns: '^' a wither
-    /// skeleton skull, '#' a summon base block, '~' air.
-    pub(super) fn find_wither_pattern(
-        &self,
-        pattern: BlockPattern,
-        pos: [i32; 3],
-    ) -> Option<PatternMatch> {
-        pattern.find(pos, |key, p| match key {
+    /// `pattern.find(level, pos)` for the wither patterns (`WITHER_BASE` with
+    /// `base`, else `WITHER_FULL`): '^' a wither skeleton skull, '#' a summon
+    /// base block, '~' air.
+    pub(super) fn find_wither_pattern(&self, base: bool, pos: [i32; 3]) -> Option<PatternMatch> {
+        let pattern = if base { WITHER_BASE } else { WITHER_FULL };
+        self.find_pattern("minecraft:wither", base, pattern, pos, |key, p| match key {
             '^' => self.is_wither_skull(p),
             '#' => self.is_soul_base(p),
             _ => self.res.facts().is_air(self.world.block(p[0], p[1], p[2])),
@@ -113,7 +111,7 @@ impl Game<'_> {
         if self.ui.difficulty == 0 || !self.is_wither_skull(placed) {
             return Ok(());
         }
-        let Some(found) = self.find_wither_pattern(WITHER_FULL, placed) else {
+        let Some(found) = self.find_wither_pattern(false, placed) else {
             return Ok(());
         };
         // Clear the pattern, the wither appears on the middle of the bottom

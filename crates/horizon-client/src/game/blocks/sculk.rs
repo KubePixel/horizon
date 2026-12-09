@@ -140,6 +140,10 @@ pub(super) struct SculkState {
     pub darkness: (f32, f32),
     /// Who causes the block changes being processed (the player's actions).
     pub actor: Option<Who>,
+    /// The block a mod's `level_destroy_block_by` is breaking and its breaker: the
+    /// `block_destroy` game event there names that entity (`Level.destroyBlock(pos, drop,
+    /// entity)`), not the sourceless `destroyBlock(pos, drop)`.
+    pub destroyer: Option<(BlockPos, mod_api::EntityRef)>,
     ticks: u32,
     pub tracker_loaded: bool,
     /// The wardens' and allays' slots in the mob list, and the list they were
@@ -1039,6 +1043,15 @@ impl Game<'_> {
         state: Option<BlockStateId>,
         sourceless: bool,
     ) {
+        if event == "minecraft:block_destroy"
+            && let Some((_, breaker)) = self.sculk.destroyer.filter(|(at, _)| *at == pos)
+        {
+            self.sculk.destroyer = None;
+            let at = center((pos.x, pos.y, pos.z));
+            if self.post_entity_game_event(event, at, breaker, state) {
+                return;
+            }
+        }
         let who = if sourceless { None } else { self.sculk.actor };
         self.post_block_game_event(event, [pos.x, pos.y, pos.z], who, state);
     }
