@@ -35,6 +35,8 @@ mod spawn_egg_tests;
 #[cfg(test)]
 #[path = "../../creatures/spectator_view_tests.rs"]
 mod spectator_view_tests;
+#[cfg(test)]
+mod tempt_goal_stop_tests;
 mod world_view;
 use super::api_values::TryIntoApi;
 use super::item_abilities::ability;

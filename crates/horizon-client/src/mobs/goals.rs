@@ -2218,6 +2218,12 @@ impl Tempt {
         item.as_ref()
             .is_some_and(|i| self.items.iter().any(|t| t.as_str() == &**i))
     }
+    /// `stop` for a brain's `FollowTemptation` that runs on this goal (armadillo,
+    /// camel): no `TemptGoal`, so mods' `tempt_goal_stop` is not told.
+    pub fn stop_untold(&mut self, m: &mut Mob) {
+        m.nav_stop();
+        self.calm_down = reduced(100);
+    }
 }
 impl Goal for Tempt {
     goal_clone!();
@@ -2267,9 +2273,9 @@ impl Goal for Tempt {
             self.p = [p.position.x, p.position.y, p.position.z];
         }
     }
-    fn stop(&mut self, m: &mut Mob, _: &mut Cx) {
+    fn stop(&mut self, m: &mut Mob, cx: &mut Cx) {
         m.nav_stop();
-        self.calm_down = reduced(100);
+        self.calm_down = cx.w.tempt_calm_down(m);
     }
     fn tick(&mut self, m: &mut Mob, cx: &mut Cx) {
         let Some(p) = cx.w.selected_player().cloned() else {

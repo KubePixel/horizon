@@ -96,6 +96,9 @@ impl horizon_client::mobs::MobHooks for Game<'_> {
     fn can_entity_destroy(&self, mob: u32, pos: [i32; 3], vanilla: bool) -> bool {
         self.entity_may_destroy(mob, pos, vanilla)
     }
+    fn tempt_goal_stop(&self, mob: &mut Mob, world: &MobWorld<'_>, calm_down: &mut i32) {
+        self.native_tempt_goal_stop_in_tick(mob, world, calm_down);
+    }
     fn living_visibility(&self, player: &PlayerView, looking: u32, visibility: f64) -> f64 {
         let uuid = horizon_client::lan::playerdata::ints_uuid(player.uuid);
         match self.player(uuid) {

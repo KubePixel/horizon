@@ -66,8 +66,8 @@ impl Goal for CamelTempt {
     fn start(&mut self, m: &mut Mob, cx: &mut Cx) {
         self.0.start(m, cx);
     }
-    fn stop(&mut self, m: &mut Mob, cx: &mut Cx) {
-        self.0.stop(m, cx);
+    fn stop(&mut self, m: &mut Mob, _: &mut Cx) {
+        self.0.stop_untold(m);
     }
     fn tick(&mut self, m: &mut Mob, cx: &mut Cx) {
         self.0.stop_distance = if m.is_baby() { 2.5 } else { 3.5 };

@@ -426,10 +426,10 @@ impl Goal for GhastTempt {
         let range = (16.0_f64 * visibility).max(2.0);
         m.distance_sqr(p.position) <= range * range
     }
-    fn stop(&mut self, m: &mut Mob, _: &mut Cx) {
+    fn stop(&mut self, m: &mut Mob, cx: &mut Cx) {
         // stopNavigation: setWait; calmDown = reducedTickDelay(100).
         m.ai.mov.operation = Operation::Wait;
-        self.calm_down = super::goals::reduced(100);
+        self.calm_down = cx.w.tempt_calm_down(m);
     }
     fn tick(&mut self, m: &mut Mob, cx: &mut Cx) {
         let Some(p) = cx.w.selected_player().cloned() else {

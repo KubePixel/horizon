@@ -1,0 +1,3 @@
+# tempt_goal_stop and the tempt calm-down of TemptGoal.stop need extracted mob types.
+horizon-client game::creatures::tempt_goal_stop_tests::a_mod_lets_a_tempted_cow_follow_food_again_at_once lib daily resources
+horizon-client-lib mobs::sulfur_cube::knockback_sync_tests::a_sulfur_cube_waits_the_tempt_calm_down_before_following_again lib daily resources

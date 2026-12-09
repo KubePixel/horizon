@@ -438,7 +438,13 @@ mod knockback_sync_tests {
                 kind.species = Species::SulfurCube;
                 kind.tempt = Arc::from(vec!["minecraft:iron_ingot".to_string()]);
                 let mut m = Mob::new(1, Arc::new(kind), Vec3::new(0.5, 64.0, 0.5), 0.0);
-                m.ai.goals.add(1, SulfurTempt { player: None });
+                m.ai.goals.add(
+                    1,
+                    SulfurTempt {
+                        player: None,
+                        calm_down: 0,
+                    },
+                );
                 let mut lr = crate::health::TestLevel::new(0);
                 let mut events = Vec::new();
                 let mut cx = Cx {
@@ -458,6 +464,62 @@ mod knockback_sync_tests {
             outcomes,
             vec![true, false],
             "a visible player tempts at five; an invisible one does not"
+        );
+    }
+    /// `SulfurCubeTemptGoal` extends `TemptGoal.ForNonPathfinders` and keeps
+    /// `TemptGoal.stop` and `canUse`: once it stops, `calmDown =
+    /// reducedTickDelay(100)` (50) refuses the next 50 `canUse` checks, the
+    /// first in the same selector tick (`GoalSelector.tick` stops, then asks).
+    #[test]
+    #[ignore = "daily"]
+    fn a_sulfur_cube_waits_the_tempt_calm_down_before_following_again() {
+        use crate::mobs::goals::Cx;
+        use crate::mobs::world::{test_player, with_test_world};
+        let mut waited = None;
+        if !with_test_world(&[], |w, _| {
+            let mut world = w.clone();
+            let mut p = test_player(Vec3::new(3.5, 64.0, 0.5));
+            p.main_hand = Some("minecraft:iron_ingot".into());
+            world.player = Some(p.clone());
+            let mut kind = (*crate::mobs::sensor_scan_tests::kind()).clone();
+            kind.species = Species::SulfurCube;
+            kind.tempt = Arc::from(vec!["minecraft:iron_ingot".to_string()]);
+            let mut m = Mob::new(1, Arc::new(kind), Vec3::new(0.5, 64.0, 0.5), 0.0);
+            // Only the goal under test: `Mob::new` registered the species' own.
+            m.ai.goals.clear();
+            m.ai.goals.add(
+                2,
+                SulfurTempt {
+                    player: None,
+                    calm_down: 0,
+                },
+            );
+            let mut goals = std::mem::take(&mut m.ai.goals);
+            let mut lr = crate::health::TestLevel::new(0);
+            let mut events = Vec::new();
+            let mut tick = |m: &mut Mob, world: &crate::mobs::MobWorld<'_>| {
+                let mut cx = Cx {
+                    w: world,
+                    level: &mut lr.level(),
+                    events: &mut events,
+                };
+                goals.tick(m, &mut cx);
+                goals.is_running("SulfurTempt")
+            };
+            assert!(tick(&mut m, &world), "the iron ingot tempts the cube");
+            let mut empty = p.clone();
+            empty.main_hand = None;
+            world.player = Some(empty);
+            assert!(!tick(&mut m, &world), "it stops once the ingot is put away");
+            world.player = Some(p);
+            waited = (1..=100).find(|_| tick(&mut m, &world));
+        }) {
+            return;
+        }
+        assert_eq!(
+            waited,
+            Some(50),
+            "49 more refusals after the stop tick, then it follows: {waited:?}"
         );
     }
 }
@@ -885,7 +947,13 @@ mod immune_tests {
 pub fn register(m: &mut Mob) {
     use super::cube;
     m.ai.goals.add(1, cube::CubeFloat);
-    m.ai.goals.add(2, SulfurTempt { player: None });
+    m.ai.goals.add(
+        2,
+        SulfurTempt {
+            player: None,
+            calm_down: 0,
+        },
+    );
     m.ai.goals.add(3, SearchForItems);
     m.ai.goals.add(4, cube::CubeRandomDirection::default());
     m.ai.goals.add(5, cube::CubeKeepJumping);
@@ -1439,6 +1507,7 @@ pub fn inner(m: &Mob) -> Option<(&'static str, &'static str)> {
 #[derive(Clone, Debug)]
 struct SulfurTempt {
     player: Option<[f64; 3]>,
+    calm_down: i32,
 }
 impl Goal for SulfurTempt {
     goal_clone!();
@@ -1446,6 +1515,11 @@ impl Goal for SulfurTempt {
         LOOK
     }
     fn can_use(&mut self, m: &mut Mob, cx: &mut Cx) -> bool {
+        // TemptGoal.canUse: the calm-down `stop` set refuses first.
+        if self.calm_down > 0 {
+            self.calm_down -= 1;
+            return false;
+        }
         let Some(p) = cx.w.selected_player() else {
             return false;
         };
@@ -1479,8 +1553,10 @@ impl Goal for SulfurTempt {
         let yaw = m.yaw;
         super::cube::set_direction(m, yaw, true);
     }
-    fn stop(&mut self, m: &mut Mob, _: &mut Cx) {
+    fn stop(&mut self, m: &mut Mob, cx: &mut Cx) {
+        // TemptGoal.stop: stopNavigation, then calmDown = reducedTickDelay(100).
         super::cube::set_wanted(m, 0.0);
+        self.calm_down = cx.w.tempt_calm_down(m);
     }
 }
 /// `SulfurCubeSearchForItemsGoal`: hop toward the nearest thing it could

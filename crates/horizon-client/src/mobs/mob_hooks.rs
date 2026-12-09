@@ -56,6 +56,9 @@ pub trait MobHooks {
     fn can_entity_destroy(&self, _mob: u32, _pos: [i32; 3], vanilla: bool) -> bool {
         vanilla
     }
+    /// A tempt goal of `mob` stopped (`TemptGoal.stop`): `calm_down`, vanilla's
+    /// `reducedTickDelay(100)`, as mods change it (`native_tempt_goal_stop`).
+    fn tempt_goal_stop(&self, _mob: &mut Mob, _world: &MobWorld<'_>, _calm_down: &mut i32) {}
 }
 impl MobWorld<'_> {
     /// `IBlockExtension.canEntityDestroy` of the block at `pos` for mob `mob`:
@@ -66,5 +69,14 @@ impl MobWorld<'_> {
             Some(hooks) => hooks.can_entity_destroy(mob, pos, vanilla),
             None => vanilla,
         }
+    }
+    /// The end of `TemptGoal.stop`: the goal's calm-down, vanilla's
+    /// `reducedTickDelay(100)` unless a mod's `tempt_goal_stop` changes it.
+    pub fn tempt_calm_down(&self, mob: &mut Mob) -> i32 {
+        let mut calm_down = super::goals::reduced(100);
+        if let Some(hooks) = self.mob_hooks {
+            hooks.tempt_goal_stop(mob, self, &mut calm_down);
+        }
+        calm_down.max(0)
     }
 }

@@ -890,6 +890,31 @@ impl Game<'_> {
         super::native_hooks::NativeHookHost { host: &context }
             .native_mob_despawn(dimension, entity, kind, pos, result);
     }
+    /// Tell `tempt_goal_stop` for a mob the tick holds out of the game, its
+    /// handle resolving through the tick's own view as `mob_despawn`'s does.
+    pub(in crate::game) fn native_tempt_goal_stop_in_tick(
+        &self,
+        mob: &mut Mob,
+        world: &MobWorld<'_>,
+        calm_down: &mut i32,
+    ) {
+        if !mod_api::__private::listened(mod_api::HookId::TemptGoalStop) {
+            return;
+        }
+        let Some(epoch) = self.native_lifecycle.epoch() else {
+            return;
+        };
+        let entity = MobRef::new(EntityRef::new(epoch, mob.id));
+        let mut world = world.clone();
+        world.goal_host = Some(self as &dyn mobs::part_goals::GoalHost);
+        let context = GoalCx {
+            m: mob,
+            w: &world,
+            host: self,
+        };
+        super::native_hooks::NativeHookHost { host: &context }
+            .native_tempt_goal_stop(entity, calm_down);
+    }
     /// Dispatch a target change against the mob tick's scoped read view. The
     /// game has lent its mob list to the tick, so using `Game` itself as the
     /// host here would make the actor and other mob handles unresolvable.
