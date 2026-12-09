@@ -88,6 +88,7 @@ impl Game<'_> {
                     mod_api::HookId::LivingVisibility,
                     mod_api::HookId::LivingChangeTarget,
                     mod_api::HookId::TemptGoalStop,
+                    mod_api::HookId::MobTravel,
                 ]
                 .into_iter()
                 .any(mod_api::__private::listened)

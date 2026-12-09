@@ -59,6 +59,11 @@ pub trait MobHooks {
     /// A tempt goal of `mob` stopped (`TemptGoal.stop`): `calm_down`, vanilla's
     /// `reducedTickDelay(100)`, as mods change it (`native_tempt_goal_stop`).
     fn tempt_goal_stop(&self, _mob: &mut Mob, _world: &MobWorld<'_>, _calm_down: &mut i32) {}
+    /// `mob` is about to travel (`LivingEntity.travel`, HEAD) with `input`, as mods rewrite it;
+    /// true when a mod cancels the travel (`native_mob_travel`).
+    fn mob_travel(&self, _mob: &mut Mob, _world: &MobWorld<'_>, _input: &mut [f64; 3]) -> bool {
+        false
+    }
 }
 impl MobWorld<'_> {
     /// `IBlockExtension.canEntityDestroy` of the block at `pos` for mob `mob`:

@@ -970,6 +970,11 @@ impl Game<'_> {
                 return;
             }
         }
+        self.tame_mount_unasked(mob);
+    }
+    /// `AbstractHorse.tameWithName` by the acting player, with no `animal_tame` question:
+    /// owner, the hearts (entity event 7), the `tame_animal` trigger and `entity_tame`.
+    pub(in crate::game) fn tame_mount_unasked(&mut self, mob: u32) {
         let owner = self.acting_player_uuid();
         if let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob) {
             // `asks_animal_tame` left the flag for this handler to set.
@@ -996,6 +1001,25 @@ impl Game<'_> {
             let owner = horizon_client::lan::playerdata::ints_uuid(owner);
             self.native_entity_tame(mob, &kind, Some(owner));
         }
+    }
+    /// `TamableAnimal.tame` by the acting player: the tame flag with its side effects
+    /// (`Wolf.applyTamingSideEffects`), the owner, the `tame_animal` trigger and `entity_tame`;
+    /// no hearts (the callers of `tame` send their own).
+    pub(in crate::game) fn tame_animal_unasked(&mut self, mob: u32) {
+        let owner = self.acting_player_uuid();
+        let Some(index) = self.mobs.iter().position(|m| m.id == mob) else {
+            return;
+        };
+        let m = &mut self.mobs[index];
+        if m.species() == Species::Wolf {
+            horizon_client::mobs::tame::set_tame(m, true);
+        } else {
+            m.extra.tame = true;
+        }
+        m.extra.owner = Some(owner);
+        let view = self.mob_entity(&self.mobs[index]);
+        self.trigger_entity("minecraft:tame_animal", "entity", &view);
+        self.pet_tamed(index);
     }
     pub(super) fn mount_event(&mut self, e: &MobEvent) {
         match *e {

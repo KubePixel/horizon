@@ -1140,6 +1140,15 @@ pub trait EntitiesBackendMut {
     #[access(WorldOnly)]
     fn entity_set_item_frame_rotation(&mut self, entity: EntityRef, rotation: u8) -> bool;
     /// Side: server.
+    /// Changes a painting's variant in place (`Painting.setVariant`): `variant` is a
+    /// `minecraft:painting_variant` id (a bare path reads as `minecraft:`); the size and bounds
+    /// follow it and clients are told through the entity's data, so the painting keeps its
+    /// entity id and UUID. Like vanilla it doesn't check that the new size still fits the wall:
+    /// the next survival check does. False for another kind, an unknown variant or a stale
+    /// handle.
+    #[access(WorldOnly)]
+    fn entity_set_painting_variant(&mut self, entity: EntityRef, variant: &str) -> bool;
+    /// Side: server.
     /// Sets `Entity.boardingCooldown` (see `entity_boarding_cooldown`) of a mob, which ticks
     /// down by one each tick; a negative count is 0. False for a player (its cooldown is always
     /// 0), another kind or a stale handle.

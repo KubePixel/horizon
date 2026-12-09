@@ -1,6 +1,7 @@
 //! Turning hanging entities for mods: a painting's or item frame's facing
-//! (`entity_set_hanging_direction`, read back by `entity_hanging_direction`) and an item frame's
-//! item (`entity_set_item_frame_rotation`).
+//! (`entity_set_hanging_direction`, read back by `entity_hanging_direction`), an item frame's
+//! item (`entity_set_item_frame_rotation`) and a painting's variant
+//! (`entity_set_painting_variant`).
 use super::{Game, commands::Target};
 use horizon_core::geometry::Direction;
 use mod_api::EntityRef;
@@ -67,6 +68,29 @@ impl Game<'_> {
         let pos = frame.pos;
         self.world.modified.insert((pos[0] >> 4, pos[2] >> 4));
         self.frame_output_changed(pos);
+        true
+    }
+
+    /// `Painting.setVariant`: the variant, from which the size and bounds follow
+    /// (`onSyncedDataUpdated` recalculates the box); no survival check.
+    pub(in crate::game) fn entity_set_painting_variant(
+        &mut self,
+        entity: EntityRef,
+        variant: &str,
+    ) -> bool {
+        let Some(Target::Painting(id)) = self.native_entity_target(entity) else {
+            return false;
+        };
+        let id_text = horizon_world::datafix::dynamic::namespaced(variant);
+        let Some(v) = self.painting_variants.get(&id_text).cloned() else {
+            return false;
+        };
+        let Some(painting) = self.paintings.iter_mut().find(|p| p.id == id) else {
+            return false;
+        };
+        (painting.variant, painting.width, painting.height) = (v.id, v.width, v.height);
+        let pos = painting.pos;
+        self.world.modified.insert((pos[0] >> 4, pos[2] >> 4));
         true
     }
 }

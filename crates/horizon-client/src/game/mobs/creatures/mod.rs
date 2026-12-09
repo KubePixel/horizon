@@ -21,6 +21,8 @@ mod player_loot_entity;
 mod projectile_targets;
 mod projectile_world;
 pub(super) use projectile_world::ProjWorld;
+#[cfg(test)]
+mod mob_travel_tests;
 mod pufferfish_player;
 mod residency;
 #[cfg(test)]

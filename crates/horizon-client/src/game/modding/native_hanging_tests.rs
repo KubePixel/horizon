@@ -250,3 +250,65 @@ fn hanging_break_names_the_nether_it_happens_in() {
         });
     });
 }
+
+/// The variant (`Painting.DATA_PAINTING_VARIANT_ID`, entry 9) the tracker holds for the painting.
+fn tracked_variant(game: &mut super::Game<'_>) -> Option<i32> {
+    use horizon_protocol::entity_data::Value;
+    let mut states = horizon_client::lan::entity::States::default();
+    game.lan_object_states(&mut states, false, 0);
+    let state = states
+        .as_slice()
+        .iter()
+        .find(|e| e.id == PAINTING as i32)
+        .expect("the painting is tracked");
+    match state
+        .meta
+        .iter()
+        .chain(&state.defaults)
+        .find(|m| m.0 == 9)?
+        .2
+    {
+        Value::Id(holder) => Some(holder),
+        _ => None,
+    }
+}
+
+/// `Painting.setVariant` (Cycle Paintings): the same painting takes the new variant and its
+/// 2x2 size, the clients are told, and turning back to the registry's first variant
+/// (`minecraft:alban`, holder 1) is told too; other kinds, unknown variants and stale handles are
+/// refused.
+#[test]
+#[ignore = "daily"]
+fn a_painting_changes_its_variant_in_place() {
+    super::native_guest_turn_tests::with_guests(|game| {
+        game.options.dedicated = Some(Vec::new());
+        with_hanging_in(game);
+        let frame = game.entity(FRAME).expect("the frame's handle");
+        let painting = game.entity(PAINTING).expect("the painting's handle");
+        let kebab = tracked_variant(game);
+        assert!(game.entity_set_painting_variant(painting, "minecraft:wither"));
+        let p = &game.paintings[0];
+        assert_eq!((p.id, &*p.variant), (PAINTING, "minecraft:wither"));
+        assert_eq!((p.width, p.height), (2, 2), "the wither painting is 2x2");
+        let wither = tracked_variant(game);
+        assert!(
+            wither.is_some() && wither != kebab,
+            "{kebab:?} -> {wither:?}"
+        );
+
+        // A bare path reads as minecraft:.
+        assert!(game.entity_set_painting_variant(painting, "alban"));
+        assert_eq!(&*game.paintings[0].variant, "minecraft:alban");
+        assert_eq!(tracked_variant(game), Some(1));
+
+        assert!(!game.entity_set_painting_variant(painting, "minecraft:no_such_painting"));
+        assert!(!game.entity_set_painting_variant(frame, "minecraft:wither"));
+        let stale = mod_api::EntityRef::new(
+            mod_api::WorldEpoch::new(painting.epoch().get().wrapping_add(1)),
+            PAINTING,
+        );
+        assert!(!game.entity_set_painting_variant(stale, "minecraft:wither"));
+        assert_eq!(&*game.paintings[0].variant, "minecraft:alban");
+        assert_eq!(game.paintings.len(), 1, "no painting was added or removed");
+    });
+}

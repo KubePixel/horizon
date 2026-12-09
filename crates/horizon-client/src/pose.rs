@@ -252,7 +252,11 @@ impl MotionWorld<'_, '_, '_> {
     /// nor crouching fits; leave the current pose if even crawling cannot fit.
     /// A mod's `player_pose` answer then replaces the chosen pose.
     pub fn update_player_pose(&mut self) -> Result<()> {
-        self.vanilla_player_pose()?;
+        self.vanilla_player_pose(false)?;
+        self.mod_player_pose()
+    }
+    /// `player_pose`: a mod's answer replaces the pose vanilla chose.
+    fn mod_player_pose(&mut self) -> Result<()> {
         if mod_api::__private::listened(mod_api::HookId::PlayerPose) {
             let mut pose = None;
             let entity = self.player.entity_id as u32;
@@ -268,7 +272,7 @@ impl MotionWorld<'_, '_, '_> {
         }
         Ok(())
     }
-    fn vanilla_player_pose(&mut self) -> Result<()> {
+    fn vanilla_player_pose(&mut self, passenger: bool) -> Result<()> {
         // Player.getDesiredPose: sleeping, swimming, gliding, Riptide's spin.
         let desired = if self.player.sleeping {
             Pose::Sleeping
@@ -296,7 +300,7 @@ impl MotionWorld<'_, '_, '_> {
         if !self.can_fit_pose(Pose::Swimming)? {
             return Ok(());
         }
-        let pose = if self.player.spectator || self.can_fit_pose(desired)? {
+        let pose = if self.player.spectator || passenger || self.can_fit_pose(desired)? {
             desired
         } else if self.can_fit_pose(Pose::Crouching)? {
             Pose::Crouching
@@ -338,14 +342,15 @@ impl MotionWorld<'_, '_, '_> {
         self.player.swimming = false;
         self.player.fall_flying = false;
         self.player.fall_fly_ticks = 0;
-        self.update_player_pose()?;
+        self.vanilla_player_pose(true)?;
         // A cushion's seat puts the feet in the support block, so neither
         // standing nor crawling fits and `updatePlayerPose` keeps the old
         // pose. A prior swim would stick (#4509); sit up like a boat rider.
         if self.player.pose == Pose::Swimming && !self.player.sleeping {
             self.player.set_pose(Pose::Standing)?;
         }
-        Ok(())
+        // `player_pose` has the last word for a rider too (Crawl on Demand lies on its mount).
+        self.mod_player_pose()
     }
 }
 

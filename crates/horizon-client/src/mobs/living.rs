@@ -1778,6 +1778,14 @@ impl Mob {
             self.velocity = self.velocity.multiply(vertical);
             input = input.multiply(vertical);
         }
+        // `mob_travel`: lent only while a mod listens.
+        if let Some(hooks) = w.mob_hooks {
+            let mut asked = [input.x, input.y, input.z];
+            if hooks.mob_travel(self, w, &mut asked) {
+                return;
+            }
+            input = Vec3::new(asked[0], asked[1], asked[2]);
+        }
         if super::ai::custom_travel(self, w, level, input, events) {
             return;
         }

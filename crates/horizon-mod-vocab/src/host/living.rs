@@ -479,6 +479,16 @@ pub trait LivingBackendMut {
     #[access(WorldOnly)]
     fn living_set_tamed(&mut self, living: LivingRef, tamed: bool) -> bool;
     /// Side: server.
+    /// Tames a mob for `owner` as vanilla's taming does: a horse, donkey, mule, llama or camel
+    /// (`AbstractHorse.tameWithName`) takes the owner and the tame flag, the owner gets the
+    /// `minecraft:tame_animal` advancement trigger and the clients the heart particles (entity
+    /// event 7); a wolf, cat, parrot or nautilus (`TamableAnimal.tame`) the same without the
+    /// hearts, a wolf with its taming side effects (40 max health, healed). `entity_tame` is
+    /// told; no `animal_tame` question is asked. False for a kind that cannot be tamed, an owner
+    /// that is not a live player in the mob's level, or a stale handle.
+    #[access(WorldOnly)]
+    fn living_tame(&mut self, living: LivingRef, owner: PlayerRef) -> bool;
+    /// Side: server.
     /// Sets the entity's health (`LivingEntity.setHealth`; Paper's
     /// `Damageable#setHealth`), cut to its maximum health. No heal or damage
     /// hook runs. False for a stale handle, a non-finite value, an armor stand

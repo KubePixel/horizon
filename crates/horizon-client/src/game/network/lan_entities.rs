@@ -537,6 +537,10 @@ impl Game<'_> {
                 e.meta
                     .push((9, serializer::PAINTING_VARIANT, Value::Id(id + 1)));
             }
+            // A painting turned back to the first variant (`entity_set_painting_variant`)
+            // clears the clients' value.
+            e.defaults
+                .push((9, serializer::PAINTING_VARIANT, Value::Id(1)));
         }
         for c in self.cushions.iter().filter(|c| c.id > after) {
             let p = c.position;

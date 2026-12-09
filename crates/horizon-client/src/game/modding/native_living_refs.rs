@@ -1314,6 +1314,49 @@ impl Game<'_> {
                 true
             })
     }
+    /// `AbstractHorse.tameWithName` or `TamableAnimal.tame` by `owner`, run as that player so
+    /// the trigger is theirs. False for a kind that can't be tamed, an owner that is no live
+    /// player in this level, or a stale handle.
+    pub(super) fn living_tame(&mut self, living: LivingRef, owner: mod_api::PlayerRef) -> bool {
+        let Some(Target::Mob(id)) = self.native_living_target(living) else {
+            return false;
+        };
+        let Some(horse) = self
+            .mobs
+            .iter()
+            .find(|m| m.id == id && m.is_tamable())
+            .map(|m| horizon_client::mobs::equine::is_equine(m.species()))
+        else {
+            return false;
+        };
+        if !self.native_entity_here(owner.entity()) {
+            return false;
+        }
+        let uuid = match self.native_entity_target(owner.entity()) {
+            Some(Target::Player) => self.native_acting_id(),
+            Some(Target::Guest(conn)) => match self.command_guest(conn) {
+                Some(guest) => guest.uuid,
+                None => return false,
+            },
+            _ => return false,
+        };
+        let tamed = self.native_as_player(uuid, |game| {
+            if horse {
+                game.tame_mount_unasked(id);
+            } else {
+                game.tame_animal_unasked(id);
+            }
+        });
+        if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+            m.needs_sync = true;
+            let chunk = (
+                m.position.x.floor() as i32 >> 4,
+                m.position.z.floor() as i32 >> 4,
+            );
+            self.world.modified.insert(chunk);
+        }
+        tamed
+    }
     /// The owner's UUID (`OwnableEntity.getOwnerReference`): None for a wild
     /// mob, a kind that can't be tamed, or a stale handle. API @API:living_refs@.
     pub(super) fn living_owner(&self, living: LivingRef) -> Option<u128> {

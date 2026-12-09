@@ -5,7 +5,8 @@ pub trait Hooks {
     /// the pose vanilla chose for player `entity` (standing, crouching, swimming, gliding,
     /// spinning or sleeping, after its fit checks). Set `pose` to `Some` to put the player in that
     /// pose instead, e.g. `Pose::Swimming` to crawl on demand; the box and the eyes follow it. The
-    /// game takes the answer as it is, without a fit check. It runs on the server for every
+    /// game takes the answer as it is, without a fit check, also for a passenger (a rider keeps a
+    /// swimming answer; vanilla gives a rider its desired pose, which sits it up). It runs on the server for every
     /// player and on the window's own client for its prediction, on replayed ticks too, with the
     /// loop `context` of the side that ticks the player: register the mod on both and answer the
     /// same on both, or the server pulls the predicted player back. Neither NeoForge nor Fabric

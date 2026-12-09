@@ -1931,6 +1931,50 @@ fn a_swimming_passenger_sits_up_even_when_standing_does_not_fit() {
     assert!(!w.player.swimming);
     assert_eq!(w.player.pose, crate::pose::Pose::Standing);
 }
+/// Crawl on Demand: a mod's `player_pose` answer keeps a crawling rider lying down, as the
+/// mixin at the end of `Player.updatePlayerPose` does; the seat rule above only sits up a swim
+/// vanilla kept.
+#[test]
+#[ignore = "daily"]
+fn a_mods_crawl_answer_keeps_a_passenger_lying_down() {
+    struct Crawl;
+    #[mod_api::__subscriptions]
+    impl mod_api::Hooks for Crawl {
+        fn player_pose(
+            &self,
+            _: &dyn mod_api::LoopContext,
+            _: &mut mod_api::PlayerPoseEvent,
+        ) -> Option<mod_api::Pose> {
+            Some(mod_api::Pose::Swimming)
+        }
+    }
+    let Some(v) = crate::test_fixtures::vanilla() else {
+        return;
+    };
+    let (assets, render, binding, resources) = (&v.assets, &v.render, &v.collision, &v.motion);
+    let mods: mod_api::Mods = vec![mod_api::ModEntry::new("crawl", Box::new(Crawl))].into();
+    mod_platform::testing::with_mods(mods, || {
+        let mut scene = World::test_scene(assets, render, 2).unwrap();
+        let mut player = PlayerMotion::new(resources, Vec3::new(20.5, 10.0, 20.5)).unwrap();
+        player.set_pose(crate::pose::Pose::Swimming).unwrap();
+        let mut w = MotionWorld {
+            tag_items: None,
+            block_registries: None,
+            loop_context: crate::test_resources::server_loop_context(),
+            damage_hooks: &crate::health::DamageHooks::NONE,
+            entities: &[],
+            player: &mut player,
+            scene: &mut scene,
+            assets,
+            collision_binding: binding,
+            resources,
+            health: &resources.health,
+        };
+        w.passenger_pose_tick().unwrap();
+        assert_eq!(w.player.pose, crate::pose::Pose::Swimming);
+        assert_eq!(w.player.dimensions.height, 0.6, "the box follows the pose");
+    });
+}
 /// The movement prediction plays a tick again on a copy: what the copy
 /// does (sprinting edits the speed attribute) stays in the copy.
 #[test]

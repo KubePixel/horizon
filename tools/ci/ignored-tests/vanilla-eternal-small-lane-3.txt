@@ -1,0 +1,5 @@
+# player_pose keeping a rider's crawl, entity_set_painting_variant, living_tame and the mob_travel hook need extracted resources.
+horizon-client-lib motion::tests::a_mods_crawl_answer_keeps_a_passenger_lying_down lib daily resources
+horizon-client game::native_hanging_tests::a_painting_changes_its_variant_in_place lib daily resources
+horizon-client game::living_tame_tests::a_mod_tames_a_horse_and_a_wolf_for_a_player lib daily resources
+horizon-client game::creatures::mob_travel_tests::a_mod_keeps_a_mob_from_travelling lib daily resources
