@@ -4,10 +4,11 @@
 
 use sha2::Digest;
 use std::fs;
-use std::path::Path;
+use std::path::PathBuf;
 
 fn main() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    // Read at run time: worktrees sharing a target folder reuse this compiled script.
+    let dir = &PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
     let mut files = Vec::new();
     for name in ["Cargo.toml", "build.rs"] {
         println!("cargo:rerun-if-changed={name}");
