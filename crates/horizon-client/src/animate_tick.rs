@@ -593,6 +593,17 @@ fn redstone(engine: &mut ParticleEngine, p: [f64; 3]) {
     engine.add(&ParticleOptions::dust([1.0, 0.0, 0.0], 1.0), p, [0.0; 3]);
 }
 
+/// Hook point for native mods (`block_animate_tick`, vanilla's `Block.animateTick` of any
+/// block): the display tick picked `state` at `pos`; set `cancel` to keep its own effects out.
+#[inline(never)]
+pub fn native_block_animate_tick(
+    state: BlockStateId,
+    pos: horizon_core::position::BlockPos,
+    cancel: &mut bool,
+) {
+    crate::native_client_hooks::block_animate_tick(state, pos, cancel);
+}
+
 /// `ClientLevel.animateTick` around the player's block position.
 pub fn animate_tick(
     tables: &AnimateTables,
@@ -665,8 +676,14 @@ fn animate_at(
         picks.push(pos);
     }
     let state = ctx.state(pos);
-    // A Polytone block modifier's `disable_particles` stops the block's own animate tick.
-    if !engine.polytone_disables_particles(state) {
+    // A Polytone block modifier's `disable_particles` stops the block's own animate tick, and so
+    // does a mod's `block_animate_tick`.
+    let mut cancel = false;
+    if mod_api::__private::listened(mod_api::HookId::BlockAnimateTick) {
+        let at = horizon_core::position::BlockPos::new(x, y, z);
+        native_block_animate_tick(state, at, &mut cancel);
+    }
+    if !cancel && !engine.polytone_disables_particles(state) {
         block_animate_tick(tables, engine, ctx, state, pos, center);
     }
     // Resource packs' Polytone block emitters (#11486): nothing without such a pack.

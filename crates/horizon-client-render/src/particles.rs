@@ -37,6 +37,7 @@ mod collide;
 mod explosions;
 pub use explosions::ExplosionParticle;
 mod groups;
+pub mod hooks;
 mod mod_behaviour;
 mod native;
 mod spawn;

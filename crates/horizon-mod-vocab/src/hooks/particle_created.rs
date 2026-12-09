@@ -1,0 +1,24 @@
+//! The `particle_created` hook: declarations the mod API generator reads (see `hooks/mod.rs`).
+
+pub trait Hooks {
+    /// A particle was just made (vanilla's `ParticleEngine.createParticle`, the `makeParticle` that
+    /// Fabric mods such as Polytone and Particle Effects patch with Mixin): `particle` is its
+    /// registry id (`minecraft:flame`, or a mod type's own name), `position` and `velocity` what it
+    /// was asked for. `color` (RGBA, 0 to 1) and `size` (the quad's half-size, vanilla's
+    /// `quadSize`: multiply it to scale the particle) start as the particle's own, after a resource
+    /// pack's Polytone particle modifiers; change them to recolour or rescale it, or cancel it
+    /// (return `Flow::Cancel`) and it is not added. Asked for every particle
+    /// `ClientLevel.addParticle` makes through a provider (block, fluid, entity, weather and server
+    /// particles), after the 32-block and Particles-option checks and after the provider drew its
+    /// randoms, so a cancel keeps the game's random order. Not asked for firework starters, elder
+    /// guardian apparitions, the client's own vibration signals or particles a mod's code pushes
+    /// itself. It runs inside the particle engine with no `Host`: keep it cheap. Client-side.
+    #[hook(
+        side = "client",
+        contract = "cancel",
+        out = "cancel",
+        target = "horizon_client_render::particles::hooks::native_particle_created",
+        neoforge = "none (vanilla ParticleEngine.createParticle; NeoForge adds no event for it)"
+    )]
+    fn particle_created();
+}

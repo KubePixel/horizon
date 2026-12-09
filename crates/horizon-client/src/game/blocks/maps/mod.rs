@@ -1025,6 +1025,7 @@ impl Game<'_> {
             let mut data = MapData::fresh(f64::from(at[0]), f64::from(at[2]), zoom, &dimension);
             data.unlimited = true;
             self.maps.data.insert(id, data);
+            self.map_created(id);
             let last = self.maps.last_id.unwrap_or(-1).max(id);
             self.maps.last_id = Some(last);
             self.render_biome_preview(id);
@@ -1199,6 +1200,7 @@ impl Game<'_> {
     pub(super) fn new_map_id(&mut self, data: MapData) -> i32 {
         let id = self.next_map_id();
         self.maps.data.insert(id, data);
+        self.map_created(id);
         id
     }
     /// `EmptyMapItem.use`: a new map centred around the player.
@@ -1212,6 +1214,7 @@ impl Game<'_> {
         let id = self.next_map_id();
         let data = MapData::fresh(p.x, p.z, 0, self.dimension_id());
         self.maps.data.insert(id, data);
+        self.map_created(id);
         let mut filled = ItemStack::new("minecraft:filled_map", 1);
         filled.data_mut().map_id = Some(id);
         if self.creative {

@@ -278,6 +278,7 @@ pub fn start<G>(
 
 pub(crate) fn install_client_hooks() {
     game::api_values::install_stack_hooks();
+    crate::native_client_hooks::install_block_animate_tick(game::api_values::block_animate_tick);
     if !crate::native_client_hooks::install(crate::native_client_hooks::NativeClientHooks {
         menu_still_valid: game::api_values::menu_still_valid,
         menu_still_valid_listens: |menu| {

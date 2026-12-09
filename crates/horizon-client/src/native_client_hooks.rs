@@ -111,6 +111,21 @@ pub(crate) fn set_damage(context: &LoopContext, stack: &ItemStack, damage: u32, 
         .map_or(damage, |hook| hook(context, stack, damage, max))
 }
 
+type BlockAnimateTick = fn(BlockStateId, BlockPos, &mut bool);
+static BLOCK_ANIMATE_TICK: OnceLock<BlockAnimateTick> = OnceLock::new();
+
+/// Install the callback for `block_animate_tick`; a second one is ignored.
+pub fn install_block_animate_tick(hook: BlockAnimateTick) {
+    let _ = BLOCK_ANIMATE_TICK.set(hook);
+}
+
+/// The mods' `block_animate_tick` for the display tick's pick of `state` at `pos`.
+pub(crate) fn block_animate_tick(state: BlockStateId, pos: BlockPos, cancel: &mut bool) {
+    if let Some(hook) = BLOCK_ANIMATE_TICK.get() {
+        hook(state, pos, cancel);
+    }
+}
+
 #[cfg(test)]
 #[path = "native_client_hooks_tests.rs"]
 pub(crate) mod test_hooks;

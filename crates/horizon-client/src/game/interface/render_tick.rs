@@ -853,8 +853,13 @@ impl Game<'_> {
                         f64::from(below) + block_top.max(fluid_top),
                         f64::from(z) + bz,
                     ];
-                    self.particles
-                        .add(&ParticleOptions::simple(ty), p, [0.0; 3]);
+                    // The mods' `rain_particle` may replace or cancel the splash.
+                    let options = ParticleOptions::simple(ty);
+                    if let Some(options) =
+                        horizon_client::particles::hooks::rain_particle(options, p)
+                    {
+                        self.particles.add(&options, p, [0.0; 3]);
+                    }
                 }
                 // The last rain column of the tick makes the sound, more often the
                 // longer it has been quiet; indoors it is the quieter one.

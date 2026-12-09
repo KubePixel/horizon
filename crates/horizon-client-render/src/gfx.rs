@@ -8378,6 +8378,23 @@ impl Renderer {
     ) -> bool {
         pixels != table || !uploaded
     }
+    /// The lightmap the CPU builds: `lightmap.fsh` per (block, sky) level from the sky and
+    /// `[darkness, gamma, night_vision, flicker, boss_darken]`, all white with Full Bright, else
+    /// then edited by the mods' `lightmap_colors`.
+    pub fn cpu_lightmap_pixels(
+        sky: &Sky,
+        [darkness, gamma, night_vision, flicker, boss_darken]: [f32; 5],
+        fullbright: bool,
+    ) -> [u8; 16 * 16 * 4] {
+        let mut pixels =
+            Self::vanilla_lightmap_pixels(sky, darkness, gamma, night_vision, flicker, boss_darken);
+        if fullbright {
+            pixels.fill(255);
+        } else if mod_api::__private::listened(mod_api::HookId::LightmapColors) {
+            core_lightmap::native_lightmap_colors(sky.sky_light_factor, 1.4 + flicker, &mut pixels);
+        }
+        pixels
+    }
     fn update_lightmap(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
@@ -8446,16 +8463,22 @@ impl Renderer {
                 return;
             }
         }
+        // A mod's `lightmap_colors` may change its colours on its own, so it is asked each frame.
+        let edited =
+            !self.fullbright && mod_api::__private::listened(mod_api::HookId::LightmapColors);
         // Same inputs as the texture the CPU last built: nothing to redo.
-        if self.lightmap_uploaded && self.lightmap_from_cpu && self.lightmap_key == Some(key) {
+        if !edited
+            && self.lightmap_uploaded
+            && self.lightmap_from_cpu
+            && self.lightmap_key == Some(key)
+        {
             return;
         }
-        // lightmap.fsh: per (block, sky) level.
-        let mut pixels =
-            Self::vanilla_lightmap_pixels(sky, darkness, gamma, night_vision, flicker, boss_darken);
-        if self.fullbright {
-            pixels.fill(255);
-        }
+        let pixels = Self::cpu_lightmap_pixels(
+            sky,
+            [darkness, gamma, night_vision, flicker, boss_darken],
+            self.fullbright,
+        );
         // The lightmap changes with the time of day, flicker and effects,
         // not every frame: upload only what differs from the texture.
         self.lightmap_key = Some(key);

@@ -1126,6 +1126,8 @@ impl Game<'_> {
                     self.remote_dragon_hurt(p.id);
                 }
             }
+            // Entity.handleEntityEvent: a mod's `client_entity_event` may cancel all of it.
+            C::EntityEvent(p) if self.client_entity_event_canceled(p.id, None, p.event) => {}
             C::EntityEvent(p) => {
                 if p.event == super::super::fireworks::FIREWORK_EXPLODE_EVENT {
                     self.remote_firework_explosion(p.id);

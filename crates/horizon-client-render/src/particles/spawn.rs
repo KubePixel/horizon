@@ -51,6 +51,10 @@ impl ParticleEngine {
                 };
                 polytone::modify(registry, &id, options.source.as_deref(), &mut particle);
             }
+            // The mods' `particle_created`, after the packs'; the provider has drawn already.
+            if !hooks::particle_created(options, p, v, &mut particle) {
+                return;
+            }
             // The provider has drawn, so rejecting here keeps vanilla's RNG order.
             // shortcut: counts live plus queued particles by scanning instead of
             // vanilla's counted map; use a counter if spore spawning shows in profiles.

@@ -6,6 +6,14 @@
 
 use crate::core_shader::{CoreProgram, Glue};
 
+/// Hook point for native mods (`lightmap_colors`, vanilla's `LightTexture.updateLightTexture`):
+/// the CPU-built lightmap `pixels` (RGBA, 16 rows of sky level by 16 columns of block level) from
+/// the sky's light factor `sky_factor` and the block light's `block_factor` (1.4 plus the flicker).
+#[inline(never)]
+pub fn native_lightmap_colors(sky_factor: f32, block_factor: f32, pixels: &mut [u8; 1024]) {
+    mod_api::dispatch_lightmap_colors(sky_factor, block_factor, pixels);
+}
+
 /// `RenderPipelines.LIGHTMAP`'s vertex stage, `core/screenquad.vsh`: three
 /// vertices from the vertex index alone, one triangle over the target.
 pub(crate) const GLUE: Glue = Glue {

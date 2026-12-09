@@ -1,0 +1,7 @@
+# Hooks for vanilla members Fabric mods patch with Mixin (display tick, particle creation, rain splash, lightmap, client entity events, new maps): boot a client Game on the prepared data.
+horizon-client game::native_hooks::particle_mixin_hooks_tests::a_mod_hears_and_cancels_a_vanilla_blocks_display_tick lib daily resources
+horizon-client game::native_hooks::particle_mixin_hooks_tests::a_mod_cancels_or_recolours_each_particle_as_it_is_made lib daily resources
+horizon-client game::native_hooks::particle_mixin_hooks_tests::a_mod_cancels_or_replaces_a_rain_splash lib daily resources
+horizon-client game::native_hooks::particle_mixin_hooks_tests::a_mod_recolours_the_lightmap lib daily resources
+horizon-client game::native_hooks::particle_mixin_hooks_tests::a_mod_hears_and_cancels_a_client_entity_event lib daily resources
+horizon-client game::native_hooks::particle_mixin_hooks_tests::a_mod_hears_a_new_map lib daily resources

@@ -3314,8 +3314,24 @@ impl Game<'_> {
     }
     /// `Level.broadcastEntityEvent` for the guests.
     pub(super) fn lan_entity_event(&mut self, id: i32, event: i8, at: [f64; 3]) {
+        self.lan_entity_event_told(id, event, at, None);
+    }
+    /// `lan_entity_event` of entity `id` of type `kind` (looked up when None): whether a client
+    /// mod's `client_entity_event` canceled what the window plays for it as its own client.
+    pub(super) fn lan_entity_event_told(
+        &mut self,
+        id: i32,
+        event: i8,
+        at: [f64; 3],
+        kind: Option<&str>,
+    ) -> bool {
         if self.audio.capture.is_some() {
             self.lan_entity_events.push((id, event));
+        }
+        if self.options.execution_role.is_client()
+            && self.client_entity_event_canceled(id, kind, event)
+        {
+            return true;
         }
         // Event 16: zombie villagers play their cure sound on each client.
         if event == 16 && self.options.execution_role.is_client() {
@@ -3359,6 +3375,7 @@ impl Game<'_> {
         if event == 35 && self.options.execution_role.is_client() {
             self.remote_totem(id);
         }
+        false
     }
     /// `ServerPlayer.onEquippedItemBroken` for the acting player (the guest whose turn it
     /// is, else the host): the broken statistic, then `level.broadcastEntityEvent` of the

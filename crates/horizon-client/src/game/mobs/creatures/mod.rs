@@ -6031,8 +6031,9 @@ impl Game<'_> {
                     // boat or minecart (VehicleEntity.hurtServer).
                     self.hurt_vehicle(p, id, 0.0);
                 }
-                self.thrown_break_event(p.id, atp);
-                self.item_burst(atp, p);
+                if !self.thrown_break_event(p, atp) {
+                    self.item_burst(atp, p);
+                }
             }
             // a mod's copy of Snowball: its damage to anything it hits.
             (ProjectileKind::Thrown(t), hit) => {
@@ -6079,8 +6080,9 @@ impl Game<'_> {
                     }
                     _ => {}
                 }
-                self.thrown_break_event(p.id, atp);
-                self.item_burst(atp, p);
+                if !self.thrown_break_event(p, atp) {
+                    self.item_burst(atp, p);
+                }
             }
             (ProjectileKind::Egg, hit) => {
                 if let Hit::Entity {
@@ -6145,8 +6147,9 @@ impl Game<'_> {
                         self.insert_spawned_mob(c);
                     }
                 }
-                self.thrown_break_event(p.id, atp);
-                self.item_burst(atp, p);
+                if !self.thrown_break_event(p, atp) {
+                    self.item_burst(atp, p);
+                }
             }
             (ProjectileKind::EnderPearl, hit) => {
                 // ThrownEnderpearl.onHit: 32 PORTAL particles at the impact,
@@ -6564,10 +6567,10 @@ impl Game<'_> {
     }
     /// `Snowball`/`ThrownEgg.onHit`: entity event 3 for the guests, before the
     /// projectile is discarded (the clients lose it when the tracker next runs).
-    fn thrown_break_event(&mut self, id: u32, at: [f64; 3]) {
-        if id != 0 {
-            self.lan_entity_event(id as i32, 3, at);
-        }
+    /// The thrown projectile `p` broke at `at` (entity event 3): whether a client mod's
+    /// `client_entity_event` canceled the window's crumbs.
+    fn thrown_break_event(&mut self, p: &Projectile, at: [f64; 3]) -> bool {
+        p.id != 0 && self.lan_entity_event_told(p.id as i32, 3, at, Some(p.entity_type()))
     }
     /// `Snowball`/`ThrownEgg.handleEntityEvent(3)`: eight crumbs of the
     /// projectile's own item (`getItem`, so a blue egg breaks blue and a

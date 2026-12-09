@@ -18,6 +18,18 @@ pub(in crate::game) mod block_edit;
 #[path = "api_values/block_state.rs"]
 pub(in crate::game) mod block_state;
 
+/// `block_animate_tick` for every mod listening: a global hook, so no part lookup.
+pub(crate) fn block_animate_tick(
+    state: horizon_world::registry::BlockStateId,
+    pos: horizon_core::position::BlockPos,
+    cancel: &mut bool,
+) {
+    let Ok(state) = state.try_into_api() else {
+        return;
+    };
+    mod_api::dispatch_block_animate_tick(state, pos, cancel);
+}
+
 pub(crate) fn block_jump_factor(
     context: &horizon_world::native_load_context::LoopContext,
     state: horizon_world::registry::BlockStateId,
