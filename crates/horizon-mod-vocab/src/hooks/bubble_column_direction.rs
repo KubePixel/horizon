@@ -9,9 +9,9 @@ pub trait Hooks {
     /// (when the water above it is checked or ticks), which way it flows, and whether a column
     /// already standing on it survives, so a part answering `None` for a block in a tag stops the
     /// column and one answering `Up` or `Down` for a block in neither starts it. Asked on an
-    /// authoritative server with the state of the block below the column: answer from the state,
-    /// without touching the world. With no part attached to the state, the cost is one table
-    /// lookup. Diverges from upstream: the tags' answer is already in `direction`.
+    /// authoritative server with the state of the block below the column and its `pos`: answer
+    /// from them and level reads, without changing the world. With no part attached to the
+    /// state, the cost is one table lookup. Diverges from upstream: the tags' answer is given.
     #[hook(
         side = "server",
         contract = "collect",

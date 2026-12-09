@@ -1228,7 +1228,7 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
         below_state: BlockStateId,
         block: BlockId,
     ) {
-        if self.bubble_column_direction(below_state) != BubbleColumnDirection::None {
+        if self.bubble_column_direction(below(pos), below_state) != BubbleColumnDirection::None {
             self.schedule_tick(pos, block, 20);
         }
     }

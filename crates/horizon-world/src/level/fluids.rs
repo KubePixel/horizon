@@ -821,7 +821,7 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
             FluidKind::Mod(_) | FluidKind::ModFlowing(_) => kind.name(),
             FluidKind::Empty => return,
         };
-        if !self.level.allow_fluid_tick(pos, name)
+        if !self.level.allow_fluid_tick(self.ticks, pos, name)
             || suppressed
             || self.level.template_suppressed(state)
         {

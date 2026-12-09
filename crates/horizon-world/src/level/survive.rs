@@ -77,9 +77,10 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                     && (b.is_block(above, block) || b.is_block(above, n.big_dripleaf))
             }
             Class::BubbleColumn => {
-                let below = self.below_state(pos);
-                b.is_block(below, block)
-                    || self.bubble_column_direction(below) != BubbleColumnDirection::None
+                let below_state = self.below_state(pos);
+                b.is_block(below_state, block)
+                    || self.bubble_column_direction(below(pos), below_state)
+                        != BubbleColumnDirection::None
             }
             Class::Cactus => {
                 for direction in HORIZONTAL {

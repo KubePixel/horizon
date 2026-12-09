@@ -2623,6 +2623,55 @@ mod pickup_xp_tests {
         let mods = vec![mod_api::ModEntry::new("cancel", Box::new(Listen(true)))].into();
         mod_platform::testing::with_mods(mods, || assert_eq!(take_orb(), (true, 0)));
     }
+
+    /// Sets the pickup delay (`Player.takeXpDelay`) each pickup leaves.
+    struct Delay(u32);
+    #[mod_api::__subscriptions]
+    impl mod_api::Hooks for Delay {
+        fn pickup_xp(
+            &self,
+            _: &mut dyn mod_api::ServerHost,
+            event: &mut mod_api::PickupXpEvent<'_>,
+        ) -> mod_api::Flow {
+            assert_eq!(event.delay, 2, "arrives as vanilla's");
+            event.delay = self.0;
+            mod_api::Flow::Continue
+        }
+    }
+
+    /// A guest stands in two 3-point orbs for two ticks: the orbs left and the
+    /// guest's total experience after.
+    fn two_ticks(delay: u32) -> (usize, i32) {
+        let mods = vec![mod_api::ModEntry::new("delay", Box::new(Delay(delay)))].into();
+        mod_platform::testing::with_mods(mods, || {
+            let mut out = (0, 0);
+            with_game(|game| {
+                open_to_lan(game);
+                let mut g = guest(1);
+                g.loaded = true;
+                g.position = [0.5, 70.0, 0.5];
+                game.lan.as_mut().unwrap().hub.guests.push(g);
+                for id in [40, 41] {
+                    let p = Vec3::new(0.5, 70.0, 0.5);
+                    game.orbs.push(ExperienceOrb::new(id, p, Vec3::ZERO, 3));
+                }
+                game.guest_orbs(0);
+                game.guest_orbs(0);
+                let total = game.lan.as_ref().unwrap().hub.guests[0].xp_total;
+                out = (game.orbs.len(), total);
+            });
+            out
+        })
+    }
+
+    /// `pickup_xp`'s `delay` is the cooldown the pickup leaves: vanilla's 2 lets one
+    /// orb through in two ticks, 0 lets the second orb through on the next tick.
+    #[test]
+    #[ignore = "daily"]
+    fn pickup_xp_delay_sets_the_cooldown_the_pickup_leaves() {
+        assert_eq!(two_ticks(2), (1, 3));
+        assert_eq!(two_ticks(0), (0, 6));
+    }
 }
 
 #[cfg(test)]

@@ -308,6 +308,8 @@ impl Game<'_> {
         let index = touching[pick as usize];
         let mut orb = self.orbs[index].clone();
         let mut canceled = false;
+        // `Player.takeXpDelay` after the pickup; a mod may change it.
+        let mut delay = 2;
         // Swapping the guest in costs: only when a mod hears the pickup.
         let listened = (self.serving.is_some() || self.options.dedicated.is_some())
             && mod_api::__private::listened(mod_api::HookId::PickupXp);
@@ -315,14 +317,15 @@ impl Game<'_> {
             let dimension = self.dim.id();
             let called = self.as_guest(conn, |game| {
                 let player = game.native_acting_id();
-                game.native_pickup_xp(
+                game.native_pickup_xp(mod_api::__private::PickupXpCall {
                     player,
                     dimension,
-                    orb.id,
-                    &mut orb.value,
-                    &mut orb.count,
-                    &mut canceled,
-                );
+                    orb: orb.id,
+                    value: &mut orb.value,
+                    count: &mut orb.count,
+                    delay: &mut delay,
+                    canceled: &mut canceled,
+                });
             });
             if called.is_none() || canceled {
                 return;
@@ -338,9 +341,9 @@ impl Game<'_> {
             self.orbs[index].count -= 1;
         }
         if let Some(host) = self.lan.as_mut() {
-            host.play.entry(conn).or_default().xp_delay = 2;
+            host.play.entry(conn).or_default().xp_delay = delay;
         }
-        self.native_player_exp_cooldown_change(player, &name, 2);
+        self.native_player_exp_cooldown_change(player, &name, delay);
         if let Some(host) = self.lan.as_ref() {
             host.hub.take_item(orb.id as i32, id, 1, at);
         }

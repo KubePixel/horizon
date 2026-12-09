@@ -137,10 +137,10 @@ impl LevelAccess for GameLevel<'_> {
         }
         (!cancel).then_some(new_state)
     }
-    fn allow_fluid_tick(&self, pos: BlockPos, fluid: &'static str) -> bool {
+    fn allow_fluid_tick(&self, ticks: &mut Ticks, pos: BlockPos, fluid: &'static str) -> bool {
         let mut cancel = false;
         if self.native_authoritative {
-            self.native_fluid_tick(self.dimension, pos, fluid, &mut cancel);
+            self.native_fluid_tick(ticks, self.dimension, pos, fluid, &mut cancel);
         }
         !cancel
     }
@@ -441,10 +441,11 @@ impl LevelAccess for GameLevel<'_> {
     }
     fn adjust_bubble_column_direction(
         &self,
+        pos: BlockPos,
         state: BlockStateId,
         vanilla: horizon_world::level::BubbleColumnDirection,
     ) -> horizon_world::level::BubbleColumnDirection {
-        self.part_bubble_column_direction(state, vanilla)
+        self.part_bubble_column_direction(pos, state, vanilla)
     }
     fn adjust_is_slime_block(&self, state: BlockStateId, vanilla: bool) -> bool {
         self.part_is_slime_block(state, vanilla)

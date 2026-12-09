@@ -1,0 +1,5 @@
+# Daily rows for the pickup_xp delay, the bubble_column_direction position and the fluid_tick tick scheduling.
+# PACKAGE TEST TARGET daily REASON; exact logical libtest identities, sorted.
+horizon-client game::lan_actions::pickup_xp_tests::pickup_xp_delay_sets_the_cooldown_the_pickup_leaves lib daily resources
+horizon-client game::native_hooks::bubble_column_direction_tests::a_block_part_is_told_where_the_block_below_the_column_is lib daily resources
+horizon-client game::native_hooks::fluid_tick::tests::a_fluid_tick_listener_schedules_a_block_tick lib daily resources

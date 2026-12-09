@@ -525,8 +525,8 @@ pub trait LevelAccess: BlockEntityNeighbors {
     }
     /// Whether the fluid at `pos` may run its scheduled tick (`FlowingFluid.tick`): a native mod
     /// that simulates a fluid itself refuses, and the tick changes nothing and schedules nothing.
-    /// The default allows.
-    fn allow_fluid_tick(&self, _pos: BlockPos, _fluid: &'static str) -> bool {
+    /// `ticks` lets the asker schedule ticks of its own. The default allows.
+    fn allow_fluid_tick(&self, _ticks: &mut Ticks, _pos: BlockPos, _fluid: &'static str) -> bool {
         true
     }
     fn allow_fluid_level_change(
@@ -1133,11 +1133,12 @@ pub trait LevelAccess: BlockEntityNeighbors {
     ) -> bool {
         vanilla
     }
-    /// `IBlockExtension.getBubbleColumnDirection` of `state` once the tags
-    /// `enables_bubble_column_push_up` and `enables_bubble_column_drag_down` gave `vanilla`: the
-    /// answer to use. The default keeps it.
+    /// `IBlockExtension.getBubbleColumnDirection` of `state` at `pos` (the block below the
+    /// column) once the tags `enables_bubble_column_push_up` and
+    /// `enables_bubble_column_drag_down` gave `vanilla`: the answer to use. The default keeps it.
     fn adjust_bubble_column_direction(
         &self,
+        _pos: BlockPos,
         _state: BlockStateId,
         vanilla: BubbleColumnDirection,
     ) -> BubbleColumnDirection {

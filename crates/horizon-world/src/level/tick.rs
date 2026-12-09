@@ -615,9 +615,14 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
         let column = self.b.block(state);
         self.bubble_column_update_for(column, pos, state, below_state);
     }
-    /// `IBlockExtension.getBubbleColumnDirection` of `state`: the tags `enables_bubble_column_push_up`
-    /// and `enables_bubble_column_drag_down` give the vanilla answer and the level's parts may change it.
-    pub(crate) fn bubble_column_direction(&self, state: BlockStateId) -> BubbleColumnDirection {
+    /// `IBlockExtension.getBubbleColumnDirection` of `state` at `pos`: the tags
+    /// `enables_bubble_column_push_up` and `enables_bubble_column_drag_down` give the vanilla
+    /// answer and the level's parts may change it.
+    pub(crate) fn bubble_column_direction(
+        &self,
+        pos: BlockPos,
+        state: BlockStateId,
+    ) -> BubbleColumnDirection {
         let b = self.b;
         let vanilla = if b.in_set(state, &b.tags.enables_bubble_column_push_up) {
             BubbleColumnDirection::Up
@@ -626,7 +631,8 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
         } else {
             BubbleColumnDirection::None
         };
-        self.level.adjust_bubble_column_direction(state, vanilla)
+        self.level
+            .adjust_bubble_column_direction(pos, state, vanilla)
     }
     /// `BubbleColumnBlock.updateColumn(column, level, pos, occupyState, belowState)`.
     pub(crate) fn bubble_column_update_for(
@@ -640,7 +646,7 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
         if !self.bubble_column_can_occupy(occupy) {
             return;
         }
-        let direction = self.bubble_column_direction(below_state);
+        let direction = self.bubble_column_direction(below(pos), below_state);
         let column_state = if b.is_block(below_state, column) {
             below_state
         } else if direction == BubbleColumnDirection::Up {

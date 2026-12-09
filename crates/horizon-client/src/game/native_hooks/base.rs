@@ -4112,20 +4112,9 @@ impl Game<'_> {
     ) {
         self.fire_food_level_changed(player, name, from, to, cancel);
     }
-    /// Before `player` picks up orb `orb` in `dimension`. Mutations to `value`
-    /// and `count` take effect only when not canceled. Value keeps vanilla
-    /// signed integer semantics; count is kept at least one.
-    /// Canceling leaves the orb and pickup delay unchanged. Server-side.
-    pub(in crate::game) fn native_pickup_xp(
-        &mut self,
-        player: u128,
-        dimension: &str,
-        orb: u32,
-        value: &mut i32,
-        count: &mut u32,
-        canceled: &mut bool,
-    ) {
-        self.fire_pickup_xp(player, dimension, orb, value, count, canceled);
+    /// The experience orb pickup hook's entry point: its arguments are declared on the hook.
+    pub(in crate::game) fn native_pickup_xp(&mut self, call: mod_api::__private::PickupXpCall<'_>) {
+        self.fire_pickup_xp(call);
     }
     /// A player's hit landed on the mob `entity` of type `kind`
     /// (`minecraft:zombie`), holding `stack`: where `Item.hurtEnemy` is called,
