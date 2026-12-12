@@ -1144,22 +1144,7 @@ impl Game<'_> {
         if slot >= 9 {
             return false;
         }
-        // The connection to tell: a parked guest's, or the acting guest's, whose state is in
-        // place for their turn (`leave_guest` stores the slot back but sends nothing). The host
-        // has none.
-        let conn = match self.player_handle_read(player) {
-            Some(PlayerRead::Guest(guest)) => Some(guest.conn),
-            Some(PlayerRead::Acting { .. }) => self.lan_acting_uuid.and_then(|uuid| {
-                self.lan
-                    .as_ref()?
-                    .hub
-                    .guests
-                    .iter()
-                    .find(|guest| guest.uuid == uuid)
-                    .map(|guest| guest.conn)
-            }),
-            None => None,
-        };
+        let conn = self.held_slot_conn(player);
         let changed = self.player_selected_slot(player) != Some(slot);
         if !self.native_as_player_handle(player, |game| {
             if changed
@@ -1173,6 +1158,53 @@ impl Game<'_> {
         }) {
             return false;
         }
+        if let (Some(conn), Some(host)) = (conn, self.lan.as_ref()) {
+            host.hub.send_to(
+                conn,
+                &C::SetHeldSlot(play::SetHeldSlot { slot: slot as i32 }),
+            );
+        }
+        true
+    }
+
+    /// The connection to tell of a new held slot: a parked guest's, or the acting guest's, whose
+    /// state is in place for their turn (`leave_guest` stores the slot back but sends nothing).
+    /// The host has none.
+    fn held_slot_conn(&self, player: PlayerRef) -> Option<u32> {
+        match self.player_handle_read(player)? {
+            PlayerRead::Guest(guest) => Some(guest.conn),
+            PlayerRead::Acting { .. } => self.lan_acting_uuid.and_then(|uuid| {
+                self.lan
+                    .as_ref()?
+                    .hub
+                    .guests
+                    .iter()
+                    .find(|guest| guest.uuid == uuid)
+                    .map(|guest| guest.conn)
+            }),
+        }
+    }
+
+    /// `ServerGamePacketListenerImpl.tryPickItem` for a mod: `stack` picked into the player's
+    /// inventory as their own Pick Block does (`pick_into_inventory`), the held slot sent to a
+    /// guest's client. False for an empty stack, a stale or dead player, or nothing to pick.
+    pub(super) fn player_try_pick_item(&mut self, player: PlayerRef, stack: &ItemStack) -> bool {
+        if stack.count == 0 || &*stack.item == "minecraft:air" {
+            return false;
+        }
+        let conn = self.held_slot_conn(player);
+        let mut picked = None;
+        if !self.native_as_player_handle(player, |game| {
+            let infinite = game.creative;
+            picked = game
+                .pick_into_inventory(stack, infinite)
+                .then_some(game.selected);
+        }) {
+            return false;
+        }
+        let Some(slot) = picked else {
+            return false;
+        };
         if let (Some(conn), Some(host)) = (conn, self.lan.as_ref()) {
             host.hub.send_to(
                 conn,

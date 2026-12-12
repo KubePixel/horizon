@@ -1,0 +1,2 @@
+# player_try_pick_item: a mod's Pick Block for a server player (tryPickItem) on a hosted guest.
+horizon-client game::pick_hotbar_tests::a_mod_picks_an_item_as_the_players_pick_block_does lib daily resources

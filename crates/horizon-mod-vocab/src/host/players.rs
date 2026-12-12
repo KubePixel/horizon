@@ -1726,4 +1726,18 @@ pub trait PlayersBackendMut {
     /// stale, unavailable or fake player and a client.
     #[access(WorldOnly)]
     fn player_select_entities(&mut self, player: PlayerRef, token: &str) -> Option<Vec<EntityRef>>;
+    /// Side: server.
+    /// `ServerGamePacketListenerImpl.tryPickItem`: Pick Block of `stack` into the player's
+    /// inventory, for a mod's own pick request (a block only the mod knows). A hotbar stack of the
+    /// same item and components is selected (`findSlotMatchingItem`, `setSelectedSlot`); one in
+    /// the main inventory is swapped into a suitable hotbar slot and selected (`pickSlot`); with
+    /// none, a player with infinite materials (creative) gets `stack` there (`addAndPickItem`).
+    /// The held slot is sent to the player's client and the changed slots follow with the tick's
+    /// inventory changes. Enchanted hotbar stacks and items whose part answers
+    /// `is_not_replaceable_by_pick_action` are kept, as for the game's own pick. Asks no
+    /// `player_pick_item` hook: that is for the player's own key. Returns whether the inventory or
+    /// the held slot changed; false for an empty stack, a stale, unavailable or dead player, and
+    /// a survival player without the item.
+    #[access(WorldOnly)]
+    fn player_try_pick_item(&mut self, player: PlayerRef, stack: &ItemStack) -> bool;
 }
