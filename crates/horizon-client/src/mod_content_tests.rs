@@ -2641,6 +2641,63 @@ fn a_content_root_appends_a_mods_atlas_sources() {
     let _ = fs::remove_dir_all(&scratch);
 }
 
+/// A mod with `resource_overrides = ["minecraft"]` replaces a vanilla item model as a pack above
+/// vanilla does, and adds a texture in vanilla's folder.
+#[test]
+fn a_resource_override_replaces_a_vanilla_item_model() {
+    let Some(base) = prepared() else {
+        return;
+    };
+    let scratch = std::env::temp_dir().join(format!("horizon-mod-override-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&scratch);
+    let model = r#"{"parent":"minecraft:item/handheld","textures":{"layer0":"minecraft:item/stick","layer1":"minecraft:item/stick_emissive"}}"#;
+    let m = folder_mod(
+        &scratch.join("glow"),
+        &[
+            (
+                "horizon-mod.toml",
+                &format!(
+                    "{}resource_overrides = [\"minecraft\"]\n",
+                    manifest("glow", "")
+                ),
+            ),
+            ("assets/minecraft/models/item/stick.json", model),
+            ("assets/minecraft/textures/item/stick_emissive.png", "png"),
+        ],
+    );
+    let root = scratch.join("root");
+    build_fixture(&base, Path::new(""), std::slice::from_ref(&m), &root).unwrap();
+    let resources = resolved_resources(
+        &base,
+        root.clone(),
+        Path::new(""),
+        std::slice::from_ref(&m),
+        scratch.join("cache"),
+    )
+    .unwrap();
+    let source = resources.source();
+    assert_eq!(
+        source
+            .read("assets/minecraft/models/item/stick.json")
+            .unwrap(),
+        model.as_bytes()
+    );
+    assert_eq!(
+        source
+            .read("assets/minecraft/textures/item/stick_emissive.png")
+            .unwrap(),
+        b"png"
+    );
+    // Vanilla's other item models stay vanilla's.
+    assert_eq!(
+        source
+            .read("assets/minecraft/models/item/diamond.json")
+            .unwrap(),
+        fs::read(base.join("assets/minecraft/models/item/diamond.json")).unwrap()
+    );
+    let _ = fs::remove_dir_all(&scratch);
+}
+
 /// Mods may share a namespace (an addon's files sit in its parent's): both are accepted, the
 /// later one's file at a shared path wins with one line naming both, and a registration id
 /// still belongs to the one mod that declares it.

@@ -990,6 +990,13 @@ capabilities = ["registries"]
 namespaces = ["kaisyn", "towns_and_towers"]
 ```
 
+A client mod that restyles vanilla items as a resource pack does (an extra emissive layer on a
+vanilla item model, a replaced item texture) opts in with `resource_overrides = ["minecraft"]`:
+its `assets/minecraft/items/`, `assets/minecraft/models/` and `assets/minecraft/textures/` files then
+load above vanilla's, as a resource pack's do (a player's selected packs stay above them). Only
+`minecraft` may be listed, and only those three folders open: vanilla's `lang/`, `blockstates/`,
+`data/` and the rest stay fenced. Two mods overriding the same file follow the later mod in load order.
+
 A listed namespace is the mod's as its id is: its `assets/` and `data/` files load, and the game reads its tags,
 recipes, names and loot. Blocks, items, creative tabs, mob effects, entity types and menu types may be declared in
 `data/<owned_namespace>/horizon/`. The same owned set governs code declarations.

@@ -99,11 +99,21 @@ pub(crate) fn check_namespace(name: &str, manifest: &Manifest) -> Result<(), Str
                         .bytes()
                         .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
             });
-    let allowed =
-        owned || (top == "data" && shared && rest.starts_with("tags/")) || atlas || villager_poi;
+    // `resource_overrides`: a vanilla item model, item definition or texture, replaced as a
+    // resource pack above vanilla replaces it.
+    let overrides = top == "assets"
+        && manifest.resource_overrides.iter().any(|n| n == namespace)
+        && ["items/", "models/", "textures/"]
+            .iter()
+            .any(|dir| rest.starts_with(dir));
+    let allowed = owned
+        || (top == "data" && shared && rest.starts_with("tags/"))
+        || atlas
+        || villager_poi
+        || overrides;
     if !allowed {
         return Err(format!(
-            "{name}: a mod adds files in its own namespaces ({top}/{id}/ and those listed in namespaces), to vanilla and convention (c) tags, to the villagers' work-block tags (data/horizon/tags/block/villager_secondary_poi/<job>.json, <job> of [a-z0-9_]), or to vanilla's atlases"
+            "{name}: a mod adds files in its own namespaces ({top}/{id}/ and those listed in namespaces), to vanilla and convention (c) tags, to the villagers' work-block tags (data/horizon/tags/block/villager_secondary_poi/<job>.json, <job> of [a-z0-9_]), or to vanilla's atlases; resource_overrides = [\"minecraft\"] lets it replace assets/minecraft/{{items,models,textures}}/"
         ));
     }
 
@@ -2567,6 +2577,33 @@ capabilities = ["registries"]
         let content = package.and_then(|p| Content::read(&path, &p.manifest));
         std::fs::remove_dir_all(&dir).unwrap();
         content
+    }
+
+    /// `resource_overrides = ["minecraft"]` opens vanilla's item definitions, models and textures
+    /// to the mod, and nothing else of vanilla's.
+    #[test]
+    fn resource_overrides_open_only_vanilla_item_models_and_textures() {
+        let model: &[(&str, &[u8])] = &[("assets/minecraft/models/item/stick.json", b"{}")];
+        let e = hmod("fenced", MANIFEST_TEXT, model).unwrap_err();
+        assert!(e.contains("resource_overrides"), "{e}");
+        let opted = format!("{MANIFEST_TEXT}resource_overrides = [\"minecraft\"]\n");
+        for name in [
+            "assets/minecraft/models/item/stick.json",
+            "assets/minecraft/items/stick.json",
+            "assets/minecraft/textures/item/stick_emissive.png",
+        ] {
+            assert!(hmod("opted", &opted, &[(name, b"{}")]).is_ok(), "{name}");
+        }
+        for name in [
+            "assets/minecraft/lang/en_us.json",
+            "assets/minecraft/blockstates/stone.json",
+            "data/minecraft/recipe/stick.json",
+        ] {
+            assert!(
+                hmod("still-fenced", &opted, &[(name, b"{}")]).is_err(),
+                "{name}"
+            );
+        }
     }
 
     #[test]
