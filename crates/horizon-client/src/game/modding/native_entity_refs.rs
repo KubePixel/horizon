@@ -996,7 +996,14 @@ impl Game<'_> {
         pos: [i32; 3],
         kind: BlockShapeKind,
     ) -> Option<Vec<[f64; 6]>> {
-        if !self.is_logical_server() || !self.level_handle_current(level) {
+        if !self.is_logical_server() {
+            // A client answers for the level it shows, from the states the server sent.
+            if self.client_own_level() != Some(level) {
+                return None;
+            }
+            return Some(self.state_shape_boxes(&self.world, &self.be_anims, state, pos, kind));
+        }
+        if !self.level_handle_current(level) {
             return None;
         }
         let (world, anims) = if self.dim.key() == level.dimension() {

@@ -1,0 +1,2 @@
+# level_block_shape on a client: the shown level answers, a viewed one does not.
+horizon-client game::native_viewed_levels::tests::a_client_reads_block_shapes_of_the_level_it_shows lib daily resources

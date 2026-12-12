@@ -41,7 +41,7 @@ impl Game<'_> {
     /// On a client, the handle the player's own level answers to now (its key and the client
     /// level's epoch): what a world view naming a level is compared with, resolved with the
     /// same rules as `client_view_world`. None before login.
-    fn client_own_level(&self) -> Option<LevelRef> {
+    pub(super) fn client_own_level(&self) -> Option<LevelRef> {
         let remote = self.remote.as_ref().filter(|r| r.logged_in)?;
         Some(LevelRef::new(
             self.native_lifecycle.epoch()?,
@@ -179,6 +179,36 @@ mod tests {
             game.level_brightness(own, LightLayer::Sky, [16, POCKET[1], 5]),
             None
         );
+    }
+
+    /// `level_block_shape` on a client: the shown level answers vanilla's shapes (a bottom slab's
+    /// outline is the lower half, stone's the whole block), a viewed level answers None.
+    #[test]
+    #[ignore = "daily"]
+    fn a_client_reads_block_shapes_of_the_level_it_shows() {
+        use mod_api::BlockShapeKind;
+        let mut resources = None;
+        let mut game = client(&mut resources);
+        let (own, viewed) = viewing(&mut game);
+        let slab = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:oak_slab")
+            .unwrap();
+        let half = vec![[0.0, 0.0, 0.0, 1.0, 0.5, 1.0]];
+        let whole = vec![[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]];
+        for kind in [BlockShapeKind::Outline, BlockShapeKind::Collision] {
+            assert_eq!(
+                game.level_block_shape(own, slab, POCKET, kind),
+                Some(half.clone())
+            );
+            assert_eq!(
+                game.level_block_shape(own, BlockStateId(1), POCKET, kind),
+                Some(whole.clone())
+            );
+            assert_eq!(game.level_block_shape(viewed, slab, POCKET, kind), None);
+        }
     }
 
     /// The viewed level's handle reads the viewed world's block where the player's own level

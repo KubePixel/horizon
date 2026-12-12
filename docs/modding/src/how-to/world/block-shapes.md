@@ -32,7 +32,8 @@ impl BlockPart for Track {
   answer with a warning and the declared shape stays.
 - **Where it applies.** Entity movement (players, mobs, items) through the level's collision
   scan, the selection outline and crosshair ray, and `level.block_shape(pos, kind)` for a
-  block in the world. It does not reach what asks the shape table directly: boats' placement,
+  block in the world. `host.level_block_shape(level, state, pos, kind)` answers on a client too,
+  for the level it shows, from the states the server sent. It does not reach what asks the shape table directly: boats' placement,
   falling-block landing and mob pathing see the declared shape.
 - **Cost.** A block with no `block_shape` Part costs nothing per write beyond one table lookup;
   with one, each write asks the Part for the block and its six neighbours that have it.
