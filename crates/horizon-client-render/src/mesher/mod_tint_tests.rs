@@ -57,7 +57,7 @@ pub(super) fn tint_values(registry: &BlockRegistry) -> ModTintValues {
     let mut engine_near = registry.state(oak).unwrap().clone();
     engine_near.properties.insert("distance".into(), "1".into());
     states[registry.id(&engine_near).unwrap().0 as usize] = near;
-    ModTintValues { states, metadata }
+    ModTintValues::new(states, metadata)
 }
 
 /// A source whose three colours differ, so each reader shows which one it asked.

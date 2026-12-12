@@ -32,6 +32,18 @@ pub trait SectionGeometryContext {
     fn add(&mut self, sprite: &str, quad: SectionQuad) -> bool;
     /// How many more quads the section takes before its budget refuses one.
     fn remaining(&self) -> u32;
+    /// Draws `state`'s baked model at block `pos` of this section, over the block the level holds
+    /// there (vanilla's `BlockRenderDispatcher.renderBatched` of another state during
+    /// `SectionCompiler.compile`): the model variant for `pos`, its random offset, the light, ambient
+    /// occlusion, shade and tint the mesher gives a block there, and a face with a cull side hidden
+    /// when that side's neighbour shows a full face toward it. Its quads count against the section's
+    /// budget and are refused with this renderer's other quads. False, with nothing drawn, for a
+    /// `pos` outside the section, a state the game does not know, a refused batch, or a context
+    /// that does not draw models (a [`BlockModelEmitter`]'s).
+    fn add_block_model(&mut self, state: &crate::BlockState, pos: [i32; 3]) -> bool {
+        let _ = (state, pos);
+        false
+    }
 }
 
 /// One quad a [`SectionGeometry`] adds. Its corners go counter-clockwise seen from the side it

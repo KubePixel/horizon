@@ -409,7 +409,7 @@ pub(in crate::game) fn mod_tint_values(
     let metadata =
         block_metadata_table().map_err(|error| format!("block tint metadata: {error:?}"))?;
     let states = block_state::snapshot().map_err(|error| format!("block tint state: {error:?}"))?;
-    Ok(Some(crate::mesher::ModTintValues { states, metadata }))
+    Ok(Some(crate::mesher::ModTintValues::new(states, metadata)))
 }
 
 impl super::Game<'_> {

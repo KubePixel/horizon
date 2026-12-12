@@ -361,3 +361,70 @@ fn a_refused_contribution_adds_nothing_and_the_built_in_cube_keeps_six_faces() {
     assert!(baseline.translucent.is_empty());
     assert!(world.mesher(&none).mesh(&region, 1).solid.is_empty());
 }
+
+/// Draws `state`'s baked model at `pos` in section 0, and then, when `then_bad`, a quad that
+/// refuses the renderer's batch.
+struct BlockModel {
+    state: mod_api::BlockState,
+    pos: [i32; 3],
+    then_bad: bool,
+}
+impl SectionGeometry for BlockModel {
+    fn add(&self, origin: [i32; 3], quads: &mut dyn SectionGeometryContext) {
+        if origin != [0, MIN_Y, 0] {
+            return;
+        }
+        let [x, y, z] = self.pos;
+        assert!(
+            !quads.add_block_model(&self.state, [x, y + 16, z]),
+            "outside the section"
+        );
+        assert!(quads.add_block_model(&self.state, self.pos));
+        if self.then_bad {
+            let mut bad = quad(false);
+            bad.positions[0][0] = 17.0;
+            assert!(!quads.add(GOLD, bad));
+            assert!(!quads.add_block_model(&self.state, self.pos));
+        }
+    }
+}
+
+#[test]
+fn a_renderer_draws_a_block_states_baked_model_with_its_cull_faces() {
+    let Some(world) = World::load() else {
+        return;
+    };
+    let registry = world.assets.registry;
+    // The tint fixture resolves stone (and air and oak leaves) to API states.
+    let stone = registry.default_state("minecraft:stone").unwrap();
+    let state = tint_values(registry).states[stone.0 as usize];
+    let chunk = world.cube();
+    let mut region = [[None; 3]; 3];
+    region[1][1] = Some(&chunk);
+    let all = |mesh: &SectionMesh| quads(&mesh.solid) + quads(&mesh.translucent);
+    // Stone's model on the stone at (2, 4, 2): its six faces less the bottom, which the level's
+    // stone's full top face hides (`cullface: down`), beside the level stone's six.
+    let on_stone = BlockModel {
+        state,
+        pos: [2, MIN_Y + 5, 2],
+        then_bad: false,
+    };
+    let tables = world.tables(vec![Arc::new(on_stone)]);
+    assert_eq!(all(&world.mesher(&tables).mesh(&region, 0)), 6 + 5);
+    // In the air: all six.
+    let in_air = BlockModel {
+        state,
+        pos: [9, MIN_Y + 9, 9],
+        then_bad: false,
+    };
+    let tables = world.tables(vec![Arc::new(in_air)]);
+    assert_eq!(all(&world.mesher(&tables).mesh(&region, 0)), 6 + 6);
+    // Refused with the renderer's bad quad: the stone alone.
+    let refused = BlockModel {
+        state,
+        pos: [2, MIN_Y + 5, 2],
+        then_bad: true,
+    };
+    let tables = world.tables(vec![Arc::new(refused)]);
+    assert_eq!(all(&world.mesher(&tables).mesh(&region, 0)), 6);
+}

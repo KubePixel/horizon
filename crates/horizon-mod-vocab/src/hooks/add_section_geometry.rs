@@ -42,7 +42,9 @@ line: a corner or UV out of range or not a number, a sprite the atlas lacks, or 
 it, and `context.add` answers false from then on; the section keeps its own blocks. A section's blocks and every
 renderer's quads share one budget, 262144 quads and 32 MiB of mesh data (`context.remaining()` says what is
 left), and the sections meshing at once share 128 MiB of added quads not yet in their meshes. A renderer that panics
-is asked no more. `context.level()` reads the section's chunk and its eight neighbours, as a block tint source's
+is asked no more. `context.add_block_model(&state, pos)` draws another block state's baked model at block `pos` of
+the section, over the block there (a carpet under a fence, a ghost block), lit, shaded and tinted as a block there
+is; its quads join the renderer's and are refused with them. `context.level()` reads the section's chunk and its eight neighbours, as a block tint source's
 `level` does. The renderer runs on the meshing workers, so it keeps no mutable state and gets no `Host`; it is asked for every
 section the client meshes, also one that holds only air, and returns quickly when it has nothing there. Its quads
 are shaded only by the colour and light it gives them. A section meshes again when its blocks change, when the

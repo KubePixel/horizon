@@ -2,7 +2,7 @@
 //! `AddSectionGeometryEvent`): each renderer is asked on the meshing workers every time a section
 //! meshes, and its quads go into that section's own mesh, so they follow its rebuilds and unload
 //! with it.
-use super::{Mesher, SectionMesh, TerrainSource, TerrainVertex, Tints, mod_tint::Region};
+use super::{Mesher, Padded, SectionMesh, TerrainSource, TerrainVertex, Tints, mod_tint::Region};
 use crate::connected::TileLayer;
 use mod_api::{BlockAndTintGetter, SectionGeometry, SectionGeometryContext, SectionQuad};
 use std::{
@@ -119,6 +119,8 @@ pub(super) struct Batch<'a> {
     /// The bytes this batch holds in `shared`, given back when it drops.
     pub(super) in_flight: usize,
     pub(super) refused: Option<String>,
+    /// Quads block models drew straight into the mesh (`add_block_model`), counted in `budget`.
+    drawn: usize,
 }
 
 impl<'a> Batch<'a> {
@@ -134,6 +136,7 @@ impl<'a> Batch<'a> {
             shared,
             in_flight: 0,
             refused: None,
+            drawn: 0,
         }
     }
 
@@ -186,8 +189,9 @@ impl<'a> Batch<'a> {
 
     /// Refuses the batch: drops every quad it held and gives their budget back.
     pub(super) fn refuse(&mut self, why: String) {
-        self.budget.quads += self.staged.len();
-        self.budget.bytes += self.staged.len() * QUAD_BYTES;
+        let held = self.staged.len() + std::mem::take(&mut self.drawn);
+        self.budget.quads += held;
+        self.budget.bytes += held * QUAD_BYTES;
         self.staged = Vec::new();
         self.release();
         self.refused = Some(why);
@@ -224,6 +228,21 @@ impl Batch<'_> {
         true
     }
 
+    /// Counts `quads` a block model drew into the mesh, unless they pass the section's budget,
+    /// which refuses the batch.
+    fn take_drawn(&mut self, quads: usize) -> bool {
+        if quads > self.budget.quads_left() {
+            self.refuse(format!(
+                "past the section's {MAX_QUADS} quads or {MAX_SECTION_BYTES} bytes"
+            ));
+            return false;
+        }
+        self.budget.quads -= quads;
+        self.budget.bytes -= quads * QUAD_BYTES;
+        self.drawn += quads;
+        true
+    }
+
     /// How many more quads the batch takes.
     pub(super) fn remaining(&self) -> u32 {
         if self.refused.is_some() {
@@ -233,19 +252,57 @@ impl Batch<'_> {
     }
 }
 
-/// What a renderer is handed for one section: the section's level and its batch.
-struct Context<'a> {
-    level: &'a dyn BlockAndTintGetter,
+/// What a renderer is handed for one section: the section's level, its batch, and what
+/// `add_block_model` draws with.
+struct Context<'a, 'o, 't, 'c> {
+    region: &'a Region<'a, 't, 'c>,
     batch: Batch<'a>,
+    mesher: &'a Mesher<'a>,
+    pad: &'a Padded,
+    out: &'o mut SectionMesh,
+    /// The section's lowest block.
+    origin: [i32; 3],
+    /// The mesh before this renderer's first block model, to drop them when it is refused.
+    mark: Option<[usize; 7]>,
 }
 
-impl SectionGeometryContext for Context<'_> {
+impl SectionGeometryContext for Context<'_, '_, '_, '_> {
     fn level(&self) -> &dyn BlockAndTintGetter {
-        self.level
+        self.region
     }
 
     fn add(&mut self, sprite: &str, quad: SectionQuad) -> bool {
         self.batch.add(sprite, quad)
+    }
+
+    fn add_block_model(&mut self, state: &mod_api::BlockState, pos: [i32; 3]) -> bool {
+        if self.batch.refused.is_some() {
+            return false;
+        }
+        let local = std::array::from_fn(|i| pos[i].wrapping_sub(self.origin[i]));
+        let Some(id) = self.mesher.tables.mod_tints.values.as_ref().and_then(|v| v.id_of(state))
+        else {
+            return false;
+        };
+        if !local.iter().all(|c| (0..16).contains(c)) {
+            return false;
+        }
+        let mark = *self.mark.get_or_insert(self.out.mark());
+        let before = self.out.solid.len() + self.out.translucent.len();
+        self.mesher.draw_block_model(
+            self.pad,
+            &mut self.region.tints.borrow_mut(),
+            self.out,
+            id,
+            local,
+            horizon_core::position::BlockPos::new(pos[0], pos[1], pos[2]),
+        );
+        let drawn = (self.out.solid.len() + self.out.translucent.len() - before) / 4;
+        if !self.batch.take_drawn(drawn) {
+            self.out.truncate(mark);
+            return false;
+        }
+        true
     }
 
     fn remaining(&self) -> u32 {
@@ -261,7 +318,7 @@ impl Drop for Batch<'_> {
 
 /// Asks every renderer to add the quads of the section `tints` is set up for, and adds them to
 /// `out` after the section's own blocks. A renderer's quads are taken whole or refused whole.
-pub(super) fn add(mesher: &Mesher<'_>, tints: &mut Tints<'_>, out: &mut SectionMesh) {
+pub(super) fn add(mesher: &Mesher<'_>, pad: &Padded, tints: &mut Tints<'_>, out: &mut SectionMesh) {
     let [cx, cz, base_y] = tints.origin;
     let origin = [cx * 16, base_y, cz * 16];
     let region = Region {
@@ -275,13 +332,23 @@ pub(super) fn add(mesher: &Mesher<'_>, tints: &mut Tints<'_>, out: &mut SectionM
             continue;
         }
         let mut context = Context {
-            level: &region,
+            region: &region,
             batch: Batch::new(&mesher.render.sprite_layers, &mut budget, &IN_FLIGHT),
+            mesher,
+            pad,
+            out: &mut *out,
+            origin,
+            mark: None,
         };
         let asked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             renderer.renderer.add(origin, &mut context)
         }));
-        let mut batch = context.batch;
+        let (mut batch, mark) = (context.batch, context.mark);
+        if (asked.is_err() || batch.refused.is_some())
+            && let Some(mark) = mark
+        {
+            out.truncate(mark);
+        }
         if asked.is_err() {
             batch.refuse(String::new());
             if !renderer.failed.swap(true, Ordering::Relaxed) {

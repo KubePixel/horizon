@@ -167,6 +167,35 @@ pub struct ModTintValues {
     pub states: Box<[mod_api::BlockState]>,
     /// The immutable definition resource shared by all meshing workers.
     pub metadata: &'static (dyn mod_api::BlockMetadata + Send + Sync),
+    ids: std::sync::OnceLock<crate::fast_hash::FxHashMap<mod_api::BlockState, u32>>,
+}
+impl ModTintValues {
+    /// API values for `states`, one per engine state slot, read through `metadata`.
+    pub fn new(
+        states: Box<[mod_api::BlockState]>,
+        metadata: &'static (dyn mod_api::BlockMetadata + Send + Sync),
+    ) -> Self {
+        Self {
+            states,
+            metadata,
+            ids: Default::default(),
+        }
+    }
+    /// The engine state slot of `state` (the first, if several share it); the map is built at
+    /// the first ask.
+    pub(super) fn id_of(&self, state: &mod_api::BlockState) -> Option<u32> {
+        self.ids
+            .get_or_init(|| {
+                self.states
+                    .iter()
+                    .enumerate()
+                    .rev()
+                    .map(|(id, state)| (*state, id as u32))
+                    .collect()
+            })
+            .get(state)
+            .copied()
+    }
 }
 impl ModTints {
     pub(super) fn values(&self) -> &ModTintValues {

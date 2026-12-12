@@ -671,6 +671,28 @@ impl SectionMesh {
     /// boundary when shader packs with vertex displacement (e.g. waving foliage, water) are active.
     pub const BOUNDS_PAD: f32 = 0.5;
 
+    /// The lengths of the per-quad lists, for [`Self::truncate`].
+    pub(crate) fn mark(&self) -> [usize; 7] {
+        [
+            self.solid.len(),
+            self.translucent.len(),
+            self.solid_sources.len(),
+            self.translucent_sources.len(),
+            self.solid_looks.len(),
+            self.translucent_looks.len(),
+            self.solid_tints.len(),
+        ]
+    }
+    /// Drops the quads written since `mark` was taken.
+    pub(crate) fn truncate(&mut self, mark: [usize; 7]) {
+        self.solid.truncate(mark[0]);
+        self.translucent.truncate(mark[1]);
+        self.solid_sources.truncate(mark[2]);
+        self.translucent_sources.truncate(mark[3]);
+        self.solid_looks.truncate(mark[4]);
+        self.translucent_looks.truncate(mark[5]);
+        self.solid_tints.truncate(mark[6]);
+    }
     /// Retain geometry capacity after an upload, but none of its old contents.
     pub fn clear(&mut self) {
         self.solid.clear();
@@ -1855,6 +1877,18 @@ impl MeshScratch {
     pub fn set_model_data(&mut self, region: crate::model_data::ModelDataRegion) {
         self.tints.model_data = region;
     }
+    /// Fills the padded grid for section `sy` of `region`, the states `hidden` names as air.
+    fn fill_pad(&mut self, region: &[[Option<&Chunk>; 3]; 3], sy: i32, hidden: &[bool]) {
+        let own = self.own.get_or_insert_with(|| Box::new([0; 4096]));
+        self.padded.fill(region, sy, own);
+        if !hidden.is_empty() {
+            for id in &mut self.padded.blocks {
+                if hidden[*id as usize] {
+                    *id = 0;
+                }
+            }
+        }
+    }
 }
 /// Fills `rows` with the padded section's `isSolidRender` blocks, one bit each (`MeshScratch::solid_rows`).
 fn solid_rows(pad: &Padded, solid: &[bool], rows: &mut Vec<u32>) {
@@ -2585,7 +2619,8 @@ impl Mesher<'_> {
                     self.blend_radius,
                     [center.x, center.z, base_y],
                 );
-                mod_geometry::add(self, &mut tints, &mut out);
+                scratch.fill_pad(region, sy, self.hidden_states);
+                mod_geometry::add(self, &scratch.padded, &mut tints, &mut out);
                 tints.return_to(&mut scratch.tints);
                 out.finish_sprite_layers();
             }
@@ -2632,7 +2667,8 @@ impl Mesher<'_> {
                             [center.x, center.z, base_y],
                         )
                         .with_colormaps(self.tables);
-                        mod_geometry::add(self, &mut tints, &mut out);
+                        scratch.fill_pad(region, sy, self.hidden_states);
+                        mod_geometry::add(self, &scratch.padded, &mut tints, &mut out);
                         tints.return_to(&mut scratch.tints);
                         out.finish_sprite_layers();
                     }
@@ -2640,15 +2676,7 @@ impl Mesher<'_> {
                 }
             }
         }
-        let own = scratch.own.get_or_insert_with(|| Box::new([0; 4096]));
-        scratch.padded.fill(region, sy, own);
-        if !self.hidden_states.is_empty() {
-            for id in &mut scratch.padded.blocks {
-                if self.hidden_states[*id as usize] {
-                    *id = 0;
-                }
-            }
-        }
+        scratch.fill_pad(region, sy, self.hidden_states);
         let pad = &scratch.padded;
         solid_rows(pad, &self.tables.solid, &mut scratch.solid_rows);
         let opaque = &scratch.solid_rows;
@@ -2994,11 +3022,91 @@ impl Mesher<'_> {
             }
         }
         if !self.tables.section_geometry.is_empty() {
-            mod_geometry::add(self, &mut tints, &mut out);
+            mod_geometry::add(self, pad, &mut tints, &mut out);
         }
         tints.return_to(&mut scratch.tints);
         out.finish_sprite_layers();
         out
+    }
+    /// State `id`'s baked model at section cell `local` (`world` in the level), drawn over whatever
+    /// block the cell holds (`SectionGeometryContext::add_block_model`): lit, shaded, tinted and
+    /// offset as the block loop draws a block there, a cull face hidden by the neighbour's full face
+    /// on that side. Leaf, ice, pane, face-hider and Better Grass rules are the block loop's alone.
+    fn draw_block_model(
+        &self,
+        pad: &Padded,
+        tints: &mut Tints,
+        out: &mut SectionMesh,
+        id: u32,
+        local @ [x, y, z]: [i32; 3],
+        world: BlockPos,
+    ) {
+        let Some(state) = self.tables.info.get(id as usize).filter(|s| s.model) else {
+            return;
+        };
+        let catalog = &self.render.model_catalog;
+        let mut slots: smallvec::SmallVec<[u32; 8]> = smallvec::SmallVec::new();
+        if catalog
+            .model_slots_at_small(BlockStateId(id), world, &mut slots)
+            .is_err()
+        {
+            return;
+        }
+        let Some(first) = slots.first().and_then(|&slot| catalog.model_by_slot(slot)) else {
+            return;
+        };
+        let cell = pi(x, y, z);
+        let mut visible = 0u8;
+        for (d, _, opposite) in DIRECTIONS {
+            let neighbor = pad.blocks[(cell as isize + OFFSETS[d as usize]) as usize];
+            // shortcut: only a full face hides one (`shouldRenderFace`'s first test); a partial
+            // occluder's face is drawn behind it. Needs `&mut self.visibility` to do better.
+            if neighbor == 0 || self.tables.full_faces[neighbor as usize] >> opposite & 1 == 0 {
+                visible |= 1 << d as u8;
+            }
+        }
+        let ao = self.smooth_lighting && state.emission == 0 && first.ambient_occlusion;
+        let origin = match offset(state, world.x, world.z) {
+            Some(o) => [
+                x as f32 + o[0] as f32,
+                y as f32 + o[1] as f32,
+                z as f32 + o[2] as f32,
+            ],
+            None => [x as f32, y as f32, z as f32],
+        };
+        let start = [out.solid.len(), out.translucent.len()];
+        let mut tint0 = None;
+        for &slot in &slots {
+            let Some(model) = catalog.model_by_slot(slot) else {
+                continue;
+            };
+            for face in &model.faces {
+                if face.quad.cull.is_some_and(|d| visible & (1 << d as u8) == 0) {
+                    continue;
+                }
+                self.face_with_tint(
+                    pad,
+                    tints,
+                    &mut tint0,
+                    out,
+                    local,
+                    cell,
+                    origin,
+                    face,
+                    ao,
+                    (id, state),
+                    world,
+                    false,
+                    None,
+                );
+            }
+        }
+        if self.shader_pack {
+            out.record_source(
+                start,
+                TerrainSource::new(id, local, state.emission, false),
+            );
+        }
     }
     #[allow(dead_code, clippy::too_many_arguments)]
     fn face(
