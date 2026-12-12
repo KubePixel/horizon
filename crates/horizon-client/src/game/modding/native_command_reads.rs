@@ -64,7 +64,7 @@ fn advancement_in(tree: &Tree, id: &Identifier) -> Option<AdvancementInfo> {
 
 /// A loaded advancement as the API's snapshot. None when its id, parent, texts or icon don't
 /// cross, which a tree built from valid files never holds.
-fn advancement_info(advancement: &Advancement) -> Option<AdvancementInfo> {
+pub(super) fn advancement_info(advancement: &Advancement) -> Option<AdvancementInfo> {
     let display = match &advancement.display {
         Some(d) => Some(AdvancementDisplay::new(
             horizon_client::scoreboard::comp_text(&d.title)

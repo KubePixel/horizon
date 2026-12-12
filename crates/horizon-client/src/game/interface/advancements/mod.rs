@@ -1416,17 +1416,20 @@ impl Game<'_> {
         if let Some(d) = &a.display {
             // A network player's client shows its own toast.
             if d.show_toast && !self.adv.quiet && self.lan_acting.is_none() {
-                self.add_advancement_toast(Toast {
-                    icon: d.icon.clone(),
-                    frame: d.frame,
-                    title: Text::translate(toast_label(d.frame).0, &[]),
-                    description: Some(text_of(&d.title)),
-                    slide: Slide::default(),
-                    slot: None,
-                    recipes: Vec::new(),
-                    changed: false,
-                    last_changed: 0,
-                });
+                self.add_toast_of_advancement(
+                    Toast {
+                        icon: d.icon.clone(),
+                        frame: d.frame,
+                        title: Text::translate(toast_label(d.frame).0, &[]),
+                        description: Some(text_of(&d.title)),
+                        slide: Slide::default(),
+                        slot: None,
+                        recipes: Vec::new(),
+                        changed: false,
+                        last_changed: 0,
+                    },
+                    a,
+                );
             }
             if d.announce
                 && self
@@ -2746,13 +2749,21 @@ impl Game<'_> {
             .chain(self.insecure_chat.toast.as_ref().and_then(|t| t.slot))
             .fold(self.tutorial_toast_slots(), |used, slot| used | 1 << slot)
     }
-    pub(super) fn add_advancement_toast(&mut self, mut toast: Toast) {
+    pub(super) fn add_advancement_toast(&mut self, toast: Toast) {
+        self.add_toast_for(toast, None);
+    }
+    /// `AdvancementToast` for advancement `a`: the hook is told the advancement too.
+    fn add_toast_of_advancement(&mut self, toast: Toast, a: &adv::Advancement) {
+        let info = super::native_command_reads::advancement_info(a);
+        self.add_toast_for(toast, info.as_ref());
+    }
+    fn add_toast_for(&mut self, mut toast: Toast, advancement: Option<&mod_api::AdvancementInfo>) {
         let kind = if toast.is_recipe() {
             mod_api::ToastKind::Recipe
         } else {
             mod_api::ToastKind::Advancement
         };
-        if self.add_toast(kind, &mut toast.title, &mut toast.description) {
+        if self.add_toast_of(kind, &mut toast.title, &mut toast.description, advancement) {
             self.adv.toasts.push_back(toast);
         }
     }
@@ -3033,17 +3044,20 @@ impl Game<'_> {
                 && self.adv.progress.done(a)
                 && let Some(d) = a.display.as_ref().filter(|d| d.show_toast)
             {
-                self.add_advancement_toast(Toast {
-                    icon: d.icon.clone(),
-                    frame: d.frame,
-                    title: Text::translate(toast_label(d.frame).0, &[]),
-                    description: Some(text_of(&d.title)),
-                    slide: Slide::default(),
-                    slot: None,
-                    recipes: Vec::new(),
-                    changed: false,
-                    last_changed: 0,
-                });
+                self.add_toast_of_advancement(
+                    Toast {
+                        icon: d.icon.clone(),
+                        frame: d.frame,
+                        title: Text::translate(toast_label(d.frame).0, &[]),
+                        description: Some(text_of(&d.title)),
+                        slide: Slide::default(),
+                        slot: None,
+                        recipes: Vec::new(),
+                        changed: false,
+                        last_changed: 0,
+                    },
+                    a,
+                );
             }
         }
         self.native_client_advancements_updated(&told.0, &told.1, &told.2);
@@ -3188,6 +3202,88 @@ mod tests {
                 }
             });
         });
+    }
+
+    /// An advancement's toast tells `toast_add` the advancement: its id, icon, description and
+    /// frame (what `AdvancementToast` holds); a recipe toast tells none.
+    #[test]
+    #[ignore = "daily"]
+    fn an_advancement_toast_tells_the_hook_its_advancement() {
+        use mod_api::{AdvancementFrame, ClientHost, Flow, Hooks, ModEntry, ToastAddEvent};
+        use std::sync::{Arc, Mutex};
+        struct Listener(Arc<Mutex<Vec<String>>>);
+        #[mod_api::__subscriptions]
+        impl Hooks for Listener {
+            fn toast_add(&self, _: &dyn ClientHost, event: &mut ToastAddEvent<'_>) -> Flow {
+                let seen = match event.advancement {
+                    Some(a) => {
+                        let d = a.display.as_ref().unwrap();
+                        format!(
+                            "{} {} {} {}",
+                            a.id,
+                            d.icon.item()
+                                == mod_api::__private::item_key("minecraft:wooden_pickaxe")
+                                    .unwrap(),
+                            match &d.description.content {
+                                mod_api::text::TextContent::Literal(value) => value.as_str(),
+                                _ => "",
+                            },
+                            d.frame == AdvancementFrame::Goal
+                        )
+                    }
+                    None => "none".into(),
+                };
+                self.0.lock().unwrap().push(seen);
+                Flow::Continue
+            }
+        }
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let mods: mod_api::Mods =
+            vec![ModEntry::new("toasts", Box::new(Listener(seen.clone())))].into();
+        mod_platform::testing::with_mods(mods, || {
+            super::super::native_entity_refs::tests::with_game(|game| {
+                game.options.execution_role = super::super::execution_role::ExecutionRole::Client;
+                mod_api::__private::resolve_items(["minecraft:wooden_pickaxe"]).unwrap();
+                let display = adv::Display {
+                    icon: ItemStack::new("minecraft:wooden_pickaxe", 1),
+                    title: serde_json::json!("Getting an Upgrade"),
+                    description: serde_json::json!("Construct a better pickaxe"),
+                    frame: Frame::Goal,
+                    background: None,
+                    show_toast: true,
+                    announce: false,
+                    hidden: false,
+                };
+                let a = adv::Advancement {
+                    id: "minecraft:story/upgrade_tools".into(),
+                    parent: None,
+                    display: Some(display),
+                    criteria: Vec::new(),
+                    requirements: Vec::new(),
+                    rewards: adv::Rewards::default(),
+                };
+                let toast = Toast {
+                    icon: ItemStack::new("minecraft:wooden_pickaxe", 1),
+                    frame: Frame::Goal,
+                    title: Text::translate(toast_label(Frame::Goal).0, &[]),
+                    description: Some(Text::literal("Getting an Upgrade")),
+                    slide: Slide::default(),
+                    slot: None,
+                    recipes: Vec::new(),
+                    changed: false,
+                    last_changed: 0,
+                };
+                game.add_toast_of_advancement(toast, &a);
+                game.add_advancement_toast(Toast::recipe(Vec::new()));
+            });
+        });
+        assert_eq!(
+            *seen.lock().unwrap(),
+            [
+                "minecraft:story/upgrade_tools true Construct a better pickaxe true",
+                "none"
+            ]
+        );
     }
 
     #[test]

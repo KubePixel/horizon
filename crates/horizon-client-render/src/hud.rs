@@ -1322,6 +1322,23 @@ impl HudAtlas {
                     );
                 }
             }
+            if full {
+                // A mod's own textures in any other folder (`textures/toast/...`): a GUI draw
+                // binds them by id, as vanilla's `GuiGraphics.blit` does. Its block and item
+                // textures are the block atlas's.
+                let mut other = Vec::new();
+                walk(root, &format!("assets/{namespace}/textures"), &mut other);
+                files.extend(other.into_iter().filter(|path| {
+                    let top = path
+                        .split_once("/textures/")
+                        .and_then(|(_, relative)| relative.split_once('/'))
+                        .map(|(top, _)| top);
+                    !matches!(
+                        top,
+                        Some("block" | "item" | "entity" | "mob_effect" | "particle" | "gui")
+                    )
+                }));
+            }
         }
         files.retain(|p| !menu_pictures::menu_picture_only(p));
         // OptiFine random entity variants and custom entity models' textures, under the names
@@ -6499,8 +6516,8 @@ texture=wide",
         assert_eq!(rect.texels((atlas.width, atlas.height)), (16, 8));
     }
 
-    /// A content mod's GUI textures join the atlas under its namespace;
-    /// its other textures and vanilla's names stay as they were.
+    /// A content mod's GUI textures, and those of its folders no other atlas packs, join the
+    /// atlas under its namespace; its block textures and vanilla's names stay as they were.
     #[test]
     fn a_content_mods_gui_textures_are_sprites_under_its_namespace() {
         let root = std::env::temp_dir().join(format!("horizon-mod-gui-{}", std::process::id()));
@@ -6520,6 +6537,7 @@ texture=wide",
         };
         png("assets/mymod/textures/gui/container/machine.png", 176, 166);
         png("assets/mymod/textures/block/machine.png", 16, 16);
+        png("assets/mymod/textures/toast/vanilla.png", 160, 32);
         let atlas = HudAtlas::build(&horizon_assets::resource_source::ResourceSource::directory(
             root.to_path_buf(),
         ))
@@ -6528,6 +6546,7 @@ texture=wide",
         assert_eq!(atlas.sprites["mymod:gui/container/machine"].w, 176);
         assert!(atlas.sprites.contains_key("gui/container/furnace"));
         assert!(!atlas.sprites.contains_key("mymod:block/machine"));
+        assert_eq!(atlas.sprites["mymod:toast/vanilla"].w, 160);
     }
 
     #[test]

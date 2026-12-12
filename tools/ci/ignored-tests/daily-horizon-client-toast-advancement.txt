@@ -1,0 +1,2 @@
+# The advancement behind an advancement toast, told to toast_add.
+horizon-client game::advancements::tests::an_advancement_toast_tells_the_hook_its_advancement lib daily resources

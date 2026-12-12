@@ -15,7 +15,13 @@ the task/goal/challenge label and the description is the advancement's name, not
 its advancement-screen description. Recipe notifications keep their rotating
 station/result icons; tutorial hints keep their progress bar. Edits change only
 the displayed text, not these identities or lifetimes. Setting the optional
-description to `None` removes that line.
+description to `None` removes that line. An advancement toast also carries the advancement itself,
+read-only, for a mod that draws its own toast: `advancement` is an `AdvancementInfo` with its `id`
+and `display` (its `icon` item, `title`, advancement-screen `description` and `frame`: task, goal
+or challenge). It is `None` for the other families. A mod drawing its own toast frame can blit
+any texture of its own: `GuiDraw::Blit` takes `mymod:toast/frame` for
+`assets/mymod/textures/toast/frame.png`, every folder under `textures/` but `block/` and `item/`
+(those are the block atlas's), as vanilla's `GuiGraphics.blit` binds a texture by id.
 
 ## Admission rules
 

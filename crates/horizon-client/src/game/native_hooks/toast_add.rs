@@ -8,8 +8,9 @@ impl Game<'_> {
         kind: mod_api::ToastKind,
         title: &mut Text,
         description: &mut Option<Text>,
+        advancement: Option<&mod_api::AdvancementInfo>,
         cancel: &mut bool,
     ) {
-        self.fire_toast_add(kind, title, description, cancel);
+        self.fire_toast_add(kind, title, description, advancement, cancel);
     }
 }

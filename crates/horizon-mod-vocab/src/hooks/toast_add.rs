@@ -6,7 +6,9 @@ pub trait Hooks {
     /// animation or sound. `kind` identifies its family; music is `Other`.
     /// Replace `title` and `description` to change the displayed components.
     /// For advancements the title is the frame label and the description is
-    /// the advancement name. Existing recipe/system toasts updated in place
+    /// the advancement name; `advancement` is the advancement itself (its id and display:
+    /// icon, title, description, frame), read-only, and `None` for every other kind.
+    /// Existing recipe/system toasts updated in place
     /// do not fire another add event. Client-lib and title producers prepare
     /// candidates for the game to admit with a `ClientHost` before applying.
     #[hook(

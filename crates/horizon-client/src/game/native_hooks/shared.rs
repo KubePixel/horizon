@@ -835,13 +835,23 @@ impl Game<'_> {
         title: &mut Text,
         description: &mut Option<Text>,
     ) -> bool {
+        self.add_toast_of(kind, title, description, None)
+    }
+    /// [`Self::add_toast`] for an advancement's toast, which tells the hook the advancement.
+    pub(super) fn add_toast_of(
+        &self,
+        kind: mod_api::ToastKind,
+        title: &mut Text,
+        description: &mut Option<Text>,
+        advancement: Option<&mod_api::AdvancementInfo>,
+    ) -> bool {
         // Shared advancement/recipe producers also run on logical servers;
         // only their receiving client owns toast presentation and its hook.
         if self.is_logical_server() {
             return false;
         }
         let mut cancel = false;
-        self.native_toast_add(kind, title, description, &mut cancel);
+        self.native_toast_add(kind, title, description, advancement, &mut cancel);
         !cancel
     }
 
