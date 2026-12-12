@@ -98,6 +98,8 @@ pub enum BakedModelEditError {
     UnknownModel,
     /// A replacement has non-finite coordinates, UVs outside `[0, 2)`, or no usable facing. No edits to the model were applied.
     InvalidGeometry,
+    /// The quad index is past the model's quads. Nothing was changed.
+    UnknownQuad,
 }
 
 /// The live candidate for this resource bake, only available during `modify_baking_result`.
@@ -188,6 +190,15 @@ impl BakedItemQuads<'_> {
     pub fn add(&mut self, quad: NewBakedQuad) -> Result<(), BakedModelEditError> {
         self.model.add(quad)
     }
+
+    /// Set the minimum `[block, sky]` light quad `index` (in [`quads`](Self::quads) order) is
+    /// drawn with, each 0 to 15: `[15, 15]` draws it full-bright wherever the item is, as vanilla
+    /// draws a quad with packed light `0xF000F0` (`LightCoordsUtil.FULL_BRIGHT`) in
+    /// `ItemRenderer.renderQuadList`. Fails, changing nothing, with `UnknownQuad` for an index
+    /// past the quads and `InvalidGeometry` for a level above 15.
+    pub fn set_light(&mut self, index: usize, light: [u8; 2]) -> Result<(), BakedModelEditError> {
+        self.model.set_light(index, light)
+    }
 }
 
 #[allow(missing_docs)]
@@ -219,6 +230,10 @@ pub mod built {
         fn quad_count(&self) -> usize;
         fn quad(&self, index: usize) -> BakedModelQuad<'_>;
         fn add(&mut self, quad: NewBakedQuad) -> Result<(), BakedModelEditError>;
+        fn set_light(&mut self, index: usize, light: [u8; 2]) -> Result<(), BakedModelEditError> {
+            let _ = (index, light);
+            Err(BakedModelEditError::UnknownQuad)
+        }
     }
 
     #[inline]

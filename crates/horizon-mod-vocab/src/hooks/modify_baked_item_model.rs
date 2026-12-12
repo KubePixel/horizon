@@ -9,6 +9,9 @@ pub trait Hooks {
     /// quads, after the model's own. Client-native, without a live client host; a model may be
     /// asked more than once if two threads bake it at the same time.
     ///
+    /// `event.quads.set_light(index, [15, 15])` draws one of the model's quads full-bright instead,
+    /// as vanilla's `ItemRenderer.renderQuadList` given `0xF000F0` for that quad (an emissive layer).
+    ///
     /// Not on wasm: the quads are a short-lived borrow of native renderer data.
     #[hook(
         side = "client",

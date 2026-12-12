@@ -89,6 +89,64 @@ impl BakedItemQuadsAccess for Candidate<'_> {
         });
         Ok(())
     }
+
+    fn set_light(&mut self, index: usize, light: [u8; 2]) -> Result<(), BakedModelEditError> {
+        if light.iter().any(|&l| l > 15) {
+            return Err(BakedModelEditError::InvalidGeometry);
+        }
+        let quad = self
+            .0
+            .quads
+            .get_mut(index)
+            .ok_or(BakedModelEditError::UnknownQuad)?;
+        quad.light = light;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod set_light_tests {
+    use super::*;
+
+    /// A quad's light is set in place, as `LightCoordsUtil.FULL_BRIGHT` (15, 15) for a glowing
+    /// layer; a level past 15 or an index past the quads changes nothing.
+    #[test]
+    fn set_light_changes_one_quad_and_refuses_bad_input() {
+        let mut baked = BakedItemModel {
+            quads: Vec::new(),
+            uses_block_light: false,
+            particle: Material {
+                sprite: "minecraft:item/stick".into(),
+                force_translucent: false,
+            },
+            transforms: Default::default(),
+        };
+        let mut quads = Candidate(&mut baked);
+        for z in [0.0, 1.0] {
+            quads
+                .add(NewBakedQuad {
+                    positions: [[0.0, 0.0, z], [1.0, 0.0, z], [1.0, 1.0, z], [0.0, 1.0, z]],
+                    uvs: [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]],
+                    sprite: "minecraft:item/stick".into(),
+                    tint_index: None,
+                    light: [0, 0],
+                })
+                .unwrap();
+        }
+        assert_eq!(quads.set_light(1, [15, 15]), Ok(()));
+        assert_eq!(
+            quads.set_light(0, [16, 0]),
+            Err(BakedModelEditError::InvalidGeometry)
+        );
+        assert_eq!(
+            quads.set_light(2, [15, 15]),
+            Err(BakedModelEditError::UnknownQuad)
+        );
+        assert_eq!(
+            baked.quads.iter().map(|q| q.light).collect::<Vec<_>>(),
+            [[0, 0], [15, 15]]
+        );
+    }
 }
 
 fn api_direction(direction: Direction) -> ApiDirection {
