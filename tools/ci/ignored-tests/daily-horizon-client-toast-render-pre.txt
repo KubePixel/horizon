@@ -1,0 +1,2 @@
+# A mod hides one toast family for a frame (toast_render_pre).
+horizon-client game::advancements::tests::a_mod_hides_one_toast_family_for_a_frame lib daily resources

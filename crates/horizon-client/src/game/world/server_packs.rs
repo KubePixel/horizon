@@ -598,6 +598,15 @@ impl Game<'_> {
         self.add_chunk_io_toasts();
         self.add_insecure_chat_toast();
         let mut used = self.toast_slots_used();
+        let any = {
+            let packs = &self.server_packs;
+            packs.notifiers.iter().any(|n| n.toast.is_some())
+                || packs.load_fail.is_some()
+                || packs.chunk_io.iter().any(Option::is_some)
+                || self.insecure_chat.toast.is_some()
+        };
+        let toasts_hidden =
+            hidden || (any && self.toast_render_canceled(mod_api::ToastKind::System));
         let packs = &mut self.server_packs;
         for slot_toast in packs
             .notifiers
@@ -627,7 +636,7 @@ impl Game<'_> {
                 *slot_toast = None;
                 continue;
             }
-            if let (false, Some(slot)) = (hidden, toast.slot) {
+            if let (false, Some(slot)) = (toasts_hidden, toast.slot) {
                 toast.draw(&self.gui.atlas, batch, 32.0 * slot as f32);
             }
         }

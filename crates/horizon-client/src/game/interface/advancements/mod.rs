@@ -2730,9 +2730,21 @@ impl Game<'_> {
         if hidden {
             return;
         }
+        // Asked once a frame per family on screen: [advancement, recipe].
+        let mut canceled = [None; 2];
         for i in 0..self.adv.toasts.len() {
             if let Some(slot) = self.adv.toasts[i].slot {
-                self.draw_toast(batch, i, 32.0 * slot as f32, multiplier);
+                let recipe = self.adv.toasts[i].is_recipe();
+                let kind = if recipe {
+                    mod_api::ToastKind::Recipe
+                } else {
+                    mod_api::ToastKind::Advancement
+                };
+                if !*canceled[usize::from(recipe)]
+                    .get_or_insert_with(|| self.toast_render_canceled(kind))
+                {
+                    self.draw_toast(batch, i, 32.0 * slot as f32, multiplier);
+                }
             }
         }
     }
@@ -3284,6 +3296,83 @@ mod tests {
                 "none"
             ]
         );
+    }
+
+    /// `toast_render_pre`: a mod hiding the advancement toasts draws none of them this frame
+    /// and is asked once for the family, while recipe toasts still draw; the hidden toast keeps
+    /// its slot, and the next frame draws it when the mod lets it.
+    #[test]
+    #[ignore = "daily"]
+    fn a_mod_hides_one_toast_family_for_a_frame() {
+        use mod_api::{ClientHost, Flow, Hooks, ModEntry, ToastKind, ToastRenderPreEvent};
+        use std::sync::{Arc, Mutex};
+        struct Hide(Arc<Mutex<(bool, Vec<ToastKind>)>>);
+        #[mod_api::__subscriptions]
+        impl Hooks for Hide {
+            fn toast_render_pre(
+                &self,
+                _: &dyn ClientHost,
+                event: &mut ToastRenderPreEvent,
+            ) -> Flow {
+                let mut state = self.0.lock().unwrap();
+                state.1.push(event.kind);
+                if state.0 && event.kind == ToastKind::Advancement {
+                    Flow::Cancel
+                } else {
+                    Flow::Continue
+                }
+            }
+        }
+        let state = Arc::new(Mutex::new((true, Vec::new())));
+        let mods: mod_api::Mods =
+            vec![ModEntry::new("cinematic", Box::new(Hide(state.clone())))].into();
+        mod_platform::testing::with_mods(mods, || {
+            super::super::native_entity_refs::tests::with_game(|game| {
+                game.options.execution_role = super::super::execution_role::ExecutionRole::Client;
+                game.adv.toasts.clear();
+                let toast = |name: &str| Toast {
+                    icon: ItemStack::new("minecraft:stone", 1),
+                    frame: Frame::Task,
+                    title: Text::translate("advancements.toast.task", &[]),
+                    description: Some(Text::literal(name)),
+                    slide: Slide::default(),
+                    slot: None,
+                    recipes: vec![],
+                    changed: false,
+                    last_changed: 0,
+                };
+                game.add_advancement_toast(toast("one"));
+                game.add_advancement_toast(toast("two"));
+                let quads = |game: &mut Game<'_>| {
+                    let mut batch = HudBatch::new(
+                        [640, 480],
+                        horizon_client::hud::GuiScale {
+                            requested: 1,
+                            unicode: false,
+                        },
+                    );
+                    game.draw_toasts(&mut batch, false);
+                    batch.vertices.len()
+                };
+                assert_eq!(quads(game), 0, "both advancement toasts hidden");
+                assert_eq!(state.lock().unwrap().1, [ToastKind::Advancement]);
+                assert_eq!(game.adv.toasts.len(), 2);
+                assert!(game.adv.toasts.iter().all(|t| t.slot.is_some()));
+                state.lock().unwrap().0 = false;
+                assert!(quads(game) > 0, "drawn again the next frame");
+                // F1 hides them without asking.
+                state.lock().unwrap().1.clear();
+                let mut batch = HudBatch::new(
+                    [640, 480],
+                    horizon_client::hud::GuiScale {
+                        requested: 1,
+                        unicode: false,
+                    },
+                );
+                game.draw_toasts(&mut batch, true);
+                assert!(state.lock().unwrap().1.is_empty());
+            });
+        });
     }
 
     #[test]

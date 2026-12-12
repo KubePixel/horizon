@@ -32,3 +32,11 @@ narrator notices, pack download/failure and chunk IO notices all use the same
 admission point. Candidates produced during the initial resource loading screen wait until
 the game can invoke the hook with a `ClientHost`. The pause screen's persistent song label
 is HUD content, not a queued toast, and is not filtered by this hook.
+
+## Hiding a toast for a while
+
+`toast_render_pre` fires once a frame for each family with a toast on screen, before it is drawn
+(the Mixin on a toast's `render` HEAD). Return `Flow::Cancel` to draw none of that family this frame:
+the toasts keep their slots, timers and sounds, and show again the first frame the mod lets them.
+`kind` is the family: download, narrator and chat-safety notices are `System`, the Now Playing toast
+`Other`. The pause screen's song label and the title screen's own notices are not asked.

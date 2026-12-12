@@ -283,13 +283,16 @@ impl Game<'_> {
         let title = self.title.as_ref().is_some_and(|t| t.has_toast());
         let used = self.toast_slots_used() | u32::from(title);
         let multiplier = f64::from(self.settings.notification_display_time);
+        let hidden = self.ui.hide_gui
+            || (self.narrator_toast.is_some()
+                && self.toast_render_canceled(mod_api::ToastKind::System));
         let sound = draw_toast(
             &mut self.narrator_toast,
             used,
             multiplier,
             &self.gui.atlas,
             batch,
-            self.ui.hide_gui,
+            hidden,
         );
         if let Some(show) = sound {
             let event = if show { "ui.toast.in" } else { "ui.toast.out" };

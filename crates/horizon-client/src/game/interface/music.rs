@@ -159,6 +159,7 @@ impl Game<'_> {
             }
         } else if !hidden
             && self.music_toast_state == 2
+            && !self.toast_render_canceled(mod_api::ToastKind::Other)
             && let Some(toast) = &self.now_playing
         {
             toast.draw(&self.gui.atlas, batch, &self.music_notes);

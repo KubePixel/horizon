@@ -524,6 +524,9 @@ impl super::Game<'_> {
                 }
             }
         }
+        let hidden = hidden
+            || (self.tutorial_toasts.iter().any(|t| t.slot.is_some())
+                && self.toast_render_canceled(mod_api::ToastKind::Tutorial));
         let atlas = &self.gui.atlas;
         let mut i = 0;
         while i < self.tutorial_toasts.len() {
