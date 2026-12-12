@@ -4,9 +4,11 @@ use super::*;
 use crate::game::native_entity_refs::tests::with_game;
 use horizon_client::chunk::Chunk;
 use mod_api::ModEntry;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 const COW: u32 = 72;
+const HORSE: u32 = 73;
+const ZOMBIE: u32 = 74;
 
 /// RideTogether's waiting horse: `cancel` skips the travel, otherwise the input is zeroed.
 struct Wait {
@@ -35,6 +37,23 @@ impl mod_api::Hooks for Wait {
 /// A cow dropped 2 blocks above a stone floor, tempted by the player's wheat 5 blocks away: where
 /// it is after 60 creature ticks.
 fn cow_after_a_while(game: &mut Game<'_>) -> Vec3 {
+    stone_floor(game);
+    game.player = Some(
+        horizon_client::motion::PlayerMotion::new(game.motion, Vec3::new(13.5, 64.0, 8.5)).unwrap(),
+    );
+    game.inventory[game.selected] = Some(ItemStack::new("minecraft:wheat", 1));
+    let kind = game.res.mob_types().get("minecraft:cow").unwrap().clone();
+    let mut cow = Mob::new(COW, kind, Vec3::new(8.5, 66.0, 8.5), 0.0);
+    cow.persistent = true;
+    game.mobs.push(cow);
+    for _ in 0..60 {
+        game.tick_creature_entities().unwrap();
+    }
+    game.mobs.iter().find(|m| m.id == COW).unwrap().position
+}
+
+/// A server level with a stone floor at y 63 under chunk 0 0.
+fn stone_floor(game: &mut Game<'_>) {
     game.options.dedicated = Some(Vec::new());
     game.world
         .chunks
@@ -50,18 +69,6 @@ fn cow_after_a_while(game: &mut Game<'_>) -> Vec3 {
             game.world.set(x, 63, z, stone).unwrap();
         }
     }
-    game.player = Some(
-        horizon_client::motion::PlayerMotion::new(game.motion, Vec3::new(13.5, 64.0, 8.5)).unwrap(),
-    );
-    game.inventory[game.selected] = Some(ItemStack::new("minecraft:wheat", 1));
-    let kind = game.res.mob_types().get("minecraft:cow").unwrap().clone();
-    let mut cow = Mob::new(COW, kind, Vec3::new(8.5, 66.0, 8.5), 0.0);
-    cow.persistent = true;
-    game.mobs.push(cow);
-    for _ in 0..60 {
-        game.tick_creature_entities().unwrap();
-    }
-    game.mobs.iter().find(|m| m.id == COW).unwrap().position
 }
 
 fn run(mods: mod_api::Mods) -> Vec3 {
@@ -92,5 +99,59 @@ fn a_mod_keeps_a_mob_from_travelling() {
         (cancelled.x, cancelled.y, cancelled.z),
         (8.5, 66.0, 8.5),
         "a cancelled travel moves nothing"
+    );
+}
+
+/// What a listener read of a horse's passengers (`getPassengers`, by id) at each of its travels.
+struct Riders(Arc<Mutex<Vec<Option<Vec<u32>>>>>);
+
+#[mod_api::__subscriptions]
+impl mod_api::Hooks for Riders {
+    fn mob_travel(
+        &self,
+        host: &dyn mod_api::Host,
+        event: &mut mod_api::MobTravelEvent<'_>,
+    ) -> mod_api::Flow {
+        let horse = event.mob.entity();
+        if horse.id() == HORSE {
+            let riders = horse.passengers(host);
+            let ids = riders.map(|r| r.iter().map(|e| e.id()).collect());
+            self.0.lock().unwrap().push(ids);
+        }
+        mod_api::Flow::Continue
+    }
+}
+
+/// `LivingEntity.travel` sees the horse's passengers as `getPassengers` does elsewhere: a
+/// saddled horse ridden by a zombie answers the zombie at every travel, not none.
+#[test]
+#[ignore = "daily"]
+fn a_travelling_horse_reads_its_passengers() {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let mods = vec![ModEntry::new("riders", Box::new(Riders(seen.clone())))].into();
+    mod_platform::testing::with_mods(mods, || {
+        with_game(|game| {
+            stone_floor(game);
+            for (id, name) in [(HORSE, "minecraft:horse"), (ZOMBIE, "minecraft:zombie")] {
+                let kind = game.res.mob_types().get(name).unwrap().clone();
+                let mut mob = Mob::new(id, kind, Vec3::new(8.5, 64.0, 8.5), 0.0);
+                mob.persistent = true;
+                game.mobs.push(mob);
+            }
+            let horse = game.mobs.iter_mut().find(|m| m.id == HORSE).unwrap();
+            horse.extra.set_saddled(true);
+            use crate::game::commands::Target;
+            let (zombie, horse) = (Target::Mob(ZOMBIE), Target::Mob(HORSE));
+            assert!(game.start_riding_target(zombie, horse, true));
+            for _ in 0..5 {
+                game.tick_creature_entities().unwrap();
+            }
+        })
+    });
+    let seen = seen.lock().unwrap();
+    assert!(!seen.is_empty(), "the horse travelled");
+    assert!(
+        seen.iter().all(|riders| *riders == Some(vec![ZOMBIE])),
+        "{seen:?}"
     );
 }

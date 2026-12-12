@@ -71,6 +71,8 @@ pub struct Seen {
     pub passenger: bool,
     /// The vehicle it rides (`getVehicle`): a mob's or a boat's id.
     pub vehicle: Option<u32>,
+    /// Its place among `vehicle`'s passengers (`MobExtra::vehicle_order`).
+    pub vehicle_order: i64,
     /// `LivingEntity.getHitbox`: the box, cut below the seat when riding.
     pub hitbox: Aabb,
     /// `isPushable` and pushed by others (`Entity.push(Entity)` moves it).

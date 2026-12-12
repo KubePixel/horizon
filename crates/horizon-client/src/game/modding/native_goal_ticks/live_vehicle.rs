@@ -54,18 +54,33 @@ impl GoalCx<'_, '_> {
         Some(self.scoped_root_vehicle(entity)? == self.scoped_root_vehicle(other)?)
     }
 
+    /// `Entity.getPassengers` of a mob in the tick's view: the players the game seats on it,
+    /// then the mobs riding it from the live loan or, in a tick without one (`mob_travel` while
+    /// no target listener is told), the tick's snapshot, all in boarding order.
     pub(super) fn r_entity_passengers(&self, entity: EntityRef) -> Option<Vec<EntityRef>> {
         self.entity_mob(entity)?;
-        let live = self.w.live_mobs?;
         let host = self.w.goal_host?;
         let mut seats = host.player_passenger_seats(entity.id());
-        let mut add_mob = |mob: &crate::mobs::Mob| {
-            if mob.extra.mount == Some(entity.id()) && !mob.removed && mob.alive() {
-                seats.push((mob.extra.vehicle_order, mob.id));
+        let mut add = |mount: Option<u32>, gone: bool, order: i64, id: u32| {
+            if mount == Some(entity.id()) && !gone {
+                seats.push((order, id));
             }
         };
-        add_mob(self.m);
-        live.for_each(&mut add_mob);
+        let m = &*self.m;
+        add(
+            m.extra.mount,
+            m.removed || !m.alive(),
+            m.extra.vehicle_order,
+            m.id,
+        );
+        match self.w.live_mobs {
+            Some(live) => live.for_each(&mut |mob: &crate::mobs::Mob| {
+                let gone = mob.removed || !mob.alive();
+                add(mob.extra.mount, gone, mob.extra.vehicle_order, mob.id)
+            }),
+            None => (self.w.others.iter())
+                .for_each(|s| add(s.vehicle, s.removed || !s.alive, s.vehicle_order, s.id)),
+        }
         seats.sort_by_key(|&(order, _)| order);
         Some(
             seats
