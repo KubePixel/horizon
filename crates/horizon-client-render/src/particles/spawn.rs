@@ -52,8 +52,18 @@ impl ParticleEngine {
                 polytone::modify(registry, &id, options.source.as_deref(), &mut particle);
             }
             // The mods' `particle_created`, after the packs'; the provider has drawn already.
-            if !hooks::particle_created(options, p, v, &mut particle) {
-                return;
+            match hooks::particle_created(options, p, v, &mut particle) {
+                hooks::Created::Keep => {}
+                hooks::Created::Cancel => return,
+                hooks::Created::Replace(replacement) => {
+                    // shortcut: the replacement skips the packs' Polytone modifiers; apply them
+                    // here if a pack and a replacing mod ever meet.
+                    let seed = self.seeds.next_long();
+                    let Some(made) = self.make(&replacement, p, v, seed) else {
+                        return;
+                    };
+                    particle = made;
+                }
             }
             // The provider has drawn, so rejecting here keeps vanilla's RNG order.
             // shortcut: counts live plus queued particles by scanning instead of

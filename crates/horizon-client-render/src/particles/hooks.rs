@@ -5,7 +5,7 @@ use mod_api::HookId;
 
 /// Hook point for native mods (`particle_created`, vanilla's `ParticleEngine.createParticle`):
 /// the particle `particle` was made at `position` with `velocity`; `color` and `size` start as
-/// its own.
+/// its own, and a `replacement` id makes that particle instead.
 #[inline(never)]
 pub fn native_particle_created(
     particle: &str,
@@ -13,9 +13,26 @@ pub fn native_particle_created(
     velocity: [f64; 3],
     color: &mut [f32; 4],
     size: &mut f32,
+    replacement: &mut Option<String>,
     cancel: &mut bool,
 ) {
-    mod_api::dispatch_particle_created(particle, position, velocity, color, size, cancel);
+    mod_api::dispatch_particle_created(
+        particle,
+        position,
+        velocity,
+        color,
+        size,
+        replacement,
+        cancel,
+    );
+}
+
+/// What the mods' `particle_created` decided for a particle just made.
+pub(super) enum Created {
+    Keep,
+    Cancel,
+    /// Make these options instead, at the same position and velocity.
+    Replace(ParticleOptions),
 }
 
 /// Hook point for native mods (`rain_particle`, vanilla's
@@ -34,26 +51,46 @@ pub(super) fn particle_id(options: &ParticleOptions) -> std::borrow::Cow<'static
     }
 }
 
-/// The mods' `particle_created` for `particle`, just made of `options`: false when one cancelled it.
+/// The mods' `particle_created` for `particle`, just made of `options`.
 pub(super) fn particle_created(
     options: &ParticleOptions,
     position: [f64; 3],
     velocity: [f64; 3],
     particle: &mut Particle,
-) -> bool {
+) -> Created {
     if !mod_api::__private::listened(HookId::ParticleCreated) {
-        return true;
+        return Created::Keep;
     }
-    let mut cancel = false;
+    let (mut cancel, mut replacement) = (false, None);
     native_particle_created(
         &particle_id(options),
         position,
         velocity,
         &mut particle.rgba,
         &mut particle.size,
+        &mut replacement,
         &mut cancel,
     );
-    !cancel
+    match (cancel, replacement) {
+        (true, _) => Created::Cancel,
+        (false, None) => Created::Keep,
+        (false, Some(id)) => {
+            let mut options = named_options(&id);
+            options.color = particle.rgba;
+            Created::Replace(options)
+        }
+    }
+}
+
+/// The options of particle `id`: a vanilla type with its default options, else a mod's own type.
+fn named_options(id: &str) -> ParticleOptions {
+    match id
+        .strip_prefix("minecraft:")
+        .and_then(ParticleType::from_name)
+    {
+        Some(ty) => ParticleOptions::simple(ty),
+        None => ParticleOptions::named(id),
+    }
 }
 
 /// The rain's `options` at `position` after the mods' `rain_particle`: the particle a mod named
@@ -73,11 +110,5 @@ pub fn rain_particle(options: ParticleOptions, position: [f64; 3]) -> Option<Par
     if particle == original {
         return Some(options);
     }
-    let vanilla = particle
-        .strip_prefix("minecraft:")
-        .and_then(ParticleType::from_name);
-    Some(match vanilla {
-        Some(ty) => ParticleOptions::simple(ty),
-        None => ParticleOptions::named(particle),
-    })
+    Some(named_options(&particle))
 }

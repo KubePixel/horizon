@@ -13,9 +13,18 @@ pub trait Hooks {
     /// randoms, so a cancel keeps the game's random order. Not asked for firework starters, elder
     /// guardian apparitions, the client's own vibration signals or particles a mod's code pushes
     /// itself. It runs inside the particle engine with no `Host`: keep it cheap. Client-side.
+    ///
+    /// Version 2: set `replacement` to a particle id (`minecraft:flame`, a vanilla type with its
+    /// default options, or a mod type's own name) and that particle is made instead, at once, at
+    /// the same `position` with the same `velocity`, as a mod wrapping `createParticle` makes its
+    /// own in place. It is made from options carrying `color`: a mod type starts with that RGBA
+    /// (its alpha drawn blended), a vanilla type uses it where its options have a colour (dust,
+    /// entity effects). Its size is its own. The replacement is not asked about again, and an id
+    /// no provider makes draws nothing.
     #[hook(
         side = "client",
         contract = "cancel",
+        version = 2,
         out = "cancel",
         target = "horizon_client_render::particles::hooks::native_particle_created",
         neoforge = "none (vanilla ParticleEngine.createParticle; NeoForge adds no event for it)"

@@ -24,6 +24,9 @@ layer particle sprites and resource-pack and stack-component overrides. It retur
 Setup, Reloading and World, on native and wasm. Resolve again after resource reloads.
 It allocates a sprite list only when called; it adds no per-tick work.
 
+`Hooks::particle_created` (version 2) can swap a particle as it is made: set `replacement` to another
+particle's id and that one is made at once in its place, from options carrying the event's `color`.
+
 ## Client fireworks
 
 `ClientHost::create_fireworks` draws a firework's explosions from a `FireworksRequest`: the

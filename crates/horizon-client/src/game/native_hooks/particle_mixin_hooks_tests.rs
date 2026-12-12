@@ -43,6 +43,10 @@ impl Hooks for Listener {
             if event.particle == "minecraft:flame" {
                 return Flow::Cancel;
             }
+            if event.particle == "minecraft:poof" {
+                *event.replacement = Some("minecraft:flame".to_owned());
+                return Flow::Continue;
+            }
             *event.color = [0.25, 0.5, 0.75, 1.0];
             event.size *= 3.0;
         }
@@ -226,6 +230,18 @@ fn a_mod_cancels_or_recolours_each_particle_as_it_is_made() {
         assert_eq!(
             *listener.created.lock().unwrap(),
             ["minecraft:flame", "minecraft:smoke"].repeat(2)
+        );
+        // A poof swapped for a flame in place: the flame is made at once and not asked about.
+        game.particles
+            .add(&ParticleOptions::simple(ParticleType::Poof), at, [0.0; 3]);
+        let swapped = live(game);
+        assert_eq!(
+            swapped.iter().map(|p| p.0).collect::<Vec<_>>(),
+            [ParticleType::Flame]
+        );
+        assert_eq!(
+            listener.created.lock().unwrap().last().map(String::as_str),
+            Some("minecraft:poof")
         );
     });
 }
