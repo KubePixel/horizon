@@ -14,8 +14,10 @@ pub trait Hooks {
     /// `overlay_message` (the action bar), `title`, `scoreboard_sidebar`,
     /// `subtitle_overlay`, `chat` and `tab_list`. A layer F1 hides fires nothing, and the chat
     /// screen draws the focused chat itself, so `chat` is only the unfocused
-    /// lines. The camera overlays and the debug screen are not layers here:
-    /// they are not drawn in this pass. Draw with `native_fill`, `native_text`
+    /// lines. Before them all, `minecraft:camera_overlays` (`Hud.extractCameraOverlays`: the
+    /// vignette, spyglass scope, pumpkin and other worn overlays, powder snow, portal and
+    /// nausea); after the screen and the toasts, while F3 shows something,
+    /// `minecraft:debug_overlay`. A mod layer cannot be placed relative to those two. Draw with `native_fill`, `native_text`
     /// and the sprite helpers; `draw.size()` is the GUI
     /// size. A layer a mod registered (`register_gui_layers`) fires this
     /// and `gui_layer_post` too, with its own id, in its place among

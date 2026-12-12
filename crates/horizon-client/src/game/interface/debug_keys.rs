@@ -306,8 +306,19 @@ impl Game<'_> {
     }
     /// `Gui.extractRenderState`'s debug overlay, over everything the frame
     /// drew (menus too); the debug options screen draws it under itself.
-    pub(super) fn draw_debug_overlay(&self, batch: &mut HudBatch, size: [u32; 2]) {
-        if self.screen != Screen::DebugOptions {
+    pub(super) fn draw_debug_overlay(&mut self, batch: &mut HudBatch, size: [u32; 2]) {
+        if self.screen == Screen::DebugOptions {
+            return;
+        }
+        // NeoForge's `minecraft:debug_overlay` layer, asked only while F3 shows something.
+        if self
+            .debug_entries
+            .any_enabled(self.debug, self.reduced_debug_info())
+        {
+            self.gui_layer("minecraft:debug_overlay", batch, |game, batch| {
+                game.draw_debug_overlay_under(batch, size)
+            });
+        } else {
             self.draw_debug_overlay_under(batch, size);
         }
     }

@@ -1,0 +1,2 @@
+# A mod hides the camera overlays and F3 as gui_layer_pre layers.
+horizon-client game::gui_layer_tests::a_mod_hides_the_camera_overlays_and_the_debug_screen_as_layers lib daily resources

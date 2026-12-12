@@ -181,6 +181,15 @@ in one `player_health` layer. The event carries the arguments vanilla passes to 
 rows, and vanilla's hearts and their low-health jiggle (its random draws) are skipped. `health_hud`
 still replaces every row and wins over it.
 
+## Hiding the camera overlays and F3
+
+`gui_layer_pre` also asks `minecraft:camera_overlays` before every other layer, NeoForge's
+`VanillaGuiLayers.CAMERA_OVERLAYS` (`Hud.extractCameraOverlays`: the vignette, the spyglass scope,
+the carved pumpkin and other worn overlays, powder snow's outline, the portal and nausea swirls),
+and `minecraft:debug_overlay` after the screen and the toasts while F3 shows something. Return
+`Flow::Cancel` to hide them for the frame, keeping the rest of the HUD. While F1 or a canceled
+`render_gui_pre` hides the HUD, the camera overlays' layer is not asked. Mod layers cannot be placed relative to these two.
+
 ## Where vanilla's layers drew
 
 A widget that keeps clear of vanilla's HUD reads where a layer drew with

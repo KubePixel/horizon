@@ -147,3 +147,73 @@ fn mod_layers_draw_in_their_place_and_hide_like_vanilla_layers() {
         );
     });
 }
+
+/// The layers `Cinematic` was asked about, and whether it hides the camera overlays and F3.
+static CINEMATIC: Mutex<(bool, Vec<String>)> = Mutex::new((false, Vec::new()));
+
+/// Hides the camera overlays and the debug screen while asked to, as a cinematic camera does.
+struct Cinematic;
+#[mod_api::__subscriptions]
+impl Hooks for Cinematic {
+    fn gui_layer_pre(&self, _: &dyn ClientHost, event: &mut GuiLayerPreEvent<'_>) -> Flow {
+        let mut state = CINEMATIC.lock().unwrap();
+        state.1.push(event.layer.to_string());
+        let hide = state.0
+            && matches!(
+                &*event.layer,
+                "minecraft:camera_overlays" | "minecraft:debug_overlay"
+            );
+        if hide { Flow::Cancel } else { Flow::Continue }
+    }
+}
+
+/// `Hud.extractCameraOverlays` (here powder snow's outline) is the `minecraft:camera_overlays`
+/// layer, asked first; F3's screen is `minecraft:debug_overlay`. Hiding them drops their quads.
+#[test]
+#[ignore = "daily"]
+fn a_mod_hides_the_camera_overlays_and_the_debug_screen_as_layers() {
+    use horizon_client::{chunk::Chunk, motion::PlayerMotion};
+    use horizon_core::geometry::Vec3;
+    with_client_game(|game| {
+        mod_platform::__private::install(
+            vec![ModEntry::new("cinematic", Box::new(Cinematic))].into(),
+        );
+        game.world.chunks.insert(
+            (0, 0),
+            std::sync::Arc::new(Chunk::with_layout(0, 0, game.world.layout())),
+        );
+        let mut player = PlayerMotion::new(game.motion, Vec3::ZERO).unwrap();
+        player.position = Vec3::new(0.5, 64.0, 0.5);
+        player.ticks_frozen = 140;
+        game.player = Some(player);
+        game.screen = super::Screen::Playing;
+        let frame = |game: &mut super::Game<'_>, hide: bool| {
+            CINEMATIC.lock().unwrap().0 = hide;
+            game.hud_layers([854, 480]);
+            let projection = horizon_client::camera::hand_projection(70.0, 854.0, 480.0, 1000.0);
+            let quads = game.screen_quads(1.0, [854, 480], 1.0, projection).len();
+            game.debug = true;
+            let mut batch = HudBatch::new([854, 480], game.settings.gui_scale_inputs());
+            game.draw_debug_overlay(&mut batch, [854, 480]);
+            game.debug = false;
+            (quads, batch.vertices.len())
+        };
+        let (shown, debug_shown) = frame(game, false);
+        let asked = std::mem::take(&mut CINEMATIC.lock().unwrap().1);
+        assert_eq!(
+            asked.first().map(String::as_str),
+            Some("minecraft:camera_overlays")
+        );
+        assert_eq!(
+            asked.last().map(String::as_str),
+            Some("minecraft:debug_overlay")
+        );
+        let (hidden, debug_hidden) = frame(game, true);
+        assert!(
+            hidden < shown,
+            "the vignette and powder snow outline are gone"
+        );
+        assert!(debug_shown > 0);
+        assert_eq!(debug_hidden, 0);
+    });
+}

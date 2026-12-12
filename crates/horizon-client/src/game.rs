@@ -1235,6 +1235,9 @@ struct Game<'a> {
     hud_layer_next: Option<usize>,
     /// Where each HUD layer drew this frame and the last (`hud_layer_bounds`).
     hud_layers_drawn: horizon_client::gui_layers::LayerBounds,
+    /// A mod hid this frame's `minecraft:camera_overlays` layer (`gui_layer_pre`): the HUD pass
+    /// sets it, `screen_quads` reads it later in the frame.
+    camera_overlays_hidden: bool,
     /// The mod block entities' view distances, asked of the parts once (`native_block_entity_draw`).
     mod_view_distances: std::cell::OnceCell<native_block_entity_draw::ViewDistances>,
     /// `item_level` for one frame, game time, day time and dimension.
@@ -5198,9 +5201,17 @@ impl Game<'_> {
         let mut guide_from = 0;
         let mut draws = std::mem::take(&mut self.hud_draws);
         let mut glyph_scratch = std::mem::take(&mut self.hud_glyph_scratch);
+        self.camera_overlays_hidden = false;
         if show_hud {
-            self.draw_spyglass(batch);
-            self.draw_first_person_overlays(batch);
+            // Hud.extractCameraOverlays, NeoForge's `minecraft:camera_overlays` layer: its
+            // vignette, pumpkin, powder snow, portal and nausea quads are the frame's
+            // `screen_quads`, which skip them when a mod hides the layer.
+            self.camera_overlays_hidden = self
+                .gui_layer("minecraft:camera_overlays", batch, |game, batch| {
+                    game.draw_spyglass(batch);
+                    game.draw_first_person_overlays(batch);
+                })
+                .is_none();
             guide_from = batch.vertices.len();
             // Hud.extractCrosshair / extractItemHotbar / extractPlayerHealth /
             // extractVehicleHealth and the experience bar, laid out by hud_layout.
@@ -11549,6 +11560,7 @@ impl<'a> Game<'a> {
             debug_renderers_version: None,
             hud_layer_next: None,
             hud_layers_drawn: Default::default(),
+            camera_overlays_hidden: false,
             mod_view_distances: Default::default(),
             item_level_cache: Default::default(),
             world_frames: 0,

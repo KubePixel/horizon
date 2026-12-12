@@ -416,8 +416,11 @@ impl Game<'_> {
             screen_effect_scale: self.screen_effect_scale(),
         };
         let mut scope = self.scope_scale;
-        let gui_overlays =
-            hud_overlays::camera_overlays(size[0] as i32, size[1] as i32, &overlays, &mut scope);
+        let gui_overlays = if self.camera_overlays_hidden {
+            Vec::new()
+        } else {
+            hud_overlays::camera_overlays(size[0] as i32, size[1] as i32, &overlays, &mut scope)
+        };
         self.screen_fx.build(&ScreenInputs {
             sprites: &self.gui.atlas.sprites,
             flags: &self.gui.atlas.flags,
