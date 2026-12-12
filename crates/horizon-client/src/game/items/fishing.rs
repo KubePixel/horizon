@@ -1457,11 +1457,24 @@ impl Game<'_> {
     }
     /// FishingHookRenderer: the bobbers (this player's and the others' a
     /// server tracks), camera-facing half-block quads centred on the hooks.
-    pub(super) fn fishing_geometry(&self, camera: glam::DVec3, alpha: f64, out: &mut Vec<Vertex>) {
-        let hooks: Vec<glam::DVec3> = self
-            .hook_position(alpha)
+    /// A mod's `fishing_line` hid the bobbers of the hooks in `hidden` this frame.
+    pub(super) fn fishing_geometry(
+        &self,
+        camera: glam::DVec3,
+        alpha: f64,
+        hidden: &[u32],
+        out: &mut Vec<Vertex>,
+    ) {
+        let own = self.hook.as_ref().map(|h| h.id).zip(self.hook_position(alpha));
+        let hooks: Vec<glam::DVec3> = own
             .into_iter()
-            .chain(self.remote_hook_ends(alpha).into_iter().map(|(h, _)| h))
+            .chain(
+                self.remote_hook_ends(alpha)
+                    .into_iter()
+                    .map(|(id, h, _)| (id, h)),
+            )
+            .filter(|(id, _)| !hidden.contains(id))
+            .map(|(_, h)| h)
             .collect();
         if hooks.is_empty() {
             return;
@@ -1507,27 +1520,37 @@ impl Game<'_> {
     }
     /// FishingHookRenderer: each line, 16 black `lines` segments sagging
     /// from a quarter block above the hook to the rod in its owner's hand,
-    /// `width` pixels wide (`Window.getAppropriateLineWidth`).
-    pub(super) fn fishing_line(&self, alpha: f64, size: [u32; 2]) -> Vec<Line> {
+    /// `width` pixels wide (`Window.getAppropriateLineWidth`), after the mods'
+    /// `fishing_line`; with the hooks whose bobbers they hid.
+    pub(super) fn fishing_line(&self, alpha: f64, size: [u32; 2]) -> (Vec<Line>, Vec<u32>) {
         let own = self
-            .hook_position(alpha)
-            .zip(self.rod_hand_position(alpha, size));
+            .hook
+            .as_ref()
+            .map(|h| h.id)
+            .zip(self.hook_position(alpha))
+            .zip(self.rod_hand_position(alpha, size))
+            .map(|((id, hook), hand)| (id, true, hook, hand));
+        let others = self
+            .remote_hook_ends(alpha)
+            .into_iter()
+            .map(|(id, hook, hand)| (id, false, hook, hand));
         let width = horizon_client::gfx::outline_width(size[0]);
-        let mut lines = Vec::new();
-        for (hook, hand) in own.into_iter().chain(self.remote_hook_ends(alpha)) {
-            let offset = (hand - (hook + glam::DVec3::new(0.0, 0.25, 0.0))).as_vec3();
-            let point = |a: f32| {
-                let y = offset.y * (a * a + a) * 0.5 + 0.25;
-                hook + glam::Vec3::new(offset.x * a, y, offset.z * a).as_dvec3()
-            };
-            lines.extend((0..16).map(|i| Line {
-                start: point(i as f32 / 16.0).to_array(),
-                end: point((i + 1) as f32 / 16.0).to_array(),
-                color: 0xFF00_0000,
-                width,
-            }));
-        }
-        lines
+        let listened = mod_api::__private::listened(mod_api::HookId::FishingLine);
+        fishing_lines(own.into_iter().chain(others), width, |id, local, ends, hide| {
+            let mut cancel = false;
+            if listened {
+                self.native_fishing_line(mod_api::__private::FishingLineCall {
+                    hook_entity: id,
+                    owner_is_local: local,
+                    hook_end: ends[0],
+                    hand_end: ends[1],
+                    partial_tick: alpha as f32,
+                    hide_bobber: hide,
+                    cancel: &mut cancel,
+                });
+            }
+            cancel
+        })
     }
     /// `FishingHookRenderer.getPlayerHandPos`: on the near plane in first
     /// person, beside the body otherwise.
@@ -2307,7 +2330,7 @@ impl Game<'_> {
     /// Other players' hooks: the bobber and its line to the owner's hand
     /// (`FishingHookRenderer.getPlayerHandPos` in third person), as
     /// (hook, hand) this frame.
-    fn remote_hook_ends(&self, alpha: f64) -> Vec<(glam::DVec3, glam::DVec3)> {
+    fn remote_hook_ends(&self, alpha: f64) -> Vec<(u32, glam::DVec3, glam::DVec3)> {
         let lerp = |a: Vec3, b: Vec3| {
             glam::DVec3::new(
                 a.x + (b.x - a.x) * alpha,
@@ -2335,10 +2358,45 @@ impl Game<'_> {
                         eye - 0.45,
                         -sin * 0.35 + cos * 0.8,
                     );
-                Some((lerp(h.previous, h.position), hand))
+                Some((h.id, lerp(h.previous, h.position), hand))
             })
             .collect()
     }
+}
+
+/// `FishingHookRenderer.submit` for each `(hook id, cast by this player, hook, hand)`: its two
+/// ends, a quarter block above the hook and the hand, go to `ask` (which may set the bobber
+/// hidden and answers whether the line is cancelled), and an uncancelled line is 16 black
+/// segments `width` pixels wide sagging between them. With the ids whose bobbers were hidden.
+fn fishing_lines(
+    hooks: impl Iterator<Item = (u32, bool, glam::DVec3, glam::DVec3)>,
+    width: f32,
+    mut ask: impl FnMut(u32, bool, [[f64; 3]; 2], &mut bool) -> bool,
+) -> (Vec<Line>, Vec<u32>) {
+    let (mut lines, mut hidden) = (Vec::new(), Vec::new());
+    for (id, local, hook, hand) in hooks {
+        let start = hook + glam::DVec3::new(0.0, 0.25, 0.0);
+        let mut hide = false;
+        let cancel = ask(id, local, [start.to_array(), hand.to_array()], &mut hide);
+        if hide {
+            hidden.push(id);
+        }
+        if cancel {
+            continue;
+        }
+        let offset = (hand - start).as_vec3();
+        let point = |a: f32| {
+            let y = offset.y * (a * a + a) * 0.5 + 0.25;
+            hook + glam::Vec3::new(offset.x * a, y, offset.z * a).as_dvec3()
+        };
+        lines.extend((0..16).map(|i| Line {
+            start: point(i as f32 / 16.0).to_array(),
+            end: point((i + 1) as f32 / 16.0).to_array(),
+            color: 0xFF00_0000,
+            width,
+        }));
+    }
+    (lines, hidden)
 }
 
 /// `FishingHook(Player, Level, int, int)`: `(ySin, yCos, y)` of the cast direction, using
@@ -2353,6 +2411,43 @@ fn cast_direction(yaw: f32, pitch: f32) -> (f32, f32, f32) {
 
 #[cfg(test)]
 mod tests {
+    /// Each line's ends go to the mods as vanilla computes them; a cancel drops its 16
+    /// segments, a hidden bobber is reported, and an untouched line keeps vanilla's sag.
+    #[test]
+    fn fishing_lines_ask_with_vanilla_ends_and_honour_cancel_and_hide() {
+        let at = |x, y, z| glam::DVec3::new(x, y, z);
+        let hooks = || {
+            [
+                (7, true, at(0.0, 64.0, 0.0), at(1.0, 66.0, 2.0)),
+                (9, false, at(10.0, 60.0, 10.0), at(12.0, 62.0, 10.0)),
+            ]
+            .into_iter()
+        };
+        let mut asked = Vec::new();
+        let (lines, hidden) = super::fishing_lines(hooks(), 2.5, |id, local, ends, hide| {
+            asked.push((id, local, ends));
+            *hide = id == 9;
+            id == 7
+        });
+        assert_eq!(
+            asked,
+            [
+                (7, true, [[0.0, 64.25, 0.0], [1.0, 66.0, 2.0]]),
+                (9, false, [[10.0, 60.25, 10.0], [12.0, 62.0, 10.0]]),
+            ]
+        );
+        assert_eq!(hidden, [9]);
+        // Only hook 9's line: from (10, 60.25, 10) to the hand; at a = 1/2 the sag gives
+        // y = 1.75 * (1/4 + 1/2) / 2 + 0.25 = 0.90625 above the hook.
+        assert_eq!(lines.len(), 16);
+        assert_eq!(lines[0].start, [10.0, 60.25, 10.0]);
+        assert_eq!(lines[7].end, [11.0, 60.90625, 10.0]);
+        assert_eq!(lines[15].end, [12.0, 62.0, 10.0]);
+        assert!(lines.iter().all(|l| l.color == 0xFF00_0000 && l.width == 2.5));
+        let (lines, hidden) = super::fishing_lines(hooks(), 1.0, |_, _, _, _| false);
+        assert_eq!((lines.len(), hidden.len()), (32, 0));
+    }
+
     use super::{Hook, cast_direction, entity_hit_margin, first_entity_hit, pull_item, rebound};
 
     #[test]

@@ -214,3 +214,11 @@ that ticks the world. NeoForge has no counterpart; Java mods change `ClientLevel
 `ClientHost::sound_source_stop(source)` stops every sound of the source, paused ones included, as `/stopsound @s <source>` does. A delayed sound that hasn't started yet is left alone. Stopping `SoundSource::Music` skips the current track: the music manager waits its usual delay, 5 seconds with Music Frequency set to Constant, and starts the next one.
 
 Both calls take `&self`, so any client hook can make them. They apply at the next audio update (once a client tick), before the `play_local_sound` plays asked for in the same tick: a sound played right after a stop of its source keeps playing, and one played on a paused source starts paused or not at all, as above. They act on this client's sounds; in splitscreen that is the calling player's, and the music is the first player's. Both return `false` on a server.
+
+## Replacing the fishing line
+
+`Hooks::fishing_line` is asked once a frame for each fishing line the client draws, this player's and other
+players': `hook_end` (a quarter block above the hook) and `hand_end` (the rod in the owner's hand) are the two ends
+vanilla's `FishingHookRenderer` draws its sagging black line between, in level coordinates. Return `Flow::Cancel` to
+leave the line out and draw your own between the same ends with `submit_custom_geometry`; set `hide_bobber` to
+leave the bobber out too.

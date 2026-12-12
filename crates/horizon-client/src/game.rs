@@ -5711,6 +5711,7 @@ impl Game<'_> {
         camera: glam::DVec3,
         alpha: f64,
         billboard_frustum: Option<horizon_client::gfx::JoinedFrusta>,
+        hidden_bobbers: &[u32],
         mut out: Vec<Vertex>,
     ) -> (
         Vec<Vertex>,
@@ -6278,7 +6279,9 @@ impl Game<'_> {
         self.mark_stage(out.len(), "NONE");
         self.beacon_geometry(camera, alpha, &mut out);
         self.mark_entity(out.len(), "minecraft:fishing_bobber");
-        self.lit(&mut out, |g, o| g.fishing_geometry(camera, alpha, o));
+        self.lit(&mut out, |g, o| {
+            g.fishing_geometry(camera, alpha, hidden_bobbers, o)
+        });
         self.mark_entity(out.len(), "minecraft:leash_knot");
         self.leash_geometry(camera, alpha, &mut out);
         self.mark_entity(out.len(), "minecraft:trident");
@@ -8915,7 +8918,7 @@ impl Game<'_> {
         pr.lap("pr_environment");
         // FishingHookRenderer's line, then DebugRenderer: chunk borders and
         // hitboxes (F3+G, F3+B).
-        let mut lines = self.fishing_line(alpha, size);
+        let (mut lines, hidden_bobbers) = self.fishing_line(alpha, size);
         let mut g = self.debug_gizmos(alpha as f32, camera.to_array());
         self.studio_camera_path(&mut g);
         lines.extend(g.lines);
@@ -9190,7 +9193,13 @@ impl Game<'_> {
         if !title {
             let (built, static_sections, visible_static_sections, static_stats) =
                 spans::time("entity_geometry", || {
-                    self.entity_geometry(camera, alpha, billboard_frustum, entities)
+                    self.entity_geometry(
+                        camera,
+                        alpha,
+                        billboard_frustum,
+                        &hidden_bobbers,
+                        entities,
+                    )
                 });
             entities = built;
             static_block_entities = static_sections;
