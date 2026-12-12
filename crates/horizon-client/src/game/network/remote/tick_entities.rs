@@ -26,7 +26,7 @@ impl Game<'_> {
             p.position.y.floor() as i32,
             p.position.z.floor() as i32,
         ];
-        if self.screen == Screen::Dead
+        if p.health.dead_or_dying()
             || p.spectator
             || self.named_block_in_tag("minecraft:climbable", &self.block_name(feet))
         {

@@ -1195,6 +1195,19 @@ impl Game<'_> {
                     self.begin_chat_screen(&text, false);
                 }
             }
+        } else if self.screen == Screen::Playing
+            && self
+                .player
+                .as_ref()
+                .is_some_and(|p| p.health.dead_or_dying())
+        {
+            // Gui.tick: a dead player with no screen gets `setScreen(null)`,
+            // the death screen (or `respawn()` when it is hidden), every tick.
+            if self.remote.as_ref().is_none_or(|r| r.show_death_screen) {
+                self.open_death_screen();
+            } else {
+                let _ = self.respawn_player();
+            }
         } else if self.sleeping.is_some() && self.screen == Screen::Playing {
             self.begin_chat_screen("", false);
             self.ui.in_bed_chat = self.screen == Screen::Chat;

@@ -40,6 +40,16 @@ the sign's block position and whether its front side is being edited. It returns
 editor open, or outside a world. A close of the sign editor always sends the sign update, however it
 closes; there is no close that skips it, because the vanilla client never omits that packet.
 
+## Holding back the death screen and respawning
+
+A mod that plays its own death sequence first keeps the death screen shut by answering
+`ScreenOpening::Cancel` in `screen_opening` when `event.new.id == "dead"`. The player stays dead with no
+screen open and the pointer still grabbed: it neither moves nor rides, and the game asks for the death
+screen again every client tick (vanilla's `Gui.tick`), so it opens, with its cause line, the first tick the
+mod stops cancelling. `ClientHost::request_respawn()` does what the screen's Respawn button does
+(`LocalPlayer.respawn`: the `PERFORM_RESPAWN` client command), held screen or not; it returns `false`, with
+nothing sent, while the local player is alive.
+
 ## Grabbing the pointer on a mod's own screen
 
 A mod's own screen (`mod_screen_open`) frees the pointer, as every screen does. A screen that turns a

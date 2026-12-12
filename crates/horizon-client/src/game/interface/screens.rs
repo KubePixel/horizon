@@ -929,6 +929,17 @@ impl Game<'_> {
             }
         }
     }
+    /// `Gui.setScreen(new DeathScreen(..))`: the death screen opens and frees
+    /// the pointer, unless a mod's `screen_opening` kept the current screen;
+    /// the player stays dead without it, and `Gui.tick` asks again next tick.
+    pub(super) fn open_death_screen(&mut self) {
+        self.close_dialogs();
+        self.set_screen(Screen::Dead);
+        if self.screen == Screen::Dead {
+            self.ui.death_confirm = None;
+            self.capture(false);
+        }
+    }
     /// LocalPlayer.respawn: the player comes back (the death screen's
     /// button, or at once with `immediate_respawn`).
     pub(super) fn respawn_player(&mut self) -> Result<()> {

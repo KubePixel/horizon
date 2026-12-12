@@ -272,7 +272,13 @@ impl Game<'_> {
         // Before the tick, and a rider's toggle in `remote_ride`.
         let was_flying = self.player.as_ref().is_some_and(|p| p.flying);
         // A passenger moves with its vehicle (Entity.rideTick), not by itself.
-        let riding = self.screen != Screen::Dead && self.remote_ride(keys, sprint_window)?;
+        // LivingEntity.isImmobile: a dead player, with its death screen or
+        // while a mod holds that screen back, neither moves nor rides.
+        let dead = self
+            .player
+            .as_ref()
+            .is_some_and(|p| p.health.dead_or_dying());
+        let riding = !dead && self.remote_ride(keys, sprint_window)?;
         // The server sends no passenger's position: they sit where their
         // vehicles are now.
         self.position_riders();
@@ -300,8 +306,11 @@ impl Game<'_> {
         self.sync_player_body();
         // LivingEntity.tickDeath: the local player counts its deathTime once
         // per client tick while dead (the camera's death roll and zoom).
-        if self.screen == Screen::Dead {
+        // A new LocalPlayer (the respawn) starts from 0.
+        if dead {
             self.ui.death_time = self.ui.death_time.saturating_add(1);
+        } else {
+            self.ui.death_time = 0;
         }
         let sleeping = self.sleeping;
         let sleep_position = sleeping.and_then(|head| self.sleeping_position(head, None));
@@ -309,7 +318,6 @@ impl Game<'_> {
             return Ok(());
         };
         let was_gliding = player.fall_flying;
-        let dead = self.screen == Screen::Dead;
         // LivingEntity.isImmobile: a sleeper lies still, even if its bed's
         // shape is unavailable here; only the server decides when to wake.
         if sleeping.is_some() {

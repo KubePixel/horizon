@@ -221,26 +221,6 @@ impl Game<'_> {
         }
         Ok(())
     }
-    /// The server's death message; chat uses the shared ChatComponent.
-    pub(super) fn remote_hud_body(&self, batch: &mut HudBatch) {
-        let Some(r) = &self.remote else { return };
-        let atlas = &self.gui.atlas;
-        let w = batch.width;
-        if self.screen == Screen::Dead
-            && let Some(message) = &r.death_message
-        {
-            // DeathScreen draws the styled cause component.
-            let tw = atlas.font.width_text(message);
-            batch.text_styled(
-                atlas,
-                message,
-                ((w - tw) / 2.0).floor(),
-                85.0,
-                u32::MAX,
-                true,
-            );
-        }
-    }
     /// Shared flag 6 of an entity on a server's client (`None` without a server).
     pub(super) fn remote_glowing_body(&self, id: u32) -> Option<bool> {
         let r = self.remote.as_ref()?;

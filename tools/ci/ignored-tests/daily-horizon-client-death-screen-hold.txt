@@ -1,0 +1,2 @@
+# A mod holds the death screen back (screen_opening) and asks for the respawn (request_respawn).
+horizon-client game::remote::death_screen_hold_tests::a_held_death_screen_keeps_the_player_dead_until_the_mod_lets_it_open lib daily resources

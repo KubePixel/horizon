@@ -5585,7 +5585,6 @@ impl Game<'_> {
         self.draw_saving_indicator(batch);
         self.draw_every_toast(batch, !show_hud);
         if !dialog && self.server_packs.prompt.is_none() {
-            self.remote_hud(batch);
             self.draw_editor_overlays(batch);
         }
         self.draw_studio_bars(batch);

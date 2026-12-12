@@ -127,6 +127,16 @@ pub trait ScreensClientHost {
     /// cannot act).
     #[access(WorldOnly)]
     fn close_screen(&mut self) -> bool;
+    /// Side: client.
+    /// `LocalPlayer.respawn`, as the death screen's Respawn button: asks the
+    /// server to respawn the local player (`ServerboundClientCommandPacket`
+    /// `PERFORM_RESPAWN`) and resets the toggled keys. The death screen, if
+    /// open, closes when the server's respawn arrives. Works while a mod's
+    /// `screen_opening` holds the death screen back (call it from
+    /// `client_tick_post`). False, with nothing sent, when the local player
+    /// is alive or there is no world.
+    #[access(WorldOnly)]
+    fn request_respawn(&mut self) -> bool;
     /// Queues the primary window's normal Quit Game action after the current
     /// hook dispatch. The game follows its usual shutdown path, including
     /// saving and stopping an integrated server when one is open.

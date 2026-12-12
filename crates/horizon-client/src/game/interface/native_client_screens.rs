@@ -32,6 +32,18 @@ impl Game<'_> {
         let _ = self.key_pressed(KeyCode::Escape, KeyCode::Escape);
         self.screen != before
     }
+    /// `LocalPlayer.respawn` for a mod: false while the player is alive.
+    pub(in crate::game) fn request_respawn(&mut self) -> bool {
+        if !self
+            .player
+            .as_ref()
+            .is_some_and(|p| p.health.dead_or_dying())
+        {
+            return false;
+        }
+        let _ = self.respawn_player();
+        true
+    }
     /// `Minecraft.handleKeybinds` for `key.inventory`: the player's inventory
     /// opens locally and nothing is sent (the player menu is always open on the
     /// server), or, riding a vehicle with its own inventory, the key queues the

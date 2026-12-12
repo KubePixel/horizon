@@ -242,8 +242,8 @@ impl Game<'_> {
                     self.music.stop_playing(music.as_ref(), &mut self.audio);
                 }
                 self.set_screen(Screen::Playing);
+                self.ui.death_text = None;
                 if let Some(r) = self.remote.as_mut() {
-                    r.death_message = None;
                     r.health = (20.0, 20, 5.0);
                     // handleRespawn: the new LocalPlayer is the camera.
                     r.camera = None;
@@ -1394,32 +1394,28 @@ impl Game<'_> {
                 let shown = self.remote.as_ref().is_none_or(|r| r.show_death_screen);
                 if p.health <= 0.0 && shown && self.screen != Screen::Dead && self.player.is_some()
                 {
-                    self.close_dialogs();
-                    self.set_screen(Screen::Dead);
-                    self.ui.death_time = 0;
-                    self.ui.death_confirm = None;
-                    self.capture(false);
+                    self.open_death_screen();
                 }
             }
             C::PlayerCombatKill(p) => {
                 // The component resolves in the client's current language, as
                 // the chat line does, not in the language the session joined
                 // with (`Remote.lang` is the vanilla server-language table).
-                let message = remote_text(&p.message);
                 let me = self.remote.as_ref().is_some_and(|r| r.entity_id == p.id);
-                if let Some(r) = self.remote.as_mut() {
-                    r.death_message = Some(message);
-                }
                 // ClientPacketListener.handlePlayerCombatKill: the death
-                // screen, whatever health was last sent, or `respawn()` at
-                // once when it is hidden.
+                // screen with this cause, whatever health was last sent, or
+                // `respawn()` at once when it is hidden.
+                if me {
+                    self.ui.death_text = Some(remote_text(&p.message));
+                }
                 if me && self.screen != Screen::Dead && self.player.is_some() {
                     if self.remote.as_ref().is_none_or(|r| r.show_death_screen) {
-                        self.close_dialogs();
-                        self.set_screen(Screen::Dead);
-                        self.ui.death_time = 0;
-                        self.ui.death_confirm = None;
-                        self.capture(false);
+                        self.open_death_screen();
+                        if self.screen != Screen::Dead {
+                            // A mod kept this DeathScreen shut: the one `Gui.tick` opens
+                            // later is `new DeathScreen(null, ..)`, with no cause.
+                            self.ui.death_text = None;
+                        }
                     } else {
                         self.respawn_player()?;
                     }

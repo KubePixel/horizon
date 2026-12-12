@@ -785,9 +785,8 @@ pub(super) struct Remote {
     placing: Option<([i32; 3], u64)>,
     /// `CommonPlayerSpawnInfo.isFlat`: the level is a superflat one.
     pub(super) flat: bool,
-    death_message: Option<horizon_client::text::Text>,
     /// `LocalPlayer.showDeathScreen`: off with `immediate_respawn`.
-    show_death_screen: bool,
+    pub(super) show_death_screen: bool,
     /// `Player.isReducedDebugInfo`: the server's `reduced_debug_info` rule.
     pub(super) reduced_debug_info: bool,
     /// `LocalPlayer.doLimitedCrafting`: whether limited crafting is enabled.
@@ -1661,9 +1660,6 @@ impl Game<'_> {
     }
     pub(super) fn connect_screen_click(&mut self) -> Result<()> {
         self.connect_screen_click_body()
-    }
-    pub(super) fn remote_hud(&self, batch: &mut HudBatch) {
-        self.remote_hud_body(batch)
     }
     pub(super) fn remote_glowing(&self, id: u32) -> Option<bool> {
         self.remote_glowing_body(id)
@@ -2552,6 +2548,8 @@ mod level_sound_tests;
 mod attachment_query_tests;
 #[cfg(test)]
 mod border_use_tests;
+#[cfg(test)]
+mod death_screen_hold_tests;
 #[cfg(test)]
 mod item_menu_screen_tests;
 #[cfg(test)]
