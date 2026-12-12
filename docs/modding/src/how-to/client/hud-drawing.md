@@ -171,6 +171,16 @@ cannot start, for example when a real reload is underway. Its lifetime is
 bounded; Escape or the controller's Back action dismisses it and returns to the
 underlying settings screen. A preview does not reload resources or save settings.
 
+## Replacing only the hearts
+
+`health_hearts` stands for `Hud.extractHearts` alone: armour, food and air still draw as vanilla's,
+in one `player_health` layer. The event carries the arguments vanilla passes to the heart row this frame
+(`x_left`, `y_line_base`, `row_height`, `offset_index` of the heart regeneration lifts, `max_health`,
+`current_health` and the blinking `old_health` in half hearts, `absorption`, `blink`) and the frame's
+`HealthInputs` (heart type, hardcore). Set `draws` to your hearts; they draw between the armour and food
+rows, and vanilla's hearts and their low-health jiggle (its random draws) are skipped. `health_hud`
+still replaces every row and wins over it.
+
 ## Where vanilla's layers drew
 
 A widget that keeps clear of vanilla's HUD reads where a layer drew with

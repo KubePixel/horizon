@@ -5365,9 +5365,29 @@ impl Game<'_> {
                     None => {
                         let mut blink = self.health_hud.heart_blink(inputs.tick);
                         self.native_heart_blink(&mut blink);
+                        let row = self.health_hud.heart_row(&inputs, wi, hi, blink);
+                        // A mod's hearts (`health_hearts`) in vanilla's heart row.
+                        let mut hearts = None;
+                        self.native_health_hearts(mod_api::__private::HealthHeartsCall {
+                            inputs: &inputs,
+                            x_left: row.x_left,
+                            y_line_base: row.y_line_base,
+                            row_height: row.row_height,
+                            offset_index: row.offset_index,
+                            max_health: row.max_health,
+                            current_health: row.current_health,
+                            old_health: row.old_health,
+                            absorption: row.absorption,
+                            blink: row.blink,
+                            draws: &mut hearts,
+                        });
+                        let hearts: Option<Vec<hud_layout::GuiDraw>> = {
+                            use crate::game::api_values::TryIntoEngine;
+                            hearts.try_into_engine(&()).unwrap_or_default()
+                        };
                         draws.clear();
                         self.health_hud
-                            .layout_into_with_heart_blink(&inputs, wi, hi, blink, &mut draws);
+                            .rows_into(&inputs, wi, &row, hearts.as_deref(), &mut draws);
                         draws.as_slice()
                     }
                 };

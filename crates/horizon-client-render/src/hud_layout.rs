@@ -530,6 +530,29 @@ pub fn experience_colored_into(
     }
 }
 
+/// The arguments `Hud.extractPlayerHealth` passes to `Hud.extractHearts` in one frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HeartRow {
+    /// `xLeft`: the left edge of the first heart.
+    pub x_left: i32,
+    /// `yLineBase`: the top of the bottom row.
+    pub y_line_base: i32,
+    /// `healthRowHeight`: pixels between rows (10, closer with many rows, at least 3).
+    pub row_height: i32,
+    /// `heartOffsetIndex`: the container raised 2 px by regeneration this tick, or -1.
+    pub offset_index: i32,
+    /// `maxHealth`.
+    pub max_health: f32,
+    /// `currentHealth`, rounded up.
+    pub current_health: i32,
+    /// `oldHealth`: the displayed health of the last second, drawn while blinking.
+    pub old_health: i32,
+    /// `absorption`, rounded up.
+    pub absorption: i32,
+    /// `blink`.
+    pub blink: bool,
+}
+
 /// State kept between frames (`Hud.lastHealth`, `displayHealth`, ...).
 #[derive(Clone, Debug, Default)]
 pub struct HealthHud {
@@ -694,6 +717,13 @@ impl HealthHud {
         blink: bool,
         out: &mut Vec<GuiDraw>,
     ) {
+        let hearts = self.heart_row(i, w, h, blink);
+        self.rows_into(i, w, &hearts, None, out);
+    }
+
+    /// The first part of `Hud.extractPlayerHealth`: the health history moves on, and the
+    /// arguments it passes to `Hud.extractHearts` this frame.
+    pub fn heart_row(&mut self, i: &HealthInputs, w: i32, h: i32, blink: bool) -> HeartRow {
         let tick = i64::from(i.tick);
         let current = ceil(i.health);
         if current < self.last_health && i.damage_cooldown {
@@ -709,19 +739,50 @@ impl HealthHud {
         }
         self.last_health = current;
         let old = self.display_health;
-        let mut random = LegacyRandom::new(i64::from(i.tick.wrapping_mul(312_871)));
-        let mut next = |bound: i32| random.next_int_bound(bound).unwrap_or(0);
-        let (x_left, x_right, y_base) = (w / 2 - 91, w / 2 + 91, h - 39);
         let max_health = i.max_health.max(old.max(current) as f32);
         let absorption = ceil(i.absorption);
         let rows = ceil((max_health + absorption as f32) / 2.0 / 10.0);
-        let row_height = (10 - (rows - 2)).max(3);
+        HeartRow {
+            x_left: w / 2 - 91,
+            y_line_base: h - 39,
+            row_height: (10 - (rows - 2)).max(3),
+            offset_index: if i.regeneration {
+                i.tick % ceil(max_health + 5.0)
+            } else {
+                -1
+            },
+            max_health,
+            current_health: current,
+            old_health: old,
+            absorption,
+            blink,
+        }
+    }
+
+    /// The rest of `Hud.extractPlayerHealth` for the [`heart_row`](Self::heart_row) it
+    /// returned: armour, hearts, food and air. `hearts`, when given, stands for
+    /// `Hud.extractHearts` (a mod's own), which then draws nothing and takes no random draws.
+    pub fn rows_into(
+        &mut self,
+        i: &HealthInputs,
+        w: i32,
+        r: &HeartRow,
+        hearts: Option<&[GuiDraw]>,
+        out: &mut Vec<GuiDraw>,
+    ) {
+        let mut random = LegacyRandom::new(i64::from(i.tick.wrapping_mul(312_871)));
+        let mut next = |bound: i32| random.next_int_bound(bound).unwrap_or(0);
+        let (x_left, x_right, y_base) = (r.x_left, w / 2 + 91, r.y_line_base);
+        let (max_health, current, old, absorption, blink) = (
+            r.max_health,
+            r.current_health,
+            r.old_health,
+            r.absorption,
+            r.blink,
+        );
+        let rows = ceil((max_health + absorption as f32) / 2.0 / 10.0);
+        let (row_height, offset_index) = (r.row_height, r.offset_index);
         let mut y_air = y_base - 10;
-        let offset_index = if i.regeneration {
-            i.tick % ceil(max_health + 5.0)
-        } else {
-            -1
-        };
         if i.armor > 0 {
             let y = y_base - (rows - 1) * row_height - 10;
             for n in 0..10 {
@@ -739,7 +800,15 @@ impl HealthHud {
         }
         let containers = f64::from(max_health / 2.0).ceil() as i32;
         let absorb_containers = (f64::from(absorption) / 2.0).ceil() as i32;
-        for c in (0..containers + absorb_containers).rev() {
+        if let Some(hearts) = hearts {
+            out.extend_from_slice(hearts);
+        }
+        let vanilla_hearts = if hearts.is_none() {
+            containers + absorb_containers
+        } else {
+            0
+        };
+        for c in (0..vanilla_hearts).rev() {
             let (row, column) = (c / 10, c % 10);
             let x = x_left + column * 8;
             let mut y = y_base - row * row_height;
@@ -1197,6 +1266,64 @@ mod heart_blink_tests {
         assert_eq!(suppressed.last_health_time, 2_000);
         assert_eq!(suppressed.health_blink_time, 30);
         assert!(suppressed.heart_blink(15));
+    }
+
+    /// `Hud.extractHearts`'s arguments for 15 health of 20 (a fresh HUD), 3 absorption and
+    /// regeneration at tick 28 on a 427x240 GUI, and a mod's hearts standing in for vanilla's between the
+    /// armour and food rows, which do not change.
+    #[test]
+    fn a_mods_hearts_replace_only_the_hearts_row() {
+        let inputs = HealthInputs {
+            tick: 28,
+            millis: 12_345,
+            health: 15.0,
+            max_health: 20.0,
+            absorption: 3.0,
+            armor: 13,
+            food: 15,
+            saturation: 0.0,
+            kind: HeartKind::Normal,
+            regeneration: true,
+            hunger: false,
+            hardcore: false,
+            damage_cooldown: true,
+            air: 181,
+            max_air: 300,
+            under_water: true,
+            vehicle_hearts: 0,
+        };
+        let vanilla = HealthHud::default().layout(&inputs, 427, 240);
+        let mut hud = HealthHud::default();
+        let row = hud.heart_row(&inputs, 427, 240, false);
+        assert_eq!(
+            row,
+            HeartRow {
+                x_left: 122,
+                y_line_base: 201,
+                row_height: 10,
+                // tickCount % ceil(maxHealth + 5) = 28 % 25.
+                offset_index: 3,
+                max_health: 20.0,
+                current_health: 15,
+                // Healed from 0 with the damage cooldown on: lastHealthTime is now, so
+                // displayHealth keeps its 0 for the second.
+                old_health: 0,
+                absorption: 3,
+                blink: false,
+            }
+        );
+        let mine = [sprite("test:heart", 1, 2, 9, 9)];
+        let mut out = Vec::new();
+        hud.rows_into(&inputs, 427, &row, Some(&mine), &mut out);
+        let is_heart = |draw: &&GuiDraw| matches!(draw, GuiDraw::Sprite { sprite, .. } if sprite.starts_with("hud/heart/"));
+        // 10 armour sprites, then the mod's hearts, then food and air as vanilla's.
+        assert_eq!(out[10], mine[0]);
+        assert!(
+            out.iter()
+                .filter(|d| !is_heart(d))
+                .filter(|d| **d != mine[0])
+                .eq(vanilla.iter().filter(|d| !is_heart(d)))
+        );
     }
 }
 

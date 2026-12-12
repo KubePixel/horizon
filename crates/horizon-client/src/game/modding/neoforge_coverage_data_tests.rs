@@ -658,6 +658,10 @@ struct ClientPlan {
     modifier: Arc<Mutex<Option<f32>>>,
     /// The blink the listener answers for the health row, when set.
     blink: Arc<Mutex<Option<bool>>>,
+    /// The heart rows the listener was asked for (`x_left`, `y_line_base`, `row_height`,
+    /// `offset_index`, `current_health`), and the hearts it answers, when set.
+    hearts_asked: Arc<Mutex<Vec<[i32; 5]>>>,
+    hearts: Arc<Mutex<Option<Vec<mod_api::client::hud_layout::GuiDraw>>>>,
     /// The hands of each right click on empty space the listener heard, in order.
     right: Arc<Mutex<Vec<String>>>,
     /// The play packets the client sent that the listener saw, by their id path.
@@ -717,6 +721,20 @@ impl Hooks for ClientListener {
         if let Some(blink) = *self.0.blink.lock().unwrap() {
             event.blink = blink;
         }
+    }
+    fn health_hearts(
+        &self,
+        _: &mut dyn mod_api::ClientHost,
+        event: &mut mod_api::HealthHeartsEvent<'_>,
+    ) -> Option<Vec<mod_api::client::hud_layout::GuiDraw>> {
+        self.0.hearts_asked.lock().unwrap().push([
+            event.x_left,
+            event.y_line_base,
+            event.row_height,
+            event.offset_index,
+            event.current_health,
+        ]);
+        self.0.hearts.lock().unwrap().clone()
     }
     fn right_click_empty(&self, _: &mut dyn mod_api::ClientHost, event: &mut mod_api::RightClickEmptyEvent) {
         self.0.right.lock().unwrap().push(format!("{:?}", event.hand));
@@ -1055,6 +1073,42 @@ fn a_mod_sets_the_heart_blink_and_the_health_row_draws_the_blinking_containers()
         let blinking = frame(game);
         assert_eq!(blinking.len(), vanilla.len(), "the same sprites, blinking");
         assert_ne!(blinking, vanilla, "the mod's blink changes the health row");
+    });
+}
+
+/// `health_hearts`: the mod is asked with vanilla's `extractHearts` arguments (20 health of 20
+/// on a 320x240 GUI: one row at x 69, y 201, 11 px apart as `10 - (rows - 2)` gives, nothing
+/// lifted), and its hearts take the place of vanilla's heart sprites.
+#[test]
+#[ignore = "daily"]
+fn a_mod_draws_its_own_hearts_in_vanillas_heart_row() {
+    let plan = ClientPlan::default();
+    let handle = plan.clone();
+    with_client_plan(plan, |game| {
+        game.set_mode_id(0);
+        game.screen = crate::game::Screen::Playing;
+        game.player = Some(PlayerMotion::new(game.motion, Vec3::new(8.5, 64.0, 12.5)).unwrap());
+        let quads = |game: &mut Game<'_>| game.hud_layers([320, 240]).vertices.len() / 4;
+        let vanilla = quads(game);
+        assert_eq!(
+            handle.hearts_asked.lock().unwrap().last(),
+            Some(&[69, 201, 11, -1, 20])
+        );
+        *handle.hearts.lock().unwrap() = Some(Vec::new());
+        let none = quads(game);
+        // At least 10 containers and 10 hearts are gone; the other rows stay.
+        assert!(none <= vanilla - 20, "{none} of {vanilla}");
+        *handle.hearts.lock().unwrap() = Some(vec![mod_api::client::hud_layout::GuiDraw::Sprite {
+            sprite: "hud/heart/full".into(),
+            x: 69,
+            y: 201,
+            w: 9,
+            h: 9,
+            region: None,
+            color: u32::MAX,
+            blend: mod_api::client::hud_layout::Blend::Textured,
+        }]);
+        assert_eq!(quads(game), none + 1, "the mod's one heart is drawn");
     });
 }
 
