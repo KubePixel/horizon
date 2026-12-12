@@ -154,3 +154,55 @@ fn a_control_socket_key_counts_as_a_window_key() {
         assert!(!click(game, "missing"));
     });
 }
+
+/// The `key_mapping_pre` questions heard, as `mapping:pressed`.
+static MAPPINGS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Cancels every gameplay mapping press `key_mapping_pre` asks about.
+struct CancelPresses;
+
+#[mod_api::__subscriptions]
+impl Hooks for CancelPresses {
+    fn key_mapping_pre(&self, _: &mut dyn ClientHost, event: &mut KeyMappingPreEvent) -> Flow {
+        MAPPINGS
+            .lock()
+            .unwrap()
+            .push(format!("{}:{}", event.mapping, event.pressed));
+        Flow::Cancel
+    }
+}
+
+/// The control socket's `key` and `mouse` are asked as the window's keys and buttons: a cancelled
+/// press holds nothing, and each release is asked too.
+#[test]
+#[ignore = "daily"]
+fn a_control_socket_press_is_asked_and_cancelled_as_a_window_press() {
+    let mods: Mods = vec![ModEntry::new("cancel", Box::new(CancelPresses))].into();
+    mod_platform::testing::with_mods(mods, || {
+        with_client_game(|game| {
+            game.apply_settings();
+            game.set_screen(Screen::Playing);
+            line(game, "key space down");
+            assert!(
+                !game.keys.raw(&winit::keyboard::KeyCode::Space),
+                "jump held"
+            );
+            line(game, "key space up");
+            line(game, "mouse left down");
+            assert!(!game.agent_mouse_holds[0], "attack held");
+            line(game, "mouse left up");
+            line(game, "key space tap");
+        });
+    });
+    assert_eq!(
+        std::mem::take(&mut *MAPPINGS.lock().unwrap()),
+        [
+            "key.jump:true",
+            "key.jump:false",
+            "key.attack:true",
+            "key.attack:false",
+            "key.jump:true",
+            "key.jump:false",
+        ]
+    );
+}

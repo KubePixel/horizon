@@ -910,6 +910,16 @@ impl Game<'_> {
                     }
                     return ok();
                 }
+                // As the window's key: `key_mapping_pre` hears it, and a mod's cancel drops the
+                // press (a tap's release is asked after it).
+                if self.key_press_canceled(physical, action != "up", action == "repeat") {
+                    if action == "tap" {
+                        self.key_press_canceled(physical, false, false);
+                        self.physical_keys.remove(&physical);
+                        self.debug_key(physical, horizon_client::debug_keys::KeyAction::Release);
+                    }
+                    return ok();
+                }
                 self.native_panel_key_event(physical, action != "up", action == "repeat");
                 // The merchant's focused offer and the recipe book's last
                 // recipe take Enter and Space, as the window's.
@@ -977,6 +987,7 @@ impl Game<'_> {
                     }
                     "tap" => {
                         self.control_key_down(key, physical)?;
+                        self.key_press_canceled(physical, false, false);
                         self.control_key_up(key);
                         self.physical_keys.remove(&physical);
                         self.debug_key(physical, horizon_client::debug_keys::KeyAction::Release);
@@ -1037,19 +1048,30 @@ impl Game<'_> {
                 if matches!(action, "up" | "click") {
                     self.mod_mappings_button(button, false);
                 }
+                // As the window's button: `key_mapping_pre` hears it, and a mod's cancel drops
+                // the press (a click's release still goes).
+                let input = horizon_client::keybinds::mouse_name(button);
+                let canceled = action != "up" && self.key_mapping_canceled(Some(&input), true);
                 match action {
+                    "down" if canceled => {}
                     "down" => {
                         self.extras_mouse(button, true);
                         self.mouse_mapping(button, true, Source::Agent)?
                     }
                     "up" => {
+                        self.key_mapping_canceled(Some(&input), false);
                         self.extras_mouse(button, false);
                         self.mouse_mapping(button, false, Source::Agent)?
                     }
                     "click" => {
-                        self.extras_mouse(button, true);
+                        if !canceled {
+                            self.extras_mouse(button, true);
+                        }
+                        self.key_mapping_canceled(Some(&input), false);
                         self.extras_mouse(button, false);
-                        self.mouse_mapping(button, true, Source::Agent)?;
+                        if !canceled {
+                            self.mouse_mapping(button, true, Source::Agent)?;
+                        }
                         self.mouse_mapping(button, false, Source::Agent)?;
                     }
                     other => {

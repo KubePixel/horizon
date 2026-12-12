@@ -63,6 +63,12 @@ button events. `ClientHost::mapping(name)` reads a held mapping as down, whoever
 The game has no bare swing to add: in 26.3 a swing sends nothing of its own, and the attack mapping
 produces the swing and its packet.
 
+## Dropping a physical press
+
+`Hooks::key_mapping_pre` is asked, while playing, before the game acts on a key or mouse button bound to a
+gameplay mapping: the window's and the control socket's `key` and `mouse` alike, so a scripted run sees a
+mod's cancel as a player does. Cancel a press to drop it for every mapping on that key.
+
 ## Shaping gameplay controller sticks (native)
 
 Use `Hooks::controller_move` and `Hooks::controller_look` to replace a native mod's raw stick

@@ -1,0 +1,1 @@
+horizon-client game::native_key_mappings_tests::a_control_socket_press_is_asked_and_cancelled_as_a_window_press lib daily resources
