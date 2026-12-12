@@ -240,6 +240,14 @@ setter return `false` without changing the controls. The setter requires a logge
 client world. An override is rechecked for reach, held-item range and occlusion when
 used and disappears from reads after its level is replaced.
 
+A mod that traces a block only it knows (an overlay drawn under another block) hands it to the game
+with `ClientHost::set_crosshair_block(pos, hit, outline)` from `client_tick_pre`: it is
+`Minecraft.hitResult` for that tick, its block-local `outline` boxes are drawn as the selection
+outline, and a held attack on it fires `interaction_key_mapping_triggered` (`Attack`, `Held`) even over
+air. Cancel the game's own action there and keep vanilla's pace with `destroy_delay()` and
+`set_destroy_delay(5)` after each break. The client reads the player's reach with
+`living_attribute_value(local player, "minecraft:block_interaction_range")`.
+
 Reach remains attribute-backed: use the server player's living handle and
 `set_attribute_base(host, "minecraft:block_interaction_range", value)` or
 `"minecraft:entity_interaction_range"`. The client's cached reach follows the server's

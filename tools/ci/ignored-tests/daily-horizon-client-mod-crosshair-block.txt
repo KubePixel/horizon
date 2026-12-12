@@ -1,0 +1,2 @@
+# set_crosshair_block and destroy_delay: a client mod's own crosshair block on a client Game.
+horizon-client game::remote::interaction_event_tests::interaction_key_tests::a_mods_crosshair_block_takes_the_held_attack_and_the_outline lib daily resources

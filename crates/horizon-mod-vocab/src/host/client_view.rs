@@ -318,4 +318,31 @@ pub trait ClientViewClientHost {
     /// None for an advancement this client was not sent, or with no world.
     #[access(WorldOnly)]
     fn advancement_progress(&self, id: &Identifier) -> Option<AdvancementProgressView>;
+    /// Side: client.
+    /// Replaces this client tick's crosshair block (`Minecraft.hitResult`) with one the mod traced
+    /// itself, as a mod handing `GameRenderer.pick` its own `BlockHitResult` does (a block only the
+    /// mod knows, such as an overlay drawn under another block). `pos` and `hit` are what the
+    /// game's targeting reads from then on (`crosshair_target`, Pick Block, the clicks), and
+    /// `outline` (block-local boxes `[min_x, min_y, min_z, max_x, max_y, max_z]`) is drawn as the
+    /// selection outline instead of the block's, as each box's twelve edges. A held attack treats
+    /// it as a block even where the world holds air, so `interaction_key_mapping_triggered` hears
+    /// `Attack` with `InteractionAttempt::Held` every tick the button stays down; the game's own
+    /// mining, use and pick act on the world's block at `pos` unless a mod cancels them there.
+    /// It lasts until the next client tick starts: set it from each `client_tick_pre` the mod's
+    /// trace finds its block. False, with nothing changed, without a client world, for a face that
+    /// is not a unit axis, or a point or box that is not finite.
+    #[access(WorldOnly)]
+    fn set_crosshair_block(&mut self, pos: [i32; 3], hit: BlockHit, outline: &[[f64; 6]]) -> bool;
+    /// Side: client.
+    /// `MultiPlayerGameMode.destroyDelay`: the ticks a held attack waits before it mines again
+    /// (5 after a creative break or a finished block). 0 without a client world.
+    #[access(WorldOnly)]
+    fn destroy_delay(&self) -> u32;
+    /// Side: client.
+    /// Sets `MultiPlayerGameMode.destroyDelay`, as a mod breaking its own crosshair block from a
+    /// held attack does: 5 after each break. The game counts it down only in a held attack it
+    /// mines itself, so a mod that cancels the held attack counts it down there. False without a
+    /// client world.
+    #[access(WorldOnly)]
+    fn set_destroy_delay(&mut self, ticks: u32) -> bool;
 }

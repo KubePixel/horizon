@@ -175,7 +175,12 @@ impl Game<'_> {
             && let Some(hit) = self.pick()
         {
             let state = self.world.block(hit.pos[0], hit.pos[1], hit.pos[2]);
-            let air = self.res.facts().is_air(state);
+            // A mod's crosshair block is a block to the held attack even where the world has air.
+            let air = self.res.facts().is_air(state)
+                && self
+                    .mod_crosshair
+                    .as_ref()
+                    .is_none_or(|(m, _)| m.pos != hit.pos);
             // InputEvent.InteractionKeyMappingTriggered, before the dig goes on:
             // a cancel digs nothing and swings unless the mod said not to.
             let canceled = if air {

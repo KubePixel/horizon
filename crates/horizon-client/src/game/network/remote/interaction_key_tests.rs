@@ -344,3 +344,50 @@ fn no_interaction_listener_attack_mining_offhand_and_pick() {
         });
     }
 }
+
+/// `set_crosshair_block`: a mod's own block over air replaces `Minecraft.hitResult`, so a held
+/// attack is heard on it (vanilla hears none over air), its outline is the mod's boxes, and
+/// `destroyDelay` is the mod's to read and write.
+#[test]
+#[ignore = "daily"]
+fn a_mods_crosshair_block_takes_the_held_attack_and_the_outline() {
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let mods = vec![mod_api::ModEntry::new(
+        "crosshair_block",
+        Box::new(KeyControl {
+            cancel: true,
+            swing: false,
+            hand: Hand::Main,
+            calls: calls.clone(),
+            packets: Arc::new(Mutex::new(Vec::new())),
+        }),
+    )]
+    .into();
+    mod_platform::testing::with_mods(mods, || {
+        with_interaction_game(true, |game| {
+            game.remote.as_mut().unwrap().logged_in = true;
+            // Vanilla: a held attack on air asks nobody.
+            game.forced_hit = Some(hit());
+            game.remote_continue_attack(true);
+            assert!(calls.lock().unwrap().is_empty());
+            game.forced_hit = None;
+            let carpet = [[0.0, 0.0, 0.0, 1.0, 0.0625, 1.0]];
+            let mod_hit = mod_api::BlockHit::new([0.5, 64.0625, 0.5], [0, 1, 0], false);
+            assert!(!game.set_crosshair_block(
+                [0, 64, 0],
+                mod_api::BlockHit::new([0.5, 64.0, 0.5], [1, 1, 0], false),
+                &carpet
+            ));
+            assert!(game.set_crosshair_block([0, 64, 0], mod_hit, &carpet));
+            assert_eq!(game.pick().map(|h| h.pos), Some([0, 64, 0]));
+            game.remote_continue_attack(true);
+            assert_eq!(*calls.lock().unwrap(), [Hand::Main]);
+            let outline = game.mod_crosshair_outline().unwrap();
+            assert_eq!(outline.len(), 12);
+            assert!(outline.contains(&[0.0, 64.0625, 0.0, 1.0, 64.0625, 0.0]));
+            assert_eq!(game.destroy_delay(), 0);
+            assert!(game.set_destroy_delay(5));
+            assert_eq!(game.destroy_delay(), 5);
+        })
+    });
+}

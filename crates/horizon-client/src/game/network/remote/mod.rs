@@ -772,7 +772,7 @@ pub(super) struct Remote {
     is_destroying: bool,
     /// Per-hand swing policy, restored when the current input attempt ends.
     pub(in crate::game) interaction_swing: [bool; 2],
-    destroy_delay: u32,
+    pub(in crate::game) destroy_delay: u32,
     pub(super) input: horizon_client::interaction_input::InteractionInput,
     /// Keys whose presses send a packet (swap hands, drop, a mount's
     /// inventory): like the click queue, they wait for the tick's

@@ -1949,6 +1949,9 @@ struct Game<'a> {
     world_icon: Option<WorldIcon>,
     /// The block a guest is acting on (game/network/lan_actions/interaction.rs).
     forced_hit: Option<Hit>,
+    /// A client mod's crosshair block for this client tick (`set_crosshair_block`): the hit
+    /// and its block-local outline boxes.
+    mod_crosshair: Option<(Hit, Vec<[f64; 6]>)>,
     /// `Minecraft.hitResult` while the clicks of a tick act (game/network/remote/mod.rs
     /// `remote_handle_input`): picked once, so a creative break does not
     /// move the use that follows it past the broken block.
@@ -2542,6 +2545,9 @@ impl Game<'_> {
         // A guest of a hosted world acts on the block their client targeted.
         if let Some(hit) = self.forced_hit {
             return Some(hit);
+        }
+        if let Some((hit, _)) = &self.mod_crosshair {
+            return Some(*hit);
         }
         if let Some(hit) = self.tick_hit.get() {
             return hit;
@@ -9016,8 +9022,11 @@ impl Game<'_> {
             can_build,
             self.shows_panorama(),
         ) {
-            // A moving structure's block in front of the world takes the outline.
-            if let Some(edges) = self.structure_outline() {
+            // A mod's own crosshair block, then a moving structure's block in front of the
+            // world, takes the outline.
+            if let Some(edges) = self.mod_crosshair_outline() {
+                edges
+            } else if let Some(edges) = self.structure_outline() {
                 edges
             } else {
                 self.pick()
@@ -11951,6 +11960,7 @@ impl<'a> Game<'a> {
             frame_drawn: true,
             world_icon: None,
             forced_hit: None,
+            mod_crosshair: None,
             tick_hit: Default::default(),
             tick_mob: None,
             hotbar_presses: horizon_client::input_queue::InputQueue::new(hand::HOTBAR_PRESSES),

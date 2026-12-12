@@ -34,6 +34,71 @@ impl Game<'_> {
         self.clip_ray(origin, dir, self.block_reach.max(self.entity_reach))
     }
 
+    /// `set_crosshair_block`: a client mod's own block hit replaces `Minecraft.hitResult` until
+    /// the next client tick starts. False, with nothing changed, without a client world, for a
+    /// face that is not a unit axis, or a point or box that is not finite.
+    pub(in crate::game) fn set_crosshair_block(
+        &mut self,
+        pos: [i32; 3],
+        hit: mod_api::BlockHit,
+        outline: &[[f64; 6]],
+    ) -> bool {
+        let unit = hit.face.iter().map(|v| v.abs()).sum::<i32>() == 1
+            && hit.face.iter().all(|v| v.abs() <= 1);
+        if !self.native_window()
+            || self.title.is_some()
+            || self.player.is_none()
+            || !self.remote.as_ref().is_some_and(|r| r.logged_in)
+            || !unit
+            || !hit.point.iter().all(|v| v.is_finite())
+            || !outline.iter().flatten().all(|v| v.is_finite())
+        {
+            return false;
+        }
+        let hit = Hit {
+            pos,
+            face: hit.face,
+            point: hit.point,
+            inside: hit.inside,
+        };
+        self.mod_crosshair = Some((hit, outline.to_vec()));
+        self.tick_hit.set(None);
+        true
+    }
+    /// The world-space edges of the mod crosshair block's outline boxes, each box's twelve.
+    pub(in crate::game) fn mod_crosshair_outline(&self) -> Option<Vec<[f64; 6]>> {
+        let (hit, boxes) = self.mod_crosshair.as_ref()?;
+        let p = hit.pos.map(f64::from);
+        let cube = horizon_client::blocks::cube_edges();
+        Some(
+            boxes
+                .iter()
+                .flat_map(|b| {
+                    cube.iter().map(move |e| {
+                        std::array::from_fn(|i| {
+                            let k = i % 3;
+                            p[k] + b[k] + e[i] * (b[k + 3] - b[k])
+                        })
+                    })
+                })
+                .collect(),
+        )
+    }
+    /// `MultiPlayerGameMode.destroyDelay`; 0 without a client world.
+    pub(in crate::game) fn destroy_delay(&self) -> u32 {
+        self.remote.as_ref().map_or(0, |r| r.destroy_delay)
+    }
+    /// Sets `MultiPlayerGameMode.destroyDelay`; false without a client world.
+    pub(in crate::game) fn set_destroy_delay(&mut self, ticks: u32) -> bool {
+        match self.remote.as_mut().filter(|r| r.logged_in) {
+            Some(r) => {
+                r.destroy_delay = ticks;
+                true
+            }
+            None => false,
+        }
+    }
+
     pub(super) fn targeting(&self) -> ClientTargeting {
         let mut options = self.client_targeting.get();
         options.entity = options.entity.filter(|e| self.entity(e.id()) == Some(*e));
