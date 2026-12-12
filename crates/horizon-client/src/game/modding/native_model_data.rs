@@ -102,6 +102,11 @@ impl Game<'_> {
         self.request_model_data((pos[0], pos[1], pos[2]));
     }
 
+    /// `LevelExtractor.setBlocksDirty`: remesh the loaded sections the box grown by one reaches.
+    pub(super) fn set_blocks_dirty(&mut self, min: [i32; 3], max: [i32; 3]) {
+        self.world.set_blocks_dirty(min, max);
+    }
+
     /// `ILevelExtension.getModelDataManager().getAt(pos)`: the data stored for the block at `pos`.
     pub(super) fn level_model_data(&self, pos: [i32; 3]) -> Vec<ModelEntry> {
         let min_y = self.world.layout().min_y();

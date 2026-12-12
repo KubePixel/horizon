@@ -765,6 +765,40 @@ impl World {
         }
         changed
     }
+    /// `LevelExtractor.setBlocksDirty(x0, y0, z0, x1, y1, z1)`: every loaded section holding a
+    /// block of the box `min..=max` grown by one on each side remeshes, whatever its blocks.
+    pub fn set_blocks_dirty(&mut self, min: [i32; 3], max: [i32; 3]) {
+        if (0..3).any(|i| i64::from(min[i]) - 1 > i64::from(max[i]) + 1) {
+            return;
+        }
+        let (min_y, sections) = (self.layout().min_y(), self.layout().height() / 16);
+        let section = |v: i32, grow: i64| ((i64::from(v) + grow) >> 4) as i32;
+        let (x0, x1) = (section(min[0], -1), section(max[0], 1));
+        let (z0, z1) = (section(min[2], -1), section(max[2], 1));
+        let y0 = section(min[1], -1).saturating_sub(min_y >> 4).max(0);
+        let y1 = section(max[1], 1)
+            .saturating_sub(min_y >> 4)
+            .min(sections - 1);
+        if y0 > y1 {
+            return;
+        }
+        let inside = |&(x, z): &(i32, i32)| (x0..=x1).contains(&x) && (z0..=z1).contains(&z);
+        // A box wider than the loaded area walks the loaded columns, not the box.
+        let area = (i64::from(x1) - i64::from(x0) + 1) * (i64::from(z1) - i64::from(z0) + 1);
+        let columns: Vec<(i32, i32)> = if area > self.chunks.len() as i64 {
+            self.chunks.keys().copied().filter(inside).collect()
+        } else {
+            (x0..=x1)
+                .flat_map(|x| (z0..=z1).map(move |z| (x, z)))
+                .filter(|key| self.chunks.contains_key(key))
+                .collect()
+        };
+        for (x, z) in columns {
+            for sy in y0..=y1 {
+                self.dirty_sections.insert((x, sy, z));
+            }
+        }
+    }
     /// Marks the sections a change at `(x, y, z)` can show in dirty, as a block write does: its own,
     /// the one above or below only on a section face, a neighbour column only on a chunk border (the
     /// diagonal only where both borders meet). With `neighbours` false only the section itself.
@@ -1278,6 +1312,39 @@ mod tests {
         weather.thundering = false;
         weather.settle_levels();
         assert_eq!(weather.levels(0.5), (0.0, 0.0));
+    }
+
+    /// `LevelExtractor.setBlocksDirty` grows the box by one block, marks only loaded
+    /// columns, and a box past the loaded area marks every loaded section without walking it.
+    #[test]
+    fn set_blocks_dirty_marks_the_grown_box_in_loaded_columns() {
+        assert_eq!((MIN_Y, SECTIONS), (-64, 24));
+        let mut world = World::new(BlockStateId(0), 0);
+        for key in [(0, 0), (1, 0)] {
+            world.chunks.insert(key, Arc::new(Chunk::empty(key.0, key.1)));
+        }
+        let dirty = |world: &mut World, min, max| {
+            world.dirty_sections.clear();
+            world.set_blocks_dirty(min, max);
+            let mut got: Vec<_> = (-2..=2)
+                .flat_map(|x| (-2..=2).flat_map(move |z| (0..24).map(move |sy| (x, sy, z))))
+                .filter(|s| world.dirty_sections.contains(s))
+                .collect();
+            got.sort_unstable();
+            (got, world.dirty_sections.len())
+        };
+        // Interior block: blocks 4..=6, 69..=71: one section, (70 + 64) >> 4 = 8.
+        assert_eq!(dirty(&mut world, [5, 70, 5], [5, 70, 5]).0, vec![(0, 8, 0)]);
+        // A section corner: blocks 15..=17, 63..=65, -1..=1; column z -1 is not loaded.
+        assert_eq!(
+            dirty(&mut world, [16, 64, 0], [16, 64, 0]).0,
+            vec![(0, 7, 0), (0, 8, 0), (1, 7, 0), (1, 8, 0)]
+        );
+        // Vanilla's loop runs min - 1..=max + 1: min one past max still marks, three past none.
+        assert_eq!(dirty(&mut world, [5, 70, 5], [4, 70, 5]).1, 1);
+        assert_eq!(dirty(&mut world, [5, 70, 5], [2, 70, 5]).1, 0);
+        // The whole level: 2 columns of 24 sections.
+        assert_eq!(dirty(&mut world, [i32::MIN; 3], [i32::MAX; 3]).1, 48);
     }
 
     /// Every block write marks the same section set the 27-cell loop did, but

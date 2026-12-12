@@ -50,6 +50,15 @@ pub trait ClientRenderClientHost {
     #[access(WorldOnly)]
     fn request_model_data_update(&mut self, pos: [i32; 3]);
     /// Side: client.
+    /// Vanilla's `LevelExtractor.setBlocksDirty(x0, y0, z0, x1, y1, z1)`: every loaded section of
+    /// this client's level holding a block of the box `min..=max` grown by one block on each side
+    /// remeshes, even when none of its blocks changed. For a mod whose section geometry
+    /// (an `add_section_geometry` renderer) or render answers changed at a position without a block write there:
+    /// pass `(pos, pos)` for one block, as vanilla's `setBlocksDirty` after a block update does.
+    /// Sections outside the loaded columns or the level's height are skipped.
+    #[access(WorldOnly)]
+    fn set_blocks_dirty(&mut self, min: [i32; 3], max: [i32; 3]);
+    /// Side: client.
     /// NeoForge's `ILevelExtension.getModelDataManager().getAt(pos)`: the model data stored for
     /// the block at `pos`, by property id, as `block_model_data` last answered; empty where none
     /// is set. For code outside meshing: a mesh job reads the data it captured at dispatch through
