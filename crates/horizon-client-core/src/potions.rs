@@ -35,12 +35,32 @@ pub fn set_pack_colors(colors: Vec<(String, u32)>) {
     let colors = (!colors.is_empty()).then(|| colors.into_iter().collect());
     *PACK_COLORS.write().unwrap_or_else(|e| e.into_inner()) = colors;
 }
+/// The colours client mods give effects (`mob_effect_colors`), by the table's id; under the packs'.
+static MOD_COLORS: RwLock<Option<HashMap<String, u32>>> = RwLock::new(None);
+/// Takes the mods' effect colours (none: vanilla's). An id with a namespace is stored by the
+/// table's id (`minecraft:saturation` as `saturation`).
+pub fn set_mod_colors(colors: Vec<(String, u32)>) {
+    let colors = (!colors.is_empty()).then(|| {
+        colors
+            .into_iter()
+            .map(|(id, color)| match id.strip_prefix("minecraft:") {
+                Some(vanilla) => (vanilla.to_owned(), color),
+                None => (id, color),
+            })
+            .collect()
+    });
+    *MOD_COLORS.write().unwrap_or_else(|e| e.into_inner()) = colors;
+}
 impl EffectDef {
-    /// `MobEffect.getColor` as the packs show it: potions, tipped arrows and effect particles.
+    /// `MobEffect.getColor` as the packs show it: potions, tipped arrows and effect particles. A
+    /// pack's colour wins over a mod's, a mod's over the effect's own.
     pub fn shown_color(&self) -> u32 {
-        let pack = PACK_COLORS.read().unwrap_or_else(|e| e.into_inner());
-        pack.as_ref()
-            .and_then(|colors| colors.get(self.id))
+        let lookup = |colors: &RwLock<Option<HashMap<String, u32>>>| {
+            let colors = colors.read().unwrap_or_else(|e| e.into_inner());
+            colors.as_ref().and_then(|c| c.get(self.id)).copied()
+        };
+        lookup(&PACK_COLORS)
+            .or_else(|| lookup(&MOD_COLORS))
             .map_or(self.color, |c| c & 0xFF_FFFF)
     }
 }
@@ -432,6 +452,22 @@ mod tests {
         assert_eq!(sprite("speed"), "mob_effect/speed");
         assert_eq!(sprite("minecraft:speed"), "mob_effect/speed");
         assert_eq!(sprite("ruby:curse/dark"), "ruby:mob_effect/curse/dark");
+    }
+
+    /// A mod's colour replaces the effect's own (Saturation shares Instant Health's 16262179 in
+    /// vanilla), and a pack's replaces the mod's.
+    #[test]
+    fn mod_effect_colours_sit_under_the_packs() {
+        let saturation = effect("saturation").unwrap();
+        assert_eq!(saturation.shown_color(), 16262179);
+        set_mod_colors(vec![("minecraft:saturation".to_owned(), 16262180)]);
+        assert_eq!(saturation.shown_color(), 16262180);
+        assert_eq!(effect("instant_health").unwrap().shown_color(), 16262179);
+        set_pack_colors(vec![("saturation".to_owned(), 0xFF00_00FF)]);
+        assert_eq!(saturation.shown_color(), 0xFF);
+        set_pack_colors(Vec::new());
+        set_mod_colors(Vec::new());
+        assert_eq!(saturation.shown_color(), 16262179);
     }
 
     /// `PotionContents.getColorOptional`: each visible effect's colour weighted by its

@@ -41,6 +41,12 @@ silent rocket. Nothing reaches the server or other players: a mod's server half 
 client half to draw it. The request is refused on a server, without a loaded client player
 and world, for non-finite numbers and for more than 256 explosions.
 
+## Effect colours
+
+`Hooks::mob_effect_colors` replaces the colour of mob effects (`MobEffect.getColor`): push `(effect id,
+0xRRGGBB)` once at start. Potions, tipped arrows and effect particles mix the new colour; a resource pack's
+Polytone effect colour still wins.
+
 ## Bot movement and block collisions
 
 `PlayerRef::simulate_move` predicts one server player's movement tick from

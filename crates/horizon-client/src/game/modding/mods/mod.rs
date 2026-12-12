@@ -776,6 +776,11 @@ pub(super) fn register_particles(role: ExecutionRole) {
 /// The native mods' model properties (`native_register_model_properties`), kept once at start.
 pub(super) fn register_model_properties(role: ExecutionRole) {
     super::native_model_data::register_model_properties(role);
+    if role.is_client() {
+        let mut colors = Vec::new();
+        Game::native_mob_effect_colors(&RegistrationContext::new(), &mut colors);
+        horizon_client_core::potions::set_mod_colors(colors);
+    }
 }
 
 /// `root` with the content mods that are on layered over it
