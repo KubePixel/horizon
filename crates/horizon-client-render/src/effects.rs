@@ -225,8 +225,9 @@ pub fn scaled_duration(duration: i32, scale: f32) -> i32 {
 /// `MobEffect.particleFactory`: the omens and the four effects `MobEffects`
 /// registers with a particle of their own (Wind Charged `SMALL_GUST`,
 /// Weaving `ITEM_COBWEB`, Oozing `ITEM_SLIME`, Infested `INFESTED`) show
-/// that one; any other effect an entity effect in its colour, faint when
-/// ambient.
+/// that one; any other effect an entity effect in its colour
+/// (`MobEffect.getColor`: the packs' or mods' `mob_effect_colors` override
+/// first), faint when ambient.
 pub fn effect_particle(effect: &str, ambient: bool) -> Option<ParticleOptions> {
     Some(match effect.trim_start_matches("minecraft:") {
         "trial_omen" => ParticleOptions::simple(ParticleType::TrialOmen),
@@ -236,7 +237,7 @@ pub fn effect_particle(effect: &str, ambient: bool) -> Option<ParticleOptions> {
         "oozing" => ParticleOptions::simple(ParticleType::ItemSlime),
         "infested" => ParticleOptions::simple(ParticleType::Infested),
         other => {
-            let color = potions::effect(other)?.color;
+            let color = potions::effect(other)?.shown_color();
             let channel = |shift: u32| ((color >> shift) & 255) as f32 / 255.0;
             // MobEffect.AMBIENT_ALPHA is 38 of 255.
             let alpha = if ambient { 38.0 / 255.0 } else { 1.0 };
@@ -715,6 +716,20 @@ pub fn effect_modifier(effect: &str) -> Option<(&'static str, &'static str, f64,
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// `MobEffect.getColor` feeds the swirl's `ColorParticleOption`, so a mod's colour
+    /// (`mob_effect_colors`) tints it; Glowing is 0x94A061 in vanilla.
+    #[test]
+    fn a_mod_colour_tints_the_effect_swirl() {
+        let red = |p: ParticleOptions| p.color[0];
+        assert_eq!(
+            red(effect_particle("glowing", false).unwrap()),
+            0x94 as f32 / 255.0
+        );
+        potions::set_mod_colors(vec![("minecraft:glowing".to_owned(), 0x00_0000)]);
+        let tinted = effect_particle("glowing", true).unwrap();
+        potions::set_mod_colors(Vec::new());
+        assert_eq!(tinted.color, [0.0, 0.0, 0.0, 38.0 / 255.0]);
+    }
     /// `HealOrHarmMobEffect`: Java's `<<` shifts by the amplifier modulo
     /// 32 and wraps, so amplifier 32 is amplifier 0 again; a ticked heal is
     /// at least 0 (#11386).
