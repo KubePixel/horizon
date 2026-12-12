@@ -301,6 +301,38 @@ pub(super) mod tests {
         ];
         e
     }
+    /// A mod particle starts with its options' RGBA (`setColor`, `setAlpha`): a see-through one
+    /// keeps that alpha and draws in the blended layer, an opaque one stays as it was.
+    #[test]
+    fn a_mod_particle_takes_its_options_colour_and_alpha() {
+        let mut e = engine();
+        let options = |color| ParticleOptions {
+            color,
+            ..ParticleOptions::named("example:orbit")
+        };
+        let opaque = e.make(&options([1.0; 4]), [0.0; 3], [0.0; 3], 3).unwrap();
+        assert_eq!(opaque.rgba, [1.0; 4]);
+        assert!(matches!(opaque.behaviour, Behaviour::Base));
+        let mut ambient = e
+            .make(&options([0.5, 1.0, 1.0, 0.15]), [0.0; 3], [0.0; 3], 3)
+            .unwrap();
+        assert_eq!(ambient.rgba, [0.5, 1.0, 1.0, 0.15]);
+        ambient.sprite = Sprite::Index(0);
+        e.particles.push(ambient);
+        let mut vertices = Vec::new();
+        e.render(
+            DVec3::ZERO,
+            glam::Quat::IDENTITY,
+            0.0,
+            &|_| 0,
+            &mut vertices,
+        );
+        assert_eq!(vertices.len(), 4);
+        // 0.15 * 255 = 38; red 0.5 * 255 = 127.
+        assert!(vertices.iter().all(|v| v.color >> 24 == 38
+            && v.color & 255 == 127
+            && v.layer & crate::gfx::TRANSLUCENT_PARTICLE_OVERLAY != 0));
+    }
     #[test]
     fn controlled_particle_keeps_owned_motion_sprite_interpolation_and_expiry() {
         let scene = Scene::new();

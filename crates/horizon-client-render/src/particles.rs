@@ -2054,7 +2054,8 @@ impl ParticleEngine {
             let mut q = Particle::moving(&mut r, ParticleType::Smoke, p, v);
             q.ty = ParticleType::Smoke;
             q.gravity = 0.0;
-            q.rgba = [1.0; 4];
+            // The options' RGBA, white and opaque unless a caller gave one.
+            q.rgba = o.color;
             q.lifetime = 20 + r.next_int_bound(20).unwrap_or(0);
             q.set = Some(set);
             q.group = group;
@@ -2067,6 +2068,16 @@ impl ParticleEngine {
                 if behaviour.starts_on_first_sprite() {
                     q.sprite = Sprite::Index(sprites[0]);
                 }
+            }
+            // A see-through start (`Particle.setAlpha`) keeps its alpha and draws blended.
+            if q.rgba[3] < 1.0 && matches!(q.behaviour, Behaviour::Base | Behaviour::Animated) {
+                if q.behaviour == Behaviour::Base {
+                    q.set = None;
+                }
+                q.behaviour = Behaviour::Mod {
+                    size: [q.size; 2],
+                    alpha: [q.rgba[3]; 2],
+                };
             }
             if let Some(provider) = provider {
                 // The declared values seed the particle; the provider owns its tick from here.

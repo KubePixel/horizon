@@ -8,6 +8,9 @@ and world. Non-finite numeric inputs are refused. A successful submission does n
 promise a visible particle: provider availability, sprite sets, distance and the
 player's particle settings apply. This method is not available on `ServerHost`.
 
+A mod particle starts with the RGBA of its options' `color` (white and opaque by default); an alpha below 1 is
+kept and drawn blended, as vanilla's `Particle.setAlpha`.
+
 Particle options carry a `ParticleKey`, not an engine particle enum or a provider name.
 Request the key with `Registrar::particle_key` during registration and retain it. The game resolves
 provider identities once when content loads. `ParticleOptions::simple(key)` handles both vanilla
