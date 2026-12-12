@@ -5,26 +5,11 @@ use mod_api::HookId;
 
 /// Hook point for native mods (`particle_created`, vanilla's `ParticleEngine.createParticle`):
 /// the particle `particle` was made at `position` with `velocity`; `color` and `size` start as
-/// its own, and a `replacement` id makes that particle instead.
+/// its own, and a `replacement` id makes that particle instead. `source` and `source_entity` name
+/// the caller that added it (`ParticleEngine::from_source`).
 #[inline(never)]
-pub fn native_particle_created(
-    particle: &str,
-    position: [f64; 3],
-    velocity: [f64; 3],
-    color: &mut [f32; 4],
-    size: &mut f32,
-    replacement: &mut Option<String>,
-    cancel: &mut bool,
-) {
-    mod_api::dispatch_particle_created(
-        particle,
-        position,
-        velocity,
-        color,
-        size,
-        replacement,
-        cancel,
-    );
+pub fn native_particle_created(call: mod_api::__private::ParticleCreatedCall<'_>) {
+    mod_api::dispatch_particle_created(call);
 }
 
 /// What the mods' `particle_created` decided for a particle just made.
@@ -56,21 +41,24 @@ pub(super) fn particle_created(
     options: &ParticleOptions,
     position: [f64; 3],
     velocity: [f64; 3],
+    (source, source_entity): (&str, Option<i32>),
     particle: &mut Particle,
 ) -> Created {
     if !mod_api::__private::listened(HookId::ParticleCreated) {
         return Created::Keep;
     }
     let (mut cancel, mut replacement) = (false, None);
-    native_particle_created(
-        &particle_id(options),
+    native_particle_created(mod_api::__private::ParticleCreatedCall {
+        particle: &particle_id(options),
         position,
         velocity,
-        &mut particle.rgba,
-        &mut particle.size,
-        &mut replacement,
-        &mut cancel,
-    );
+        color: &mut particle.rgba,
+        size: &mut particle.size,
+        replacement: &mut replacement,
+        source,
+        source_entity,
+        cancel: &mut cancel,
+    });
     match (cancel, replacement) {
         (true, _) => Created::Cancel,
         (false, None) => Created::Keep,

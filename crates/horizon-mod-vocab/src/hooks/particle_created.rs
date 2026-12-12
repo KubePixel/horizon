@@ -21,13 +21,30 @@ pub trait Hooks {
     /// (its alpha drawn blended), a vanilla type uses it where its options have a colour (dust,
     /// entity effects). Its size is its own. The replacement is not asked about again, and an id
     /// no provider makes draws nothing.
+    ///
+    /// Version 3: `source` names the vanilla caller that added the particle, as a mod wrapping
+    /// that caller knows it: `area_effect_cloud` (`AreaEffectCloud.clientTick`), `arrow`
+    /// (`Arrow.makeParticle`), `tick_effects` (`LivingEntity.tickEffects`' swirls),
+    /// `level_event:2002` or `level_event:2007` (`LevelEventHandler`'s potion splash, its crumbs
+    /// included); every other caller gives `unknown`. `source_entity` is the cloud's, arrow's or
+    /// living entity's id for the first three, None otherwise.
     #[hook(
         side = "client",
         contract = "cancel",
-        version = 2,
+        version = 3,
         out = "cancel",
         target = "horizon_client_render::particles::hooks::native_particle_created",
         neoforge = "none (vanilla ParticleEngine.createParticle; NeoForge adds no event for it)"
     )]
-    fn particle_created();
+    fn particle_created(
+        particle: &str,
+        position: [f64; 3],
+        velocity: [f64; 3],
+        color: &mut [f32; 4],
+        size: &mut f32,
+        replacement: &mut Option<String>,
+        source: &str,
+        source_entity: Option<i32>,
+        cancel: &mut bool,
+    );
 }

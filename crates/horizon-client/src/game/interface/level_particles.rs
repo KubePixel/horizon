@@ -391,7 +391,12 @@ impl Game<'_> {
     /// `LevelEventHandler.potionSplashParticles` (2002 with `Effect`, 2007
     /// with `InstantEffect`): eight splash potion crumbs, and a hundred
     /// spell particles in the potion's colour `data`, flung out in a disc.
-    pub(super) fn potion_splash_particles(&mut self, pos: BlockPos, data: i32, instant: bool) {
+    pub(in crate::game) fn potion_splash_particles(
+        &mut self,
+        pos: BlockPos,
+        data: i32,
+        instant: bool,
+    ) {
         let ty = if instant {
             ParticleType::InstantEffect
         } else {
@@ -414,8 +419,14 @@ impl Game<'_> {
                 ]
             })
             .collect();
+        let source = if instant {
+            "level_event:2007"
+        } else {
+            "level_event:2002"
+        };
         for v in crumbs {
-            self.particles.add(&crumb, at, v);
+            self.particles
+                .from_source(source, None, |p| p.add(&crumb, at, v));
         }
         let channel = |shift: i32| ((data >> shift) & 0xFF) as f32 / 255.0;
         let color = [channel(16), channel(8), channel(0)];
@@ -439,15 +450,13 @@ impl Game<'_> {
                 scale: dist as f32,
                 ..ParticleOptions::simple(ty)
             };
-            self.particles.add(
-                &options,
-                [
-                    at[0] + velocity[0] * 0.1,
-                    at[1] + 0.3,
-                    at[2] + velocity[2] * 0.1,
-                ],
-                velocity,
-            );
+            let at = [
+                at[0] + velocity[0] * 0.1,
+                at[1] + 0.3,
+                at[2] + velocity[2] * 0.1,
+            ];
+            self.particles
+                .from_source(source, None, |p| p.add(&options, at, velocity));
         }
     }
     /// Queue and play level event `id` at `pos` (`Level.levelEvent`).

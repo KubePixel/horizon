@@ -2063,6 +2063,7 @@ impl Game<'_> {
         let waiting = c.age < potion.settings.wait_time;
         cloud_client_tick(
             &mut self.particles,
+            c.id,
             c.at,
             c.radius,
             waiting,

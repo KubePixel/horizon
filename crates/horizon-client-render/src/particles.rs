@@ -1144,6 +1144,9 @@ pub struct ParticleEngine {
     /// makes none: no particle's own random is drawn and no sprite is picked, so a
     /// parity probe compares exactly what a block, fluid or entity asked for.
     pub created_requests: Option<Vec<(ParticleOptions, [f64; 3], [f64; 3])>>,
+    /// Who is adding particles now (`from_source`): `particle_created`'s `source` and
+    /// `source_entity`.
+    source: (&'static str, Option<i32>),
     names: Vec<String>,
     rects: Vec<Option<Rect>>,
     /// Each named sprite, and whether `SingleQuadParticle.Layer.bySprite` puts
@@ -1378,6 +1381,7 @@ impl ParticleEngine {
             animate_picks: None,
             requested: None,
             created_requests: None,
+            source: ("unknown", None),
             names: Vec::new(),
             rects: Vec::new(),
             atlas: HashMap::new(),
@@ -1691,6 +1695,20 @@ impl ParticleEngine {
     /// `ClientLevel.random` as client effects use it (`LevelEventHandler`).
     pub fn level_random(&mut self) -> &mut LegacyRandom {
         &mut self.level_random
+    }
+    /// Runs `add`s in `f` as made by `source` (`area_effect_cloud`, `arrow`, `tick_effects`,
+    /// `level_event:2002`, ...) for entity `entity`, which `particle_created` reports; particles
+    /// added outside any `from_source` report `unknown`.
+    pub fn from_source<R>(
+        &mut self,
+        source: &'static str,
+        entity: Option<i32>,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let outer = std::mem::replace(&mut self.source, (source, entity));
+        let r = f(self);
+        self.source = outer;
+        r
     }
     /// `ClientLevel.addParticle`: dropped beyond 32 blocks of the camera unless
     /// the type overrides the limiter, and thinned by the Particles option.

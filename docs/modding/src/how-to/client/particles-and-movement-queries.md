@@ -29,6 +29,9 @@ It allocates a sprite list only when called; it adds no per-tick work.
 
 `Hooks::particle_created` (version 2) can swap a particle as it is made: set `replacement` to another
 particle's id and that one is made at once in its place, from options carrying the event's `color`.
+Version 3 adds `source` (which vanilla caller added it: `area_effect_cloud`, `arrow`, `tick_effects`,
+`level_event:2002` or `level_event:2007`, else `unknown`) and `source_entity` (the cloud's, arrow's or
+living entity's id), so a mod can swap only an effect's swirls without keying on colour.
 
 ## Client fireworks
 

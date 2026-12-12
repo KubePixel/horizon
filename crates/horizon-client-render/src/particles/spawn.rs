@@ -52,7 +52,7 @@ impl ParticleEngine {
                 polytone::modify(registry, &id, options.source.as_deref(), &mut particle);
             }
             // The mods' `particle_created`, after the packs'; the provider has drawn already.
-            match hooks::particle_created(options, p, v, &mut particle) {
+            match hooks::particle_created(options, p, v, self.source, &mut particle) {
                 hooks::Created::Keep => {}
                 hooks::Created::Cancel => return,
                 hooks::Created::Replace(replacement) => {

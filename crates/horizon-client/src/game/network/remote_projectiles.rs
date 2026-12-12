@@ -50,6 +50,7 @@ fn cloud_particle_count(radius: f32) -> i32 {
 /// (an entity effect stays still).
 pub(super) fn cloud_client_tick(
     particles: &mut horizon_client::particles::ParticleEngine,
+    id: u32,
     at: [f64; 3],
     radius: f32,
     waiting: bool,
@@ -91,7 +92,9 @@ pub(super) fn cloud_client_tick(
             (particle.clone(), v)
         };
         // `addAlwaysVisibleParticle`.
-        particles.add_with(&options, at, velocity, false, true);
+        particles.from_source("area_effect_cloud", Some(id as i32), |p| {
+            p.add_with(&options, at, velocity, false, true)
+        });
     }
 }
 
@@ -249,7 +252,7 @@ impl Game<'_> {
     /// fifth tick in a block; a spectral arrow an effect sparkle at its
     /// position while flying.
     fn arrow_effect_particles(&mut self) {
-        let mut puffs: Vec<(Vec3, i32, u32)> = Vec::new();
+        let mut puffs: Vec<(u32, Vec3, i32, u32)> = Vec::new();
         for p in &self.creatures.projectiles {
             let Some(a) = p.arrow.as_ref().filter(|_| p.is_arrow()) else {
                 continue;
@@ -267,16 +270,16 @@ impl Game<'_> {
                 (true, _) => 0,
                 (false, _) => 2,
             };
-            puffs.push((at, a.effect_color, count));
+            puffs.push((p.id, at, a.effect_color, count));
         }
-        for (at, color, count) in puffs {
-            self.arrow_makeparticle(at, color, count);
+        for (id, at, color, count) in puffs {
+            self.arrow_makeparticle(id, at, color, count);
         }
     }
 
     /// `Arrow.makeParticle`: `count` entity-effect swirls in `color` (an ARGB
     /// int, -1 for none) inside the arrow's 0.5 x 0.5 box.
-    fn arrow_makeparticle(&mut self, at: Vec3, color: i32, count: u32) {
+    fn arrow_makeparticle(&mut self, id: u32, at: Vec3, color: i32, count: u32) {
         // `EntityType.ARROW` is 0.5 x 0.5.
         const SIZE: f64 = 0.5;
         if color == -1 {
@@ -294,7 +297,9 @@ impl Game<'_> {
             let x = at.x + SIZE * (2.0 * r.next_double() - 1.0) * 0.5;
             let y = at.y + SIZE * r.next_double();
             let z = at.z + SIZE * (2.0 * r.next_double() - 1.0) * 0.5;
-            self.particles.add(&options, [x, y, z], [0.0; 3]);
+            self.particles.from_source("arrow", Some(id as i32), |p| {
+                p.add(&options, [x, y, z], [0.0; 3])
+            });
         }
     }
 
@@ -311,7 +316,7 @@ impl Game<'_> {
         }) else {
             return;
         };
-        self.arrow_makeparticle(at, color, 20);
+        self.arrow_makeparticle(id, at, color, 20);
     }
 
     /// `AbstractHurtingProjectile.createParticleTrail`: one smoke puff half a
@@ -967,7 +972,14 @@ impl Game<'_> {
     /// `AreaEffectCloud.clientTick` for each cloud a server tracks.
     fn tick_remote_clouds(&mut self) {
         for c in &self.potions.clouds {
-            cloud_client_tick(&mut self.particles, c.at, c.radius, c.waiting, &c.particle);
+            cloud_client_tick(
+                &mut self.particles,
+                c.id,
+                c.at,
+                c.radius,
+                c.waiting,
+                &c.particle,
+            );
         }
     }
 

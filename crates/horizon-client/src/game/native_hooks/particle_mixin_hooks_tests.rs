@@ -21,6 +21,8 @@ struct Listener {
     animated: Arc<Mutex<Vec<BlockPos>>>,
     /// Particles `particle_created` heard, by id.
     created: Arc<Mutex<Vec<String>>>,
+    /// Their `source` and `source_entity`, in the same order.
+    sources: Arc<Mutex<Vec<(String, Option<i32>)>>>,
     /// Entity events heard: entity, type, event.
     events: Arc<Mutex<Vec<(u32, String, i8)>>>,
     /// Maps heard: id, centre, scale, dimension.
@@ -39,6 +41,10 @@ impl Hooks for Listener {
             .lock()
             .unwrap()
             .push(event.particle.to_string());
+        self.sources
+            .lock()
+            .unwrap()
+            .push((event.source.to_string(), event.source_entity));
         if *self.answer.lock().unwrap() {
             if event.particle == "minecraft:flame" {
                 return Flow::Cancel;
@@ -243,6 +249,42 @@ fn a_mod_cancels_or_recolours_each_particle_as_it_is_made() {
             listener.created.lock().unwrap().last().map(String::as_str),
             Some("minecraft:poof")
         );
+    });
+}
+
+/// `LevelEventHandler.levelEvent` 2002 and 2007: a potion's splash tells `particle_created` it
+/// made its 8 crumbs and 100 spell particles, and a particle no caller marked is `unknown`.
+#[test]
+#[ignore = "daily"]
+fn a_potion_splash_names_its_level_event_as_the_source() {
+    with_listener(|game, listener| {
+        game.particles.created_requests = None;
+        game.particles.requested = None;
+        game.particles.clear();
+        game.particles.camera = [0.5, 64.0, 0.5];
+        game.potion_splash_particles(
+            horizon_core::position::BlockPos::new(0, 64, 0),
+            0x38_5DC6,
+            false,
+        );
+        game.potion_splash_particles(
+            horizon_core::position::BlockPos::new(0, 64, 0),
+            0xF8_2423,
+            true,
+        );
+        game.particles.add(
+            &ParticleOptions::simple(ParticleType::Flame),
+            [0.5, 64.0, 0.5],
+            [0.0; 3],
+        );
+        let sources = listener.sources.lock().unwrap().clone();
+        let count = |source: &str| sources.iter().filter(|s| s.0 == source).count();
+        assert_eq!(count("level_event:2002"), 108);
+        assert_eq!(count("level_event:2007"), 108);
+        assert_eq!(sources.len(), 217);
+        assert_eq!(sources.last(), Some(&("unknown".to_owned(), None)));
+        assert!(sources.iter().all(|s| s.1.is_none()));
+        game.particles.clear();
     });
 }
 

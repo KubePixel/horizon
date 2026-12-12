@@ -280,6 +280,7 @@ impl Game<'_> {
         // are kept per type here, and this resolves them once (it returns at
         // once after).
         self.ensure_item_particle_sprites();
+        let own = self.own_entity_id();
         if let Some(p) = self.player.as_ref() {
             let effects = &self.potions.effects.list;
             let list: Vec<_> = effects
@@ -295,6 +296,7 @@ impl Game<'_> {
             );
             swirl(
                 &mut self.particles,
+                own,
                 p.position,
                 size,
                 &list,
@@ -322,6 +324,7 @@ impl Game<'_> {
                     .collect();
                 swirl(
                     &mut self.particles,
+                    m.id as i32,
                     m.position,
                     size,
                     &list,
@@ -333,6 +336,7 @@ impl Game<'_> {
                 let ambient = m.extra.effect_ambient;
                 swirl(
                     &mut self.particles,
+                    m.id as i32,
                     m.position,
                     size,
                     list,
@@ -349,6 +353,7 @@ impl Game<'_> {
 /// effects are ambient) of one of the particles at a random spot of the box.
 fn swirl(
     particles: &mut ParticleEngine,
+    entity: i32,
     feet: Vec3,
     size: (f64, f64),
     list: &[ParticleOptions],
@@ -368,7 +373,9 @@ fn swirl(
     let x = feet.x + size.0 * (2.0 * r.next_double() - 1.0) * 0.5;
     let y = feet.y + size.1 * r.next_double();
     let z = feet.z + size.0 * (2.0 * r.next_double() - 1.0) * 0.5;
-    particles.add(&list[pick], [x, y, z], [1.0; 3]);
+    particles.from_source("tick_effects", Some(entity), |p| {
+        p.add(&list[pick], [x, y, z], [1.0; 3])
+    });
 }
 
 #[cfg(test)]
