@@ -19,6 +19,15 @@ pub trait ClientViewClientHost {
     #[access(WorldOnly)]
     fn client_session_set(&mut self, key: &str, value: Vec<u8>) -> bool;
     /// Side: client.
+    /// The fluid at `pos` in this client's copy of its level (`ClientLevel.getFluidState`): its
+    /// fluid (`minecraft:lava` for a source, `minecraft:flowing_lava` otherwise), `amount` (8 for
+    /// a source or a falling fluid, `8 - level` for a flowing one), `source` and `falling`; the
+    /// empty fluid where there is none. Vanilla's `FluidState.getHeight` is `amount / 9`, or 1
+    /// when the same fluid is at `pos` one block up. None where no chunk is loaded or `y` is
+    /// outside the level: a read never loads a chunk.
+    #[access(WorldOnly)]
+    fn client_fluid_state(&self, pos: [i32; 3]) -> Option<FluidState>;
+    /// Side: client.
     /// The calling mod's session value under `key`, if set during this connection.
     #[access(WorldOnly)]
     fn client_session_get(&self, key: &str) -> Option<Vec<u8>>;

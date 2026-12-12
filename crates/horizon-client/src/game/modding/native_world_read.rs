@@ -294,6 +294,16 @@ impl Game<'_> {
         self.state_fluid_state(state)
     }
 
+    /// `ClientLevel.getFluidState`: the fluid at `pos` in the client's own world. None where no
+    /// chunk is loaded or `y` is outside the level.
+    pub(super) fn client_fluid_state(&self, [x, y, z]: [i32; 3]) -> Option<FluidState> {
+        let world = &self.world;
+        let loaded = world.chunks.contains_key(&(x >> 4, z >> 4))
+            && (world.layout().min_y()..world.layout().min_y() + world.layout().height())
+                .contains(&y);
+        loaded.then(|| self.state_fluid_state(world.block(x, y, z)))?
+    }
+
     /// The fluid's shape at `pos` (`FluidState.getShape`), block-local: none for no fluid, else
     /// the floor to `FluidState.getHeight`, a full block under the same fluid and the fluid's
     /// own height otherwise. None as for `level_block_state`; an unloaded block above is no
@@ -862,6 +872,26 @@ mod tests {
             );
             assert_eq!(game.level_fluid_state(level, [16, 64, 1]), None);
             assert_eq!(game.level_fluid_state(level, [1, 4000, 1]), None);
+            // The client's own copy reads the same, and a flowing fluid's amount: lava at level 3
+            // is `FlowingFluid` amount 8 - 3 = 5, neither source nor falling.
+            let flowing = game.block_state_id("minecraft:lava[level=3]").unwrap();
+            game.world.set(3, 64, 1, flowing).unwrap();
+            assert_eq!(
+                game.client_fluid_state([1, 64, 1]),
+                api_fluid_state(EngineFluidState::WATER)
+            );
+            let lava_flow = game.client_fluid_state([3, 64, 1]).unwrap();
+            assert_eq!(
+                (lava_flow.amount, lava_flow.source, lava_flow.falling),
+                (5, false, false)
+            );
+            assert_eq!(
+                mod_api::__private::fluid_id(lava_flow.fluid).unwrap(),
+                "minecraft:flowing_lava"
+            );
+            assert_eq!(game.client_fluid_state([16, 64, 1]), None);
+            assert_eq!(game.client_fluid_state([1, 4000, 1]), None);
+            assert_eq!(game.client_fluid_state([1, -65, 1]), None);
             game.with_level(|_, host, _| {
                 // Not an authoritative level: tags are not the server's, so they read None.
                 assert_eq!(

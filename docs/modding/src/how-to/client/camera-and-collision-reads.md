@@ -130,6 +130,13 @@ chunk x and z. Reacquire the level handle when the client switches dimensions or
 handle from an earlier connection returns `None`, even for the same dimension); missed history
 automatically returns a full snapshot. Neither call loads chunks.
 
+## Fluid reads
+
+`ClientHost::client_fluid_state(pos)` reads the fluid at `pos` in the client's own copy of its level
+(`ClientLevel.getFluidState`): the fluid (`minecraft:flowing_lava` for flowing lava), its `amount` (8 for a source
+or a falling fluid, `8 - level` otherwise), `source` and `falling`. Vanilla's height is `amount / 9`, or a full
+block when the same fluid is one block up. It is `None` where no chunk is loaded or outside the level's height.
+
 ## Far terrain reads
 
 A map drawing past the loaded chunks reads the far terrain the player already sees there:
