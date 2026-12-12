@@ -4,8 +4,12 @@ pub trait Hooks {
     /// A physical key or mouse button bound to the gameplay mapping `mapping` (`key.jump`,
     /// `key.attack`...) changes state while playing, before the game acts on it. `pressed` is true
     /// for a press (a key's repeat counts as one, as the game takes it) and false for a release.
+    /// `key` is vanilla's name for the physical key or button (`key.keyboard.f1`,
+    /// `key.mouse.left`; `InputConstants.Key.getName`), whatever the mapping is bound to.
     /// Cancel a press to drop it for every mapping bound to its input: the game holds nothing and
     /// acts on nothing. A release cannot be canceled, so what the game holds is always let go.
+    /// The key itself stays down for `ClientHost::is_key_down` (vanilla's `InputConstants.isKeyDown`
+    /// reads the window), and `input_key` still hears it.
     /// Told for the keys and mouse buttons the window takes (agent control's included), after the
     /// window's own shortcuts (fullscreen, screenshot, debug keys), and only with no screen open;
     /// not for a controller, whose presses go straight to the mappings, nor for a mod's

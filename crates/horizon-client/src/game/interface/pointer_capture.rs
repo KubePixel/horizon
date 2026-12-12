@@ -157,7 +157,12 @@ impl Game<'_> {
     /// counts once the game has the keyboard back. A sneak or sprint that
     /// toggles keeps its toggle state (`shouldSetOnIngameFocus`).
     pub(in crate::game) fn restore_held_keys(&mut self) {
-        let held: Vec<KeyCode> = self.physical_keys.iter().copied().collect();
+        // A press a mod cancelled (`key_mapping_pre`) holds no mapping, down as the key is.
+        let held: Vec<KeyCode> = self
+            .physical_keys
+            .difference(&self.rejected_keys)
+            .copied()
+            .collect();
         let toggles = [self.settings.toggle_crouch, self.settings.toggle_sprint];
         for key in held {
             for mapped in self.settings.keys.translate_all(key) {

@@ -103,7 +103,7 @@ impl Hooks for MappingProbe {
         self.0
             .lock()
             .unwrap()
-            .push(format!("{}:{}", event.mapping, event.pressed));
+            .push(format!("{}:{}:{}", event.mapping, event.key, event.pressed));
         Flow::Cancel
     }
 }
@@ -125,7 +125,8 @@ impl Hooks for CancelSecondPress {
 }
 
 /// A cancelled repeat keeps the hold an accepted press made, while a cancelled first press
-/// is never held, nor are its repeats.
+/// holds no mapping, nor do its repeats; the key itself stays down, as GLFW's is
+/// (`InputConstants.isKeyDown`).
 #[test]
 #[ignore = "daily"]
 fn a_cancelled_repeat_keeps_the_hold_and_a_cancelled_first_press_is_never_held() {
@@ -160,13 +161,19 @@ fn a_cancelled_repeat_keeps_the_hold_and_a_cancelled_first_press_is_never_held()
             game.title = None;
             game.screen = Screen::Playing;
             let space = KeyCode::Space;
-            // A cancelled first press is not held, and neither is its repeat.
+            // A cancelled first press holds no mapping, and neither does its repeat, but the
+            // key reads as down.
             game.physical_keys.insert(space);
             assert!(game.key_press_canceled(space, true, false));
-            assert!(!game.physical_keys.contains(&space));
+            assert!(game.is_key_down("key.keyboard.space"));
             game.physical_keys.insert(space);
             assert!(game.key_press_canceled(space, true, true));
-            assert!(!game.physical_keys.contains(&space));
+            assert!(game.is_key_down("key.keyboard.space"));
+            game.restore_held_keys();
+            assert!(
+                !game.keys.raw(&space),
+                "a screen closing holds the cancelled key"
+            );
             // Its release clears the rejection.
             assert!(!game.key_press_canceled(space, false, false));
             assert!(!game.rejected_keys.contains(&space));
@@ -195,7 +202,13 @@ fn a_cancelled_mapping_press_is_dropped_and_its_release_is_not() {
             assert!(!game.key_mapping_canceled(Some("key.keyboard.space"), true));
         });
     });
-    assert_eq!(take(&log), ["key.jump:true", "key.jump:false"]);
+    assert_eq!(
+        take(&log),
+        [
+            "key.jump:key.keyboard.space:true",
+            "key.jump:key.keyboard.space:false"
+        ]
+    );
 }
 
 struct Probe {

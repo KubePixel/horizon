@@ -67,7 +67,10 @@ produces the swing and its packet.
 
 `Hooks::key_mapping_pre` is asked, while playing, before the game acts on a key or mouse button bound to a
 gameplay mapping: the window's and the control socket's `key` and `mouse` alike, so a scripted run sees a
-mod's cancel as a player does. Cancel a press to drop it for every mapping on that key.
+mod's cancel as a player does. `event.mapping` is the mapping (`key.toggleGui`) and `event.key` the
+physical key or button (`key.keyboard.f1`), so a mod can act on a key whatever it is bound to. Cancel a
+press to drop it for every mapping on that key; the key still reads as down through
+`ClientHost::is_key_down` (vanilla's `InputConstants.isKeyDown`), and `input_key` still hears it.
 
 ## Shaping gameplay controller sticks (native)
 

@@ -555,15 +555,16 @@ impl Game<'_> {
         let mut canceled = false;
         for name in names {
             let mut this = false;
-            self.native_key_mapping_pre(name, pressed, &mut this);
+            self.native_key_mapping_pre(name, pressed, &mut this, input);
             canceled |= this;
         }
         canceled && pressed
     }
     /// `key_mapping_canceled` for a key event, and what a cancel leaves of the key's hold: a first
-    /// press that is cancelled never happened, so `restore_held_keys` must not hold it (nor its
+    /// press that is cancelled holds no mapping, so `restore_held_keys` must not hold it (nor its
     /// repeats); a cancelled repeat only drops its own action and keeps the hold an accepted
-    /// press made.
+    /// press made. The key itself stays down (`physical_keys`): `InputConstants.isKeyDown` reads
+    /// GLFW, which a mod's cancel does not change.
     pub(super) fn key_press_canceled(&mut self, key: KeyCode, pressed: bool, repeat: bool) -> bool {
         if !repeat {
             self.rejected_keys.remove(&key);
@@ -574,9 +575,6 @@ impl Game<'_> {
         }
         if !repeat {
             self.rejected_keys.insert(key);
-        }
-        if self.rejected_keys.contains(&key) {
-            self.physical_keys.remove(&key);
         }
         true
     }

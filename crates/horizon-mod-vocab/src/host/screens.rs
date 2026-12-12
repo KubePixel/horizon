@@ -204,6 +204,8 @@ pub trait ScreensClientHost {
     /// Whether a specific key is currently held down.
     /// `key` is the vanilla physical key name (`key.keyboard.left.shift`, for example).
     /// Unknown names are not down. Modifier combinations use `ClientHost::modifiers`.
+    /// A key whose press a mod cancelled (`key_mapping_pre`) is down all the same, as
+    /// `InputConstants.isKeyDown` reads the window.
     #[access(ClientSetup)]
     fn is_key_down(&self, key: &str) -> bool;
     /// Side: client.
