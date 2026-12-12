@@ -23,10 +23,12 @@ impl Game<'_> {
     /// is outside (-999). All clicks are validated before any prediction or send.
     /// A drag expands to one complete quick-craft gesture.
     /// Refuses stale menus, invalid slots/hotbar indices, spectators, non-client hosts,
-    /// the creative inventory screen and empty batches without changing items.
+    /// the creative screen's item tabs and empty batches without changing items. On its
+    /// inventory tab the clicks go as that screen's do (`CreativeModeInventoryScreen.slotClicked`:
+    /// the menu clicked here, the changed slots sent).
     /// True means submitted, not accepted by the server: its corrections win.
     pub(super) fn menu_click(&mut self, menu: MenuRef, clicks: &[MenuClick]) -> bool {
-        if self.is_logical_server() || self.screen == super::Screen::Creative || self.spectator() {
+        if self.is_logical_server() || self.creative_tab_open() || self.spectator() {
             return false;
         }
         let Some(name) = self.native_client_menu_name(menu) else {
@@ -35,6 +37,9 @@ impl Game<'_> {
         let Some(ops) = client_click_ops(name, clicks, self.instabuild()) else {
             return false;
         };
+        if self.screen == super::Screen::Creative {
+            return self.menu_ops(&ops);
+        }
         self.remote_menu_ops(&ops)
     }
 
@@ -117,7 +122,8 @@ impl Game<'_> {
     }
 
     fn container_screen_visible(&self) -> bool {
-        self.screen == super::Screen::Inventory
+        // CreativeModeInventoryScreen's inventory tab shows the inventory menu's own slots.
+        (self.screen == super::Screen::Inventory || self.creative_inventory_open())
             && self
                 .remote
                 .as_ref()
@@ -129,6 +135,23 @@ impl Game<'_> {
     pub(super) fn screen_menu(&self) -> Option<MenuRef> {
         self.container_screen_visible().then_some(())?;
         self.local_client_menu()
+    }
+
+    pub(super) fn menu_quick_crafting(&self, menu: MenuRef) -> Option<i32> {
+        (self.screen_menu()? == menu).then_some(())?;
+        self.inv_clicks
+            .quick_crafting()
+            .map(|button| button.menu_button())
+    }
+
+    pub(super) fn menu_skip_release(&mut self, menu: MenuRef) -> bool {
+        if self.screen_menu() != Some(menu) {
+            return false;
+        }
+        // As the screen's own controls that take a press (the recipe book's button).
+        self.inv_drag = None;
+        self.inv_clicks.skip_release();
+        true
     }
 
     pub(super) fn menu_hovered_slot(&self, menu: MenuRef) -> Option<usize> {
@@ -660,6 +683,78 @@ mod tests {
             assert_eq!(game.menu_slot_holds(chest, 0, &stone), Some(16));
             assert_eq!(game.inventory_menu_hovered_slot(inventory, &wide), None);
             assert_eq!(game.menu_slot_holds(inventory, 0, &stone), None);
+        });
+    }
+
+    /// `AbstractContainerScreen.isQuickCrafting`/`quickCraftingButton` read back, and
+    /// `skipNextRelease = true` with `isQuickCrafting = false` written by a mod: the release
+    /// that would have ended the drag clicks nothing. The creative screen's inventory tab is
+    /// the inventory menu's screen (its hover in menu order); its item tabs are not.
+    #[test]
+    #[ignore = "daily"]
+    fn a_mod_reads_the_quick_craft_and_skips_the_release_on_container_screens() {
+        use super::super::{HudBatch, Screen, native_entity_refs::tests::with_client_game};
+        use horizon_client::container_screen::{Button, Release, Target};
+        use horizon_client::creative::Creative;
+        use horizon_client::motion::PlayerMotion;
+        use horizon_core::geometry::Vec3;
+
+        with_client_game(|game| {
+            let (client, _server) = horizon_protocol::connection::Pipe::pair();
+            game.connect_local(client, "ContainerScreenTest").unwrap();
+            let remote = game.remote.as_mut().unwrap();
+            remote.logged_in = true;
+            remote.entity_id = 7;
+            remote.profile = 42;
+            game.player = Some(PlayerMotion::new(game.motion, Vec3::ZERO).unwrap());
+            game.screen = Screen::Inventory;
+            let inventory = game.screen_menu().unwrap();
+
+            // A right press with a carried stack starts a drag (`quickCraftingButton` 1).
+            assert_eq!(game.menu_quick_crafting(inventory), None);
+            game.inv_clicks
+                .press(&Target::Slot(9usize), Button::Right, false, false, false);
+            assert_eq!(game.menu_quick_crafting(inventory), Some(1));
+            assert!(game.menu_skip_release(inventory));
+            assert_eq!(game.menu_quick_crafting(inventory), None);
+            let release = game.inv_clicks.release(
+                &Target::Slot(9usize),
+                Button::Right,
+                false,
+                false,
+                false,
+                false,
+            );
+            assert_eq!(release, Release::Nothing);
+
+            // The creative screen: its inventory tab shows the inventory menu, its item tabs not.
+            game.creative_screen = Creative::from_json(&serde_json::json!({
+                "schema": 2,
+                "tabs": [
+                    {"type": "CATEGORY", "items": ["{count:1,id:\"minecraft:stone\"}"]},
+                    {"type": "INVENTORY"}
+                ]
+            }))
+            .unwrap();
+            game.screen = Screen::Creative;
+            game.creative_screen.select(0);
+            assert_eq!(game.screen_menu(), None);
+            assert!(!game.menu_skip_release(inventory));
+            game.creative_screen.select(1);
+            assert_eq!(game.screen_menu(), Some(inventory));
+            let batch = HudBatch::new([800, 600], game.settings.gui_scale_inputs());
+            let (ox, oy) = game.inventory_origin(&batch);
+            // Internal 9 is the main inventory's first slot (menu 9), internal 0 the hotbar's
+            // (menu 36), each at its creative place (`CreativeModeInventoryScreen.selectTab`).
+            for (internal, menu_index) in [(9, 9), (0, 36)] {
+                let (x, y) = game.slot_position(internal);
+                game.cursor = (ox + x + 8.0, oy + y + 8.0);
+                assert_eq!(
+                    game.inventory_menu_hovered_slot(inventory, &batch),
+                    Some(menu_index)
+                );
+            }
+            assert!(game.menu_skip_release(inventory));
         });
     }
 

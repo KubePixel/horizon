@@ -77,8 +77,9 @@ pub trait MenusClientHost {
     fn local_player(&self) -> Option<PlayerRef>;
     /// Side: client.
     /// The live menu shown by the current container screen (including the normal player
-    /// inventory), or `None` without a supported open container screen. The creative
-    /// screen is excluded: its tab slots cannot be addressed by normal menu clicks.
+    /// inventory), or `None` without a supported open container screen. On the creative
+    /// screen it is the inventory menu while the inventory tab shows; its item tabs are
+    /// excluded: their slots cannot be addressed by normal menu clicks.
     #[access(WorldOnly)]
     fn screen_menu(&self) -> Option<MenuRef>;
     /// Side: client.
@@ -188,6 +189,14 @@ pub trait MenusClientBackend {
         &self,
         menu: MenuRef,
     ) -> Result<Option<Vec<MerchantOffer>>, LevelReadError>;
+    /// Side: client.
+    /// The button of the quick craft drag `menu`'s open container screen is running
+    /// (`AbstractContainerScreen.isQuickCrafting` and `quickCraftingButton`): a press with a
+    /// carried stack starts one, its release spreads it. A GLFW index (0 left, 1 right,
+    /// 2 middle), as `ContainerMouseInput`'s. `None` with no drag, and for a stale menu or one
+    /// whose screen is not open.
+    #[access(WorldOnly)]
+    fn menu_quick_crafting(&self, menu: MenuRef) -> Option<i32>;
 }
 /// The handles' client writes of the `menus` area, implemented by the game and reached through [`ClientBackendMut`].
 // hidden: a handle's backend, reached through `Backend`; mods call the handle, never this trait
@@ -200,7 +209,8 @@ pub trait MenusClientBackendMut {
     /// is outside (-999). All clicks are validated before any prediction or send.
     /// A drag expands to one complete quick-craft gesture.
     /// Refuses stale menus, invalid slots/hotbar indices, spectators, non-client hosts,
-    /// the creative inventory screen and empty batches without changing items.
+    /// the creative screen's item tabs and empty batches without changing items. On its
+    /// inventory tab the clicks go as that screen's own (`CreativeModeInventoryScreen.slotClicked`).
     /// True means submitted, not accepted by the server: its corrections win.
     #[access(WorldOnly)]
     fn menu_click(&mut self, menu: MenuRef, clicks: &[MenuClick]) -> bool;
@@ -223,6 +233,15 @@ pub trait MenusClientBackendMut {
     /// opened. True means sent, not that the menu took it.
     #[access(WorldOnly)]
     fn menu_click_button(&mut self, menu: MenuRef, button: i32) -> bool;
+    /// Side: client.
+    /// Tell `menu`'s open container screen that a mod took the press: the next mouse release
+    /// clicks nothing, and a quick craft drag the press started ends without spreading
+    /// (`AbstractContainerScreen.skipNextRelease = true`, `isQuickCrafting = false`), as the
+    /// screen's own controls do with a press they handle. For a mouse hook such as
+    /// `container_mouse_input_pre`; the screen's next press starts afresh. Refuses (false) stale
+    /// menus and a menu whose screen is not open.
+    #[access(WorldOnly)]
+    fn menu_skip_release(&mut self, menu: MenuRef) -> bool;
 }
 /// The handles' server writes of the `menus` area, implemented by the game and reached through [`Backend`].
 // hidden: a handle's backend, reached through `Backend`; mods call the handle, never this trait

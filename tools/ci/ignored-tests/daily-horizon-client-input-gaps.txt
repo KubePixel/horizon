@@ -1,1 +1,2 @@
 horizon-client game::native_key_mappings_tests::a_control_socket_press_is_asked_and_cancelled_as_a_window_press lib daily resources
+horizon-client game::native_menu_refs::tests::a_mod_reads_the_quick_craft_and_skips_the_release_on_container_screens lib daily resources

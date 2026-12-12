@@ -105,12 +105,15 @@ existing text checks and server validation.
 ## Reading and interacting with a container
 
 `host.screen_menu()` returns the live menu only when its container screen is open, including the
-normal player inventory but not creative tabs. In `container_mouse_input_pre`, `event.menu` is that
+normal player inventory and the creative screen's inventory tab (the inventory menu again; not its
+item tabs, and `menu.slot_boxes` stays `None` there). In `container_mouse_input_pre`, `event.menu` is that
 same handle. Button presses and releases, held-button movement and wheel scroll arrive after the
 existing read-only screen Pre hook and before the screen acts. This hook has a mutable `ClientHost`.
 Returning `Flow::Cancel` replaces the screen's handling of that input, including its usual Post
 hook. If you take over a press and its drag, handle the matching release too; don't swallow the
-release of a drag the screen itself started.
+release of a drag the screen itself started. `menu.quick_crafting(host)` is the button of the drag the
+screen is running (`isQuickCrafting`, `quickCraftingButton`), and `menu.skip_release(host)` ends it and
+makes the screen ignore its next release (`skipNextRelease`), as for a press a mod handled itself.
 
 Use menu-order indices throughout. `menu.slot_count(host)` is the count, `menu.slot(host, index)`
 and `menu.carried(host)` read live stacks (`Some(None)` is empty, outer `None` means unavailable),
